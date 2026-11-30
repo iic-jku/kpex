@@ -89,7 +89,7 @@ def _record_fit(result: CalibrationOverlapFitResult, observations: List[OverlapO
                 reverse_couplings: Dict[str, float], fit: OverlapFit, budget_f: float):
     result.area_coupling_f_per_um2 = fit.area_coupling_f_per_um2
     result.edge_coupling_f_per_um = fit.edge_coupling_f_per_um
-    result.corner_correction_f = fit.corner_correction_f
+    result.constant_offset_f = fit.constant_offset_f
     result.condition_number = fit.condition_number
     if fit.area_coupling_f_per_um2 <= 0:
         result.diagnostics.append('The fitted overlap area coefficient is nonpositive')

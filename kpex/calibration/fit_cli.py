@@ -48,7 +48,7 @@ def add_fit_length_subparser(commands: argparse._SubParsersAction):
 def add_fit_overlap_subparser(commands: argparse._SubParsersAction):
     parser = commands.add_parser(
         'fit-overlap', help='Fit an overlap area coefficient from qualified parallel plates',
-        description='Fit the area, edge and signed corner terms for one overlap target using four or more '
+        description='Fit the area, perimeter and signed constant terms for one overlap target using four or more '
                     'training rectangles and one or more held-out rectangles. Write a protobuf JSON report.',
         formatter_class=RichHelpFormatter, allow_abbrev=False,
     )

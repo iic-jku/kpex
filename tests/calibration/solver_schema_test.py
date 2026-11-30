@@ -49,6 +49,7 @@ from kpex.fastercap.calibration_backend import (
     FasterCapCalibrationBackend, controls_message, statistics_message,
 )
 from kpex_protobuf.kpex.calibration import solving_pb2, qualification_pb2
+from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationStudy, CalibrationQualificationReport, CalibrationRefinementAxis as Axis,
     CalibrationQualificationStatus as Status, CalibrationRefinementLevel,
@@ -263,3 +264,18 @@ def test_saved_fit_report_preserves_refinement_evidence(tmp_path: Path, kind: st
     expected = type(current).FromString(saved.SerializeToString())
     assert result == expected
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize('constant_offset_f', [-4e-17, 0.0, 4e-17])
+def test_saved_overlap_report_uses_constant_offset(tmp_path: Path, constant_offset_f: float):
+    # Saved reports retain negative, zero and positive offsets under the public
+    # protobuf JSON name. The serializer must also retain the zero-valued field.
+    saved = CalibrationOverlapFitReport(schema_version=1)
+    saved.fit.constant_offset_f = constant_offset_f
+    path = tmp_path / 'fit-overlap.pb.json'
+    write_message(path, saved)
+    payload = json.loads(path.read_text(encoding='utf-8'))
+    assert payload['fit']['constant_offset_f'] == constant_offset_f
+    assert 'corner_correction_f' not in payload['fit']
+    assert read_message(path, CalibrationOverlapFitReport()) == saved
+    assert CalibrationOverlapFitReport.FromString(saved.SerializeToString()) == saved
