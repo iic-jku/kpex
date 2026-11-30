@@ -1,0 +1,121 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""Independent inverse-separation references and parameter-identifiability boundaries."""
+
+from dataclasses import replace
+import math
+from typing import List, Tuple
+
+import pytest
+
+from kpex.calibration.sidewall_fit import SidewallObservation, fit_sidewall_series
+from kpex.calibration.validation import CalibrationError
+from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
+
+
+def observations(
+    offset: float = 0.1,
+    coefficient: float = 3e-17,
+    gaps: Tuple[float, ...] = (0.2, 0.4, 0.8, 1.2),
+    lengths: Tuple[float, ...] = (2, 4, 6, 8),
+) -> List[SidewallObservation]:
+    # The reference explicitly supplies the full-pair capacitance, independently
+    # of the production sidewall integration and separation helpers.
+    return [
+        SidewallObservation(
+            f'g{i}_l{j}',
+            VALIDATION if j == 2 else TRAINING,
+            gap,
+            length,
+            coefficient * length / (gap + offset if offset > -gap / 2 else gap / 2) + (1 + gap) * 1e-18,
+        )
+        for i, gap in enumerate(gaps)
+        for j, length in enumerate(lengths)
+    ]
+
+
+@pytest.mark.parametrize('offset', [0.1, -0.15, -0.2 - 1e-6, -0.2, -0.2 + 1e-6])
+def test_recovers_full_pair_coefficient_and_signed_offset(offset: float):
+    fit = fit_sidewall_series(observations(offset), [1.2], 1e-20)
+    assert not fit.diagnostics
+    assert fit.coefficient_f == pytest.approx(3e-17, rel=2e-7)
+    assert fit.separation_offset_um == pytest.approx(offset, abs=2e-8)
+    assert all(value > 0 for value in fit.predictions_f.values())
+
+
+def test_held_out_gap_does_not_influence_coefficients():
+    original = observations()
+    changed = [
+        replace(item, coupling_f=item.coupling_f + 2e-17 * item.length_um) if item.gap_um == 1.2 else item
+        for item in original
+    ]
+    first = fit_sidewall_series(original, [1.2], 1e-17)
+    second = fit_sidewall_series(changed, [1.2], 1e-17)
+    assert second.coefficient_f == first.coefficient_f
+    assert second.separation_offset_um == first.separation_offset_um
+    assert any('Gap 1.2' in message for message in second.diagnostics)
+
+
+def test_length_holdouts_do_not_influence_coefficients():
+    original = observations()
+    changed = [
+        replace(item, coupling_f=item.coupling_f + 1e-19) if item.role == VALIDATION else item for item in original
+    ]
+    first = fit_sidewall_series(original, [1.2], 1e-17)
+    second = fit_sidewall_series(changed, [1.2], 1e-17)
+    assert second.coefficient_f == first.coefficient_f
+    assert second.separation_offset_um == first.separation_offset_um
+
+
+@pytest.mark.parametrize('offset', [-1.0, -0.4, 0.0, 1e12])
+def test_nonidentifiable_offsets_are_rejected(offset: float):
+    with pytest.raises(CalibrationError, match='identifiable'):
+        fit_sidewall_series(observations(offset), [1.2], 1e-17)
+
+
+@pytest.mark.parametrize('gaps', [[], [0.0], [-1.0], [math.inf], [math.nan], [1.2, 1.2], [1.3]])
+def test_invalid_or_missing_validation_gaps(gaps: List[float]):
+    with pytest.raises(CalibrationError):
+        fit_sidewall_series(observations(), gaps, 1e-17)
+
+
+@pytest.mark.parametrize('budget', [0.0, -1.0, math.nan, math.inf])
+def test_invalid_budget(budget: float):
+    with pytest.raises(CalibrationError):
+        fit_sidewall_series(observations(), [1.2], budget)
+
+
+def test_gap_and_length_minimums():
+    with pytest.raises(CalibrationError, match='three training gaps'):
+        fit_sidewall_series(observations(gaps=(0.2, 0.4, 1.2)), [1.2], 1e-17)
+    with pytest.raises(CalibrationError, match='3 independent training lengths'):
+        fit_sidewall_series(observations(lengths=(2, 4, 6)), [1.2], 1e-17)
+
+
+def test_zero_coupling_and_repeated_case_ids():
+    with pytest.raises(CalibrationError, match='positive distributed coupling'):
+        fit_sidewall_series([replace(item, coupling_f=0) for item in observations()], [1.2], 1e-17)
+    with pytest.raises(CalibrationError, match='unique'):
+        fit_sidewall_series(observations() + observations()[:1], [1.2], 1e-17)
