@@ -27,7 +27,8 @@
 from dataclasses import replace
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+import shutil
+from typing import Any, Callable, Dict, List, Tuple
 
 import numpy as np
 import pytest
@@ -45,6 +46,9 @@ from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
 from tests.common.calibration_study import make_study, mock_solver
 from tests.common.cli_runner import run_cli
+from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
+from tests.common.xyce import xyce_port_admittance, requires_xyce
+from tests.common.vacask import vacask_port_admittance, requires_vacask
 
 
 @pytest.fixture
@@ -221,6 +225,55 @@ def test_reverse_direction_also_needs_stable_refinement(
     assert not solver.changes[0].within_budget
     assert solver.changes[1].within_budget
     assert all(not diagnostic.violations for level in solver.levels for diagnostic in level.matrix_diagnostics)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('simulator', [pytest.param(ngspice_port_admittance, marks=requires_ngspice, id='ngspice'),
+                                     pytest.param(xyce_port_admittance, marks=requires_xyce, id='Xyce'),
+                                     pytest.param(vacask_port_admittance, marks=requires_vacask, id='VACASK')])
+def test_substrate_qualification_matches_independent_circuit(
+        substrate_study: Tuple[CalibrationQualificationStudy, Path], tmp_path: Path, simulator: Callable):
+    study, _ = substrate_study
+    _select_substrate(study)
+    path = write_message(tmp_path / 'selected.pb.json', study)
+    case = qualify_study(path, tmp_path / 'qualified').report.cases[0]
+    # Separate explicit substrate from exterior reference in the circuit too.
+    circuit = tmp_path / 'substrate.spice'
+    circuit.write_text('.subckt dut A substrate\nCas A substrate 3f\n'
+                       'Ca_exterior A 0 4f\nCs_exterior substrate 0 3f\n.ends\n', encoding='utf-8')
+    frequencies, admittance = simulator(str(circuit), 'dut', ['A', 'substrate'], (3, 9), str(tmp_path))
+    capacitance = admittance / (1j * math.tau * frequencies[:, None, None])
+    native = case.reference_native_matrix
+    # Backend excitation-major rows: substrate first, then A.
+    np.testing.assert_allclose(capacitance[:, 0, 1], native.rows[0].values[1], rtol=5e-6, atol=1e-24)
+    np.testing.assert_allclose(capacitance[:, 1, 0], native.rows[1].values[0], rtol=5e-6, atol=1e-24)
+    np.testing.assert_allclose(capacitance[:, 0, 0], 7e-15, rtol=5e-6, atol=1e-24)
+    assert not np.isclose(-capacitance[0, 0, 1], capacitance[0, 0, 0], rtol=0.1, atol=1e-24)
+
+
+@pytest.mark.slow
+@pytest.mark.fastercap
+@pytest.mark.skipif(shutil.which('FasterCap') is None, reason='FasterCap is not installed')
+def test_substrate_refinements_with_field_solver(
+        tmp_path: Path, tech_info: TechInfo, substrate_patterns: Dict[str, Any]):
+    # Serial solves with the same guarded pilot controls used by other qualification tests.
+    study, _ = make_study(tmp_path, tech_info, substrate_patterns)
+    _select_substrate(study)
+    path = write_message(tmp_path / 'selected.pb.json', study)
+    case = qualify_study(path, tmp_path / 'qualified').report.cases[0]
+    assert case.reference_native_matrix.reference_convention == Matrix.POTENTIAL_AT_INFINITY
+    for refinement in case.refinements:
+        assert len(refinement.levels) == 3
+        assert len(refinement.changes) == 2, list(refinement.diagnostics)
+        for change in refinement.changes:
+            pairs = {(entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id) for entry in change.entries}
+            assert pairs == {('A', 'A'), ('A', 'substrate'), ('substrate', 'A')}
+            assert change.within_budget == all(abs(entry.signed_delta_f) <= entry.allowed_change_f
+                                               for entry in change.entries)
+        # This pilot verifies measurement semantics, not an asserted golden coefficient.
+        assert (refinement.status == Status.STABILIZED) == (
+            all(change.within_budget for change in refinement.changes)
+            and all(not diagnostic.violations for level in refinement.levels for diagnostic in level.matrix_diagnostics))
 
 
 def test_pairs_also_support_signal_conductors_without_duplicate_entries(
