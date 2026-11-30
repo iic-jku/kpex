@@ -24,9 +24,12 @@
 """Qualification evidence shared by the capacitance fitters."""
 
 from dataclasses import dataclass, field
+from fractions import Fraction
 import math
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, Optional, Sequence, Tuple
+from typing import (
+    Callable, Dict, Iterable, Iterator, MutableSequence, Optional, Sequence, Tuple, Union, TYPE_CHECKING,
+)
 
 from .artifacts import read_message, sha256_file
 from .backend import calibration_backend
@@ -35,9 +38,19 @@ from .validation import CalibrationError
 from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationCaseResult, CalibrationQualificationReport, CalibrationQualificationStatus as Status,
-    CalibrationRefinementResult,
+    CalibrationRefinementAxis as Axis, CalibrationRefinementLevel, CalibrationRefinementResult,
 )
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
+
+if TYPE_CHECKING:
+    from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
+    from google.protobuf.message import Message
+    from kpex_protobuf.kpex.pex25d.pex25d_units_pb2 import Units
+
+
+def micrometers(grid_count: Union[int, Fraction], units: 'Units') -> Fraction:
+    """Convert exactly from the grid units of a calibration preparation, which uses micrometers."""
+    return grid_count * Fraction(units.grid_numerator, units.grid_denominator)
 
 
 def qualified_couplings(case: CalibrationQualificationCaseResult) -> Tuple[float, float]:
@@ -71,7 +84,21 @@ def _ignore_eigensolver_roundoff(report: CalibrationQualificationReport):
             diagnostic.ClearField('minimum_energy_eigenvalue_f')
 
 
-def recent_couplings(refinement: CalibrationRefinementResult, reference_f: float) -> Dict[float, float]:
+def _setting(axis: int, level: CalibrationRefinementLevel, units: 'Units') -> Fraction:
+    # Qualification records the domain margin in the grid units of each case.
+    # Fits compare it in micrometers, so equal margins agree across grids.
+    value = Fraction(level.parameter_value)
+    match axis:
+        case Axis.DOMAIN_MARGIN:
+            return micrometers(value, units)
+        case Axis.LINEAR_SOLVER_TOLERANCE | Axis.INITIAL_MESH_MAX_AREA | Axis.ADAPTIVE_MESH_REFINEMENT:
+            return value
+        case _:
+            raise NotImplementedError(f'Fit setting of refinement axis {axis}')
+
+
+def recent_couplings(refinement: CalibrationRefinementResult, reference_f: float, units: 'Units'
+                     ) -> Dict[Fraction, float]:
     couplings = {}
     value_f = reference_f
     for level, step in zip(reversed(refinement.levels[-3:-1]), reversed(refinement.changes[-2:])):
@@ -79,21 +106,24 @@ def recent_couplings(refinement: CalibrationRefinementResult, reference_f: float
         # -C[A,B], so walking backward adds the signed change in C[A,B].
         value_f += next(entry.signed_delta_f for entry in step.entries
                         if (entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id) == ('A', 'B'))
-        couplings[level.parameter_value] = value_f
+        couplings[_setting(refinement.axis, level, units)] = value_f
     return couplings
 
 
 @dataclass(frozen=True)
 class RefinementSettings:
-    """Coverage and shared settings for a single axis in one fit."""
+    """Coverage and shared settings for a single axis in one fit.
+
+    Settings are exact, with DOMAIN_MARGIN in micrometers.
+    """
 
     axis: int
     coverage: int
     missing_case_ids: Tuple[str, ...]
     required: bool
-    reference_parameter_value: Optional[float] = None
-    parameter_values: Tuple[float, ...] = ()
-    case_couplings: Dict[str, Dict[float, float]] = field(default_factory=dict)
+    reference_parameter_value: Optional[Fraction] = None
+    parameter_values: Tuple[Fraction, ...] = ()
+    case_couplings: Dict[str, Dict[Fraction, float]] = field(default_factory=dict)
     diagnostic: str = ''
 
     @property
@@ -124,16 +154,18 @@ def refinement_settings(cases: Sequence[CalibrationQualificationCaseResult],
                                      diagnostic='Sensitivity not evaluated: refinement evidence is missing for '
                                                 + ', '.join(missing))
             continue
-        first = refinements[cases[0].case_id]
-        couplings = {case_id: recent_couplings(ref, reference_couplings[case_id])
-                     for case_id, ref in refinements.items()}
+        couplings = {case.case_id: recent_couplings(refinements[case.case_id], reference_couplings[case.case_id],
+                                                    case.units)
+                     for case in cases}
         common = set.intersection(*(set(values) for values in couplings.values()))
         diagnostic = ('Fewer than two recent refinement settings are shared by every case' if len(common) < 2 else '')
         # Preserve recorded coarse-to-fine order; another backend's refinement
         # parameter need not decrease numerically.
-        ordered = tuple(level.parameter_value for level in first.levels[-3:-1] if level.parameter_value in common)
+        first, units = refinements[cases[0].case_id], cases[0].units
+        ordered = tuple(value for value in (_setting(axis, level, units) for level in first.levels[-3:-1])
+                        if value in common)
         yield RefinementSettings(axis, Coverage.COMPLETE, (), axis in required,
-                                 first.levels[-1].parameter_value, ordered, couplings, diagnostic)
+                                 _setting(axis, first.levels[-1], units), ordered, couplings, diagnostic)
 
 
 def read_verified_qualification(study_path: Path, qualification_path: Path
@@ -155,10 +187,44 @@ def read_verified_qualification(study_path: Path, qualification_path: Path
     return qualification_sha256, evaluation
 
 
-
 def refinement_residual_violation(max_abs_training_residual_f: float, validation_residuals_f: Iterable[float],
                                   budget_f: float) -> Optional[str]:
     maximum_f = max(max_abs_training_residual_f, max(abs(value) for value in validation_residuals_f))
     if maximum_f > budget_f:
         return f'Maximum absolute residual {maximum_f:.6g} F exceeds the declared budget {budget_f:.6g} F'
     return None
+
+
+def add_refinement_sensitivity(sensitivities: 'RepeatedCompositeFieldContainer[Message]',
+                               diagnostics: MutableSequence[str],
+                               cases: Sequence[CalibrationQualificationCaseResult],
+                               reference_couplings: Dict[str, float], solver_name: str, budget_f: float,
+                               refit: Callable[[Dict[str, float], 'Message'], None]):
+    """Refit at the recent refinement settings shared by all cases and check the residual budget.
+
+    ``refit`` fits the couplings at one setting, keyed by case ID, and records the
+    result in the given level of the fit's report, including the maximum absolute
+    training residual and the residual of each validation sample. It raises a
+    ``CalibrationError``, before recording, when the fit fails.
+    """
+    for settings in refinement_settings(cases, reference_couplings, solver_name):
+        name = Axis.Name(settings.axis)
+        sensitivity = sensitivities.add(axis=settings.axis, coverage=settings.coverage,
+                                        missing_case_ids=settings.missing_case_ids, diagnostic=settings.diagnostic)
+        if settings.rejects_fit:
+            diagnostics.append(f'{name}: {settings.diagnostic}')
+        if settings.reference_parameter_value is not None:
+            sensitivity.reference_parameter_value = float(settings.reference_parameter_value)
+        for value in settings.parameter_values:
+            level = sensitivity.levels.add(parameter_value=float(value))
+            try:
+                refit({case_id: couplings[value] for case_id, couplings in settings.case_couplings.items()}, level)
+            except CalibrationError as exc:
+                level.diagnostic = str(exc)
+            else:
+                level.diagnostic = refinement_residual_violation(
+                    level.max_abs_training_residual_f, (sample.residual_f for sample in level.validation_samples),
+                    budget_f,
+                ) or ''
+            if level.diagnostic:
+                diagnostics.append(f'{name} at {level.parameter_value:g}: {level.diagnostic}')
