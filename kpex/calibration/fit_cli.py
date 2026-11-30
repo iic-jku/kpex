@@ -55,6 +55,19 @@ def add_fit_overlap_subparser(commands: argparse._SubParsersAction):
     _add_fit_arguments(parser)
 
 
+def add_fit_sidewall_subparser(commands: argparse._SubParsersAction):
+    parser = commands.add_parser(
+        'fit-sidewall', help='Fit a sidewall coefficient and separation offset across wire gaps',
+        description='Separate finite-length effects at each gap, then fit the bounded sidewall model '
+                    'from at least three training gaps and one held-out gap. Each gap requires three '
+                    'training lengths and one held-out length. Write a protobuf JSON report.',
+        formatter_class=RichHelpFormatter, allow_abbrev=False,
+    )
+    _add_fit_arguments(parser)
+    parser.add_argument('--validation-gaps-um', nargs='+', required=True, metavar='UM',
+                        help='Exact physical gaps held out of coefficient/offset fitting; all other gaps train the model')
+
+
 def _add_fit_arguments(parser: argparse.ArgumentParser):
     parser.add_argument('--study', type=Path, required=True, metavar='FILE',
                         help='Original CalibrationQualificationStudy and its relative collection paths')
@@ -114,6 +127,30 @@ def run_fit_overlap_command(args: argparse.Namespace):
         if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
             info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
     if report.fit.status != CalibrationOverlapFitResult.ACCEPTED:
+        for diagnostic in report.fit.diagnostics:
+            error(diagnostic)
+        sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
+
+
+def run_fit_sidewall_command(args: argparse.Namespace):
+    from .sidewall_report import fit_qualified_sidewall
+    from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
+    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import CalibrationSidewallFitResult
+
+    try:
+        path, report = fit_qualified_sidewall(args.study, args.qualification, args.out_dir,
+                                              args.residual_budget_f, args.validation_gaps_um)
+    except (OSError, CalibrationError) as exc:
+        error(str(exc))
+        for note in getattr(exc, '__notes__', ()):
+            error(note)
+        sys.exit(ExitCode.USAGE)
+    info(f'Sidewall fit report: {path}')
+    for sensitivity in report.refinement_sensitivity:
+        if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
+            info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
+    if report.fit.status != CalibrationSidewallFitResult.ACCEPTED:
         for diagnostic in report.fit.diagnostics:
             error(diagnostic)
         sys.exit(ExitCode.DIAGNOSTIC_ERRORS)

@@ -42,6 +42,7 @@ from kpex.fastercap.fastercap_runner import FasterCapRunResult
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport
+from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import CalibrationSidewallFitReport
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport, CalibrationOverlapFitResult
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationReport, CalibrationQualificationStudy, CalibrationRefinementAxis as Axis,
@@ -122,10 +123,11 @@ def append_study(combined: CalibrationQualificationStudy, study: CalibrationQual
             refinement.collection_ids[:] = [f'{group}_{name}' for name in refinement.collection_ids]
 
 
-def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name: str
-              ) -> Tuple[int, str, Optional[Union[CalibrationLengthFitReport, CalibrationOverlapFitReport]],
+def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name: str,
+              extra_args: Tuple[str, ...] = ()
+              ) -> Tuple[int, str, Optional[Union[CalibrationLengthFitReport, CalibrationOverlapFitReport, CalibrationSidewallFitReport]],
                          CalibrationQualificationReport]:
-    """Write and qualify a study with collections relative to ``root``, then run ``fit-length`` or ``fit-overlap``.
+    """Write and qualify a study with collections relative to ``root``, then run the requested coefficient-fit command.
 
     Returns the exit code, the output, the fit report if written and the qualification report.
     """
@@ -135,10 +137,11 @@ def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name:
     code, output = run_cli(KpexCLI().main, [
         'kpex', 'calibrate', f'fit-{kind}', '--study', str(path),
         '--qualification', str(qualification.report_path), '--residual-budget-f', '1e-17',
-        '--out-dir', str(output_dir),
+        '--out-dir', str(output_dir), *extra_args,
     ])
     report_path = output_dir / f'fit-{kind}.pb.json'
-    schema = CalibrationLengthFitReport if kind == 'length' else CalibrationOverlapFitReport
+    schema = {'length': CalibrationLengthFitReport, 'overlap': CalibrationOverlapFitReport,
+              'sidewall': CalibrationSidewallFitReport}[kind]
     report = read_message(report_path, schema()) if report_path.exists() else None
     return code, output, report, qualification.report
 
