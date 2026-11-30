@@ -540,6 +540,12 @@ two recent refinement settings shared by all cases on each axis. Each refit uses
 own training and held-out solver data. A missing setting or an unusable refit is
 reported as insufficient evidence for accepting the fit.
 
+Series identity compares widths and gaps exactly in micrometers, independently of the
+preparation grid. The report retains the union of bound targets without splitting otherwise
+identical geometry; conflicting definitions with the same target ID reject that series.
+Domain margins in both fit reports are expressed in micrometers, including the reference
+setting and the two earlier settings used to check solver sensitivity.
+
 The report includes every series and its case IDs. A series without a fit has a rejection
 diagnostic and absent fitted parameters. The command exits with status 1 if any series
 is rejected, and 2 if the command cannot read or verify the input evidence.

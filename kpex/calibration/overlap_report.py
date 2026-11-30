@@ -25,28 +25,26 @@
 """Fit a declared overlap target using qualified Maxwell matrices."""
 
 from dataclasses import replace
-from fractions import Fraction
 import math
 from pathlib import Path
 from typing import Dict, List, Tuple
 
 from .artifacts import sha256_file, validate_output_directory, write_message
-from .fit_evidence import (
-    qualified_couplings, read_verified_qualification, refinement_settings, refinement_residual_violation,
-)
+from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification
 from .overlap_fit import OverlapFit, OverlapObservation, fit_overlap_rectangles
 from .qualification import QualificationEvaluation
 from .validation import CalibrationError
 from ..version import __version__
 
-from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport, CalibrationOverlapFitResult
+from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import (
+    CalibrationOverlapFitReport, CalibrationOverlapFitResult, CalibrationOverlapSensitivityLevel,
+)
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PARALLEL_PLATES, TRAINING
-from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
 from kpex_protobuf.kpex.calibration.targets_pb2 import CalibrationTarget
 
 
 def _plate_observations(report: CalibrationOverlapFitReport, evaluation: QualificationEvaluation
-                        ) -> Tuple[List[OverlapObservation], Dict[str, float], Fraction]:
+                        ) -> Tuple[List[OverlapObservation], Dict[str, float]]:
     observations: List[OverlapObservation] = []
     reverse_couplings: Dict[str, float] = {}
     first = evaluation.report.cases[0]
@@ -54,8 +52,8 @@ def _plate_observations(report: CalibrationOverlapFitReport, evaluation: Qualifi
     report.physical_stack_sha256 = first.technology.physical_stack_sha256
     report.solver.CopyFrom(first_run.manifest.solver)
     report.measurement.CopyFrom(first.pattern.measurement)
-    units = first.units
-    grid = Fraction(units.grid_numerator, units.grid_denominator)
+    # Cases may come from preparations on different grids; compare lengths in micrometers.
+    domain_margin_um = micrometers(first_run.preparation.domain_margin_grid, first_run.preparation.units)
 
     for case in evaluation.report.cases:
         forward_f, reverse_f = qualified_couplings(case)
@@ -71,17 +69,18 @@ def _plate_observations(report: CalibrationOverlapFitReport, evaluation: Qualifi
         if case.case_id == first.case_id:
             report.target.CopyFrom(target)
         if (target != report.target
-                or case.technology.physical_stack_sha256 != report.physical_stack_sha256 or case.units != units
+                or case.technology.physical_stack_sha256 != report.physical_stack_sha256
                 or case.pattern.measurement != report.measurement or run.manifest.solver != report.solver
                 or run.manifest.options.threads_per_job != first_run.manifest.options.threads_per_job
                 or run.manifest.options.solver_controls != first_run.manifest.options.solver_controls
-                or run.preparation.domain_margin_grid != first_run.preparation.domain_margin_grid):
+                or micrometers(run.preparation.domain_margin_grid, run.preparation.units) != domain_margin_um):
             raise CalibrationError(f"Case '{case.case_id}' does not share the overlap fit's target or reference settings")
         dimensions = case.pattern.dimensions_grid
-        observations.append(OverlapObservation(case.case_id, case.pattern.role, float(dimensions.width * grid),
-                                               float(dimensions.length * grid), forward_f))
+        observations.append(OverlapObservation(case.case_id, case.pattern.role,
+                                               float(micrometers(dimensions.width, case.units)),
+                                               float(micrometers(dimensions.length, case.units)), forward_f))
         reverse_couplings[case.case_id] = reverse_f
-    return observations, reverse_couplings, grid
+    return observations, reverse_couplings
 
 
 def _record_fit(result: CalibrationOverlapFitResult, observations: List[OverlapObservation],
@@ -106,50 +105,31 @@ def _record_fit(result: CalibrationOverlapFitResult, observations: List[OverlapO
 
 
 def _add_sensitivity(report: CalibrationOverlapFitReport, evaluation: QualificationEvaluation,
-                     observations: List[OverlapObservation], fit: OverlapFit, grid: Fraction):
+                     observations: List[OverlapObservation], fit: OverlapFit):
     reference_errors = {sample.case_id: sample.residual_f for sample in report.fit.validation_samples}
-    reference = {item.case_id: item.coupling_f for item in observations}
-    for settings in refinement_settings(evaluation.report.cases, reference, report.solver.name):
-        axis = settings.axis
-        result = report.refinement_sensitivity.add(
-            axis=axis, coverage=settings.coverage, missing_case_ids=settings.missing_case_ids,
-            diagnostic=settings.diagnostic,
-        )
-        if settings.rejects_fit:
-            report.fit.diagnostics.append(f'{Axis.Name(axis)}: {settings.diagnostic}')
-        scale = float(grid) if axis == Axis.DOMAIN_MARGIN else 1
-        if settings.reference_parameter_value is not None:
-            result.reference_parameter_value = settings.reference_parameter_value * scale
-        for setting in settings.parameter_values:
-            level = result.levels.add(parameter_value=setting * scale)
-            alternate = [replace(item, coupling_f=settings.case_couplings[item.case_id][setting])
-                         for item in observations]
-            try:
-                alternative_fit = fit_overlap_rectangles(alternate)
-            except CalibrationError as exc:
-                level.diagnostic = str(exc)
-                report.fit.diagnostics.append(f'{Axis.Name(axis)} at {level.parameter_value:g}: {level.diagnostic}')
+
+    def refit(couplings: Dict[str, float], level: CalibrationOverlapSensitivityLevel):
+        alternate = [replace(item, coupling_f=couplings[item.case_id]) for item in observations]
+        alternative_fit = fit_overlap_rectangles(alternate)
+        level.area_coupling_f_per_um2 = alternative_fit.area_coupling_f_per_um2
+        level.area_coupling_change_f_per_um2 = alternative_fit.area_coupling_f_per_um2 - fit.area_coupling_f_per_um2
+        training_residuals = []
+        for item in alternate:
+            prediction = alternative_fit.predictions_f[item.case_id]
+            residual = prediction - item.coupling_f
+            if item.role == TRAINING:
+                training_residuals.append(abs(residual))
                 continue
-            level.area_coupling_f_per_um2 = alternative_fit.area_coupling_f_per_um2
-            level.area_coupling_change_f_per_um2 = alternative_fit.area_coupling_f_per_um2 - fit.area_coupling_f_per_um2
-            training_residuals = []
-            for item in alternate:
-                prediction = alternative_fit.predictions_f[item.case_id]
-                residual = prediction - item.coupling_f
-                if item.role == TRAINING:
-                    training_residuals.append(abs(residual))
-                    continue
-                level.validation_samples.add(case_id=item.case_id, solver_coupling_f=item.coupling_f,
-                                             predicted_coupling_f=prediction, residual_f=residual,
-                                             residual_change_f=residual - reference_errors[item.case_id])
-            level.max_abs_training_residual_f = max(training_residuals)
-            violation = refinement_residual_violation(
-                level.max_abs_training_residual_f, (item.residual_f for item in level.validation_samples),
-                report.residual_budget_f,
-            )
-            if violation:
-                level.diagnostic = violation
-                report.fit.diagnostics.append(f'{Axis.Name(axis)} at {level.parameter_value:g}: {violation}')
+            level.validation_samples.add(case_id=item.case_id, solver_coupling_f=item.coupling_f,
+                                         predicted_coupling_f=prediction, residual_f=residual,
+                                         residual_change_f=residual - reference_errors[item.case_id])
+        level.max_abs_training_residual_f = max(training_residuals)
+
+    add_refinement_sensitivity(
+        report.refinement_sensitivity, report.fit.diagnostics, evaluation.report.cases,
+        {item.case_id: item.coupling_f for item in observations}, report.solver.name, report.residual_budget_f,
+        refit,
+    )
 
 
 def fit_qualified_overlap(study_path: Path, qualification_path: Path, output_dir: Path, budget_f: float
@@ -169,14 +149,14 @@ def fit_qualified_overlap(study_path: Path, qualification_path: Path, output_dir
     for case in evaluation.report.cases:
         report.case_technologies[case.case_id].CopyFrom(case.technology)
     try:
-        observations, reverse_couplings, grid = _plate_observations(report, evaluation)
+        observations, reverse_couplings = _plate_observations(report, evaluation)
         fit = fit_overlap_rectangles(observations)
     except CalibrationError as exc:
         report.fit.status = CalibrationOverlapFitResult.REJECTED
         report.fit.diagnostics.append(str(exc))
     else:
         _record_fit(report.fit, observations, reverse_couplings, fit, budget_f)
-        _add_sensitivity(report, evaluation, observations, fit, grid)
+        _add_sensitivity(report, evaluation, observations, fit)
         report.fit.status = (CalibrationOverlapFitResult.REJECTED if report.fit.diagnostics
                              else CalibrationOverlapFitResult.ACCEPTED)
     if sha256_file(qualification_path) != qualification_sha256:

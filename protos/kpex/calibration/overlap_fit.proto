@@ -82,7 +82,7 @@ message CalibrationOverlapFitSample {
 
 message CalibrationOverlapRefinementSensitivity {
     CalibrationRefinementAxis axis = 1;
-    optional double reference_parameter_value = 10;
+    optional double reference_parameter_value = 10; // Shared reference setting, in the same units as the levels.
     repeated CalibrationOverlapSensitivityLevel levels = 20;
     string diagnostic = 30;
     // Every backend-supported axis is reported. Partial or absent optional
@@ -93,7 +93,8 @@ message CalibrationOverlapRefinementSensitivity {
 }
 
 message CalibrationOverlapSensitivityLevel {
-    // Backend-defined refinement setting; DOMAIN_MARGIN is expressed in micrometers.
+    // Setting of the refinement axis, as in CalibrationRefinementLevel, except that
+    // DOMAIN_MARGIN is converted from each case's grid units to micrometers.
     double parameter_value = 1;
     optional double area_coupling_f_per_um2 = 10;
     optional double area_coupling_change_f_per_um2 = 20;

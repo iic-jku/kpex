@@ -28,7 +28,6 @@ import "kpex/calibration/preparation.proto";
 import "kpex/calibration/fit.proto";
 import "kpex/calibration/qualification.proto";
 import "kpex/calibration/targets.proto";
-import "kpex/pex25d/pex25d_units.proto";
 import "kpex/result/solver_execution.proto";
 
 // Fit -C[A,B] = distributed_coupling_f_per_um * L + end_correction_f.
@@ -44,17 +43,21 @@ message CalibrationLengthFitReport {
     repeated CalibrationLengthFitResult fits = 60;
 }
 
-// Setup shared by cases in which only the length varies.
+// Setup shared by cases in which only the length varies. Cases prepared on
+// different grids belong to the same series when their dimensions agree in micrometers.
 message CalibrationLengthSeries {
     string physical_stack_sha256 = 1; // Common physical stack; coefficients are not part of fit identity.
     CalibrationPatternFamily pattern_family = 10;
     repeated string layers = 20; // Conductor A, then conductor B.
-    kpex.pex25d.Units units = 30;
-    int64 width_grid = 40;
-    int64 gap_grid = 50;
-    CapacitanceMeasurement measurement = 60;
-    kpex.result.SolverIdentity solver = 70;
-    repeated CalibrationTarget targets = 80;
+    // Exact decimal strings in micrometers, as in PatternSpecification; never a binary float.
+    string width_um = 30;
+    string gap_um = 40; // Zero for parallel plates.
+    CapacitanceMeasurement measurement = 50;
+    kpex.result.SolverIdentity solver = 60;
+    // Union of the targets bound by the cases, ordered by ID. A binding selects the
+    // parasitic-table row a result is for, so it does not separate series.
+    // Different targets with the same ID reject the series.
+    repeated CalibrationTarget targets = 70;
 }
 
 message CalibrationLengthFitResult {
@@ -106,7 +109,8 @@ message CalibrationLengthRefinementSensitivity {
 }
 
 message CalibrationLengthSensitivityLevel {
-    // Backend-defined parameter of the recorded refinement axis.
+    // Setting of the refinement axis, as in CalibrationRefinementLevel, except that
+    // DOMAIN_MARGIN is converted from each case's grid units to micrometers.
     double parameter_value = 1;
     repeated CalibrationLengthSensitivitySample validation_samples = 10;
     optional double max_abs_training_residual_f = 20;

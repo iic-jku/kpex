@@ -55,7 +55,7 @@ from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, Ca
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
 from tests.common.calibration_study import (
-    assert_circuit_coupling, assert_overlap_rejected_before_fitting, make_study, mock_solver,
+    append_study, assert_circuit_coupling, assert_overlap_rejected_before_fitting, make_study, mock_solver,
     wire_patterns_and_coupling, overlap_patterns_and_coupling,
 )
 from tests.common.cli_runner import run_cli
@@ -120,20 +120,6 @@ def test_failed_series_keep_successful_length_fits(tmp_path: Path, tech_info: Te
         assert not result.HasField('distributed_coupling_f_per_um')
 
 
-def _append_study(combined: CalibrationQualificationStudy, study: CalibrationQualificationStudy, group: str):
-    combined.tolerance.CopyFrom(study.tolerance)
-    for item in study.collections:
-        collection = combined.collections.add(id=f'{group}_{item.id}').collection
-        collection.CopyFrom(item.collection)
-        collection.path = f'{group}/{collection.path}'
-    for item in study.cases:
-        case = combined.cases.add()
-        case.CopyFrom(item)
-        case.reference_collection_id = f'{group}_{item.reference_collection_id}'
-        for refinement in case.refinements:
-            refinement.collection_ids[:] = [f'{group}_{name}' for name in refinement.collection_ids]
-
-
 def test_mixed_reference_controls_reject_length_series(tmp_path: Path, tech_info: TechInfo,
                                                        pattern_data: Dict[str, Any], monkeypatch: pytest.MonkeyPatch):
     patterns, coupling = wire_patterns_and_coupling()
@@ -154,7 +140,7 @@ def test_mixed_reference_controls_reject_length_series(tmp_path: Path, tech_info
         with monkeypatch.context() as scope:
             scope.setattr('tests.common.calibration_study.solve_calibration', solve_at_reference)
             study, _ = make_study(root, tech_info, data, fake=True, case_count=2)
-        _append_study(combined, study, group)
+        append_study(combined, study, group)
 
     path = write_message(tmp_path / 'mixed-settings-study.pb.json', combined)
     report = _run_length_fit(path, tmp_path)
@@ -246,6 +232,10 @@ def test_fit_qualified_wire_lengths(tmp_path: Path, tech_info: TechInfo, pattern
     assert alternative.predicted_coupling_f - held.predicted_coupling_f == pytest.approx(0.5e-18, abs=1e-29)
     assert alternative.residual_change_f == pytest.approx(-1e-18, abs=1e-29)
     assert mesh.levels[1].max_abs_training_residual_f == pytest.approx(0, abs=1e-29)
+    # Margins of 2, 4 and 8 µm on the 1 nm grid, reported in µm as by fit-overlap.
+    domain = fit.refinement_sensitivity[2]
+    assert domain.reference_parameter_value == 8
+    assert [level.parameter_value for level in domain.levels] == [2, 4]
     if budget_f == 5e-19:
         assert any('INITIAL_MESH_MAX_AREA at 0.75' in message for message in fit.diagnostics)
 
@@ -660,7 +650,7 @@ def _cross_revision_study(tmp_path: Path, tech_info: TechInfo, monkeypatch: pyte
         with monkeypatch.context() as scope:
             scope.setattr('tests.common.calibration_study.solve_calibration', solve_at_reference)
             study, _ = make_study(root, tech_info, dict(data, patterns=subset), fake=True, case_count=len(subset))
-        _append_study(combined, study, f'group_{index}')
+        append_study(combined, study, f'group_{index}')
     path = write_message(tmp_path / 'combined-study.pb.json', combined)
     qualified = qualify_study(path, tmp_path / 'qualified')
     assert all(case.status == Status.STABILIZED for case in qualified.report.cases)
