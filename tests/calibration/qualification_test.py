@@ -36,6 +36,7 @@ from google.protobuf.json_format import MessageToDict
 
 from kpex.fastercap.calibration_backend import statistics_message
 from kpex.calibration.artifacts import read_message, sha256_file, write_message
+from kpex.calibration.overlap_fit import OverlapFit, OverlapObservation, fit_overlap_rectangles
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.qualification import _diagnose, qualify_study
@@ -54,7 +55,8 @@ from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, Ca
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
 from tests.common.calibration_study import (
-    assert_circuit_coupling, make_study, mock_solver, wire_patterns_and_coupling, overlap_patterns_and_coupling,
+    append_study, assert_circuit_coupling, assert_overlap_rejected_before_fitting, make_study, mock_solver,
+    wire_patterns_and_coupling, overlap_patterns_and_coupling,
 )
 from tests.common.cli_runner import run_cli
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
@@ -118,20 +120,6 @@ def test_failed_series_keep_successful_length_fits(tmp_path: Path, tech_info: Te
         assert not result.HasField('distributed_coupling_f_per_um')
 
 
-def _append_study(combined: CalibrationQualificationStudy, study: CalibrationQualificationStudy, group: str):
-    combined.tolerance.CopyFrom(study.tolerance)
-    for item in study.collections:
-        collection = combined.collections.add(id=f'{group}_{item.id}').collection
-        collection.CopyFrom(item.collection)
-        collection.path = f'{group}/{collection.path}'
-    for item in study.cases:
-        case = combined.cases.add()
-        case.CopyFrom(item)
-        case.reference_collection_id = f'{group}_{item.reference_collection_id}'
-        for refinement in case.refinements:
-            refinement.collection_ids[:] = [f'{group}_{name}' for name in refinement.collection_ids]
-
-
 def test_mixed_reference_controls_reject_length_series(tmp_path: Path, tech_info: TechInfo,
                                                        pattern_data: Dict[str, Any], monkeypatch: pytest.MonkeyPatch):
     patterns, coupling = wire_patterns_and_coupling()
@@ -152,7 +140,7 @@ def test_mixed_reference_controls_reject_length_series(tmp_path: Path, tech_info
         with monkeypatch.context() as scope:
             scope.setattr('tests.common.calibration_study.solve_calibration', solve_at_reference)
             study, _ = make_study(root, tech_info, data, fake=True, case_count=2)
-        _append_study(combined, study, group)
+        append_study(combined, study, group)
 
     path = write_message(tmp_path / 'mixed-settings-study.pb.json', combined)
     report = _run_length_fit(path, tmp_path)
@@ -244,6 +232,10 @@ def test_fit_qualified_wire_lengths(tmp_path: Path, tech_info: TechInfo, pattern
     assert alternative.predicted_coupling_f - held.predicted_coupling_f == pytest.approx(0.5e-18, abs=1e-29)
     assert alternative.residual_change_f == pytest.approx(-1e-18, abs=1e-29)
     assert mesh.levels[1].max_abs_training_residual_f == pytest.approx(0, abs=1e-29)
+    # Margins of 2, 4 and 8 µm on the 1 nm grid, reported in µm as by fit-overlap.
+    domain = fit.refinement_sensitivity[2]
+    assert domain.reference_parameter_value == 8
+    assert [level.parameter_value for level in domain.levels] == [2, 4]
     if budget_f == 5e-19:
         assert any('INITIAL_MESH_MAX_AREA at 0.75' in message for message in fit.diagnostics)
 
@@ -255,6 +247,14 @@ def test_fit_qualified_wire_lengths(tmp_path: Path, tech_info: TechInfo, pattern
     code, output = run_cli(KpexCLI().main, args)
     assert code == 2 and 'differs from the recomputed study' in output
     assert not Path(args[-1]).exists()
+
+
+def _overlap_fit(study_path: Path, qualification_path: Path, output_dir: Path, budget_f: float = 1e-17
+                 ) -> Tuple[int, str]:
+    return run_cli(KpexCLI().main, [
+        'kpex', 'calibrate', 'fit-overlap', '--study', str(study_path), '--qualification', str(qualification_path),
+        '--residual-budget-f', str(budget_f), '--out-dir', str(output_dir),
+    ])
 
 
 @pytest.mark.parametrize('holdout_offset_f,budget_f,accepted', [
@@ -273,10 +273,7 @@ def test_fit_qualified_overlap(tmp_path: Path, targeted_technology: TechInfo,
     qualified = qualify_study(path, tmp_path / 'qualified')
     assert all(case.status == Status.STABILIZED for case in qualified.report.cases)
     out_dir = tmp_path / 'fit'
-    code, output = run_cli(KpexCLI().main, [
-        'kpex', 'calibrate', 'fit-overlap', '--study', str(path),
-        '--qualification', str(qualified.report_path), '--residual-budget-f', str(budget_f), '--out-dir', str(out_dir),
-    ])
+    code, output = _overlap_fit(path, qualified.report_path, out_dir, budget_f)
     assert code == (0 if accepted else 1), output
     report = read_message(out_dir / 'fit-overlap.pb.json', CalibrationOverlapFitReport())
     assert report.target.overlap == overlap
@@ -306,19 +303,111 @@ def test_fit_qualified_overlap(tmp_path: Path, targeted_technology: TechInfo,
         assert any('INITIAL_MESH_MAX_AREA at 0.75' in message for message in report.fit.diagnostics)
     assert alternate.residual_change_f == pytest.approx(-1e-18, abs=1e-29)
 
+    if not accepted:
+        return
+    # An existing output directory and an edited qualification are input errors.
+    code, output = _overlap_fit(path, qualified.report_path, out_dir, budget_f)
+    assert code == 2 and 'already exists' in output, output
+    qualified.report.cases[0].reference_matrix.rows[0].values[0] *= 2
+    write_message(qualified.report_path, qualified.report, replace=True)
+    code, output = _overlap_fit(path, qualified.report_path, tmp_path / 'edited', budget_f)
+    assert code == 2 and 'differs from the recomputed study' in output, output
+    assert not (tmp_path / 'edited').exists()
+
     # Without independent domain evidence for the holdout, a small residual
-    # cannot turn it into a qualified input.
-    if accepted:
-        del study.cases[-1].refinements[-1]
-        incomplete = write_message(tmp_path / 'incomplete-overlap-study.pb.json', study)
-        report_path = qualify_study(incomplete, tmp_path / 'incomplete-qualification').report_path
-        rejected = tmp_path / 'unqualified-fit'
-        code, output = run_cli(KpexCLI().main, [
-            'kpex', 'calibrate', 'fit-overlap', '--study', str(incomplete),
-            '--qualification', str(report_path), '--residual-budget-f', str(budget_f), '--out-dir', str(rejected),
-        ])
-        assert code == 2 and "Case 'held_out' is INCOMPLETE" in output
-        assert not rejected.exists()
+    # cannot turn it into a qualified input. The verified evidence rejects the fit.
+    del study.cases[-1].refinements[-1]
+    incomplete = write_message(tmp_path / 'incomplete-overlap-study.pb.json', study)
+    unqualified = qualify_study(incomplete, tmp_path / 'incomplete-qualification')
+    rejected = tmp_path / 'unqualified-fit'
+    code, output = _overlap_fit(incomplete, unqualified.report_path, rejected, budget_f)
+    assert code == 1 and "Case 'held_out' is INCOMPLETE" in output, output
+    assert_overlap_rejected_before_fitting(
+        read_message(rejected / 'fit-overlap.pb.json', CalibrationOverlapFitReport()),
+        "Case 'held_out' is INCOMPLETE", unqualified.report)
+
+
+@pytest.mark.parametrize('omitted', [
+    'training_4',  # Three training rectangles, one below the minimum.
+    'held_out',  # Four training rectangles without a held-out rectangle.
+])
+def test_too_few_overlap_rectangles_reject_fit(tmp_path: Path, targeted_technology: TechInfo,
+                                              monkeypatch: pytest.MonkeyPatch, omitted: str):
+    specification, matrix_for_case = overlap_patterns_and_coupling()
+    mock_solver(monkeypatch, matrix_for_case)
+    pattern_data = MessageToDict(specification, preserving_proto_field_name=True)
+    pattern_data['patterns'] = [item for item in pattern_data['patterns'] if item['id'] != omitted]
+    _, path = make_study(tmp_path, targeted_technology, pattern_data, fake=True,
+                         case_count=len(pattern_data['patterns']))
+    qualified = qualify_study(path, tmp_path / 'qualified')
+    assert all(case.status == Status.STABILIZED for case in qualified.report.cases)
+    code, output = _overlap_fit(path, qualified.report_path, tmp_path / 'fit')
+    assert code == 1, output
+    assert_overlap_rejected_before_fitting(
+        read_message(tmp_path / 'fit' / 'fit-overlap.pb.json', CalibrationOverlapFitReport()),
+        'at least four training rectangles and one held-out rectangle', qualified.report)
+
+    # A rejected fit still requires the qualification to stay unchanged until the report is written.
+    def edit_qualification(observations: List[OverlapObservation]) -> OverlapFit:
+        with qualified.report_path.open('a', encoding='utf-8') as stream:
+            stream.write('\n')
+        return fit_overlap_rectangles(observations)
+
+    monkeypatch.setattr('kpex.calibration.overlap_report.fit_overlap_rectangles', edit_qualification)
+    code, output = _overlap_fit(path, qualified.report_path, tmp_path / 'edited-fit')
+    assert code == 2 and 'changed during fitting' in output, output
+    assert not (tmp_path / 'edited-fit').exists()
+
+
+def test_nonidentifiable_overlap_rectangles_reject_fit(tmp_path: Path, targeted_technology: TechInfo,
+                                                       monkeypatch: pytest.MonkeyPatch):
+    # Four independent training lengths meet the count boundary, but at fixed
+    # width area and perimeter cannot identify three independent coefficients.
+    rectangles = dict(training_1=(2, 4), training_2=(2, 8), training_3=(2, 12),
+                      training_4=(2, 16), held_out=(2, 10))
+    specification, matrix_for_case = overlap_patterns_and_coupling(rectangles=rectangles)
+    mock_solver(monkeypatch, matrix_for_case)
+    _, path = make_study(tmp_path, targeted_technology,
+                         MessageToDict(specification, preserving_proto_field_name=True),
+                         fake=True, case_count=len(specification.patterns))
+    qualified = qualify_study(path, tmp_path / 'qualified')
+    assert all(case.status == Status.STABILIZED for case in qualified.report.cases)
+    code, output = _overlap_fit(path, qualified.report_path, tmp_path / 'fit')
+    assert code == 1, output
+    assert_overlap_rejected_before_fitting(
+        read_message(tmp_path / 'fit' / 'fit-overlap.pb.json', CalibrationOverlapFitReport()),
+        'not identifiable', qualified.report)
+
+
+def test_overlap_case_bound_to_another_target_rejects_fit(tmp_path: Path, targeted_technology: TechInfo,
+                                                          monkeypatch: pytest.MonkeyPatch):
+    # A second canonical layer on M2 has its own overlap row. The held-out plates
+    # match its target, but cannot validate the target of the training rectangles.
+    tech = targeted_technology.tech
+    tech.layers.add(name='routing3').drw_gds_pair.layer = 3
+    computed = tech.lvs_computed_layers.add(original_layer_name='routing3', process_layer_name='M2')
+    computed.layer_info.name = 'M2_alternative'
+    computed.layer_info.drw_gds_pair.layer = 2
+    tech.process_parasitics.capacitance.overlaps.add(top_layer_name='routing3', bottom_layer_name='routing1',
+                                                     capacitance=7.0)
+    specification, matrix_for_case = overlap_patterns_and_coupling()
+    alternative = specification.targets.add(id='alternative_overlap').overlap
+    alternative.CopyFrom(specification.targets[0].overlap)
+    alternative.top.canonical_layer = 'routing3'
+    specification.patterns[-1].target_ids[:] = ['alternative_overlap']
+    mock_solver(monkeypatch, matrix_for_case)
+    pattern_data = MessageToDict(specification, preserving_proto_field_name=True)
+    _, path = make_study(tmp_path, targeted_technology, pattern_data, fake=True,
+                         case_count=len(specification.patterns))
+    qualified = qualify_study(path, tmp_path / 'qualified')
+    assert all(case.status == Status.STABILIZED for case in qualified.report.cases)
+    code, output = _overlap_fit(path, qualified.report_path, tmp_path / 'fit')
+    assert code == 1, output
+    report = read_message(tmp_path / 'fit' / 'fit-overlap.pb.json', CalibrationOverlapFitReport())
+    assert_overlap_rejected_before_fitting(
+        report, "Case 'held_out' does not share the overlap fit's target or reference settings", qualified.report)
+    # The first case supplies the target of the rejected fit.
+    assert report.target == specification.targets[0]
 
 
 
@@ -561,7 +650,7 @@ def _cross_revision_study(tmp_path: Path, tech_info: TechInfo, monkeypatch: pyte
         with monkeypatch.context() as scope:
             scope.setattr('tests.common.calibration_study.solve_calibration', solve_at_reference)
             study, _ = make_study(root, tech_info, dict(data, patterns=subset), fake=True, case_count=len(subset))
-        _append_study(combined, study, f'group_{index}')
+        append_study(combined, study, f'group_{index}')
     path = write_message(tmp_path / 'combined-study.pb.json', combined)
     qualified = qualify_study(path, tmp_path / 'qualified')
     assert all(case.status == Status.STABILIZED for case in qualified.report.cases)
@@ -593,16 +682,11 @@ def test_fits_across_technology_revisions(tmp_path: Path, targeted_technology: T
                                          monkeypatch: pytest.MonkeyPatch, kind: str, change: str):
     code, output, report, evidence = _cross_revision_fit(tmp_path, targeted_technology, monkeypatch, kind, change)
     compatible = change not in ('stack', 'controls')
-    expected_code = 0 if compatible else (1 if kind == 'length' else 2)
-    assert code == expected_code, output
+    assert code == (0 if compatible else 1), output
     hashes = {case.technology.physical_stack_sha256 for case in evidence.cases}
     assert len(hashes) == (2 if change == 'stack' else 1)
     revisions = {case.technology.resolved_technology_sha256 for case in evidence.cases}
     assert len(revisions) == (1 if change in ('none', 'controls') else 2)
-    if code == 2:
-        assert "does not share the overlap fit's target or reference settings" in output
-        assert not (tmp_path / 'fit').exists()
-        return
     assert report.schema_version == 1
     expected_sources = {case.case_id: case.technology for case in evidence.cases}
     if kind == 'length':
@@ -619,6 +703,11 @@ def test_fits_across_technology_revisions(tmp_path: Path, targeted_technology: T
             fit, = report.fits
             assert fit.distributed_coupling_f_per_um == pytest.approx(2e-16, abs=1e-29)
             assert fit.end_correction_f == pytest.approx(1e-16, abs=1e-29)
+    elif not compatible:
+        # The second group starts with training_3. The first case supplies the fit's stack.
+        assert_overlap_rejected_before_fitting(
+            report, "Case 'training_3' does not share the overlap fit's target or reference settings", evidence)
+        assert report.physical_stack_sha256 == evidence.cases[0].technology.physical_stack_sha256
     else:
         assert dict(report.case_technologies) == expected_sources
         assert report.physical_stack_sha256 == next(iter(hashes))

@@ -25,45 +25,53 @@
 
 from collections import defaultdict
 from dataclasses import replace
-from fractions import Fraction
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, Iterable, List, Tuple
 
 from .artifacts import sha256_file, validate_output_directory, write_message
-from .fit_evidence import (
-    qualified_couplings, read_verified_qualification, refinement_settings, refinement_residual_violation,
-)
+from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification
 from .length_fit import LengthFitPolicy, LengthObservation, fit_length_series
 from .qualification_evidence import QualificationMeasurement
 from .validation import CalibrationError
+from ..pex25d.writer import format_exact
 from ..version import __version__
 
 from kpex_protobuf.kpex.calibration.length_fit_pb2 import (
-    CalibrationLengthFitReport, CalibrationLengthFitResult, CalibrationLengthSeries,
+    CalibrationLengthFitReport, CalibrationLengthFitResult, CalibrationLengthSensitivityLevel,
+    CalibrationLengthSeries,
 )
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PARALLEL_PLATES, PARALLEL_WIRES
-from kpex_protobuf.kpex.calibration.qualification_pb2 import (
-    CalibrationQualificationCaseResult, CalibrationRefinementAxis as Axis,
-)
+from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationCaseResult
+from kpex_protobuf.kpex.calibration.targets_pb2 import CalibrationTarget
 
 
 def _series(reference: QualificationMeasurement) -> CalibrationLengthSeries:
+    # Canonical exact decimals: equal serialized series have the same dimensions in micrometers.
     pattern = reference.pattern
-    targets = {target.id: target for target in reference.run.preparation.targets}
+    units = reference.run.preparation.units
     return CalibrationLengthSeries(
         physical_stack_sha256=reference.run.preparation.technology.physical_stack_sha256,
-        pattern_family=pattern.family,
-        layers=pattern.layers, units=reference.run.preparation.units,
-        width_grid=pattern.dimensions_grid.width, gap_grid=pattern.dimensions_grid.gap,
+        pattern_family=pattern.family, layers=pattern.layers,
+        width_um=format_exact(micrometers(pattern.dimensions_grid.width, units)),
+        gap_um=format_exact(micrometers(pattern.dimensions_grid.gap, units)),
         measurement=pattern.measurement, solver=reference.run.manifest.solver,
-        targets=[targets[name] for name in sorted(pattern.target_ids)],
     )
+
+
+def _bound_targets(references: Iterable[QualificationMeasurement]) -> List[CalibrationTarget]:
+    # A binding selects the table row a result is for, not what is measured.
+    # Report each distinct target once, including different targets with one ID.
+    bound: Dict[bytes, CalibrationTarget] = {}
+    for reference in references:
+        targets = {target.id: target for target in reference.run.preparation.targets}
+        for name in reference.pattern.target_ids:
+            bound.setdefault(targets[name].SerializeToString(deterministic=True), targets[name])
+    return [bound[key] for key in sorted(bound, key=lambda key: (bound[key].id, key))]
 
 
 def _observation(case: CalibrationQualificationCaseResult) -> Tuple[LengthObservation, float]:
     forward_f, reverse_f = qualified_couplings(case)
-    units = case.units
-    length_um = float(Fraction(case.pattern.dimensions_grid.length * units.grid_numerator, units.grid_denominator))
+    length_um = float(micrometers(case.pattern.dimensions_grid.length, case.units))
     observation = LengthObservation(case.case_id, case.pattern.role, length_um, forward_f)
     return observation, reverse_f
 
@@ -73,43 +81,24 @@ def _add_refinement_sensitivity(
     cases: Dict[str, CalibrationQualificationCaseResult],
     policy: LengthFitPolicy,
 ):
-    budget_f = policy.weight_floor_f * policy.max_weighted_residual
     reference_residuals = {item.case_id: item.residual_f for item in result.validation_samples}
-    members = [cases[item.case_id] for item in observations]
-    reference = {item.case_id: item.capacitance_f for item in observations}
-    for settings in refinement_settings(members, reference, result.series.solver.name):
-        axis = settings.axis
-        sensitivity = result.refinement_sensitivity.add(
-            axis=axis, coverage=settings.coverage, missing_case_ids=settings.missing_case_ids,
-            diagnostic=settings.diagnostic,
-        )
-        if settings.rejects_fit:
-            result.diagnostics.append(f'{Axis.Name(axis)}: {settings.diagnostic}')
-        if settings.reference_parameter_value is not None:
-            sensitivity.reference_parameter_value = settings.reference_parameter_value
-        for value in settings.parameter_values:
-            level = sensitivity.levels.add(parameter_value=value)
-            alternate = [replace(item, capacitance_f=settings.case_couplings[item.case_id][value])
-                         for item in observations]
-            try:
-                fit = fit_length_series(alternate, policy)
-            except CalibrationError as exc:
-                level.diagnostic = str(exc)
-                result.diagnostics.append(f'{Axis.Name(axis)} at {value:g}: {level.diagnostic}')
-                continue
-            level.max_abs_training_residual_f = fit['training']['max_abs_residual_f']
-            for item in fit['validation']['observations']:
-                level.validation_samples.add(
-                    case_id=item['case_id'], solver_coupling_f=item['measured_f'],
-                    predicted_coupling_f=item['predicted_f'], residual_f=item['residual_f'],
-                    residual_change_f=item['residual_f'] - reference_residuals[item['case_id']],
-                )
-            violation = refinement_residual_violation(
-                level.max_abs_training_residual_f, (item.residual_f for item in level.validation_samples), budget_f,
+
+    def refit(couplings: Dict[str, float], level: CalibrationLengthSensitivityLevel):
+        fit = fit_length_series([replace(item, capacitance_f=couplings[item.case_id]) for item in observations],
+                                policy)
+        level.max_abs_training_residual_f = fit['training']['max_abs_residual_f']
+        for item in fit['validation']['observations']:
+            level.validation_samples.add(
+                case_id=item['case_id'], solver_coupling_f=item['measured_f'],
+                predicted_coupling_f=item['predicted_f'], residual_f=item['residual_f'],
+                residual_change_f=item['residual_f'] - reference_residuals[item['case_id']],
             )
-            if violation:
-                level.diagnostic = violation
-                result.diagnostics.append(f'{Axis.Name(axis)} at {value:g}: {violation}')
+
+    add_refinement_sensitivity(
+        result.refinement_sensitivity, result.diagnostics, [cases[item.case_id] for item in observations],
+        {item.case_id: item.capacitance_f for item in observations}, result.series.solver.name,
+        policy.weight_floor_f * policy.max_weighted_residual, refit,
+    )
 
 
 def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir: Path, policy: LengthFitPolicy
@@ -130,11 +119,12 @@ def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir
     for case in evaluation.report.cases:
         series = _series(evaluation.references[case.case_id])
         key = series.SerializeToString(deterministic=True)
-        series_by_key[key] = series
+        series_by_key.setdefault(key, series)
         grouped_cases[key].append(case)
 
     for key, series in series_by_key.items():
         members = grouped_cases[key]
+        series.targets.extend(_bound_targets(evaluation.references[case.case_id] for case in members))
         result = report.fits.add(series=series, case_ids=[case.case_id for case in members])
         for case in members:
             result.case_technologies[case.case_id].CopyFrom(case.technology)
@@ -142,12 +132,16 @@ def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir
         try:
             if series.pattern_family not in (PARALLEL_PLATES, PARALLEL_WIRES):
                 raise CalibrationError('A length fit requires parallel plates or parallel wires')
+            target_ids = [target.id for target in series.targets]
+            ambiguous = sorted({name for name in target_ids if target_ids.count(name) > 1})
+            if ambiguous:
+                raise CalibrationError('The cases bind different targets with the same ID: ' + ', '.join(ambiguous))
             settings = set()
             for case in members:
                 run = evaluation.references[case.case_id].run
                 options = run.manifest.options
-                settings.add((run.preparation.domain_margin_grid, options.threads_per_job,
-                              options.solver_controls.SerializeToString(deterministic=True)))
+                settings.add((micrometers(run.preparation.domain_margin_grid, run.preparation.units),
+                              options.threads_per_job, options.solver_controls.SerializeToString(deterministic=True)))
                 observation, reverse[case.case_id] = _observation(case)
                 observations.append(observation)
             if len(settings) != 1:

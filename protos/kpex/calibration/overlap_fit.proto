@@ -32,6 +32,9 @@ import "kpex/result/solver_execution.proto";
 // A fit of aligned, overlapping rectangles to one declared overlap target.
 // The area term is a candidate for the overlap row. The perimeter term and constant
 // offset describe finite plates for this fit; they do not isolate corner capacitance.
+// The target, physical stack, solver and measurement are those of the first case.
+// All cases share them if the fit has coefficients. A fit rejected before fitting
+// can lack the target.
 message CalibrationOverlapFitReport {
     uint32 schema_version = 1; // Currently 1.
     string kpex_version = 10;
@@ -45,6 +48,7 @@ message CalibrationOverlapFitReport {
     CalibrationOverlapFitResult fit = 90;
     repeated CalibrationOverlapRefinementSensitivity refinement_sensitivity = 100;
     // Full source identity keyed by case ID, including coefficient revision and catalog selection.
+    // Also retained for a rejected fit without samples.
     map<string, CalibratedTechnology> case_technologies = 110;
 }
 
@@ -56,10 +60,11 @@ message CalibrationOverlapFitResult {
     }
 
     FitStatus status = 1;
-    double area_coupling_f_per_um2 = 10;
-    double edge_coupling_f_per_um = 20;
-    double constant_offset_f = 30; // Signed intercept for the whole rectangle, in farads.
-    double condition_number = 40; // Three-parameter design with normalized columns.
+    // A fit rejected before fitting has a diagnostic and no coefficients or samples.
+    optional double area_coupling_f_per_um2 = 10;
+    optional double edge_coupling_f_per_um = 20;
+    optional double constant_offset_f = 30; // Signed intercept for the whole rectangle, in farads.
+    optional double condition_number = 40; // Three-parameter design with normalized columns.
     repeated CalibrationOverlapFitSample training_samples = 50;
     repeated CalibrationOverlapFitSample validation_samples = 60;
     repeated string diagnostics = 70;
@@ -77,7 +82,7 @@ message CalibrationOverlapFitSample {
 
 message CalibrationOverlapRefinementSensitivity {
     CalibrationRefinementAxis axis = 1;
-    optional double reference_parameter_value = 10;
+    optional double reference_parameter_value = 10; // Shared reference setting, in the same units as the levels.
     repeated CalibrationOverlapSensitivityLevel levels = 20;
     string diagnostic = 30;
     // Every backend-supported axis is reported. Partial or absent optional
@@ -88,7 +93,8 @@ message CalibrationOverlapRefinementSensitivity {
 }
 
 message CalibrationOverlapSensitivityLevel {
-    // Backend-defined refinement setting; DOMAIN_MARGIN is expressed in micrometers.
+    // Setting of the refinement axis, as in CalibrationRefinementLevel, except that
+    // DOMAIN_MARGIN is converted from each case's grid units to micrometers.
     double parameter_value = 1;
     optional double area_coupling_f_per_um2 = 10;
     optional double area_coupling_change_f_per_um2 = 20;

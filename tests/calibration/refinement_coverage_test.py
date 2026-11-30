@@ -23,48 +23,28 @@
 #
 """Optional refinement evidence must not penalize otherwise valid fits."""
 
+from fractions import Fraction
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Tuple
 
 import pytest
 from google.protobuf.json_format import MessageToDict
 
-from kpex.calibration.artifacts import read_message, write_message
 from kpex.calibration.fit_evidence import refinement_settings
-from kpex.calibration.qualification import qualify_study
-from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationRefinementAxis as Axis, CalibrationQualificationStatus as Status,
-    CalibrationQualificationCaseResult, CalibrationQualificationReport, CalibrationQualificationStudy,
+    CalibrationQualificationCaseResult, CalibrationQualificationStudy,
 )
-from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport
-from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
+from kpex_protobuf.kpex.pex25d.pex25d_units_pb2 import Units
 from tests.common.calibration_study import (
-    assert_circuit_coupling, make_study, mock_solver, wire_patterns_and_coupling, overlap_patterns_and_coupling,
+    assert_circuit_coupling, assert_overlap_rejected_before_fitting, fit_study, make_study, mock_solver,
+    wire_patterns_and_coupling, overlap_patterns_and_coupling,
 )
-from tests.common.cli_runner import run_cli
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.xyce import xyce_port_admittance, requires_xyce
 from tests.common.vacask import vacask_port_admittance, requires_vacask
-
-
-def _fit(study: CalibrationQualificationStudy, root: Path, kind: str, name: str
-         ) -> Tuple[int, str, Optional[Union[CalibrationLengthFitReport, CalibrationOverlapFitReport]],
-                    CalibrationQualificationReport]:
-    path = write_message(root / f'{name}.pb.json', study)
-    qualification = qualify_study(path, root / f'{name}-qualified')
-    output_dir = root / f'{name}-fit'
-    code, output = run_cli(KpexCLI().main, [
-        'kpex', 'calibrate', f'fit-{kind}', '--study', str(path),
-        '--qualification', str(qualification.report_path), '--residual-budget-f', '1e-17',
-        '--out-dir', str(output_dir),
-    ])
-    report_path = output_dir / f'fit-{kind}.pb.json'
-    schema = CalibrationLengthFitReport if kind == 'length' else CalibrationOverlapFitReport
-    report = read_message(report_path, schema()) if report_path.exists() else None
-    return code, output, report, qualification.report
 
 
 def _study_without_some_sweeps(study: CalibrationQualificationStudy, count: int,
@@ -117,7 +97,7 @@ def test_partial_optional_refinement_preserves_accepted_fit(
     # Presence boundaries: absent, one supplied, one missing, and complete.
     for count in (0, 1, len(study.cases) - 1, len(study.cases)):
         edited = _study_without_some_sweeps(study, count)
-        code, output, report, qualification = _fit(edited, tmp_path, kind, f'coverage-{count}')
+        code, output, report, qualification = fit_study(edited, tmp_path, kind, f'coverage-{count}')
         assert all(case.status == Status.STABILIZED for case in qualification.cases)
         assert code == 0, output
         fit = report.fits[0] if kind == 'length' else report.fit
@@ -145,13 +125,14 @@ def test_partial_optional_refinement_preserves_accepted_fit(
         assert fit.validation_samples[0].residual_f == pytest.approx(0, abs=1e-29)
 
     incomplete = _study_without_some_sweeps(study, len(study.cases) - 1, Axis.DOMAIN_MARGIN)
-    code, output, report, qualification = _fit(incomplete, tmp_path, kind, 'missing-required')
+    code, output, report, qualification = fit_study(incomplete, tmp_path, kind, 'missing-required')
     assert qualification.cases[-1].status == Status.INCOMPLETE
-    assert code == (1 if kind == 'length' else 2), output
+    assert code == 1, output
     if kind == 'length':
         assert report.fits[0].status == report.fits[0].REJECTED
     else:
-        assert report is None
+        assert_overlap_rejected_before_fitting(
+            report, f"Case '{qualification.cases[-1].case_id}' is INCOMPLETE", qualification)
 
 
 @pytest.mark.parametrize('failure,expected', [('physical', Status.REJECTED), ('panels', Status.INCOMPLETE)])
@@ -161,12 +142,15 @@ def test_partial_optional_evidence_cannot_hide_failed_qualification(
         monkeypatch: pytest.MonkeyPatch, kind: str, failure: str, expected: int):
     study = _make_fit_study(tmp_path, targeted_technology, pattern_data, monkeypatch, kind, failure)
     study = _study_without_some_sweeps(study, 1)
-    code, output, report, qualification = _fit(study, tmp_path, kind, 'bad-optional')
+    code, output, report, qualification = fit_study(study, tmp_path, kind, 'bad-optional')
     assert qualification.cases[0].status == expected
     assert all(case.status == Status.STABILIZED for case in qualification.cases[1:])
-    assert code == (1 if kind == 'length' else 2), output
-    if report is not None:
+    assert code == 1, output
+    if kind == 'length':
         assert report.fits[0].status == report.fits[0].REJECTED
+    else:
+        assert_overlap_rejected_before_fitting(
+            report, f"Case '{qualification.cases[0].case_id}' is {Status.Name(expected)}", qualification)
 
 
 @pytest.mark.parametrize('kind', ['length', 'overlap'])
@@ -174,7 +158,7 @@ def test_complete_optional_sweep_enforces_fit_budget(
         tmp_path: Path, targeted_technology: TechInfo, pattern_data: Dict[str, Any],
         monkeypatch: pytest.MonkeyPatch, kind: str):
     study = _make_fit_study(tmp_path, targeted_technology, pattern_data, monkeypatch, kind, 'residual')
-    code, output, report, qualification = _fit(study, tmp_path, kind, 'refit-budget')
+    code, output, report, qualification = fit_study(study, tmp_path, kind, 'refit-budget')
     assert all(case.status == Status.STABILIZED for case in qualification.cases)
     assert code == 1, output
     fit = report.fits[0] if kind == 'length' else report.fit
@@ -183,21 +167,27 @@ def test_complete_optional_sweep_enforces_fit_budget(
     assert any('ADAPTIVE_MESH_REFINEMENT at 0.12' in reason and 'exceeds' in reason for reason in fit.diagnostics)
 
 
+def _refined_case(case_id: str, axis: int, values: List[float], grid_um: Fraction = Fraction(1, 1000)
+                  ) -> CalibrationQualificationCaseResult:
+    case = CalibrationQualificationCaseResult(case_id=case_id)
+    case.units.length = Units.LENGTH_UNIT_UM
+    case.units.grid_numerator, case.units.grid_denominator = grid_um.numerator, grid_um.denominator
+    ref = case.refinements.add(axis=axis)
+    for value in values:
+        ref.levels.add(parameter_value=value)
+    for _ in range(2):
+        entry = ref.changes.add().entries.add(signed_delta_f=0)
+        entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id = 'A', 'B'
+    return case
+
+
 @pytest.mark.parametrize('shared', [0, 1, 2])
 def test_complete_coverage_still_requires_shared_settings(shared: int):
     # Different coarse settings are legal qualification evidence. They cannot
     # support a cross-case refit unless two recent settings match exactly.
-    cases = [CalibrationQualificationCaseResult(case_id=name) for name in ('a', 'b')]
-    for index, case in enumerate(cases):
-        values = [0.18, 0.12, 0.06]
-        if index:
-            values[:2-shared] = [0.20, 0.14][:2-shared]
-        ref = case.refinements.add(axis=Axis.ADAPTIVE_MESH_REFINEMENT)
-        for value in values:
-            ref.levels.add(parameter_value=value)
-        for _ in range(2):
-            entry = ref.changes.add().entries.add(signed_delta_f=0)
-            entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id = 'A', 'B'
+    values = [0.18, 0.12, 0.06]
+    cases = [_refined_case('a', Axis.ADAPTIVE_MESH_REFINEMENT, values),
+             _refined_case('b', Axis.ADAPTIVE_MESH_REFINEMENT, [0.20, 0.14][:2-shared] + values[2-shared:])]
     settings = list(refinement_settings(cases, {'a': 1e-15, 'b': 1e-15}, 'fastercap'))
     adaptive, = [s for s in settings if s.axis == Axis.ADAPTIVE_MESH_REFINEMENT]
     assert adaptive.coverage == Coverage.COMPLETE
@@ -207,6 +197,28 @@ def test_complete_coverage_still_requires_shared_settings(shared: int):
     # Missing required axes remain fatal even though this helper also reports
     # missing optional evidence without rejecting a fit.
     assert all(s.rejects_fit for s in settings if s.axis != Axis.ADAPTIVE_MESH_REFINEMENT)
+
+
+@pytest.mark.parametrize('margins_grid,shared_um', [
+    ((4000, 8000, 16000), (2, 4)),  # The same margins in µm on a grid twice as fine
+    ((4000, 8001, 16000), (2,)),  # One grid step of 0.5 nm above 4 µm
+    ((2000, 4000, 8000), (2,)),  # The grid counts of case a: only 2 µm is shared
+])
+def test_domain_margin_settings_are_shared_in_micrometers(margins_grid: Tuple[int, int, int],
+                                                          shared_um: Tuple[int, ...]):
+    # Qualification records each case's margins in its own grid units. Cases
+    # prepared on different grids share a setting only if the margins agree in µm.
+    cases = [_refined_case('a', Axis.DOMAIN_MARGIN, [2000, 4000, 8000]),
+             _refined_case('b', Axis.DOMAIN_MARGIN, list(margins_grid), Fraction(1, 2000))]
+    domain, = [s for s in refinement_settings(cases, {'a': 1e-15, 'b': 1e-15}, 'fastercap')
+               if s.axis == Axis.DOMAIN_MARGIN]
+    assert domain.coverage == Coverage.COMPLETE
+    assert domain.reference_parameter_value == 8
+    assert domain.parameter_values == shared_um
+    assert domain.rejects_fit == (len(shared_um) < 2)
+    assert {case_id: set(couplings) for case_id, couplings in domain.case_couplings.items()} == {
+        'a': {2, 4}, 'b': {Fraction(margin, 2000) for margin in margins_grid[:2]},
+    }
 
 
 @pytest.mark.slow
@@ -219,7 +231,7 @@ def test_partial_optional_sweep_predicts_circuit_coupling(
         monkeypatch: pytest.MonkeyPatch, kind: str, simulator: Callable):
     study = _make_fit_study(tmp_path, targeted_technology, pattern_data, monkeypatch, kind)
     study = _study_without_some_sweeps(study, 1)
-    code, output, report, _ = _fit(study, tmp_path, kind, 'partial-circuit')
+    code, output, report, _ = fit_study(study, tmp_path, kind, 'partial-circuit')
     assert code == 0, output
     fit = report.fits[0] if kind == 'length' else report.fit
     holdout, = fit.validation_samples

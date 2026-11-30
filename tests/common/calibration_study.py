@@ -28,7 +28,7 @@ import json
 import math
 from pathlib import Path
 import sys
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import pytest
 import numpy as np
@@ -36,43 +36,51 @@ import numpy as np
 from kpex.calibration.artifacts import read_message, sha256_file, write_message
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
+from kpex.calibration.qualification import qualify_study
 from kpex.calibration.solve import SolveOptions, solve_calibration
 from kpex.fastercap.fastercap_runner import FasterCapRunResult
+from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
+from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport
+from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport, CalibrationOverlapFitResult
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
-    CalibrationQualificationStudy, CalibrationRefinementAxis as Axis,
+    CalibrationQualificationReport, CalibrationQualificationStudy, CalibrationRefinementAxis as Axis,
 )
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, TRAINING, VALIDATION
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
+from tests.common.cli_runner import run_cli
 from tests.common.fastercap_report import numerical_report
 
 
 def make_study(root: Path, tech_info: TechInfo, pattern_data: Dict[str, Any],
-           *, fake: bool = False, case_count: int = 1, adaptive: bool = False
+           *, fake: bool = False, case_count: int = 1, adaptive: bool = False,
+           domain_margins_um: Tuple[str, str, str] = ('2', '4', '8')
            ) -> Tuple[CalibrationQualificationStudy, Path]:
+    """``domain_margins_um`` are the small, medium and reference domain margins, as decimal strings in µm."""
     prepared = {}
     patterns = pattern_data['patterns'][:case_count]
-    for margin in (2, 4, 8):
+    for margin in domain_margins_um:
         specification = root / f'patterns-{margin}.pb.json'
-        data = dict(pattern_data, domain_margin_um=str(margin), patterns=patterns)
+        data = dict(pattern_data, domain_margin_um=margin, patterns=patterns)
         specification.write_text(json.dumps(data), encoding='utf-8')
         prepared[margin] = prepare_calibration(
             tech_info, read_patterns(specification), root / f'prepared-{margin}').manifest_path
+    small, medium, reference_margin = domain_margins_um
     reference = SolveOptions(mesh_refinement=0.06, gmres_tolerance=1e-8, mesh_max_area_um2=0.25,
                              solver_timeout_seconds=120)
     variants = {
-        'reference': (8, reference),
-        'solver-coarse': (8, replace(reference, gmres_tolerance=1e-4)),
-        'solver-medium': (8, replace(reference, gmres_tolerance=1e-6)),
-        'mesh-coarse': (8, replace(reference, mesh_max_area_um2=2.0)),
-        'mesh-medium': (8, replace(reference, mesh_max_area_um2=0.75)),
-        'domain-small': (2, reference),
-        'domain-medium': (4, reference),
+        'reference': (reference_margin, reference),
+        'solver-coarse': (reference_margin, replace(reference, gmres_tolerance=1e-4)),
+        'solver-medium': (reference_margin, replace(reference, gmres_tolerance=1e-6)),
+        'mesh-coarse': (reference_margin, replace(reference, mesh_max_area_um2=2.0)),
+        'mesh-medium': (reference_margin, replace(reference, mesh_max_area_um2=0.75)),
+        'domain-small': (small, reference),
+        'domain-medium': (medium, reference),
     }
     if adaptive:
-        variants['adaptive-coarse'] = (8, replace(reference, mesh_refinement=0.18))
-        variants['adaptive-medium'] = (8, replace(reference, mesh_refinement=0.12))
+        variants['adaptive-coarse'] = (reference_margin, replace(reference, mesh_refinement=0.18))
+        variants['adaptive-medium'] = (reference_margin, replace(reference, mesh_refinement=0.12))
     study = CalibrationQualificationStudy(schema_version=1)
     # Use an explicit 2% budget for the real pilot. The solver test verifies
     # the reported comparisons, allowing platform-dependent convergence.
@@ -97,6 +105,42 @@ def make_study(root: Path, tech_info: TechInfo, pattern_data: Dict[str, Any],
             case.refinements.add(axis=Axis.ADAPTIVE_MESH_REFINEMENT,
                                  collection_ids=['adaptive-coarse', 'adaptive-medium', 'reference'])
     return study, write_message(root / 'study.pb.json', study)
+
+
+def append_study(combined: CalibrationQualificationStudy, study: CalibrationQualificationStudy, group: str):
+    """Add a study made in the subdirectory ``group`` of the combined study's directory."""
+    combined.tolerance.CopyFrom(study.tolerance)
+    for item in study.collections:
+        collection = combined.collections.add(id=f'{group}_{item.id}').collection
+        collection.CopyFrom(item.collection)
+        collection.path = f'{group}/{collection.path}'
+    for item in study.cases:
+        case = combined.cases.add()
+        case.CopyFrom(item)
+        case.reference_collection_id = f'{group}_{item.reference_collection_id}'
+        for refinement in case.refinements:
+            refinement.collection_ids[:] = [f'{group}_{name}' for name in refinement.collection_ids]
+
+
+def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name: str
+              ) -> Tuple[int, str, Optional[Union[CalibrationLengthFitReport, CalibrationOverlapFitReport]],
+                         CalibrationQualificationReport]:
+    """Write and qualify a study with collections relative to ``root``, then run ``fit-length`` or ``fit-overlap``.
+
+    Returns the exit code, the output, the fit report if written and the qualification report.
+    """
+    path = write_message(root / f'{name}.pb.json', study)
+    qualification = qualify_study(path, root / f'{name}-qualified')
+    output_dir = root / f'{name}-fit'
+    code, output = run_cli(KpexCLI().main, [
+        'kpex', 'calibrate', f'fit-{kind}', '--study', str(path),
+        '--qualification', str(qualification.report_path), '--residual-budget-f', '1e-17',
+        '--out-dir', str(output_dir),
+    ])
+    report_path = output_dir / f'fit-{kind}.pb.json'
+    schema = CalibrationLengthFitReport if kind == 'length' else CalibrationOverlapFitReport
+    report = read_message(report_path, schema()) if report_path.exists() else None
+    return code, output, report, qualification.report
 
 
 def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str, str], List[List[float]]],
@@ -141,13 +185,15 @@ def wire_patterns_and_coupling() -> Tuple[List[Dict[str, Any]], Callable[[str, s
     return patterns, matrix_for_case
 
 
-def overlap_patterns_and_coupling(holdout_offset_f: float = 0
+def overlap_patterns_and_coupling(holdout_offset_f: float = 0,
+                                 rectangles: Optional[Dict[str, Tuple[int, int]]] = None
                                  ) -> Tuple[PatternSetSpecification, Callable[[str, str], List[List[float]]]]:
     specification = PatternSetSpecification(schema_version=1, grid_um='0.001', fringe_scale_mode='HALO_NORMALIZED')
     overlap = specification.targets.add(id='overlap').overlap
     overlap.top.canonical_layer, overlap.top.process_profile = 'routing2', 'M2'
     overlap.bottom.canonical_layer, overlap.bottom.process_profile = 'routing1', 'M1'
-    rectangles = dict(training_1=(2, 4), training_2=(2, 8), training_3=(4, 4), training_4=(4, 8), held_out=(3, 6))
+    if rectangles is None:
+        rectangles = dict(training_1=(2, 4), training_2=(2, 8), training_3=(4, 4), training_4=(4, 8), held_out=(3, 6))
     for case_id, (width, length) in rectangles.items():
         pattern = specification.patterns.add(id=case_id, width_um=str(width), length_um=str(length),
                                              role=VALIDATION if case_id == 'held_out' else TRAINING,
@@ -167,6 +213,20 @@ def overlap_patterns_and_coupling(holdout_offset_f: float = 0
                 [-2e-9, 8e-9, -2e-9], [-coupling + 1e-13, -2e-9, 9e-9]]
 
     return specification, matrix_for_case
+
+
+def assert_overlap_rejected_before_fitting(report: CalibrationOverlapFitReport, message: str,
+                                           evidence: CalibrationQualificationReport):
+    """Verified evidence that cannot support the fit leaves a diagnostic, but no fitted values."""
+    fit = report.fit
+    assert fit.status == CalibrationOverlapFitResult.REJECTED
+    diagnostic, = fit.diagnostics
+    assert message in diagnostic
+    assert not any(fit.HasField(name) for name in (
+        'area_coupling_f_per_um2', 'edge_coupling_f_per_um', 'constant_offset_f', 'condition_number'))
+    assert not fit.training_samples and not fit.validation_samples
+    assert not report.refinement_sensitivity
+    assert dict(report.case_technologies) == {case.case_id: case.technology for case in evidence.cases}
 
 
 def assert_circuit_coupling(root: Path, simulator: Callable, coupling_f: float, prediction_f: float):
