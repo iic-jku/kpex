@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/calibration/fit_cli.py: 98%</title>
+    <title>Coverage for kpex/calibration/fit_cli.py: 97%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>calibration<span class="sep">/</span>fit_cli.py</b>:
-            <span class="pc_cov">98%</span>
+            <span class="pc_cov">97%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -54,9 +54,9 @@
             </div>
         </aside>
         <h2>
-            <span class="text">63 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">62<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">1<span class="text"> missing</span></button>
+            <span class="text">65 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">63<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">2<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_f77042217cd15748_fit_evidence_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-11-30 19:29 +0000
+            created at 2026-11-30 20:46 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -188,15 +188,17 @@
     <p class="run"><span class="n"><a id="t106" href="#t106">106</a></span><span class="t">        <span class="nam">path</span><span class="op">,</span> <span class="nam">report</span> <span class="op">=</span> <span class="nam">fit_qualified_overlap</span><span class="op">(</span><span class="nam">args</span><span class="op">.</span><span class="nam">study</span><span class="op">,</span> <span class="nam">args</span><span class="op">.</span><span class="nam">qualification</span><span class="op">,</span> <span class="nam">args</span><span class="op">.</span><span class="nam">out_dir</span><span class="op">,</span> <span class="nam">args</span><span class="op">.</span><span class="nam">residual_budget_f</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t107" href="#t107">107</a></span><span class="t">    <span class="key">except</span> <span class="op">(</span><span class="nam">OSError</span><span class="op">,</span> <span class="nam">CalibrationError</span><span class="op">)</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t108" href="#t108">108</a></span><span class="t">        <span class="nam">error</span><span class="op">(</span><span class="nam">str</span><span class="op">(</span><span class="nam">exc</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">        <span class="nam">sys</span><span class="op">.</span><span class="nam">exit</span><span class="op">(</span><span class="nam">ExitCode</span><span class="op">.</span><span class="nam">USAGE</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">    <span class="nam">info</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">Overlap fit report: </span><span class="op">{</span><span class="nam">path</span><span class="op">}</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">    <span class="key">for</span> <span class="nam">sensitivity</span> <span class="key">in</span> <span class="nam">report</span><span class="op">.</span><span class="nam">refinement_sensitivity</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">        <span class="key">if</span> <span class="nam">sensitivity</span><span class="op">.</span><span class="nam">coverage</span> <span class="key">in</span> <span class="op">(</span><span class="nam">Coverage</span><span class="op">.</span><span class="nam">NOT_PROVIDED</span><span class="op">,</span> <span class="nam">Coverage</span><span class="op">.</span><span class="nam">PARTIAL</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t">            <span class="nam">info</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="op">{</span><span class="nam">Axis</span><span class="op">.</span><span class="nam">Name</span><span class="op">(</span><span class="nam">sensitivity</span><span class="op">.</span><span class="nam">axis</span><span class="op">)</span><span class="op">}</span><span class="fst">: </span><span class="op">{</span><span class="nam">sensitivity</span><span class="op">.</span><span class="nam">diagnostic</span><span class="op">}</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t114" href="#t114">114</a></span><span class="t">    <span class="key">if</span> <span class="nam">report</span><span class="op">.</span><span class="nam">fit</span><span class="op">.</span><span class="nam">status</span> <span class="op">!=</span> <span class="nam">CalibrationOverlapFitResult</span><span class="op">.</span><span class="nam">ACCEPTED</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t115" href="#t115">115</a></span><span class="t">        <span class="key">for</span> <span class="nam">diagnostic</span> <span class="key">in</span> <span class="nam">report</span><span class="op">.</span><span class="nam">fit</span><span class="op">.</span><span class="nam">diagnostics</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t116" href="#t116">116</a></span><span class="t">            <span class="nam">error</span><span class="op">(</span><span class="nam">diagnostic</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t117" href="#t117">117</a></span><span class="t">        <span class="nam">sys</span><span class="op">.</span><span class="nam">exit</span><span class="op">(</span><span class="nam">ExitCode</span><span class="op">.</span><span class="nam">DIAGNOSTIC_ERRORS</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">        <span class="key">for</span> <span class="nam">note</span> <span class="key">in</span> <span class="nam">getattr</span><span class="op">(</span><span class="nam">exc</span><span class="op">,</span> <span class="str">&#x27;__notes__&#x27;</span><span class="op">,</span> <span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">            <span class="nam">error</span><span class="op">(</span><span class="nam">note</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">        <span class="nam">sys</span><span class="op">.</span><span class="nam">exit</span><span class="op">(</span><span class="nam">ExitCode</span><span class="op">.</span><span class="nam">USAGE</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">    <span class="nam">info</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">Overlap fit report: </span><span class="op">{</span><span class="nam">path</span><span class="op">}</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t">    <span class="key">for</span> <span class="nam">sensitivity</span> <span class="key">in</span> <span class="nam">report</span><span class="op">.</span><span class="nam">refinement_sensitivity</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t114" href="#t114">114</a></span><span class="t">        <span class="key">if</span> <span class="nam">sensitivity</span><span class="op">.</span><span class="nam">coverage</span> <span class="key">in</span> <span class="op">(</span><span class="nam">Coverage</span><span class="op">.</span><span class="nam">NOT_PROVIDED</span><span class="op">,</span> <span class="nam">Coverage</span><span class="op">.</span><span class="nam">PARTIAL</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t115" href="#t115">115</a></span><span class="t">            <span class="nam">info</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="op">{</span><span class="nam">Axis</span><span class="op">.</span><span class="nam">Name</span><span class="op">(</span><span class="nam">sensitivity</span><span class="op">.</span><span class="nam">axis</span><span class="op">)</span><span class="op">}</span><span class="fst">: </span><span class="op">{</span><span class="nam">sensitivity</span><span class="op">.</span><span class="nam">diagnostic</span><span class="op">}</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t116" href="#t116">116</a></span><span class="t">    <span class="key">if</span> <span class="nam">report</span><span class="op">.</span><span class="nam">fit</span><span class="op">.</span><span class="nam">status</span> <span class="op">!=</span> <span class="nam">CalibrationOverlapFitResult</span><span class="op">.</span><span class="nam">ACCEPTED</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t117" href="#t117">117</a></span><span class="t">        <span class="key">for</span> <span class="nam">diagnostic</span> <span class="key">in</span> <span class="nam">report</span><span class="op">.</span><span class="nam">fit</span><span class="op">.</span><span class="nam">diagnostics</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t118" href="#t118">118</a></span><span class="t">            <span class="nam">error</span><span class="op">(</span><span class="nam">diagnostic</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t119" href="#t119">119</a></span><span class="t">        <span class="nam">sys</span><span class="op">.</span><span class="nam">exit</span><span class="op">(</span><span class="nam">ExitCode</span><span class="op">.</span><span class="nam">DIAGNOSTIC_ERRORS</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -206,7 +208,7 @@
             <a class="nav" href="z_f77042217cd15748_fit_evidence_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-11-30 19:29 +0000
+            created at 2026-11-30 20:46 +0000
         </p>
     </div>
 </footer>
