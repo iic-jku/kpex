@@ -106,6 +106,8 @@ def run_fit_overlap_command(args: argparse.Namespace):
         path, report = fit_qualified_overlap(args.study, args.qualification, args.out_dir, args.residual_budget_f)
     except (OSError, CalibrationError) as exc:
         error(str(exc))
+        for note in getattr(exc, '__notes__', ()):
+            error(note)
         sys.exit(ExitCode.USAGE)
     info(f'Overlap fit report: {path}')
     for sensitivity in report.refinement_sensitivity:

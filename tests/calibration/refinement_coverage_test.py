@@ -42,7 +42,8 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
 from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
 from tests.common.calibration_study import (
-    assert_circuit_coupling, make_study, mock_solver, wire_patterns_and_coupling, overlap_patterns_and_coupling,
+    assert_circuit_coupling, assert_overlap_rejected_before_fitting, make_study, mock_solver,
+    wire_patterns_and_coupling, overlap_patterns_and_coupling,
 )
 from tests.common.cli_runner import run_cli
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
@@ -147,11 +148,12 @@ def test_partial_optional_refinement_preserves_accepted_fit(
     incomplete = _study_without_some_sweeps(study, len(study.cases) - 1, Axis.DOMAIN_MARGIN)
     code, output, report, qualification = _fit(incomplete, tmp_path, kind, 'missing-required')
     assert qualification.cases[-1].status == Status.INCOMPLETE
-    assert code == (1 if kind == 'length' else 2), output
+    assert code == 1, output
     if kind == 'length':
         assert report.fits[0].status == report.fits[0].REJECTED
     else:
-        assert report is None
+        assert_overlap_rejected_before_fitting(
+            report, f"Case '{qualification.cases[-1].case_id}' is INCOMPLETE", qualification)
 
 
 @pytest.mark.parametrize('failure,expected', [('physical', Status.REJECTED), ('panels', Status.INCOMPLETE)])
@@ -164,9 +166,12 @@ def test_partial_optional_evidence_cannot_hide_failed_qualification(
     code, output, report, qualification = _fit(study, tmp_path, kind, 'bad-optional')
     assert qualification.cases[0].status == expected
     assert all(case.status == Status.STABILIZED for case in qualification.cases[1:])
-    assert code == (1 if kind == 'length' else 2), output
-    if report is not None:
+    assert code == 1, output
+    if kind == 'length':
         assert report.fits[0].status == report.fits[0].REJECTED
+    else:
+        assert_overlap_rejected_before_fitting(
+            report, f"Case '{qualification.cases[0].case_id}' is {Status.Name(expected)}", qualification)
 
 
 @pytest.mark.parametrize('kind', ['length', 'overlap'])

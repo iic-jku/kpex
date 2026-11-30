@@ -77,7 +77,6 @@ def _plate_observations(report: CalibrationOverlapFitReport, evaluation: Qualifi
                 or run.manifest.options.solver_controls != first_run.manifest.options.solver_controls
                 or run.preparation.domain_margin_grid != first_run.preparation.domain_margin_grid):
             raise CalibrationError(f"Case '{case.case_id}' does not share the overlap fit's target or reference settings")
-        report.case_technologies[case.case_id].CopyFrom(case.technology)
         dimensions = case.pattern.dimensions_grid
         observations.append(OverlapObservation(case.case_id, case.pattern.role, float(dimensions.width * grid),
                                                float(dimensions.length * grid), forward_f))
@@ -155,7 +154,10 @@ def _add_sensitivity(report: CalibrationOverlapFitReport, evaluation: Qualificat
 
 def fit_qualified_overlap(study_path: Path, qualification_path: Path, output_dir: Path, budget_f: float
                           ) -> Tuple[Path, CalibrationOverlapFitReport]:
-    """Fit one overlap target and write a report without changing technology data."""
+    """Fit one overlap target and write a report without changing technology data.
+
+    Verified evidence that cannot support the fit gives a rejected fit with its diagnostic.
+    """
     if not math.isfinite(budget_f) or budget_f <= 0:
         raise CalibrationError('The residual budget must be finite and positive')
     validate_output_directory(output_dir)
@@ -164,12 +166,19 @@ def fit_qualified_overlap(study_path: Path, qualification_path: Path, output_dir
         schema_version=1, kpex_version=__version__, study_sha256=evaluation.report.study_sha256,
         qualification_sha256=qualification_sha256, residual_budget_f=budget_f,
     )
-    observations, reverse_couplings, grid = _plate_observations(report, evaluation)
-    fit = fit_overlap_rectangles(observations)
-    _record_fit(report.fit, observations, reverse_couplings, fit, budget_f)
-    _add_sensitivity(report, evaluation, observations, fit, grid)
-    report.fit.status = (CalibrationOverlapFitResult.REJECTED if report.fit.diagnostics
-                         else CalibrationOverlapFitResult.ACCEPTED)
+    for case in evaluation.report.cases:
+        report.case_technologies[case.case_id].CopyFrom(case.technology)
+    try:
+        observations, reverse_couplings, grid = _plate_observations(report, evaluation)
+        fit = fit_overlap_rectangles(observations)
+    except CalibrationError as exc:
+        report.fit.status = CalibrationOverlapFitResult.REJECTED
+        report.fit.diagnostics.append(str(exc))
+    else:
+        _record_fit(report.fit, observations, reverse_couplings, fit, budget_f)
+        _add_sensitivity(report, evaluation, observations, fit, grid)
+        report.fit.status = (CalibrationOverlapFitResult.REJECTED if report.fit.diagnostics
+                             else CalibrationOverlapFitResult.ACCEPTED)
     if sha256_file(qualification_path) != qualification_sha256:
         raise CalibrationError('Qualification report changed during fitting')
     output_dir.mkdir()

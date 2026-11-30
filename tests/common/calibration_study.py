@@ -28,7 +28,7 @@ import json
 import math
 from pathlib import Path
 import sys
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pytest
 import numpy as np
@@ -39,8 +39,9 @@ from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.solve import SolveOptions, solve_calibration
 from kpex.fastercap.fastercap_runner import FasterCapRunResult
 from kpex.tech_info import TechInfo
+from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport, CalibrationOverlapFitResult
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
-    CalibrationQualificationStudy, CalibrationRefinementAxis as Axis,
+    CalibrationQualificationReport, CalibrationQualificationStudy, CalibrationRefinementAxis as Axis,
 )
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, TRAINING, VALIDATION
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
@@ -141,13 +142,15 @@ def wire_patterns_and_coupling() -> Tuple[List[Dict[str, Any]], Callable[[str, s
     return patterns, matrix_for_case
 
 
-def overlap_patterns_and_coupling(holdout_offset_f: float = 0
+def overlap_patterns_and_coupling(holdout_offset_f: float = 0,
+                                 rectangles: Optional[Dict[str, Tuple[int, int]]] = None
                                  ) -> Tuple[PatternSetSpecification, Callable[[str, str], List[List[float]]]]:
     specification = PatternSetSpecification(schema_version=1, grid_um='0.001', fringe_scale_mode='HALO_NORMALIZED')
     overlap = specification.targets.add(id='overlap').overlap
     overlap.top.canonical_layer, overlap.top.process_profile = 'routing2', 'M2'
     overlap.bottom.canonical_layer, overlap.bottom.process_profile = 'routing1', 'M1'
-    rectangles = dict(training_1=(2, 4), training_2=(2, 8), training_3=(4, 4), training_4=(4, 8), held_out=(3, 6))
+    if rectangles is None:
+        rectangles = dict(training_1=(2, 4), training_2=(2, 8), training_3=(4, 4), training_4=(4, 8), held_out=(3, 6))
     for case_id, (width, length) in rectangles.items():
         pattern = specification.patterns.add(id=case_id, width_um=str(width), length_um=str(length),
                                              role=VALIDATION if case_id == 'held_out' else TRAINING,
@@ -167,6 +170,20 @@ def overlap_patterns_and_coupling(holdout_offset_f: float = 0
                 [-2e-9, 8e-9, -2e-9], [-coupling + 1e-13, -2e-9, 9e-9]]
 
     return specification, matrix_for_case
+
+
+def assert_overlap_rejected_before_fitting(report: CalibrationOverlapFitReport, message: str,
+                                           evidence: CalibrationQualificationReport):
+    """Verified evidence that cannot support the fit leaves a diagnostic, but no fitted values."""
+    fit = report.fit
+    assert fit.status == CalibrationOverlapFitResult.REJECTED
+    diagnostic, = fit.diagnostics
+    assert message in diagnostic
+    assert not any(fit.HasField(name) for name in (
+        'area_coupling_f_per_um2', 'edge_coupling_f_per_um', 'constant_offset_f', 'condition_number'))
+    assert not fit.training_samples and not fit.validation_samples
+    assert not report.refinement_sensitivity
+    assert dict(report.case_technologies) == {case.case_id: case.technology for case in evidence.cases}
 
 
 def assert_circuit_coupling(root: Path, simulator: Callable, coupling_f: float, prediction_f: float):

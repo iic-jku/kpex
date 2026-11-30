@@ -560,13 +560,18 @@ kpex calibrate fit-overlap \
 ```
 
 The fit uses the directed Maxwell coupling from the qualified measurement. It separates the
-area term, the perimeter term and a signed correction for the four corners of the observed
-rectangles. The report contains the training and holdout residuals, the shared refinement
+area term, the perimeter term and a signed constant offset for each observed rectangle.
+The offset does not isolate a contribution from its corners. The report contains the training and holdout residuals, the shared refinement
 settings and the resulting shifts in the area coefficient and validation errors.
 The overlap fit uses the same residual budget check as the length fit. Passing this
 check establishes agreement across the tested settings. Review
 `overlap-fit/fit-overlap.pb.json` alongside the original qualification before adopting the
 area coefficient into any technology table.
+
+The report includes the technology of every case. A fit that the evidence cannot support,
+for example because a case is not stabilized or the rectangles cannot separate the three
+terms, has a rejection diagnostic and absent fitted coefficients. The command exits with
+status 1 if the fit is rejected, and 2 if the command cannot read or verify the input evidence.
 
 ### Result file
 
