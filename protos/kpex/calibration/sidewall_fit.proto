@@ -1,0 +1,109 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+package kpex.calibration;
+
+import "kpex/calibration/patterns.proto";
+import "kpex/calibration/preparation.proto";
+import "kpex/calibration/targets.proto";
+import "kpex/calibration/qualification.proto";
+import "kpex/calibration/fit.proto";
+import "kpex/calibration/length_fit.proto";
+import "kpex/result/solver_execution.proto";
+
+// Fit the full facing-edge pair: C/L = coefficient_f / max(gap+offset, gap/2).
+// End intercepts are measured separately at each gap, including held-out gaps.
+// This report neither edits technology data nor certifies agreement with silicon.
+message CalibrationSidewallFitReport {
+    uint32 schema_version = 1;
+    string kpex_version = 10;
+    string study_sha256 = 20;
+    string qualification_sha256 = 30;
+    double residual_budget_f = 40;
+    repeated string validation_gaps_um = 50; // Exact decimals, separate from pattern length roles.
+    CalibrationTarget target = 60;
+    string physical_stack_sha256 = 70;
+    string width_um = 80; // Exact common width. Applicability at other widths is not established.
+    kpex.result.SolverIdentity solver = 90;
+    CalibrationSidewallFitResult fit = 100;
+    repeated CalibrationSidewallRefinementSensitivity refinement_sensitivity = 110;
+    map<string, CalibratedTechnology> case_technologies = 120; // Also retained for rejected fits.
+    double technology_side_halo_um = 130;
+    FringeScaleMode fringe_scale_mode = 140;
+}
+
+message CalibrationSidewallFitResult {
+    enum FitStatus {
+        STATUS_UNSPECIFIED = 0;
+        ACCEPTED = 10;
+        REJECTED = 20;
+    }
+    FitStatus status = 1;
+    optional double coefficient_f = 10; // Positive full-pair numerator; table stores this in aF.
+    optional double separation_offset_um = 20; // Signed, used with max(gap+offset,gap/2).
+    optional double condition_number = 30; // Column-normalized local sensitivity, both sides at a clamp boundary.
+    repeated CalibrationSidewallGapFit gaps = 40;
+    repeated CalibrationSidewallFitSample training_samples = 50;
+    repeated CalibrationSidewallFitSample validation_samples = 60;
+    repeated string diagnostics = 70;
+}
+
+message CalibrationSidewallGapFit {
+    string gap_um = 1;
+    CalibrationPatternRole role = 10; // Gap role, independent of pattern length roles.
+    double distributed_coupling_f_per_um = 20; // Independently fitted length slope at this gap.
+    double predicted_distributed_coupling_f_per_um = 30;
+    double end_correction_f = 40; // Measured at this gap; not predicted from the other gaps.
+    double evaluation_length_um = 50; // Longest sampled length, for the gap error in farads.
+    double distributed_coupling_error_f = 60; // (Predicted slope - measured slope) * evaluation_length_um.
+    double length_fit_condition_number = 70;
+}
+
+message CalibrationSidewallFitSample {
+    string case_id = 1;
+    string gap_um = 10;
+    double length_um = 20;
+    CalibrationPatternRole length_role = 30;
+    CalibrationPatternRole gap_role = 40;
+    double solver_coupling_f = 50;
+    double reverse_solver_coupling_f = 60;
+    double predicted_coupling_f = 70; // Predicted distributed term plus independently measured gap intercept.
+    double residual_f = 80;
+}
+
+message CalibrationSidewallRefinementSensitivity {
+    CalibrationRefinementAxis axis = 1;
+    optional double reference_parameter_value = 10;
+    repeated CalibrationSidewallSensitivityLevel levels = 20;
+    string diagnostic = 30;
+    CalibrationFitRefinementCoverage coverage = 40;
+    repeated string missing_case_ids = 50;
+}
+
+message CalibrationSidewallSensitivityLevel {
+    double parameter_value = 1; // DOMAIN_MARGIN in um; other axes use qualification units.
+    optional double coefficient_f = 10;
+    optional double separation_offset_um = 20;
+    optional double max_abs_training_residual_f = 30;
+    repeated CalibrationLengthSensitivitySample validation_samples = 40;
+    string diagnostic = 50;
+}
