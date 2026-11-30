@@ -39,7 +39,8 @@ def add_qualification_subparser(commands: argparse._SubParsersAction):
     parser = commands.add_parser(
         'qualify', help='Check numerical stabilization of collected calibration matrices',
         description='Check physical matrix diagnostics and independent solver, mesh and domain refinement '
-                    'using saved collections. Write a protobuf JSON qualification report.',
+                    'using saved collections, including explicit native coupling pairs declared in the study. '
+                    'Write a protobuf JSON qualification report.',
         formatter_class=RichHelpFormatter, allow_abbrev=False)
     parser.add_argument('--study', required=True, type=Path, metavar='FILE',
                         help='CalibrationQualificationStudy in protobuf JSON')

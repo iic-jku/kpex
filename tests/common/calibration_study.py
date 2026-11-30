@@ -147,7 +147,8 @@ def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name:
 
 
 def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str, str], List[List[float]]],
-                 adaptive_middle_panels: int = 60):
+                 adaptive_middle_panels: int = 60,
+                 conductor_labels: Tuple[str, ...] = ('g1_B', 'g2_substrate', 'g3_A')):
     executable = Path(sys.executable).resolve()
     identity = SolverIdentity(name='fastercap', version='6.4.0', executable_path=str(executable),
                               executable_sha256=sha256_file(executable), operating_system='test', architecture='test')
@@ -159,7 +160,7 @@ def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str,
         # Fixed -m can adapt a coarser input to a larger final mesh.
         panels = {'mesh-coarse': 90, 'mesh-medium': 60, 'adaptive-coarse': 50,
                   'adaptive-medium': adaptive_middle_panels}.get(variant, 80)
-        names = ['g1_B', 'g2_substrate', 'g3_A']
+        names = list(conductor_labels)
         matrix = matrix_for_case(Path(log).parent.name, variant)
         external = numerical_report(names, matrix, deck)
         external['build']['version'] = 'FasterCap version 6.4.0'
