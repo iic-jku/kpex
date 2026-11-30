@@ -33,10 +33,10 @@ from kpex.calibration.validation import CalibrationError
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
 
 
-def samples(sizes: List[Tuple[float, float]]) -> List[OverlapObservation]:
+def samples(sizes: List[Tuple[float, float]], constant_offset_f: float = -4e-17) -> List[OverlapObservation]:
     return [
         OverlapObservation(f'plate_{index}', TRAINING if index < len(sizes) - 1 else VALIDATION,
-                           width, length, 1e-16 * width * length + 2e-17 * 2 * (width + length) - 4e-17)
+                           width, length, 1e-16 * width * length + 2e-17 * 2 * (width + length) + constant_offset_f)
         for index, (width, length) in enumerate(sizes)
     ]
 
@@ -65,3 +65,16 @@ def test_shape_with_nonfinite_area_is_rejected():
     observations[0] = OverlapObservation('enormous', TRAINING, 1e200, 1e200, 1e-15)
     with pytest.raises(CalibrationError, match='finite fitting range'):
         fit_overlap_rectangles(observations)
+
+
+@pytest.mark.parametrize('constant_offset_f', [-4e-17, 0.0, 4e-17])
+def test_signed_constant_offset_does_not_change_area_or_perimeter(constant_offset_f: float):
+    # Zero separates the two allowed signs of the whole-pattern intercept.
+    # A common shift must not change the area or perimeter coefficients.
+    observations = samples([(2, 4), (2, 8), (4, 4), (4, 8), (3, 6)], constant_offset_f)
+    fitted = fit_overlap_rectangles(observations)
+    assert fitted.area_coupling_f_per_um2 == pytest.approx(1e-16, abs=1e-29)
+    assert fitted.edge_coupling_f_per_um == pytest.approx(2e-17, abs=1e-29)
+    assert fitted.constant_offset_f == pytest.approx(constant_offset_f, abs=1e-29)
+    for observation in observations:
+        assert fitted.predictions_f[observation.case_id] == pytest.approx(observation.coupling_f, abs=1e-29)

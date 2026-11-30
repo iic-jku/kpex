@@ -286,7 +286,7 @@ def test_fit_qualified_overlap(tmp_path: Path, targeted_technology: TechInfo,
                                  else CalibrationOverlapFitResult.ACCEPTED)
     assert report.fit.area_coupling_f_per_um2 == pytest.approx(1e-16, abs=1e-29)
     assert report.fit.edge_coupling_f_per_um == pytest.approx(2e-17, abs=1e-29)
-    assert report.fit.corner_correction_f == pytest.approx(-4e-17, abs=1e-29)
+    assert report.fit.constant_offset_f == pytest.approx(-4e-17, abs=1e-29)
     assert len(report.fit.training_samples) == 4
     holdout, = report.fit.validation_samples
     assert holdout.residual_f == pytest.approx(-holdout_offset_f, abs=1e-29)
@@ -298,7 +298,7 @@ def test_fit_qualified_overlap(tmp_path: Path, targeted_technology: TechInfo,
     assert [level.parameter_value for level in domain.levels] == [2, 4]
     alternate, = mesh.levels[1].validation_samples
     assert alternate.case_id == holdout.case_id
-    # The 0.5 aF common training shift belongs wholly to the corner term.
+    # The 0.5 aF common training shift belongs wholly to the constant offset.
     # A 1.5 aF held-out measurement shift thus decreases the residual by 1 aF.
     assert mesh.levels[1].area_coupling_change_f_per_um2 == pytest.approx(0, abs=1e-29)
     assert mesh.levels[1].max_abs_training_residual_f == pytest.approx(0, abs=1e-29)
@@ -625,7 +625,7 @@ def test_fits_across_technology_revisions(tmp_path: Path, targeted_technology: T
         assert report.fit.status == report.fit.ACCEPTED
         assert report.fit.area_coupling_f_per_um2 == pytest.approx(1e-16, abs=1e-29)
         assert report.fit.edge_coupling_f_per_um == pytest.approx(2e-17, abs=1e-29)
-        assert report.fit.corner_correction_f == pytest.approx(-4e-17, abs=1e-29)
+        assert report.fit.constant_offset_f == pytest.approx(-4e-17, abs=1e-29)
 
 
 @pytest.mark.slow

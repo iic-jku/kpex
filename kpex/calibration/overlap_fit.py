@@ -22,7 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Fit an area term, edge term and signed corner correction to aligned plates."""
+"""Fit an area term, edge term and signed constant offset to aligned plates."""
 
 from dataclasses import dataclass
 import math
@@ -47,7 +47,7 @@ class OverlapObservation:
 class OverlapFit:
     area_coupling_f_per_um2: float
     edge_coupling_f_per_um: float
-    corner_correction_f: float
+    constant_offset_f: float
     condition_number: float
     predictions_f: Dict[str, float]
 
@@ -95,7 +95,7 @@ def fit_overlap_rectangles(observations: List[OverlapObservation]) -> OverlapFit
         raise CalibrationError('Overlap least-squares fit failed') from exc
     condition = float(singular[0] / singular[-1]) if singular[-1] > 0 else math.inf
     if rank != 3 or not math.isfinite(condition) or condition > 1e8:
-        raise CalibrationError(f'Overlap area, edge and corner terms are not identifiable (condition {condition:g})')
+        raise CalibrationError(f'Overlap area, perimeter and constant terms are not identifiable (condition {condition:g})')
     coefficients = tuple(float(value) * target_scale / float(norm) / float(scale)
                          for value, norm, scale in zip(solution, norms, scales))
     if not all(map(math.isfinite, coefficients)):
