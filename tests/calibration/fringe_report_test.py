@@ -52,8 +52,13 @@ from tests.common.vacask import vacask_port_admittance, requires_vacask
 
 
 def study(root: Path, tech: TechInfo, monkeypatch: pytest.MonkeyPatch, *, symmetric: bool = False,
-          variant_error: Optional[str] = None) -> Tuple[CalibrationQualificationStudy, Path]:
+          variant_error: Optional[str] = None, negative_joint_prediction: bool = False
+          ) -> Tuple[CalibrationQualificationStudy, Path]:
     specification = fringe_patterns(symmetric=symmetric)
+    if negative_joint_prediction:
+        for pattern in specification.patterns:
+            if pattern.directional_fringe.lateral_offset_um == '0.8' and pattern.role == VALIDATION:
+                pattern.length_um = '0.1'
     geometries = {item.id: (float(item.width_um), float(item.directional_fringe.receiver_width_um),
                            float(item.directional_fringe.lateral_offset_um), float(item.length_um))
                   for item in specification.patterns}
@@ -61,6 +66,9 @@ def study(root: Path, tech: TechInfo, monkeypatch: pytest.MonkeyPatch, *, symmet
     def matrix(case_id: str, variant: str) -> List[List[float]]:
         width, receiver, offset, length = geometries[case_id]
         coupling = reference_coupling(width, receiver, offset, length)
+        if negative_joint_prediction and offset == 0.8:
+            slope = (coupling - (width + receiver) * 1e-18) / length
+            coupling = 3 * slope * length - 0.2 * slope
         if variant == variant_error and offset == 0.8:
             coupling += 1e-19 * length
         coupling /= 1e-6
@@ -237,3 +245,20 @@ def test_nearly_parallel_edge_weights_are_rejected_by_cli_with_fitted_evidence(
     assert report.fit.reverse_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-8, abs=0.0)
     assert any('parameter response' in text for text in report.fit.diagnostics)
     assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
+
+
+def test_negative_prediction_keeps_both_coefficients_and_report_samples(
+    tmp_path: Path, targeted_technology: TechInfo, monkeypatch: pytest.MonkeyPatch
+):
+    evidence, _ = study(tmp_path, targeted_technology, monkeypatch, negative_joint_prediction=True)
+    code, output, report, _ = fit_study(evidence, tmp_path, 'fringe', 'negative',
+                                       ('--validation-offsets-um', '0.8'))
+    assert code == 1, output
+    assert report.fit.status == report.fit.REJECTED
+    assert report.fit.HasField('edge_coefficient_f_per_um')
+    assert report.fit.HasField('reverse_edge_coefficient_f_per_um')
+    assert report.fit.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-8, abs=0.0)
+    assert len(report.fit.cross_sections) == 4
+    assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
+    assert any(item.predicted_coupling_f < 0 for item in report.fit.validation_samples)
+    assert any('negative predicted capacitance' in text for text in report.fit.diagnostics)

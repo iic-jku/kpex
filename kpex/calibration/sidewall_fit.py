@@ -192,17 +192,19 @@ def fit_sidewall_series(
     if len(grouped) - len(validation_gaps_um) < 3:
         raise CalibrationError('Sidewall fitting needs at least three training gaps and one held-out gap')
     gaps = []
+    diagnostics = []
     for gap, members in sorted(grouped.items()):
         fit = fit_length_series(
             [LengthObservation(item.case_id, item.role, item.length_um, item.coupling_f) for item in members], policy
         )
-        if fit['diagnostics']:
-            raise CalibrationError(f'Length fit at gap {gap:g} um is rejected: ' + ', '.join(fit['diagnostics']))
+        diagnostics.extend(f'Length fit at gap {gap:g} um is rejected: {reason}'
+                           for reason in fit['diagnostics'])
         slope = fit['parameters']['c_infinite_f_per_um']
-        if slope <= 0:
+        if slope <= 0 and gap not in validation_gaps_um:
             raise CalibrationError(f'Length fit at gap {gap:g} um has no positive distributed coupling')
-        if slope * max(item.length_um for item in members) <= budget_f:
-            raise CalibrationError(
+        training_length = max(item.length_um for item in members if item.role == TRAINING)
+        if gap not in validation_gaps_um and slope * training_length <= budget_f:
+            diagnostics.append(
                 f'Sidewall coefficient is not identifiable at gap {gap:g} um: '
                 'distributed coupling is unresolved at the declared fit budget'
             )
@@ -225,7 +227,7 @@ def fit_sidewall_series(
     except (ArithmeticError, np.linalg.LinAlgError, ValueError) as exc:
         raise CalibrationError(f'Sidewall coefficient fit exceeds the stable numeric range: {exc}') from exc
     predictions: Dict[str, float] = {}
-    diagnostics = list(sensitivity_diagnostics)
+    diagnostics.extend(sensitivity_diagnostics)
     for gap in gaps:
         slope = coefficient / sidewall_separation(gap.gap_um, offset)
         difference = (slope - gap.distributed_coupling_f_per_um) * gap.evaluation_length_um
@@ -238,8 +240,10 @@ def fit_sidewall_series(
             )
         for item in grouped[gap.gap_um]:
             value = slope * item.length_um + gap.end_correction_f
-            if not math.isfinite(value) or value < 0:
-                raise CalibrationError('Sidewall prediction is outside the nonnegative finite range')
+            if not math.isfinite(value):
+                raise CalibrationError('Sidewall prediction is outside the finite range')
+            if value < 0:
+                diagnostics.append(f"Case '{item.case_id}' has a negative predicted capacitance")
             predictions[item.case_id] = value
             if abs(value - item.coupling_f) > budget_f:
                 diagnostics.append(f"Case '{item.case_id}' residual exceeds the declared budget {budget_f:.6g} F")
