@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 from pathlib import Path, PurePosixPath
@@ -43,6 +44,8 @@ from kpex_protobuf.kpex.fastercap import calibration_pb2 as _fastercap_schema
 
 MessageType = TypeVar('MessageType', bound=Message)
 MAX_JSON_BYTES = 16 * 1024 * 1024
+_WINDOWS_ERROR_INVALID_FUNCTION = 1
+_WINDOWS_ERROR_NOT_SUPPORTED = 50
 
 
 def read_message(path: Path, message: MessageType) -> MessageType:
@@ -58,22 +61,39 @@ def read_message(path: Path, message: MessageType) -> MessageType:
         raise CalibrationError(f"Cannot read protobuf artifact '{path}': {exc}") from exc
 
 
+def _write_exclusive(path: Path, data: bytes):
+    with path.open('xb') as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
 def write_message(path: Path, message: Message, *, replace: bool = False) -> Path:
     data = (MessageToJson(message, preserving_proto_field_name=True, sort_keys=True,
                          ensure_ascii=False, always_print_fields_with_no_presence=True) + '\n').encode('utf-8')
     temporary = path.with_name(path.name + '.' + uuid4().hex + '.tmp')
     try:
-        with temporary.open('xb') as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
+        _write_exclusive(temporary, data)
         if replace:
             if path.is_symlink():
                 raise CalibrationError(f"Checkpoint '{path}' must not be a symlink")
             os.replace(temporary, path)
         else:
             # A hard link creates the name exclusively; never overwrite existing evidence.
-            os.link(temporary, path)
+            try:
+                os.link(temporary, path)
+            except OSError as exc:
+                # CPython maps these Win32 errors to EINVAL; ordinary invalid
+                # arguments must still fail (CPython PC/errmap.h).
+                unsupported_windows = getattr(exc, 'winerror', None) in (
+                    _WINDOWS_ERROR_INVALID_FUNCTION, _WINDOWS_ERROR_NOT_SUPPORTED)
+                if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP) and not unsupported_windows:
+                    raise
+                # exFAT/FAT and some shares cannot publish through a hard link.
+                # Exclusive creation still protects existing evidence, including
+                # a name created concurrently. Publication is not atomic here:
+                # interruption may leave an incomplete file; never retry over it.
+                _write_exclusive(path, data)
         return path
     except OSError as exc:
         raise CalibrationError(f"Cannot write protobuf artifact '{path}': {exc}") from exc
