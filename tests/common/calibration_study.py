@@ -43,6 +43,7 @@ from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport
 from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import CalibrationSidewallFitReport
+from kpex_protobuf.kpex.calibration.fringe_fit_pb2 import CalibrationFringeFitReport
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport, CalibrationOverlapFitResult
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationReport, CalibrationQualificationStudy, CalibrationRefinementAxis as Axis,
@@ -125,7 +126,7 @@ def append_study(combined: CalibrationQualificationStudy, study: CalibrationQual
 
 def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name: str,
               extra_args: Tuple[str, ...] = ()
-              ) -> Tuple[int, str, Optional[Union[CalibrationLengthFitReport, CalibrationOverlapFitReport, CalibrationSidewallFitReport]],
+              ) -> Tuple[int, str, Optional[Union[CalibrationLengthFitReport, CalibrationOverlapFitReport, CalibrationSidewallFitReport, CalibrationFringeFitReport]],
                          CalibrationQualificationReport]:
     """Write and qualify a study with collections relative to ``root``, then run the requested coefficient-fit command.
 
@@ -141,7 +142,7 @@ def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name:
     ])
     report_path = output_dir / f'fit-{kind}.pb.json'
     schema = {'length': CalibrationLengthFitReport, 'overlap': CalibrationOverlapFitReport,
-              'sidewall': CalibrationSidewallFitReport}[kind]
+              'sidewall': CalibrationSidewallFitReport, 'fringe': CalibrationFringeFitReport}[kind]
     report = read_message(report_path, schema()) if report_path.exists() else None
     return code, output, report, qualification.report
 

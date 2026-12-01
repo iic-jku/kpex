@@ -24,6 +24,7 @@
 """Qualification evidence shared by the capacitance fitters."""
 
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import math
 from pathlib import Path
@@ -46,6 +47,24 @@ if TYPE_CHECKING:
     from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
     from google.protobuf.message import Message
     from kpex_protobuf.kpex.pex25d.pex25d_units_pb2 import Units
+
+
+def validation_coordinates(values: Sequence[str], label: str, *, positive: bool = False) -> Tuple[Fraction, ...]:
+    """Parse exact physical holdouts before reading potentially expensive evidence."""
+    try:
+        decimals = [Decimal(value) for value in values]
+        if not decimals or any(not value.is_finite() or (positive and value <= 0)
+                               or abs(value.as_tuple().exponent) > 308 for value in decimals):
+            raise ValueError('outside finite range')
+        exact = tuple(Fraction(value) for value in decimals)
+        floating = [float(value) for value in exact]
+        if (any(not math.isfinite(value) or (positive and value <= 0) for value in floating)
+                or len(set(floating)) != len(exact)):
+            raise ValueError('duplicate values or outside distinct floating-point range')
+        return tuple(sorted(exact))
+    except (InvalidOperation, ValueError, OverflowError) as exc:
+        sign = 'positive ' if positive else ''
+        raise CalibrationError(f'{label} must be distinct finite {sign}decimals in micrometers') from exc
 
 
 def micrometers(grid_count: Union[int, Fraction], units: 'Units') -> Fraction:

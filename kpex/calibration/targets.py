@@ -131,8 +131,10 @@ def validate_case_targets(case: CalibrationPatternCase, targets: Tuple[Calibrati
             case CalibrationTargetKind.SIDEWALL:
                 matches = case.family == CalibrationPatternFamily.PARALLEL_WIRES and profiles[0] == case.layers[0]
             case CalibrationTargetKind.SIDEOVERLAP:
-                matches = ((case.family == CalibrationPatternFamily.DIRECTIONAL_FRINGE and profiles == case.layers)
-                           or (case.family == CalibrationPatternFamily.PARALLEL_PLATES and set(profiles) == set(case.layers)))
+                # Both ordered rows can contribute to one measured A-B coupling.
+                matches = (case.family in (CalibrationPatternFamily.DIRECTIONAL_FRINGE,
+                                           CalibrationPatternFamily.PARALLEL_PLATES)
+                           and set(profiles) == set(case.layers))
             case _:
                 raise NotImplementedError(f'Pattern binding for target kind {target.kind} is not implemented')
         if not matches:
