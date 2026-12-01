@@ -148,12 +148,28 @@ def test_zero_signal_and_large_budget_cannot_certify_coefficients():
     assert any('unresolved' in text for text in fit.diagnostics)
 
 
-@pytest.mark.parametrize('offset', [7.0, 7.001, 8.0, 8.001])
-def test_fitting_rejects_halo_truncation(offset: float):
-    data = observations()
-    data[0] = replace(data[0], geometry=FringeGeometry(1, 2, offset))
-    with pytest.raises(CalibrationError, match='strictly inside the side halo'):
-        fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-17)
+@pytest.mark.parametrize('width,receiver', [(1.0, 2.0), (2.0, 1.0)])
+@pytest.mark.parametrize('side', ['right', 'left'])
+@pytest.mark.parametrize('where', ['inside', 'at', 'outside'])
+def test_fitting_halo_boundary_in_both_width_orders(width: float, receiver: float, side: str, where: str):
+    # Both source edges must see their entire receiving strips. For a right-hand
+    # receiver the limiting offset is halo-max(widths); on the left it is
+    # -halo-min(widths). One grid step inside must remain usable for fitting.
+    boundary = 8 - max(width, receiver) if side == 'right' else -8 - min(width, receiver)
+    step = {'inside': -0.001, 'at': 0.0, 'outside': 0.001}[where]
+    offset = boundary + (step if side == 'right' else -step)
+    geometry = FringeGeometry(width, receiver, offset)
+    data = [replace(item, geometry=geometry,
+                    coupling_f=reference_coupling(width, receiver, offset, item.length_um))
+            if item.case_id.startswith('section0_') else item for item in observations()]
+    if where == 'inside':
+        fit = fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-20)
+        assert not fit.diagnostics
+        assert fit.edge_coefficient_f_per_um == approx(40e-18, rel=1e-10)
+        assert fit.reverse_edge_coefficient_f_per_um == approx(70e-18, rel=1e-10)
+    else:
+        with pytest.raises(CalibrationError, match='strictly inside the side halo'):
+            fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-20)
 
 
 @pytest.mark.parametrize('budget', [0, -1, math.nan, math.inf])

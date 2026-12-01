@@ -28,14 +28,16 @@ from dataclasses import replace
 import math
 from pathlib import Path
 import shutil
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Set, Tuple
 
 import numpy as np
 import pytest
 
+from kpex.calibration import qualification
 from kpex.calibration.artifacts import read_message, sha256_file, write_message
 from kpex.calibration.fit_evidence import read_verified_qualification
 from kpex.calibration.qualification import _tracked_entries, evaluate_qualification, qualify_study
+from kpex.calibration.qualification_evidence import QualificationMeasurement, QualificationRun
 from kpex.calibration.validation import CalibrationError
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
@@ -187,23 +189,37 @@ def test_pair_selection_preserves_direction_and_named_order(
     assert entries['A', 'A'] == pytest.approx(7e-15, abs=1e-29)
 
 
-@pytest.mark.parametrize('coupling_f', [0, math.nextafter(2e-18, 0), 2e-18, math.nextafter(2e-18, math.inf)])
+@pytest.mark.parametrize('forward,reverse,unresolved', [
+    (0.0, 0.0, {('A', 'substrate'), ('substrate', 'A')}),
+    (math.nextafter(2e-18, 0), math.nextafter(2e-18, 0), {('A', 'substrate'), ('substrate', 'A')}),
+    (2e-18, 2e-18, {('A', 'substrate'), ('substrate', 'A')}),
+    (math.nextafter(2e-18, math.inf), math.nextafter(2e-18, math.inf), set()),
+    (2e-18, math.nextafter(2e-18, math.inf), {('A', 'substrate')}),
+    (math.nextafter(2e-18, math.inf), 2e-18, {('substrate', 'A')}),
+])
 def test_substrate_resolution_is_reported_in_both_directions(
-        tmp_path: Path, tech_info: TechInfo, substrate_patterns: Dict[str, Any],
-        monkeypatch: pytest.MonkeyPatch, coupling_f: float):
-    coupling = coupling_f / 1e-6
-    mock_solver(monkeypatch, lambda case, variant: [[6e-9, -coupling], [-coupling, 7e-9]],
-                conductor_labels=('g1_substrate', 'g2_A'))
-    study, _ = make_study(tmp_path, tech_info, substrate_patterns, fake=True)
+        substrate_study: Tuple[CalibrationQualificationStudy, Path], tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch, forward: float, reverse: float, unresolved: Set[Tuple[str, str]]):
+    study, _ = substrate_study
     _select_substrate(study)
+    original = qualification.read_measurement
+
+    def exact_si_measurement(run: QualificationRun, case_id: str) -> QualificationMeasurement:
+        measurement = original(run, case_id)
+        # Exercise the qualifier with exact SI inputs. A divide/multiply by the
+        # solver's output scale can round an adjacent float onto the boundary.
+        native = measurement.record.native_matrix
+        native.index_convention = Matrix.CHARGE_ROWS
+        native.rows[0].values[1] = -reverse  # substrate charge, A excitation
+        native.rows[1].values[0] = -forward
+        return measurement
+
+    monkeypatch.setattr(qualification, 'read_measurement', exact_si_measurement)
     path = write_message(tmp_path / 'resolution.pb.json', study)
     case = qualify_study(path, tmp_path / 'qualified').report.cases[0]
     assert case.status == Status.STABILIZED  # Stable is distinct from resolved.
-    unresolved = {(entry.charge_conductor_id, entry.excitation_conductor_id) for entry in case.unresolved_entries}
-    # Compare against the SI value actually collected after the source-unit conversion.
-    observed = abs(case.reference_native_matrix.rows[0].values[1])
-    expected = {('A', 'substrate'), ('substrate', 'A')} if observed <= 2e-18 else set()
-    assert unresolved == expected
+    assert {(entry.charge_conductor_id, entry.excitation_conductor_id)
+            for entry in case.unresolved_entries} == unresolved
 
 
 def test_reverse_direction_also_needs_stable_refinement(
@@ -247,7 +263,7 @@ def test_substrate_qualification_matches_independent_circuit(
     # Backend excitation-major rows: substrate first, then A.
     np.testing.assert_allclose(capacitance[:, 0, 1], native.rows[0].values[1], rtol=5e-6, atol=1e-24)
     np.testing.assert_allclose(capacitance[:, 1, 0], native.rows[1].values[0], rtol=5e-6, atol=1e-24)
-    np.testing.assert_allclose(capacitance[:, 0, 0], 7e-15, rtol=5e-6, atol=1e-24)
+    np.testing.assert_allclose(capacitance[:, 0, 0], case.reference_matrix.rows[0].values[0], rtol=5e-6, atol=1e-24)
     assert not np.isclose(-capacitance[0, 0, 1], capacitance[0, 0, 0], rtol=0.1, atol=1e-24)
 
 
