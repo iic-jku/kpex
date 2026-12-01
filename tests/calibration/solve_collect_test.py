@@ -24,6 +24,7 @@
 
 """Run lifecycle, reproducible evidence and schema boundaries."""
 
+import errno
 import json
 import math
 from pathlib import Path
@@ -84,7 +85,12 @@ def test_preparation_is_validated_against_geometry(preparation: Path):
     assert len(validated_scenes(prepared)) == 2
 
 
-def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable, tmp_path: Path):
+@pytest.mark.parametrize('hardlinks', [True, False])
+def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable, tmp_path: Path,
+                                       monkeypatch: pytest.MonkeyPatch, hardlinks: bool):
+    if not hardlinks:
+        monkeypatch.setattr('kpex.calibration.artifacts.os.link',
+                            mock.Mock(side_effect=OSError(errno.ENOTSUP, 'hard links not supported')))
     result = solve_calibration(preparation, tmp_path / 'runs')
     assert result.successful_cases == 2
     assert set(result.written_paths) == {p for p in (tmp_path / 'runs').rglob('*') if p.is_file()}
