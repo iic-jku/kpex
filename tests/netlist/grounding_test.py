@@ -37,6 +37,7 @@ from kpex.netlist.coupling import CouplingPolicyError
 from kpex.netlist.netlist_cli import NetlistCLI
 from kpex.netlist.netlist_grounding import GroundingOptions, ground_spice_netlist
 from kpex.netlist.spice_rc_netlist import SpiceRCNetlist
+from tests.common.numeric_assertions import approx
 from tests.common.cli_runner import assert_netlist_cli_loads_neither_klayout_nor_protobuf, run_cli
 from tests.common.rc_networks import scope_named
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
@@ -108,7 +109,7 @@ def test_retained_terminal_or_global_keeps_its_conductor(tmp_path: Path, boundar
     _, grounded = transform(tmp_path, source)
     expected = 4e-15 + (1e-12 if boundary.startswith('Cintent') else 0)
     assert capacitors(grounded)[('A', 'G')] == 2e-15
-    assert capacitors(grounded)[('F', 'G')] == pytest.approx(expected, rel=1e-14)
+    assert capacitors(grounded)[('F', 'G')] == approx(expected, rel=1e-14)
 
 
 def test_keep_and_case_folding_do_not_change_node_spelling(tmp_path: Path):

@@ -33,6 +33,7 @@ import pytest
 from kpex.calibration.sidewall_fit import SidewallObservation, fit_sidewall_series
 from kpex.calibration.validation import CalibrationError
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
+from tests.common.numeric_assertions import approx
 
 
 def observations(
@@ -60,7 +61,7 @@ def observations(
 def test_recovers_full_pair_coefficient_and_signed_offset(offset: float):
     fit = fit_sidewall_series(observations(offset), [1.2], 1e-20)
     assert not fit.diagnostics
-    assert fit.coefficient_f == pytest.approx(3e-17, rel=2e-7)
+    assert fit.coefficient_f == approx(3e-17, rel=2e-7)
     assert fit.separation_offset_um == pytest.approx(offset, abs=2e-8)
     assert all(value > 0 for value in fit.predictions_f.values())
 

@@ -38,15 +38,9 @@ import textwrap
 from typing import *
 
 import numpy as np
-import pytest
 
 from kpex.netlist.rc_network import RCNetwork
 from kpex.netlist.spice_rc_netlist import SpiceRCNetlist, SpiceScope
-
-
-def approx(expected: Any, rel: float = 1e-14) -> Any:
-    """pytest.approx without its absolute tolerance of 1e-12, which would accept any femtofarad"""
-    return pytest.approx(expected, rel=rel, abs=0.0)
 
 
 # ------------------------------------------------------------------------------------------ builders

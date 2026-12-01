@@ -42,6 +42,7 @@ from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.fringe_fit_pb2 import CalibrationFringeFitReport
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy, CalibrationRefinementAxis as Axis
 from kpex_protobuf.kpex.calibration.patterns_pb2 import VALIDATION
+from tests.common.numeric_assertions import approx
 from tests.common.calibration_fringe import fringe_patterns, reference_coupling
 from tests.common.calibration_study import make_study, mock_solver, fit_study, assert_circuit_coupling
 from tests.common.cli_runner import run_cli
@@ -80,16 +81,16 @@ def test_verified_fringe_cli_and_refinements(tmp_path: Path, targeted_technology
     assert report.validation_offsets_um == ['0.8']
     assert len(report.case_technologies) == 16
     assert (report.edge_target.id, report.reverse_edge_target.id, report.overlap_target.id) == ('up', 'down', 'overlap')
-    assert report.overlap_coefficient_f_per_um2 == pytest.approx(3e-18)
-    assert report.fit.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-12)
-    assert report.fit.reverse_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-12)
+    assert report.overlap_coefficient_f_per_um2 == approx(3e-18, rel=1e-6)
+    assert report.fit.edge_coefficient_f_per_um == approx(40e-18, rel=1e-12)
+    assert report.fit.reverse_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
     assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
     assert len(report.fit.cross_sections) == 4
     assert len(report.refinement_sensitivity) == 4
     for sensitivity in report.refinement_sensitivity:
         for level in sensitivity.levels:
-            assert level.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-12)
-            assert level.reverse_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-12)
+            assert level.edge_coefficient_f_per_um == approx(40e-18, rel=1e-12)
+            assert level.reverse_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
     assert read_message(tmp_path / 'fringe-fit/fit-fringe.pb.json', CalibrationFringeFitReport()) == report
 
 

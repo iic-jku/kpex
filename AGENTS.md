@@ -173,6 +173,10 @@
   `--threads-per-job 1`. Keep sampled RSS and a wall-clock deadline as additional
   safeguards. Preserve the resource log and any result stopped by a limit.
 - No loosened tolerances or re-baselined numbers without a physical explanation.
+- For relative comparisons of capacitances in farads, use `tests.common.numeric_assertions.approx`.
+  Never rely on the default absolute tolerance of `pytest.approx`: it is 1e-12 in the
+  compared units and can accept missing or halved capacitances. If an absolute error
+  budget is needed, specify it explicitly in the same units and justify its value.
 - Subprocess tests put the child's stderr in the assertion message.
 
 ## Git

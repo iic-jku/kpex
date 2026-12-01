@@ -35,8 +35,8 @@ import pytest
 
 from kpex.netlist.rc_reduction import ReductionOptions, reduce_network
 from kpex.netlist.spice_rc_netlist import NetlistReadError, SpiceRCNetlist
+from tests.common.numeric_assertions import approx
 from tests.common.rc_networks import (
-    approx,
     protected_names,
     scope_named,
     value_of,

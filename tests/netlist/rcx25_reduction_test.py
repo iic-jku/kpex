@@ -46,9 +46,9 @@ from kpex.netlist.spice_rc_netlist import SpiceRCNetlist
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.run_result import FileKind
 from kpex.pex25d.diagnostics import ExitCode
+from tests.common.numeric_assertions import approx
 from tests.common.cli_runner import run_cli
 from tests.common.rc_networks import (
-    approx,
     capacitance_by_component_pair,
     port_admittance,
     protected_names,

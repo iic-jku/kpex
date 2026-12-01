@@ -47,6 +47,7 @@ from kpex.calibration.validation import CalibrationError
 from kpex.fastercap.fastercap_runner import FasterCapRunResult
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, CalibrationCaseResult
+from tests.common.numeric_assertions import approx
 
 pytestmark = allure.parent_suite('Unit Tests')
 
@@ -90,7 +91,7 @@ def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable
     collection = read_message(result.collection_path, CalibrationCollection())
     assert collection.execution_complete
     assert list(collection.cases[0].measured_matrix.conductor_ids) == ['A', 'B']
-    assert list(collection.cases[0].measured_matrix.rows[0].values) == pytest.approx([7e-15, -1e-15])
+    assert list(collection.cases[0].measured_matrix.rows[0].values) == approx([7e-15, -1e-15], rel=1e-6)
     assert statistics_message(collection.cases[0].solver_statistics).refined_panels == 123
     with mock.patch('subprocess.Popen', side_effect=AssertionError('collection must never execute')):
         again = collect_calibration(result.manifest_path, tmp_path / 'again')
