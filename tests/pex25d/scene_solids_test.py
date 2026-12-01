@@ -328,3 +328,55 @@ def test_prisms_of_a_solid_have_volume_and_do_not_overlap(films: str):
             for second in solid.prisms[i + 1:]:
                 if first.zlow < second.zhigh and second.zlow < first.zhigh:
                     assert (first.region & second.region).is_empty(), solid.name
+
+
+@allure.parent_suite("Unit Tests")
+def test_field_with_zero_width_and_zero_margin_is_rejected():
+    scene = resolve(STACK)
+    scene.domain.geometry_bounds.upper_right.x = scene.domain.geometry_bounds.lower_left.x
+    with pytest.raises(ExportError, match='export field .* has no area'):
+        scene_solids(scene, field_margin_um=0)
+
+
+@allure.parent_suite("Unit Tests")
+def test_conductor_on_undeclared_layer_is_rejected():
+    scene = resolve(STACK)
+    scene.conductors[0].regions[0].layer = 'missing'
+    with pytest.raises(ExportError, match="Conductor 'A'.*'missing'.*does not declare"):
+        scene_solids(scene, field_margin_um=0)
+
+
+@allure.parent_suite("Unit Tests")
+def test_unknown_domain_origin_is_rejected():
+    scene = resolve(STACK)
+    scene.domain.origin = 123456
+    with pytest.raises(ExportError, match='unknown origin 123456'):
+        scene_solids(scene, field_margin_um=0)
+
+
+@allure.parent_suite("Unit Tests")
+@pytest.mark.parametrize('wrapped', [False, True])
+def test_unknown_dielectric_kind_is_rejected_directly_and_through_wraps(wrapped: bool):
+    scene = resolve(STACK + film('inner', 'met1', 0.1, 0.1, 0.1)
+                    + film('outer', 'inner', 0.1, 0.1, 0.2))
+    inner = next(item for item in scene.dielectrics if item.name == 'inner')
+    inner.kind = 123456
+    if wrapped:
+        # A caller can pass a mutated resolved protobuf. Put the referencing
+        # film first to exercise lookup of an invalid wrapped material.
+        ordered = sorted(scene.dielectrics, key=lambda item: item.name != 'outer')
+        del scene.dielectrics[:]
+        scene.dielectrics.extend(ordered)
+    with pytest.raises(ExportError, match=r"Dielectric 'inner' has no supported kind \(123456\)"):
+        scene_solids(scene, field_margin_um=0)
+
+
+@allure.parent_suite("Unit Tests")
+def test_mutated_resolved_scene_with_cyclic_wraps_is_rejected():
+    # Parsing rejects a cycle before export; this helper also accepts resolved
+    # messages directly, so its defensive check must reject a later mutation.
+    scene = resolve(STACK + film('inner', 'met1', 0.1, 0.1, 0.1)
+                    + film('outer', 'inner', 0.1, 0.1, 0.2))
+    next(item for item in scene.dielectrics if item.name == 'inner').wraps = 'outer'
+    with pytest.raises(ExportError, match="WRAPS chain through 'inner' is cyclic"):
+        scene_solids(scene, field_margin_um=0)

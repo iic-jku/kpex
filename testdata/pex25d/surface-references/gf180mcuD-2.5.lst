@@ -1,0 +1,30 @@
+* k_void=1
+D FasterCap_Input_1_outside=fox_inside=nit.geo 4 7 0 0 0 0 0 0
+D FasterCap_Input_2_outside=nit_inside=ild.geo 7 4 0 0 0 0 0 0
+D FasterCap_Input_3_outside=ild_inside=imd1.geo 4 4 0 0 0 0 0 0
+D FasterCap_Input_4_outside=imd1_inside=imd2.geo 4 4 0 0 0 0 0 0
+D FasterCap_Input_5_outside=imd2_inside=imd3.geo 4 4 0 0 0 0 0 0
+D FasterCap_Input_6_outside=imd3_inside=imd4.geo 4 4 0 0 0 0 0 0
+D FasterCap_Input_7_outside=imd4_inside=imd4b.geo 4 4 0 0 0 0 0 0
+D FasterCap_Input_8_outside=imd4b_inside=pass.geo 4 4 0 0 0 0 0 0
+D FasterCap_Input_9_outside=pass_inside=sin.geo 4 7 0 0 0 0 0 0
+D FasterCap_Input_10_outside=sin_inside=(void).geo 7 1 0 0 0 0 0 0
+D FasterCap_Input_11_outside=(void)_inside=fox.geo 1 4 0 0 0 0 0 0
+D FasterCap_Input_12_outside=(void)_inside=nit.geo 1 7 0 0 0 0 0 0
+D FasterCap_Input_13_outside=(void)_inside=ild.geo 1 4 0 0 0 0 0 0
+D FasterCap_Input_14_outside=(void)_inside=imd1.geo 1 4 0 0 0 0 0 0
+D FasterCap_Input_15_outside=(void)_inside=imd2.geo 1 4 0 0 0 0 0 0
+D FasterCap_Input_16_outside=(void)_inside=imd3.geo 1 4 0 0 0 0 0 0
+D FasterCap_Input_17_outside=(void)_inside=imd4.geo 1 4 0 0 0 0 0 0
+D FasterCap_Input_18_outside=(void)_inside=imd4b.geo 1 4 0 0 0 0 0 0
+D FasterCap_Input_19_outside=(void)_inside=pass.geo 1 4 0 0 0 0 0 0
+C FasterCap_Input_20_outside=(void)_net=sub.geo  1  0 0 0 +
+C FasterCap_Input_21_outside=fox_net=sub.geo  4  0 0 0
+C FasterCap_Input_22_outside=fox_net=wire0.geo  4  0 0 0 +
+C FasterCap_Input_23_outside=nit_net=wire0.geo  7  0 0 0
+C FasterCap_Input_24_outside=ild_net=wire1.geo  4  0 0 0 +
+C FasterCap_Input_25_outside=imd1_net=wire1.geo  4  0 0 0
+C FasterCap_Input_26_outside=imd1_net=wire2.geo  4  0 0 0 +
+C FasterCap_Input_27_outside=imd2_net=wire2.geo  4  0 0 0
+C FasterCap_Input_28_outside=imd2_net=wire3.geo  4  0 0 0 +
+C FasterCap_Input_29_outside=imd3_net=wire3.geo  4  0 0 0

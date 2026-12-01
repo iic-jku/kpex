@@ -1,0 +1,34 @@
+* k_void=1
+D FasterCap_Input_1_outside=fox_inside=nitride.geo 3.95 6.5 0 0 0 0 0 0
+D FasterCap_Input_2_outside=nitride_inside=ild0.geo 6.5 4.1 0 0 0 0 0 0
+D FasterCap_Input_3_outside=ild0_inside=ild1.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_4_outside=ild1_inside=ild2.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_5_outside=ild2_inside=ild3.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_6_outside=ild3_inside=ild4.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_7_outside=ild4_inside=ildtm1b.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_8_outside=ildtm1b_inside=ildtm1c.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_9_outside=ildtm1c_inside=ildtm2.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_10_outside=ildtm2_inside=pass1.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_11_outside=pass1_inside=pass2.geo 4.1 6.6 0 0 0 0 0 0
+D FasterCap_Input_12_outside=pass2_inside=(void).geo 6.6 1 0 0 0 0 0 0
+D FasterCap_Input_13_outside=(void)_inside=fox.geo 1 3.95 0 0 0 0 0 0
+D FasterCap_Input_14_outside=(void)_inside=nitride.geo 1 6.5 0 0 0 0 0 0
+D FasterCap_Input_15_outside=(void)_inside=ild0.geo 1 4.1 0 0 0 0 0 0
+D FasterCap_Input_16_outside=(void)_inside=ild1.geo 1 4.1 0 0 0 0 0 0
+D FasterCap_Input_17_outside=(void)_inside=ild2.geo 1 4.1 0 0 0 0 0 0
+D FasterCap_Input_18_outside=(void)_inside=ild3.geo 1 4.1 0 0 0 0 0 0
+D FasterCap_Input_19_outside=(void)_inside=ild4.geo 1 4.1 0 0 0 0 0 0
+D FasterCap_Input_20_outside=(void)_inside=ildtm1b.geo 1 4.1 0 0 0 0 0 0
+D FasterCap_Input_21_outside=(void)_inside=ildtm1c.geo 1 4.1 0 0 0 0 0 0
+D FasterCap_Input_22_outside=(void)_inside=ildtm2.geo 1 4.1 0 0 0 0 0 0
+D FasterCap_Input_23_outside=(void)_inside=pass1.geo 1 4.1 0 0 0 0 0 0
+C FasterCap_Input_24_outside=(void)_net=sub.geo  1  0 0 0 +
+C FasterCap_Input_25_outside=fox_net=sub.geo  3.95  0 0 0
+C FasterCap_Input_26_outside=fox_net=wire0.geo  3.95  0 0 0 +
+C FasterCap_Input_27_outside=nitride_net=wire0.geo  6.5  0 0 0
+C FasterCap_Input_28_outside=ild0_net=wire1.geo  4.1  0 0 0 +
+C FasterCap_Input_29_outside=ild1_net=wire1.geo  4.1  0 0 0
+C FasterCap_Input_30_outside=ild1_net=wire2.geo  4.1  0 0 0 +
+C FasterCap_Input_31_outside=ild2_net=wire2.geo  4.1  0 0 0
+C FasterCap_Input_32_outside=ild2_net=wire3.geo  4.1  0 0 0 +
+C FasterCap_Input_33_outside=ild3_net=wire3.geo  4.1  0 0 0
