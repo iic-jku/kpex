@@ -31,7 +31,7 @@ from typing import Dict, List, Sequence, Tuple
 import numpy as np
 
 from .artifacts import read_message, sha256_file, validate_output_directory, verify_artifacts, write_message
-from .qualification_evidence import QualificationMeasurement, read_collection, read_measurement
+from .qualification_evidence import QualificationMeasurement, QualificationRun, read_collection, read_measurement
 from .validation import CalibrationError, validate_identifier
 from .backend import calibration_backend
 from ..version import __version__
@@ -142,12 +142,16 @@ def _tracked_entries(measurement: QualificationMeasurement, pairs: Sequence[Cali
                for j, excitation in enumerate(matrix.conductor_ids)}
     if pairs:
         native = measurement.record.native_matrix
-        native_values = charge_rows(native)
         positions = {name: index for index, name in enumerate(native.conductor_ids)}
         for pair in pairs:
             first, second = pair.first_conductor_id, pair.second_conductor_id
             if first not in positions or second not in positions:
-                raise CalibrationError(f"Native matrix lacks requested coupling {first} / {second}")
+                available = ', '.join(sorted(positions)) or '(none)'
+                raise CalibrationError(f"Case '{measurement.pattern.id}': native matrix lacks requested coupling "
+                                       f"{first} / {second}; valid IDs: {available}")
+        native_values = charge_rows(native)
+        for pair in pairs:
+            first, second = pair.first_conductor_id, pair.second_conductor_id
             for charge, excitation in ((first, second), (second, first)):
                 entries[charge, excitation] = float(native_values[positions[charge], positions[excitation]])
     return entries
@@ -169,6 +173,7 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
     rejected = False
     missing_matrix = False
     physical_messages = []
+    entries = []
     for name, measurement in zip(spec.collection_ids, levels):
         controls = backend.refinement_controls(measurement, spec.axis)
         level = result.levels.add(collection_id=name, parameter_value=controls.parameter_value)
@@ -191,6 +196,13 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
             result.diagnostics.append(f'{name}: fixed numerical controls changed or automatic refinement is active')
         diagnostics, errors = _physical(measurement, tolerance)
         level.matrix_diagnostics.extend(diagnostics)
+        if record.status == CalibrationCaseResult.COLLECTED:
+            try:
+                entries.append(_tracked_entries(measurement, pairs))
+            except CalibrationError as exc:
+                missing_matrix = True
+                if str(exc) not in errors:
+                    errors.append(str(exc))
         if errors:
             rejected |= record.status != CalibrationCaseResult.INCOMPLETE
             missing_matrix |= not diagnostics
@@ -205,8 +217,8 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
         return result
 
     # Name-based alignment also handles different native orders and row conventions.
-    entries = [_tracked_entries(measurement, pairs) for measurement in levels]
-    order = list(_tracked_entries(target, pairs))
+    # Study validation requires the reference to be the final level.
+    order = list(entries[-1])
     matrices = [np.array([values[key] for key in order]) for values in entries]
     budgets = np.maximum(tolerance.absolute_floor_f, tolerance.relative_tolerance * np.abs(matrices[-1]))
     for index, (previous, current) in enumerate(zip(matrices, matrices[1:])):
@@ -269,29 +281,50 @@ def _validated_study(study: CalibrationQualificationStudy):
             axes.add(refinement.axis)
 
 
+def _case_collection_ids(spec: CalibrationQualificationCaseStudy) -> List[str]:
+    return list(dict.fromkeys([spec.reference_collection_id,
+                               *(name for group in spec.refinements for name in group.collection_ids)]))
+
+
+def _validate_case_selections(study: CalibrationQualificationStudy, runs: Dict[str, QualificationRun]):
+    patterns = {name: {case.id: case for case in run.preparation.cases} for name, run in runs.items()}
+    for case in study.cases:
+        for name in _case_collection_ids(case):
+            pattern = patterns[name].get(case.case_id)
+            if pattern is None:
+                raise CalibrationError(f"Collection '{name}' does not contain case '{case.case_id}'; "
+                                       f"valid case IDs: {', '.join(sorted(patterns[name]))}")
+            available = {*pattern.measurement.conductor_order, pattern.measurement.reference.profile}
+            for pair in case.coupling_pairs:
+                for conductor in (pair.first_conductor_id, pair.second_conductor_id):
+                    if conductor not in available:
+                        raise CalibrationError(f"Case '{case.case_id}', collection '{name}': unknown coupling "
+                                               f"conductor '{conductor}'; valid IDs: {', '.join(sorted(available))}")
+
+
 def _qualify_case(spec: CalibrationQualificationCaseStudy, measurements: Dict[str, QualificationMeasurement],
                   tolerance: CalibrationQualificationTolerance) -> CalibrationQualificationCaseResult:
     reference = measurements[spec.reference_collection_id]
     result = CalibrationQualificationCaseResult(case_id=spec.case_id, pattern=reference.pattern,
                                                 technology=reference.run.preparation.technology,
                                                 units=reference.run.preparation.units)
-    available = {*reference.pattern.measurement.conductor_order, reference.pattern.measurement.reference.profile}
-    for pair in spec.coupling_pairs:
-        for name in (pair.first_conductor_id, pair.second_conductor_id):
-            if name not in available:
-                raise CalibrationError(f"Case '{spec.case_id}': unknown coupling conductor '{name}'; "
-                                       f"valid IDs: {', '.join(sorted(available))}")
     diagnostics, errors = _physical(reference, tolerance)
     result.reference_diagnostics.extend(diagnostics)
-    result.diagnostics.extend(errors)
     if reference.record.status == CalibrationCaseResult.COLLECTED:
         matrix = reference.record.measured_matrix
         result.reference_matrix.CopyFrom(matrix)
         if spec.coupling_pairs:
             result.reference_native_matrix.CopyFrom(reference.record.native_matrix)
-        for (charge, excitation), value in _tracked_entries(reference, spec.coupling_pairs).items():
-            if abs(value) <= tolerance.absolute_floor_f:
-                result.unresolved_entries.add(charge_conductor_id=charge, excitation_conductor_id=excitation)
+        try:
+            entries = _tracked_entries(reference, spec.coupling_pairs)
+        except CalibrationError as exc:
+            if str(exc) not in errors:
+                errors.append(str(exc))
+        else:
+            for (charge, excitation), value in entries.items():
+                if abs(value) <= tolerance.absolute_floor_f:
+                    result.unresolved_entries.add(charge_conductor_id=charge, excitation_conductor_id=excitation)
+    result.diagnostics.extend(errors)
     for study in spec.refinements:
         result.refinements.append(_refinement(study, reference, measurements, tolerance, spec.coupling_pairs))
     required_axes = calibration_backend(reference.run.manifest.solver.name).required_refinement_axes()
@@ -318,12 +351,13 @@ def evaluate_qualification(path: Path) -> QualificationEvaluation:
     paths = verify_artifacts(path.parent, [item.collection for item in study.collections])
     runs = {item.id: read_collection(collection_path, item.collection.sha256)
             for item, collection_path in zip(study.collections, paths)}
+    # Validate every selection before parsing any case's measurement evidence.
+    _validate_case_selections(study, runs)
     report = CalibrationQualificationReport(schema_version=1, qualification_method_version=METHOD_VERSION,
                                             kpex_version=__version__, study_sha256=study_hash, study=study)
     references = {}
     for case in study.cases:
-        names = dict.fromkeys([case.reference_collection_id,
-                               *(name for group in case.refinements for name in group.collection_ids)])
+        names = _case_collection_ids(case)
         measurements = {name: read_measurement(runs[name], case.case_id) for name in names}
         report.cases.append(_qualify_case(case, measurements, study.tolerance))
         references[case.case_id] = measurements[case.reference_collection_id]
