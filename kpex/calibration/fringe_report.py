@@ -1,0 +1,210 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""Fit ordered fringe table rows from verified calibration evidence."""
+
+from dataclasses import replace
+import math
+from pathlib import Path
+from typing import Dict, List, Sequence, Tuple
+
+from .artifacts import artifact_path, read_message, sha256_file, validate_output_directory, write_message
+from .fit_evidence import (add_refinement_sensitivity, micrometers, qualified_couplings,
+                           read_verified_qualification, validation_coordinates)
+from .fringe_fit import (FringeFit, FringeGeometry, FringeModel, FringeObservation,
+                         fit_fringe_series, predicted_slope)
+from .qualification import QualificationEvaluation
+from .targets import read_targets, validate_target_rows
+from .validation import CalibrationError
+from ..pex25d.writer import format_exact
+from ..tech_info import TechInfo
+from ..version import __version__
+from kpex_protobuf.kpex.calibration.patterns_pb2 import DIRECTIONAL_FRINGE, TRAINING
+from kpex_protobuf.kpex.calibration.targets_pb2 import HALO_NORMALIZED, UNSCALED
+from kpex_protobuf.kpex.calibration.fringe_fit_pb2 import (
+    CalibrationFringeFitReport, CalibrationFringeFitResult, CalibrationFringeCrossSection,
+    CalibrationFringeSensitivityLevel,
+)
+from kpex_protobuf.kpex.tech.tech_pb2 import Technology
+
+
+def _observations(report: CalibrationFringeFitReport, evaluation: QualificationEvaluation
+                  ) -> Tuple[List[FringeObservation], Dict[str, float], Dict[FringeGeometry, CalibrationFringeCrossSection], FringeModel]:
+    observations, reverse, exact_geometries = [], {}, {}
+    identities = set()
+    technologies: Dict[Path, Technology] = {}
+    for case in evaluation.report.cases:
+        reference = evaluation.references[case.case_id]
+        pattern, run = reference.pattern, reference.run
+        if pattern.family != DIRECTIONAL_FRINGE or len(pattern.target_ids) != 3:
+            raise CalibrationError(f"Case '{case.case_id}' needs directional fringe, both ordered targets and one overlap target")
+        targets = [target for target in run.preparation.targets if target.id in pattern.target_ids]
+        ordered = [target for target in targets if target.HasField('sideoverlap')]
+        overlaps = [target for target in targets if target.HasField('overlap')]
+        if len(ordered) != 2 or len(overlaps) != 1:
+            raise CalibrationError('Fringe fitting requires both ordered sideoverlap targets and one fixed overlap target')
+        by_direction = {(target.sideoverlap.edge.process_profile, target.sideoverlap.receiver.process_profile): target
+                        for target in ordered}
+        layers = tuple(pattern.layers)
+        if len(layers) != 2 or set(by_direction) != {layers, tuple(reversed(layers))}:
+            raise CalibrationError('Fringe targets must describe both directions of the prepared layers')
+        edge, reverse_edge = by_direction[layers], by_direction[tuple(reversed(layers))]
+        overlap = overlaps[0]
+        if ({overlap.overlap.top.process_profile, overlap.overlap.bottom.process_profile} != set(layers)
+                or edge.sideoverlap.edge != reverse_edge.sideoverlap.receiver
+                or edge.sideoverlap.receiver != reverse_edge.sideoverlap.edge
+                or {binding.SerializeToString(deterministic=True) for binding in
+                    (overlap.overlap.top, overlap.overlap.bottom)} !=
+                   {binding.SerializeToString(deterministic=True) for binding in
+                    (edge.sideoverlap.edge, edge.sideoverlap.receiver)}):
+            raise CalibrationError('Fringe and overlap targets must use the same proven layer/profile bindings')
+        run_root = artifact_path(run.root, run.collection.run_manifest.path).parent
+        prepared_root = artifact_path(run_root, run.manifest.preparation.path).parent
+        technology_path = run.artifact(artifact_path(prepared_root, 'technology.pb.json'))
+        if technology_path not in technologies:
+            technologies[technology_path] = read_message(technology_path, Technology())
+        technology = technologies[technology_path]
+        validate_target_rows(TechInfo(technology, dielectric_filter=None), read_targets(targets))
+        row = next(row for row in technology.process_parasitics.capacitance.overlaps
+                   if (row.top_layer_name, row.bottom_layer_name) ==
+                      (overlap.overlap.top.canonical_layer, overlap.overlap.bottom.canonical_layer))
+        overlap_f = row.capacitance * 1e-18
+        mode = run.preparation.fringe_scale_mode
+        if mode not in (HALO_NORMALIZED, UNSCALED):
+            raise CalibrationError('Fringe fitting needs an explicit supported fringe scale mode')
+        model = FringeModel(overlap_f, run.preparation.technology_side_halo_um, mode == HALO_NORMALIZED)
+        dimensions = pattern.dimensions_grid
+        exact = tuple(micrometers(value, run.preparation.units) for value in
+                      (dimensions.width, dimensions.receiver_width, dimensions.lateral_offset))
+        geometry = FringeGeometry(*(float(value) for value in exact))
+        text = CalibrationFringeCrossSection(width_um=format_exact(exact[0]), receiver_width_um=format_exact(exact[1]),
+                                             lateral_offset_um=format_exact(exact[2]))
+        if exact_geometries.setdefault(geometry, text) != text:
+            raise CalibrationError('Distinct cross sections collapse in the fitting numeric range')
+        model.basis(geometry)
+        options = run.manifest.options
+        identities.add((
+            *(target.SerializeToString(deterministic=True) for target in (edge, reverse_edge, overlap)),
+            case.technology.physical_stack_sha256, overlap_f,
+            pattern.measurement.SerializeToString(deterministic=True),
+            run.manifest.solver.SerializeToString(deterministic=True), options.threads_per_job,
+            options.solver_controls.SerializeToString(deterministic=True),
+            micrometers(run.preparation.domain_margin_grid, run.preparation.units), model.halo_um, mode,
+        ))
+        if len(identities) > 1:
+            raise CalibrationError('Cases do not share fringe targets, fixed overlap coefficient, physical stack or reference settings')
+        report.edge_target.CopyFrom(edge)
+        report.reverse_edge_target.CopyFrom(reverse_edge)
+        report.overlap_target.CopyFrom(overlap)
+        report.overlap_coefficient_f_per_um2 = overlap_f
+        report.physical_stack_sha256 = case.technology.physical_stack_sha256
+        report.solver.CopyFrom(run.manifest.solver)
+        report.technology_side_halo_um, report.fringe_scale_mode = model.halo_um, mode
+        forward, reverse[case.case_id] = qualified_couplings(case)
+        observations.append(FringeObservation(case.case_id, pattern.role, geometry,
+                                             float(micrometers(dimensions.length, case.units)), forward))
+    return observations, reverse, exact_geometries, model
+
+
+def _record(result: CalibrationFringeFitResult, fit: FringeFit, observations: Sequence[FringeObservation],
+            reverse: Dict[str, float], geometries: Dict[FringeGeometry, CalibrationFringeCrossSection], model: FringeModel):
+    result.edge_coefficient_f_per_um = fit.edge_coefficient_f_per_um
+    result.reverse_edge_coefficient_f_per_um = fit.reverse_edge_coefficient_f_per_um
+    result.condition_number = fit.condition_number
+    result.diagnostics.extend(fit.diagnostics)
+    roles = {section.geometry: section.role for section in fit.sections}
+    for section in fit.sections:
+        slope = predicted_slope(fit, section, model)
+        result.cross_sections.add(
+            geometry=geometries[section.geometry], role=section.role,
+            distributed_coupling_f_per_um=section.distributed_coupling_f_per_um,
+            predicted_distributed_coupling_f_per_um=slope, end_correction_f=section.end_correction_f,
+            evaluation_length_um=section.evaluation_length_um,
+            distributed_coupling_error_f=(slope - section.distributed_coupling_f_per_um) * section.evaluation_length_um,
+            length_fit_condition_number=section.condition_number, edge_weight=section.edge_weight,
+            reverse_edge_weight=section.reverse_edge_weight, overlap_width_um=section.overlap_width_um,
+        )
+    for item in observations:
+        role = roles[item.geometry]
+        samples = result.training_samples if item.role == TRAINING and role == TRAINING else result.validation_samples
+        prediction = fit.predictions_f[item.case_id]
+        samples.add(case_id=item.case_id, geometry=geometries[item.geometry], length_um=item.length_um,
+                    length_role=item.role, cross_section_role=role, solver_coupling_f=item.coupling_f,
+                    reverse_solver_coupling_f=reverse[item.case_id], predicted_coupling_f=prediction,
+                    residual_f=prediction - item.coupling_f)
+
+
+def fit_qualified_fringe(study_path: Path, qualification_path: Path, output_dir: Path, budget_f: float,
+                         validation_offsets_um: Sequence[str]) -> Tuple[Path, CalibrationFringeFitReport]:
+    if not math.isfinite(budget_f) or budget_f <= 0:
+        raise CalibrationError('The residual budget must be finite and positive')
+    offsets = validation_coordinates(validation_offsets_um, 'Validation offsets')
+    validate_output_directory(output_dir)
+    digest, evaluation = read_verified_qualification(study_path, qualification_path)
+    report = CalibrationFringeFitReport(schema_version=1, kpex_version=__version__,
+        study_sha256=evaluation.report.study_sha256, qualification_sha256=digest, residual_budget_f=budget_f,
+        validation_offsets_um=[format_exact(offset) for offset in offsets])
+    for case in evaluation.report.cases:
+        report.case_technologies[case.case_id].CopyFrom(case.technology)
+    try:
+        observations, reverse, geometries, model = _observations(report, evaluation)
+        if not set(report.validation_offsets_um).issubset({g.lateral_offset_um for g in geometries.values()}):
+            raise CalibrationError('A declared validation offset is absent from the physical study dimensions')
+        float_offsets = [float(value) for value in offsets]
+        fit = fit_fringe_series(observations, float_offsets, model, budget_f)
+    except CalibrationError as exc:
+        report.fit.diagnostics.append(str(exc))
+    else:
+        _record(report.fit, fit, observations, reverse, geometries, model)
+        reference_errors = {item.case_id: item.residual_f for item in report.fit.validation_samples}
+
+        def refit(couplings: Dict[str, float], level: CalibrationFringeSensitivityLevel):
+            alternate = [replace(item, coupling_f=couplings[item.case_id]) for item in observations]
+            fit = fit_fringe_series(alternate, float_offsets, model, budget_f)
+            if fit.diagnostics:
+                raise CalibrationError('; '.join(fit.diagnostics))
+            result = CalibrationFringeFitResult()
+            _record(result, fit, alternate, reverse, geometries, model)
+            level.edge_coefficient_f_per_um = fit.edge_coefficient_f_per_um
+            level.reverse_edge_coefficient_f_per_um = fit.reverse_edge_coefficient_f_per_um
+            level.max_abs_training_residual_f = max(abs(item.residual_f) for item in result.training_samples)
+            for item in result.validation_samples:
+                level.validation_samples.add(case_id=item.case_id, solver_coupling_f=item.solver_coupling_f,
+                    predicted_coupling_f=item.predicted_coupling_f, residual_f=item.residual_f,
+                    residual_change_f=item.residual_f - reference_errors[item.case_id])
+
+        add_refinement_sensitivity(report.refinement_sensitivity, report.fit.diagnostics, evaluation.report.cases,
+                                   {item.case_id: item.coupling_f for item in observations}, report.solver.name, budget_f, refit)
+    report.fit.status = CalibrationFringeFitResult.REJECTED if report.fit.diagnostics else CalibrationFringeFitResult.ACCEPTED
+    if sha256_file(qualification_path) != digest:
+        raise CalibrationError('Qualification report changed during fitting')
+    output_dir.mkdir()
+    try:
+        return write_message(output_dir / 'fit-fringe.pb.json', report), report
+    except CalibrationError:
+        try:
+            output_dir.rmdir()
+        except OSError:
+            pass
+        raise

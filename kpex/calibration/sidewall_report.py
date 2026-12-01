@@ -25,14 +25,13 @@
 """Fit one sidewall target from verified, numerically qualified length/gap studies."""
 
 from dataclasses import replace
-from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import math
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
 from .artifacts import sha256_file, validate_output_directory, write_message
-from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification
+from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification, validation_coordinates
 from .qualification import QualificationEvaluation
 from .sidewall_fit import SidewallFit, SidewallObservation, fit_sidewall_series
 from .validation import CalibrationError
@@ -49,19 +48,7 @@ from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import (
 
 
 def validation_gaps(values: Sequence[str]) -> Tuple[Fraction, ...]:
-    try:
-        decimals = [Decimal(value) for value in values]
-        if not decimals or any(
-            not value.is_finite() or value <= 0 or abs(value.as_tuple().exponent) > 308 for value in decimals
-        ):
-            raise ValueError('outside positive finite range')
-        gaps = tuple(Fraction(value) for value in decimals)
-        floating = [float(value) for value in gaps]
-        if any(not math.isfinite(value) or value <= 0 for value in floating) or len(set(floating)) != len(gaps):
-            raise ValueError('duplicate gaps or outside distinct floating-point range')
-        return tuple(sorted(gaps))
-    except (InvalidOperation, ValueError, OverflowError) as exc:
-        raise CalibrationError('Validation gaps must be distinct finite positive decimals in micrometers') from exc
+    return validation_coordinates(values, 'Validation gaps', positive=True)
 
 
 def _observations(

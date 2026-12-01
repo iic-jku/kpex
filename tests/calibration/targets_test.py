@@ -140,7 +140,7 @@ def test_scale_mode_is_recorded_without_changing_the_physical_geometry(
     assert manifest.cases[3].dimensions_grid.lateral_offset == -3000
 
 
-@pytest.mark.parametrize('reference', ['missing', 'GROUND', 'side', 'down'])
+@pytest.mark.parametrize('reference', ['missing', 'GROUND', 'side'])
 def test_unknown_or_unrelated_target_references_fail_before_technology_loading(
         tmp_path: Path, targeted_data: Dict[str, Any], reference: str):
     targeted_data['patterns'][3]['target_ids'] = [reference]

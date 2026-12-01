@@ -68,6 +68,19 @@ def add_fit_sidewall_subparser(commands: argparse._SubParsersAction):
                         help='Exact physical gaps held out of coefficient/offset fitting; all other gaps train the model')
 
 
+def add_fit_fringe_subparser(commands: argparse._SubParsersAction):
+    parser = commands.add_parser(
+        'fit-fringe', help='Fit both ordered fringe coefficients from asymmetric cross sections',
+        description='Separate finite-length effects, subtract the declared overlap row, then jointly fit '
+                    'both directional fringe coefficients. Use at least three training cross sections and '
+                    'one held-out offset, each with three training lengths and one held-out length.',
+        formatter_class=RichHelpFormatter, allow_abbrev=False,
+    )
+    _add_fit_arguments(parser)
+    parser.add_argument('--validation-offsets-um', nargs='+', required=True, metavar='UM',
+                        help='Exact lateral offsets held out at all widths; negative offsets allow partial overlap')
+
+
 def _add_fit_arguments(parser: argparse.ArgumentParser):
     parser.add_argument('--study', type=Path, required=True, metavar='FILE',
                         help='Original CalibrationQualificationStudy and its relative collection paths')
@@ -151,6 +164,30 @@ def run_fit_sidewall_command(args: argparse.Namespace):
         if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
             info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
     if report.fit.status != CalibrationSidewallFitResult.ACCEPTED:
+        for diagnostic in report.fit.diagnostics:
+            error(diagnostic)
+        sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
+
+
+def run_fit_fringe_command(args: argparse.Namespace):
+    from .fringe_report import fit_qualified_fringe
+    from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
+    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from kpex_protobuf.kpex.calibration.fringe_fit_pb2 import CalibrationFringeFitResult
+
+    try:
+        path, report = fit_qualified_fringe(args.study, args.qualification, args.out_dir,
+                                           args.residual_budget_f, args.validation_offsets_um)
+    except (OSError, CalibrationError) as exc:
+        error(str(exc))
+        for note in getattr(exc, '__notes__', ()):
+            error(note)
+        sys.exit(ExitCode.USAGE)
+    info(f'Fringe fit report: {path}')
+    for sensitivity in report.refinement_sensitivity:
+        if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
+            info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
+    if report.fit.status != CalibrationFringeFitResult.ACCEPTED:
         for diagnostic in report.fit.diagnostics:
             error(diagnostic)
         sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
