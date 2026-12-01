@@ -62,6 +62,7 @@ def study(
     missing_target: bool = False,
     offset: float = 0.1,
     largest_gap_relative_error: float = 0.0,
+    held_out_length_error_f: float = 0.0,
 ) -> Tuple[CalibrationQualificationStudy, Path]:
     specification = PatternSetSpecification(schema_version=1, grid_um='0.001', fringe_scale_mode='HALO_NORMALIZED')
     target = specification.targets.add(id='sidewall').sidewall
@@ -89,6 +90,8 @@ def study(
         effective = gap + offset if offset > -gap / 2 else gap / 2
         factor = 1 + largest_gap_relative_error if gap == max(map(float, gaps)) else 1
         coupling = factor * 3e-17 * length / effective + (1 + gap) * 1e-18
+        if gap == 0.4 and length == 6:
+            coupling += held_out_length_error_f
         if variant == variant_error and gap == 1.2:
             coupling += 1e-19 * length
         coupling /= 1e-6  # FasterCap's historical output scale, decoded by the real collector.
@@ -282,3 +285,20 @@ def test_near_clamp_ambiguity_is_rejected_by_cli_with_fitted_evidence(
     assert report.fit.coefficient_f == pytest.approx(1.5e-17, rel=1e-6, abs=0.0)
     assert any('fully clamped' in text and 'budget' in text for text in report.fit.diagnostics)
     assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
+
+
+def test_rejected_length_validation_keeps_report_evidence(
+    tmp_path: Path, targeted_technology: TechInfo, monkeypatch: pytest.MonkeyPatch
+):
+    evidence, _ = study(tmp_path, targeted_technology, monkeypatch, held_out_length_error_f=2e-17)
+    code, output, report, _ = fit_study(evidence, tmp_path, 'sidewall', 'rejected-length',
+                                       ('--validation-gaps-um', '1.2'))
+    assert code == 1, output
+    assert report.fit.status == report.fit.REJECTED
+    assert report.fit.HasField('coefficient_f') and report.fit.HasField('separation_offset_um')
+    assert report.fit.coefficient_f == pytest.approx(3e-17, rel=1e-6, abs=0.0)
+    assert len(report.fit.gaps) == 4
+    assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
+    bad = next(item for item in report.fit.validation_samples if item.case_id == 'gap1_length6')
+    assert bad.residual_f == pytest.approx(-2e-17, rel=1e-6, abs=0.0)
+    assert any('held_out_residual' in text for text in report.fit.diagnostics)

@@ -198,3 +198,25 @@ def test_joint_parameter_response_rejects_nearly_parallel_edge_weights(forward: 
     resolved = fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-23)
     assert not resolved.diagnostics
     assert resolved.edge_coefficient_f_per_um == fit.edge_coefficient_f_per_um
+
+
+def test_negative_joint_prediction_retains_fringe_coefficients_and_samples():
+    data = observations()
+    changed = []
+    for item in data:
+        if item.geometry.lateral_offset_um == 0.8:
+            end = (item.geometry.width_um + item.geometry.receiver_width_um) * 1e-18
+            slope = (item.coupling_f - end) / item.length_um
+            length = 0.1 if item.role == VALIDATION else item.length_um
+            # The held-out section itself has positive predictions everywhere.
+            # Its independently fitted intercept makes the joint model negative
+            # at the short validation length; that rejection must remain inspectable.
+            item = replace(item, length_um=length, coupling_f=3 * slope * length - 0.2 * slope)
+        changed.append(item)
+    result = fit_fringe_series(changed, [0.8], FringeModel(3e-18, 8, True), 1e-17)
+    assert result.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-10, abs=0.0)
+    assert result.reverse_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-10, abs=0.0)
+    assert len(result.sections) == 4 and len(result.predictions_f) == len(data)
+    assert min(result.predictions_f.values()) < 0
+    assert any('negative predicted capacitance' in text for text in result.diagnostics)
+    assert not any(text.startswith('Length fit') for text in result.diagnostics)

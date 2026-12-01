@@ -89,7 +89,7 @@ def test_length_holdouts_do_not_influence_coefficients():
     assert second.separation_offset_um == first.separation_offset_um
 
 
-@pytest.mark.parametrize('offset', [-1.0, -0.4, 0.0, 1e12])
+@pytest.mark.parametrize('offset', [-1.0, -0.4, 0.0])
 def test_nonidentifiable_offsets_are_rejected(offset: float):
     with pytest.raises(CalibrationError, match='identifiable'):
         fit_sidewall_series(observations(offset), [1.2], 1e-17)
@@ -150,3 +150,58 @@ def test_sidewall_resolution_uses_training_lengths_and_gaps_only():
     second = fit_sidewall_series(changed, [0.6], 1e-18)
     assert second.coefficient_f == first.coefficient_f
     assert any('fully clamped' in text and 'budget' in text for text in second.diagnostics)
+
+
+def test_failed_held_out_length_retains_sidewall_fit():
+    data = observations()
+    baseline = fit_sidewall_series(data, [1.2], 1e-17)
+    changed = [replace(item, coupling_f=item.coupling_f + 2e-17)
+               if item.gap_um == 0.4 and item.role == VALIDATION else item for item in data]
+    result = fit_sidewall_series(changed, [1.2], 1e-17)
+    assert result.coefficient_f == baseline.coefficient_f
+    assert result.separation_offset_um == baseline.separation_offset_um
+    assert result.gaps == baseline.gaps
+    assert len(result.predictions_f) == len(data)
+    assert any('Length fit at gap 0.4' in text and 'held_out_residual' in text for text in result.diagnostics)
+
+
+def test_held_out_gap_signal_does_not_decide_identifiability():
+    result = fit_sidewall_series(observations(), [1.2], 2e-16)
+    # The validation gap has less than 200 aF distributed capacitance; it is
+    # evidence for prediction checking, not information used to identify K/offset.
+    assert result.coefficient_f == pytest.approx(3e-17, rel=1e-6, abs=0.0)
+    assert len(result.gaps) == 4 and len(result.predictions_f) == 16
+    assert not any('not identifiable at gap 1.2' in text for text in result.diagnostics)
+
+
+
+def test_unresolved_distributed_signal_keeps_available_gap_fits():
+    fit = fit_sidewall_series(observations(coefficient=1e-22), [1.2], 1e-17)
+    assert any('unresolved' in text for text in fit.diagnostics)
+    assert len(fit.gaps) == 4 and len(fit.predictions_f) == 16
+
+
+
+def test_zero_coupling_at_held_out_gap_is_retained_as_validation_evidence():
+    data = observations()
+    baseline = fit_sidewall_series(data, [1.2], 1e-17)
+    changed = [replace(item, coupling_f=0.0) if item.gap_um == 1.2 else item for item in data]
+    result = fit_sidewall_series(changed, [1.2], 1e-17)
+    assert result.coefficient_f == baseline.coefficient_f
+    assert result.separation_offset_um == baseline.separation_offset_um
+    held = next(item for item in result.gaps if item.role == VALIDATION)
+    assert held.distributed_coupling_f_per_um == 0.0
+    assert len(result.predictions_f) == len(data)
+    assert any('Gap 1.2' in text and 'exceeds' in text for text in result.diagnostics)
+
+
+
+def test_large_offset_cannot_produce_an_accepted_fit():
+    # Near the constant-coupling limit, roundoff may make the coefficient solve
+    # fail outright. If it is calculable, its unresolved signal must reject it.
+    try:
+        fit = fit_sidewall_series(observations(1e12), [1.2], 1e-17)
+    except CalibrationError as error:
+        assert 'identifiable' in str(error)
+    else:
+        assert fit.diagnostics

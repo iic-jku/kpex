@@ -188,12 +188,13 @@ def fit_fringe_series(observations: Sequence[FringeObservation], validation_offs
     if sum(geometry.lateral_offset_um not in validation_offsets_um for geometry in grouped) < 3:
         raise CalibrationError('Fringe fitting needs at least three training cross sections and one held-out offset')
     sections = []
+    diagnostics = []
     for geometry, members in sorted(grouped.items()):
         fit = fit_length_series(
             [LengthObservation(item.case_id, item.role, item.length_um, item.coupling_f) for item in members], policy
         )
-        if fit['diagnostics']:
-            raise CalibrationError(f'Length fit for {geometry} is rejected: ' + ', '.join(fit['diagnostics']))
+        diagnostics.extend(f'Length fit for {geometry} is rejected: {reason}'
+                           for reason in fit['diagnostics'])
         sections.append(FringeSectionFit(
             geometry, VALIDATION if geometry.lateral_offset_um in validation_offsets_um else TRAINING,
             fit['parameters']['c_infinite_f_per_um'], fit['parameters']['c_end_f'],
@@ -207,7 +208,7 @@ def fit_fringe_series(observations: Sequence[FringeObservation], validation_offs
             forward, reverse, condition, sensitivity_diagnostics = _coefficients(training, model)
     except (ArithmeticError, np.linalg.LinAlgError, ValueError) as exc:
         raise CalibrationError(f'Fringe fit exceeds the stable numeric range: {exc}') from exc
-    diagnostics = list(sensitivity_diagnostics)
+    diagnostics.extend(sensitivity_diagnostics)
     if min(forward, reverse) <= 0:
         diagnostics.append('Both fitted directional fringe coefficients must be positive')
     # A finite numerical rank alone does not establish signal resolution.
@@ -225,8 +226,10 @@ def fit_fringe_series(observations: Sequence[FringeObservation], validation_offs
             diagnostics.append(f'Cross section {section.geometry} distributed-coupling error exceeds the declared budget')
         for item in grouped[section.geometry]:
             prediction = slope * item.length_um + section.end_correction_f
-            if not math.isfinite(prediction) or prediction < 0:
-                raise CalibrationError('Fringe prediction is outside the nonnegative finite range')
+            if not math.isfinite(prediction):
+                raise CalibrationError('Fringe prediction is outside the finite range')
+            if prediction < 0:
+                diagnostics.append(f"Case '{item.case_id}' has a negative predicted capacitance")
             predictions[item.case_id] = prediction
             if abs(prediction - item.coupling_f) > budget_f:
                 diagnostics.append(f"Case '{item.case_id}' residual exceeds the declared budget")
