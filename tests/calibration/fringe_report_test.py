@@ -31,6 +31,7 @@ from typing import Callable, List, Optional, Tuple
 
 from google.protobuf.json_format import MessageToDict
 import pytest
+import numpy as np
 
 from kpex.calibration.artifacts import read_message, write_message
 from kpex.calibration.fit_evidence import validation_coordinates, read_verified_qualification
@@ -40,8 +41,9 @@ from kpex.calibration.validation import CalibrationError
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.fringe_fit_pb2 import CalibrationFringeFitReport
-from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy, CalibrationRefinementAxis as Axis
+from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy, CalibrationRefinementAxis as Axis, CalibrationQualificationStatus as Status
 from kpex_protobuf.kpex.calibration.patterns_pb2 import VALIDATION
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
 from tests.common.numeric_assertions import approx
 from tests.common.calibration_fringe import fringe_patterns, reference_coupling
 from tests.common.calibration_study import make_study, mock_solver, fit_study, assert_circuit_coupling
@@ -201,7 +203,10 @@ def test_directional_fringe_evidence_with_fastercap(tmp_path: Path, targeted_tec
     # is not a fitted PDK coefficient: three training sections and a held-out
     # offset would require a separately qualified multi-pattern study.
     specification = fringe_patterns()
-    _, path = make_study(tmp_path, targeted_technology, MessageToDict(specification, preserving_proto_field_name=True))
+    study, path = make_study(tmp_path, targeted_technology, MessageToDict(specification, preserving_proto_field_name=True))
+    for conductor in ('A', 'B'):
+        study.cases[0].coupling_pairs.add(first_conductor_id=conductor, second_conductor_id='substrate')
+    write_message(path, study, replace=True)
     qualification = qualify_study(path, tmp_path / 'qualified')
     case, = qualification.report.cases
     assert list(case.reference_matrix.conductor_ids) == ['A', 'B']
@@ -212,7 +217,31 @@ def test_directional_fringe_evidence_with_fastercap(tmp_path: Path, targeted_tec
         assert not any('geometry' in text or 'controls changed' in text for text in refinement.diagnostics)
     _, report = fit_qualified_fringe(path, qualification.report_path, tmp_path / 'fit', 1e-17, ['0.2'])
     assert report.fit.status == report.fit.REJECTED
-    assert report.fit.diagnostics
+    if case.status == Status.STABILIZED:
+        assert list(report.fit.diagnostics) == [
+            'Fringe fitting needs at least three training cross sections and one held-out offset']
+    else:
+        assert list(report.fit.diagnostics) == [
+            f"Case '{case.case_id}' is {Status.Name(case.status)}. "
+            'Fit requires all cases to be numerically stabilized']
+    # Substrate reciprocity is checked explicitly, independently of whether
+    # this platform's single-pattern solve stabilizes at the pilot settings.
+    native = case.reference_native_matrix
+    values = np.array([row.values for row in native.rows])
+    if native.index_convention == Matrix.EXCITATION_ROWS:
+        values = values.T
+    names = list(native.conductor_ids)
+    substrate = names.index('substrate')
+    diagnostic = case.reference_diagnostics[0]
+    assert diagnostic.maximum_reciprocity_error_f == approx(float(np.max(np.abs(values - values.T))), rel=1e-12)
+    for conductor in ('A', 'B'):
+        index = names.index(conductor)
+        error = abs(values[index, substrate] - values[substrate, index])
+        budget = max(study.tolerance.absolute_floor_f, study.tolerance.relative_tolerance *
+                     max(abs(values[index, substrate]), abs(values[substrate, index])))
+        identified = any('Reciprocity defect' in text and conductor in text and 'substrate' in text
+                         for text in diagnostic.violations)
+        assert identified == (error > budget)
     assert not report.fit.HasField('edge_coefficient_f_per_um')
 
 
