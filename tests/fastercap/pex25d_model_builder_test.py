@@ -23,10 +23,12 @@
 #
 from __future__ import annotations
 
+from pathlib import Path
 from typing import *
 from unittest import mock
 
 import allure
+import pytest
 
 import klayout.db as kdb
 
@@ -67,3 +69,40 @@ DOMAIN_BOX LL -1.0 -1.0 0.0 UR 1.14 2.4 1.9
         assert [(zlow, ztop) for _, zlow, ztop in prisms.get(name, [])] == [(-100, zhigh)], name
         (region, _, _), = prisms[name]
         assert (region ^ field).is_empty(), name
+
+
+def exported_files(text: str, target: str, directory: Path) -> Dict[str, str]:
+    scene = pex25d.resolve(pex25d.read_text(text.encode('utf-8')))
+    paths = pex25d.export(scene, target, str(directory))
+    return {Path(path).name: Path(path).read_text(encoding='utf-8') for path in paths}
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+@pytest.mark.parametrize('target', ['fastercap', 'stl'])
+def test_length_unit_does_not_scale_the_exported_geometry(target: str, tmp_path: Path):
+    # #658: nm coordinates were written as µm, and the 8 µm field margin became 8 nm
+    scenes = {
+        'um': ('um GRID 0.001', '-0.4 0', '1 1.4', '1 1'),
+        'nm': ('nm GRID 1', '-400 0', '1000 1400', '1000 1000'),
+        'm': ('m GRID 1e-9', '-0.0000004 0', '0.000001 0.0000014', '0.000001 0.000001'),
+    }
+    exported: Dict[str, Dict[str, str]] = {}
+    for unit, (units, ground, metal, upper_right) in scenes.items():
+        text = f'''PEX25D 1.0-rc1
+UNITS LENGTH {units}
+GROUND_PLANE subs Z_OFFSETS {ground}
+METAL met1 Z_OFFSETS {metal}
+DIELECTRIC_BACKGROUND ox PERMITTIVITY 3.9
+CONDUCTOR A a
+BOX CONDUCTOR A LAYER met1 LL 0 0 UR {upper_right}
+'''
+        exported[unit] = exported_files(text, target, tmp_path / unit)
+    assert exported['nm'] == exported['um']
+    assert exported['m'] == exported['um']
+    if target == 'stl':
+        vertices = [tuple(float(v) for v in line.split()[1:])
+                    for line in exported['um']['cond_subs.stl'].splitlines()
+                    if line.strip().startswith('vertex')]
+        assert (min(v[0] for v in vertices), max(v[0] for v in vertices)) == (-8.0, 9.0)
+        assert (min(v[2] for v in vertices), max(v[2] for v in vertices)) == (-0.4, 0.0)
