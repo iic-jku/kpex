@@ -62,6 +62,7 @@ def study(
     variant_error: Optional[str] = None,
     missing_target: bool = False,
     offset: float = 0.1,
+    largest_gap_relative_error: float = 0.0,
 ) -> Tuple[CalibrationQualificationStudy, Path]:
     specification = PatternSetSpecification(schema_version=1, grid_um='0.001', fringe_scale_mode='HALO_NORMALIZED')
     target = specification.targets.add(id='sidewall').sidewall
@@ -87,7 +88,8 @@ def study(
         gap, length = geometries[case_id]
         # Independent passive network. The production integration helpers are not used.
         effective = gap + offset if offset > -gap / 2 else gap / 2
-        coupling = 3e-17 * length / effective + (1 + gap) * 1e-18
+        factor = 1 + largest_gap_relative_error if gap == max(map(float, gaps)) else 1
+        coupling = factor * 3e-17 * length / effective + (1 + gap) * 1e-18
         if variant == variant_error and gap == 1.2:
             coupling += 1e-19 * length
         coupling /= 1e-6  # FasterCap's historical output scale, decoded by the real collector.
@@ -267,3 +269,17 @@ def test_sidewall_identity_and_halo_boundaries(
     del parameters[:]
     parameters.extend(reversed(original))
     assert len(_observations(CalibrationSidewallFitReport(), evaluation)[0]) == 16
+
+
+def test_near_clamp_ambiguity_is_rejected_by_cli_with_fitted_evidence(
+    tmp_path: Path, targeted_technology: TechInfo, monkeypatch: pytest.MonkeyPatch
+):
+    evidence, _ = study(tmp_path, targeted_technology, monkeypatch, gaps=('0.2', '0.4', '0.6', '0.8'),
+                        offset=0.0, largest_gap_relative_error=-0.001)
+    code, output, report, _ = fit_study(evidence, tmp_path, 'sidewall', 'ambiguous',
+        ('--validation-gaps-um', '0.6', '--residual-budget-f', '1e-18'))
+    assert code == 1, output
+    assert report.fit.status == report.fit.REJECTED
+    assert report.fit.coefficient_f == pytest.approx(1.5e-17, rel=1e-6, abs=0.0)
+    assert any('fully clamped' in text and 'budget' in text for text in report.fit.diagnostics)
+    assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7

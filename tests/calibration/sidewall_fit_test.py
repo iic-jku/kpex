@@ -120,3 +120,34 @@ def test_zero_coupling_and_repeated_case_ids():
         fit_sidewall_series([replace(item, coupling_f=0) for item in observations()], [1.2], 1e-17)
     with pytest.raises(CalibrationError, match='unique'):
         fit_sidewall_series(observations() + observations()[:1], [1.2], 1e-17)
+
+
+@pytest.mark.parametrize('scale', [1e-3, 1.0, 1e3])
+def test_nearly_inverse_gap_data_cannot_choose_clamped_branch_within_budget(scale: float):
+    # A 0.1% change at one gap must not certify half K and a large negative offset.
+    data = observations(offset=0.0, coefficient=3e-17 * scale, gaps=(0.2, 0.4, 0.6, 0.8))
+    data = [replace(item, coupling_f=item.coupling_f -
+                    (3e-20 * scale * item.length_um / item.gap_um if item.gap_um == 0.8 else 0))
+            for item in data]
+    fit = fit_sidewall_series(data, [0.6], 1e-18 * scale)
+    assert fit.coefficient_f == pytest.approx(1.5e-17 * scale, rel=1e-6, abs=0.0)
+    assert any('fully clamped' in text and 'budget' in text for text in fit.diagnostics)
+    assert len(fit.predictions_f) == len(data)
+    # A much smaller budget really can resolve the perturbation in these synthetic data.
+    resolved = fit_sidewall_series(data, [0.6], 1e-23 * scale)
+    assert not resolved.diagnostics
+    assert resolved.coefficient_f == fit.coefficient_f
+
+
+def test_sidewall_resolution_uses_training_lengths_and_gaps_only():
+    data = observations(offset=0.0, gaps=(0.2, 0.4, 0.6, 0.8))
+    data = [replace(item, coupling_f=item.coupling_f -
+                    (3e-20 * item.length_um / item.gap_um if item.gap_um == 0.8 else 0)) for item in data]
+    first = fit_sidewall_series(data, [0.6], 1e-18)
+    # A long held-out observation adds no training information, even though its signal grows.
+    changed = [replace(item, length_um=80, coupling_f=(item.coupling_f - (1 + item.gap_um) * 1e-18)
+                       * 80 / item.length_um + (1 + item.gap_um) * 1e-18)
+               if item.role == VALIDATION else item for item in data]
+    second = fit_sidewall_series(changed, [0.6], 1e-18)
+    assert second.coefficient_f == first.coefficient_f
+    assert any('fully clamped' in text and 'budget' in text for text in second.diagnostics)

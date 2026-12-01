@@ -31,6 +31,7 @@ from typing import Dict, List, Sequence, Tuple
 import numpy as np
 from scipy.optimize import minimize_scalar
 
+from .fit_sensitivity import parameter_response
 from .length_fit import LengthFitPolicy, LengthObservation, fit_length_series
 from .validation import CalibrationError
 from ..rcx25.c.capacitance_integrals import sidewall_separation
@@ -55,6 +56,7 @@ class SidewallGapFit:
     condition_number: float
     evaluation_length_um: float
     weighting_length_um: float  # Longest training length; held-out geometry does not choose weights.
+    slope_response_f_per_um: float
 
 
 @dataclass(frozen=True)
@@ -67,7 +69,8 @@ class SidewallFit:
     diagnostics: Tuple[str, ...]
 
 
-def _coefficient_fit(training: Sequence[SidewallGapFit]) -> Tuple[float, float, float]:
+def _coefficient_fit(training: Sequence[SidewallGapFit], budget_f: float
+                     ) -> Tuple[float, float, float, Tuple[str, ...]]:
     # Eliminate the linear amplitude at each trial offset (variable projection):
     # Golub and Pereyra, SIAM J. Numer. Anal. 10 (1973), doi:10.1137/0710036.
     # t = 1/(1+offset/max_gap) compactifies the identifiable offset range to (0,2).
@@ -113,6 +116,21 @@ def _coefficient_fit(training: Sequence[SidewallGapFit]) -> Tuple[float, float, 
     if not math.isfinite(coefficient) or coefficient <= 0 or not math.isfinite(offset):
         raise CalibrationError('Sidewall coefficients exceed the positive finite fitting range')
 
+    diagnostics = []
+    # A locally well-conditioned minimum can coexist with a very different
+    # clamped or infinite-offset fit. Compare both limiting models with the
+    # candidate in capacitance units, on training gaps and lengths only.
+    fitted = coefficient / (gap_scale * np.maximum(x + offset / gap_scale, x / 2))
+    for endpoint, name in ((0.0, 'infinite-offset'), (2.0, 'fully clamped')):
+        endpoint_amplitude = objective(endpoint)[1]
+        alternative = endpoint_amplitude * coupling_scale / np.maximum(1 + (x - 1) * endpoint, x * endpoint / 2)
+        largest_change = float(np.max(np.abs(alternative - fitted) * weights * length_scale))
+        if largest_change <= budget_f:
+            diagnostics.append(
+                f'Sidewall coefficient and offset are not identifiable at the declared fit budget: '
+                f'the {name} limit changes training predictions by at most {largest_change:.6g} F'
+            )
+
     # A dimensionless, column-normalized local sensitivity matrix. At a clamp
     # boundary check both one-sided derivatives; never infer offset information
     # from a fully clamped experiment.
@@ -132,7 +150,17 @@ def _coefficient_fit(training: Sequence[SidewallGapFit]) -> Tuple[float, float, 
         if not math.isfinite(condition) or condition > 1e8:
             raise CalibrationError(f'Sidewall coefficient and offset are not identifiable (condition {condition:g})')
         conditions.append(condition)
-    return coefficient, offset, max(conditions)
+        bounds = np.array([item.slope_response_f_per_um for item in training]) * weights
+        response = parameter_response(design, bounds)
+        coefficient_response = float(response[0]) * gap_scale
+        # Column two omits K/gap_scale; restore the offset's physical units.
+        offset_response = float(response[1]) * gap_scale * gap_scale / coefficient
+        if coefficient_response >= coefficient or offset_response >= offset + gap_scale / 2:
+            diagnostic = ('Sidewall coefficient or offset is unresolved at the declared fit budget: '
+                          'bounded training changes reach zero coefficient or the fully clamped offset')
+            if diagnostic not in diagnostics:
+                diagnostics.append(diagnostic)
+    return coefficient, offset, max(conditions), tuple(diagnostics)
 
 
 def fit_sidewall_series(
@@ -187,15 +215,17 @@ def fit_sidewall_series(
                 fit['sensitivity']['dimensionless_condition_number'],
                 max(item.length_um for item in members),
                 max(item.length_um for item in members if item.role == TRAINING),
+                fit['sensitivity']['hypothetical_parameter_response']['c_infinite_f_per_um'],
             )
         )
     try:
         with np.errstate(over='raise', divide='raise', invalid='raise'):
-            coefficient, offset, condition = _coefficient_fit([gap for gap in gaps if gap.role == TRAINING])
+            coefficient, offset, condition, sensitivity_diagnostics = _coefficient_fit(
+                [gap for gap in gaps if gap.role == TRAINING], budget_f)
     except (ArithmeticError, np.linalg.LinAlgError, ValueError) as exc:
         raise CalibrationError(f'Sidewall coefficient fit exceeds the stable numeric range: {exc}') from exc
     predictions: Dict[str, float] = {}
-    diagnostics = []
+    diagnostics = list(sensitivity_diagnostics)
     for gap in gaps:
         slope = coefficient / sidewall_separation(gap.gap_um, offset)
         difference = (slope - gap.distributed_coupling_f_per_um) * gap.evaluation_length_um
