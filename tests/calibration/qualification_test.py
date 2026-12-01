@@ -36,7 +36,7 @@ from google.protobuf.json_format import MessageToDict
 
 from kpex.fastercap.calibration_backend import statistics_message
 from kpex.calibration.artifacts import read_message, sha256_file, write_message
-from kpex.calibration.overlap_fit import OverlapFit, OverlapObservation, fit_overlap_rectangles
+from kpex.calibration.rectangle_fit import RectangleFit, RectangleObservation, fit_rectangles
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.qualification import _diagnose, qualify_study
@@ -348,12 +348,12 @@ def test_too_few_overlap_rectangles_reject_fit(tmp_path: Path, targeted_technolo
         'at least four training rectangles and one held-out rectangle', qualified.report)
 
     # A rejected fit still requires the qualification to stay unchanged until the report is written.
-    def edit_qualification(observations: List[OverlapObservation]) -> OverlapFit:
+    def edit_qualification(observations: List[RectangleObservation]) -> RectangleFit:
         with qualified.report_path.open('a', encoding='utf-8') as stream:
             stream.write('\n')
-        return fit_overlap_rectangles(observations)
+        return fit_rectangles(observations)
 
-    monkeypatch.setattr('kpex.calibration.overlap_report.fit_overlap_rectangles', edit_qualification)
+    monkeypatch.setattr('kpex.calibration.rectangle_report.fit_rectangles', edit_qualification)
     code, output = _overlap_fit(path, qualified.report_path, tmp_path / 'edited-fit')
     assert code == 2 and 'changed during fitting' in output, output
     assert not (tmp_path / 'edited-fit').exists()

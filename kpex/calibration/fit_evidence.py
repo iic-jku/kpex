@@ -89,6 +89,35 @@ def qualified_couplings(case: CalibrationQualificationCaseResult) -> Tuple[float
     return -float(capacitance[a, b]), -float(capacitance[b, a])
 
 
+def qualified_substrate_couplings(case: CalibrationQualificationCaseResult) -> Tuple[float, float]:
+    """Use explicitly qualified native A/substrate entries, never the grounded diagonal."""
+    if case.status != Status.STABILIZED:
+        raise CalibrationError(f"Case '{case.case_id}' is {Status.Name(case.status)}. "
+                               'Fit requires all cases to be numerically stabilized')
+    reference = case.pattern.measurement.reference.profile
+    pair = ('A', reference)
+    matrix = case.reference_native_matrix
+    order = list(matrix.conductor_ids)
+    if (not reference or reference == 'A' or matrix.reference_convention != Matrix.POTENTIAL_AT_INFINITY
+            or sorted(order) != sorted(pair)):
+        raise CalibrationError(f"Case '{case.case_id}' requires explicitly qualified native A/{reference} coupling")
+    if any({entry.charge_conductor_id, entry.excitation_conductor_id} == set(pair)
+           for entry in case.unresolved_entries):
+        raise CalibrationError(f"Case '{case.case_id}' A/{reference} coupling is below qualification resolution")
+    # The native matrix is stored only when explicitly selected. Check both directions
+    # in every recorded change as well: a stable diagonal is insufficient evidence.
+    directions = {pair, tuple(reversed(pair))}
+    for refinement in case.refinements:
+        for change in refinement.changes:
+            entries = {(entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id)
+                       for entry in change.entries}
+            if not directions <= entries:
+                raise CalibrationError(f"Case '{case.case_id}' lacks explicit A/{reference} refinement evidence")
+    values = charge_rows(matrix)
+    a, substrate = order.index('A'), order.index(reference)
+    return -float(values[a, substrate]), -float(values[substrate, a])
+
+
 def _ignore_eigensolver_roundoff(report: CalibrationQualificationReport):
     # Eigensolver output can differ across platforms even when the matrices and
     # every qualification decision are identical. The fit uses the recomputed
@@ -116,15 +145,16 @@ def _setting(axis: int, level: CalibrationRefinementLevel, units: 'Units') -> Fr
             raise NotImplementedError(f'Fit setting of refinement axis {axis}')
 
 
-def recent_couplings(refinement: CalibrationRefinementResult, reference_f: float, units: 'Units'
+def recent_couplings(refinement: CalibrationRefinementResult, reference_f: float, units: 'Units',
+                     pair: Tuple[str, str] = ('A', 'B')
                      ) -> Dict[Fraction, float]:
     couplings = {}
     value_f = reference_f
     for level, step in zip(reversed(refinement.levels[-3:-1]), reversed(refinement.changes[-2:])):
         # The qualification deltas are in charge-row convention. Coupling is
-        # -C[A,B], so walking backward adds the signed change in C[A,B].
+        # minus the selected matrix entry, so walking backward adds its signed change.
         value_f += next(entry.signed_delta_f for entry in step.entries
-                        if (entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id) == ('A', 'B'))
+                        if (entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id) == pair)
         couplings[_setting(refinement.axis, level, units)] = value_f
     return couplings
 
@@ -153,7 +183,8 @@ class RefinementSettings:
 
 
 def refinement_settings(cases: Sequence[CalibrationQualificationCaseResult],
-                        reference_couplings: Dict[str, float], solver_name: str) -> Iterator[RefinementSettings]:
+                        reference_couplings: Dict[str, float], solver_name: str,
+                        pair: Tuple[str, str] = ('A', 'B')) -> Iterator[RefinementSettings]:
     """Describe every supported axis, using only the cases in this fit."""
     backend = calibration_backend(solver_name)
     supported = backend.supported_refinement_axes()
@@ -174,7 +205,7 @@ def refinement_settings(cases: Sequence[CalibrationQualificationCaseResult],
                                                 + ', '.join(missing))
             continue
         couplings = {case.case_id: recent_couplings(refinements[case.case_id], reference_couplings[case.case_id],
-                                                    case.units)
+                                                    case.units, pair)
                      for case in cases}
         common = set.intersection(*(set(values) for values in couplings.values()))
         diagnostic = ('Fewer than two recent refinement settings are shared by every case' if len(common) < 2 else '')
@@ -218,7 +249,8 @@ def add_refinement_sensitivity(sensitivities: 'RepeatedCompositeFieldContainer[M
                                diagnostics: MutableSequence[str],
                                cases: Sequence[CalibrationQualificationCaseResult],
                                reference_couplings: Dict[str, float], solver_name: str, budget_f: float,
-                               refit: Callable[[Dict[str, float], 'Message'], None]):
+                               refit: Callable[[Dict[str, float], 'Message'], None],
+                               pair: Tuple[str, str] = ('A', 'B')):
     """Refit at the recent refinement settings shared by all cases and check the residual budget.
 
     ``refit`` fits the couplings at one setting, keyed by case ID, and records the
@@ -226,7 +258,7 @@ def add_refinement_sensitivity(sensitivities: 'RepeatedCompositeFieldContainer[M
     training residual and the residual of each validation sample. It raises a
     ``CalibrationError``, before recording, when the fit fails.
     """
-    for settings in refinement_settings(cases, reference_couplings, solver_name):
+    for settings in refinement_settings(cases, reference_couplings, solver_name, pair):
         name = Axis.Name(settings.axis)
         sensitivity = sensitivities.add(axis=settings.axis, coverage=settings.coverage,
                                         missing_case_ids=settings.missing_case_ids, diagnostic=settings.diagnostic)

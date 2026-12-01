@@ -28,14 +28,14 @@ from typing import List, Tuple
 
 import pytest
 
-from kpex.calibration.overlap_fit import OverlapObservation, fit_overlap_rectangles
+from kpex.calibration.rectangle_fit import RectangleObservation, fit_rectangles
 from kpex.calibration.validation import CalibrationError
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
 
 
-def samples(sizes: List[Tuple[float, float]], constant_offset_f: float = -4e-17) -> List[OverlapObservation]:
+def samples(sizes: List[Tuple[float, float]], constant_offset_f: float = -4e-17) -> List[RectangleObservation]:
     return [
-        OverlapObservation(f'plate_{index}', TRAINING if index < len(sizes) - 1 else VALIDATION,
+        RectangleObservation(f'plate_{index}', TRAINING if index < len(sizes) - 1 else VALIDATION,
                            width, length, 1e-16 * width * length + 2e-17 * 2 * (width + length) + constant_offset_f)
         for index, (width, length) in enumerate(sizes)
     ]
@@ -45,26 +45,26 @@ def test_constant_width_cannot_identify_area_and_perimeter():
     # With fixed width, area and perimeter are affine functions of length.
     observations = samples([(2, 4), (2, 5), (2, 6), (2, 8), (3, 4)])
     with pytest.raises(CalibrationError, match='not identifiable'):
-        fit_overlap_rectangles(observations)
+        fit_rectangles(observations)
 
 
 def test_rotated_duplicate_cannot_be_counted_as_holdout():
     observations = samples([(2, 4), (2, 8), (4, 4), (4, 8), (4, 2)])
     with pytest.raises(CalibrationError, match='repeats an ID or rectangle geometry'):
-        fit_overlap_rectangles(observations)
+        fit_rectangles(observations)
 
 
 def test_three_training_points_do_not_supply_a_residual_check():
     observations = samples([(2, 4), (2, 8), (4, 4), (3, 6)])
     with pytest.raises(CalibrationError, match='four training rectangles'):
-        fit_overlap_rectangles(observations)
+        fit_rectangles(observations)
 
 
 def test_shape_with_nonfinite_area_is_rejected():
     observations = samples([(2, 4), (2, 8), (4, 4), (4, 8), (3, 6)])
-    observations[0] = OverlapObservation('enormous', TRAINING, 1e200, 1e200, 1e-15)
+    observations[0] = RectangleObservation('enormous', TRAINING, 1e200, 1e200, 1e-15)
     with pytest.raises(CalibrationError, match='finite fitting range'):
-        fit_overlap_rectangles(observations)
+        fit_rectangles(observations)
 
 
 @pytest.mark.parametrize('constant_offset_f', [-4e-17, 0.0, 4e-17])
@@ -72,9 +72,9 @@ def test_signed_constant_offset_does_not_change_area_or_perimeter(constant_offse
     # Zero separates the two allowed signs of the whole-pattern intercept.
     # A common shift must not change the area or perimeter coefficients.
     observations = samples([(2, 4), (2, 8), (4, 4), (4, 8), (3, 6)], constant_offset_f)
-    fitted = fit_overlap_rectangles(observations)
+    fitted = fit_rectangles(observations)
     assert fitted.area_coupling_f_per_um2 == pytest.approx(1e-16, abs=1e-29)
-    assert fitted.edge_coupling_f_per_um == pytest.approx(2e-17, abs=1e-29)
+    assert fitted.perimeter_coupling_f_per_um == pytest.approx(2e-17, abs=1e-29)
     assert fitted.constant_offset_f == pytest.approx(constant_offset_f, abs=1e-29)
     for observation in observations:
         assert fitted.predictions_f[observation.case_id] == pytest.approx(observation.coupling_f, abs=1e-29)

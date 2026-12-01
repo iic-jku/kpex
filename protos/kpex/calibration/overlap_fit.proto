@@ -25,6 +25,7 @@ package kpex.calibration;
 
 import "kpex/calibration/preparation.proto";
 import "kpex/calibration/fit.proto";
+import "kpex/calibration/rectangle_fit.proto";
 import "kpex/calibration/qualification.proto";
 import "kpex/calibration/targets.proto";
 import "kpex/result/solver_execution.proto";
@@ -65,19 +66,9 @@ message CalibrationOverlapFitResult {
     optional double edge_coupling_f_per_um = 20;
     optional double constant_offset_f = 30; // Signed intercept for the whole rectangle, in farads.
     optional double condition_number = 40; // Three-parameter design with normalized columns.
-    repeated CalibrationOverlapFitSample training_samples = 50;
-    repeated CalibrationOverlapFitSample validation_samples = 60;
+    repeated CalibrationRectangleFitSample training_samples = 50;
+    repeated CalibrationRectangleFitSample validation_samples = 60;
     repeated string diagnostics = 70;
-}
-
-message CalibrationOverlapFitSample {
-    string case_id = 1;
-    double width_um = 10;
-    double length_um = 20;
-    double solver_coupling_f = 30; // -C[A,B], charge-row convention.
-    double reverse_solver_coupling_f = 40; // -C[B,A], retained without averaging.
-    double predicted_coupling_f = 50;
-    double residual_f = 60; // Prediction minus solver coupling.
 }
 
 message CalibrationOverlapRefinementSensitivity {
@@ -98,15 +89,7 @@ message CalibrationOverlapSensitivityLevel {
     double parameter_value = 1;
     optional double area_coupling_f_per_um2 = 10;
     optional double area_coupling_change_f_per_um2 = 20;
-    repeated CalibrationOverlapSensitivitySample validation_samples = 30;
+    repeated CalibrationFitSensitivitySample validation_samples = 30;
     string diagnostic = 40;
     optional double max_abs_training_residual_f = 50;
-}
-
-message CalibrationOverlapSensitivitySample {
-    string case_id = 1;
-    double solver_coupling_f = 10;
-    double predicted_coupling_f = 20;
-    double residual_f = 30;
-    double residual_change_f = 40; // Relative to the reference-setting residual.
 }
