@@ -41,6 +41,7 @@ from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
+from tests.common.numeric_assertions import approx
 from tests.common.calibration_fringe import fringe_patterns, reference_coupling, reference_weights
 
 
@@ -57,10 +58,10 @@ def observations(*, symmetric: bool = False, scaled: bool = True) -> List[Fringe
 def test_joint_fit_recovers_ordered_rows_and_independent_end_terms(scaled: bool):
     fit = fit_fringe_series(observations(scaled=scaled), [0.8], FringeModel(3e-18, 8, scaled), 1e-20)
     assert not fit.diagnostics
-    assert fit.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-12)
-    assert fit.reverse_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-12)
+    assert fit.edge_coefficient_f_per_um == approx(40e-18, rel=1e-12)
+    assert fit.reverse_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
     for section in fit.sections:
-        assert section.end_correction_f == pytest.approx(
+        assert section.end_correction_f == approx(
             (section.geometry.width_um + section.geometry.receiver_width_um) * 1e-18, rel=1e-10)
 
 
@@ -176,5 +177,5 @@ def test_negative_candidate_coefficient_is_not_accepted():
                        reference_weights(item.geometry.width_um, item.geometry.receiver_width_um,
                                          item.geometry.lateral_offset_um)[0] * item.length_um) for item in data]
     fit = fit_fringe_series(changed, [0.8], FringeModel(3e-18, 8, True), 1e-20)
-    assert fit.edge_coefficient_f_per_um == pytest.approx(-5e-18, rel=1e-10)
+    assert fit.edge_coefficient_f_per_um == approx(-5e-18, rel=1e-10)
     assert any('positive' in text for text in fit.diagnostics)

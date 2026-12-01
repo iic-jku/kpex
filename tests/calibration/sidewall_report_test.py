@@ -45,6 +45,7 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationStudy,
 )
 from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import CalibrationSidewallFitReport
+from tests.common.numeric_assertions import approx
 from tests.common.calibration_study import make_study, mock_solver, fit_study, assert_circuit_coupling
 from tests.common.cli_runner import run_cli
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
@@ -116,7 +117,7 @@ def test_verified_sidewall_cli_and_refinements(
     assert report.validation_gaps_um == ['1.2']
     assert len(report.case_technologies) == 16
     assert report.width_um == '0.4' and report.target.id == 'sidewall'
-    assert report.fit.coefficient_f == pytest.approx(3e-17, rel=1e-6)
+    assert report.fit.coefficient_f == approx(3e-17, rel=1e-6)
     assert report.fit.separation_offset_um == pytest.approx(0.1, abs=1e-7)
     assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
     assert len([item for item in report.fit.validation_samples if item.gap_role == VALIDATION]) == 4
@@ -126,7 +127,7 @@ def test_verified_sidewall_cli_and_refinements(
     assert [level.parameter_value for level in domain.levels] == [2, 4]
     for sensitivity in report.refinement_sensitivity:
         for level in sensitivity.levels:
-            assert level.coefficient_f == pytest.approx(3e-17, rel=1e-6)
+            assert level.coefficient_f == approx(3e-17, rel=1e-6)
             assert level.separation_offset_um == pytest.approx(0.1, abs=1e-7)
     assert read_message(tmp_path / 'sidewall-fit/fit-sidewall.pb.json', CalibrationSidewallFitReport()) == report
 

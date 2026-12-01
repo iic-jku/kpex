@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, Optional
 
 import numpy as np
 import pytest
+
 from kpex.tech_info import TechInfo
 
 from kpex.calibration.artifacts import read_message
@@ -41,6 +42,7 @@ from kpex.calibration.solve import SolveOptions, solve_calibration
 from kpex.calibration.collect import collect_calibration
 from kpex.fastercap.result_collection import collect_fastercap_matrix
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
+from tests.common.numeric_assertions import approx
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.xyce import xyce_port_admittance, requires_xyce
 from tests.common.vacask import vacask_port_admittance, requires_vacask
@@ -121,4 +123,4 @@ def test_collected_grounded_matrix_matches_circuit(
     np.testing.assert_allclose(actual, expected, rtol=5e-6, atol=1e-20)
     # Grounding keeps the diagonal including exterior coupling. Taking only
     # -C[A,G], or eliminating G as floating, yields a different capacitance.
-    assert matrix[0, 0] == pytest.approx(7e-15)
+    assert matrix[0, 0] == approx(7e-15, rel=1e-6)

@@ -44,8 +44,8 @@ from kpex.netlist.rc_reduction import (
     merge_floating_islands,
     reduce_network,
 )
+from tests.common.numeric_assertions import approx
 from tests.common.rc_networks import (
-    approx,
     build_network,
     capacitance_by_component_pair,
     copy_network,

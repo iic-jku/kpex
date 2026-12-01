@@ -30,7 +30,8 @@ import allure
 import pytest
 
 from kpex.netlist.rc_network import RCNetwork
-from tests.common.rc_networks import approx, build_network
+from tests.common.numeric_assertions import approx
+from tests.common.rc_networks import build_network
 
 parent_suite = "Unit Tests"
 tags = ("Netlist", "Reduction")
