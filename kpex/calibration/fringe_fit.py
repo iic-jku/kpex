@@ -30,6 +30,7 @@ from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 
+from .fit_sensitivity import parameter_response
 from .length_fit import LengthFitPolicy, LengthObservation, fit_length_series
 from .validation import CalibrationError
 from ..rcx25.c.capacitance_integrals import fringe_alpha, fringe_capacitance, fringe_normalization
@@ -100,6 +101,7 @@ class FringeSectionFit:
     condition_number: float
     evaluation_length_um: float
     weighting_length_um: float
+    slope_response_f_per_um: float
     edge_weight: float
     reverse_edge_weight: float
     overlap_width_um: float
@@ -121,7 +123,7 @@ def predicted_slope(fit: FringeFit, section: FringeSectionFit, model: FringeMode
             + model.overlap_f_per_um2 * section.overlap_width_um)
 
 
-def _coefficients(training: Sequence[FringeSectionFit], model: FringeModel) -> Tuple[float, float, float]:
+def _coefficients(training: Sequence[FringeSectionFit], model: FringeModel) -> Tuple[float, float, float, Tuple[str, ...]]:
     length_scale = max(item.weighting_length_um for item in training)
     weights = np.array([item.weighting_length_um / length_scale for item in training])
     if np.any(weights == 0):
@@ -140,7 +142,17 @@ def _coefficients(training: Sequence[FringeSectionFit], model: FringeModel) -> T
     coefficients = solution * scale / norms
     if not np.isfinite(coefficients).all():
         raise CalibrationError('Fringe coefficients exceed the finite fitting range')
-    return float(coefficients[0]), float(coefficients[1]), condition
+    # Propagate the length fits' bounded slope changes through the joint solve.
+    # Testing the two columns separately misses nearly cancelling directions.
+    bounds = np.array([item.slope_response_f_per_um for item in training]) * weights
+    response = parameter_response(design, bounds)
+    diagnostics = tuple(
+        f'{name} fringe coefficient is unresolved at the declared fit budget: '
+        f'parameter response {change:.6g} F/um reaches its magnitude {abs(value):.6g} F/um'
+        for name, value, change in zip(('Forward', 'Reverse'), coefficients, response)
+        if change >= abs(value)
+    )
+    return float(coefficients[0]), float(coefficients[1]), condition, diagnostics
 
 
 def fit_fringe_series(observations: Sequence[FringeObservation], validation_offsets_um: Sequence[float],
@@ -186,15 +198,16 @@ def fit_fringe_series(observations: Sequence[FringeObservation], validation_offs
             geometry, VALIDATION if geometry.lateral_offset_um in validation_offsets_um else TRAINING,
             fit['parameters']['c_infinite_f_per_um'], fit['parameters']['c_end_f'],
             fit['sensitivity']['dimensionless_condition_number'], max(item.length_um for item in members),
-            max(item.length_um for item in members if item.role == TRAINING), *model.basis(geometry),
+            max(item.length_um for item in members if item.role == TRAINING),
+            fit['sensitivity']['hypothetical_parameter_response']['c_infinite_f_per_um'], *model.basis(geometry),
         ))
     training = [item for item in sections if item.role == TRAINING]
     try:
         with np.errstate(over='raise', divide='raise', invalid='raise'):
-            forward, reverse, condition = _coefficients(training, model)
+            forward, reverse, condition, sensitivity_diagnostics = _coefficients(training, model)
     except (ArithmeticError, np.linalg.LinAlgError, ValueError) as exc:
         raise CalibrationError(f'Fringe fit exceeds the stable numeric range: {exc}') from exc
-    diagnostics = []
+    diagnostics = list(sensitivity_diagnostics)
     if min(forward, reverse) <= 0:
         diagnostics.append('Both fitted directional fringe coefficients must be positive')
     # A finite numerical rank alone does not establish signal resolution.

@@ -205,3 +205,34 @@ def test_directional_fringe_evidence_with_fastercap(tmp_path: Path, targeted_tec
     assert report.fit.status == report.fit.REJECTED
     assert report.fit.diagnostics
     assert not report.fit.HasField('edge_coefficient_f_per_um')
+
+
+def test_nearly_parallel_edge_weights_are_rejected_by_cli_with_fitted_evidence(
+    tmp_path: Path, targeted_technology: TechInfo, monkeypatch: pytest.MonkeyPatch
+):
+    specification = fringe_patterns()
+    offsets = (0.2, 0.5, 1.0, 0.8)
+    for index, pattern in enumerate(specification.patterns):
+        pattern.width_um = '2'
+        pattern.directional_fringe.receiver_width_um = '2.2'
+        pattern.directional_fringe.lateral_offset_um = str(offsets[index // 4])
+    geometries = {item.id: (float(item.directional_fringe.lateral_offset_um), float(item.length_um))
+                  for item in specification.patterns}
+
+    def matrix(case_id: str, variant: str) -> List[List[float]]:
+        offset, length = geometries[case_id]
+        coupling = reference_coupling(2, 2.2, offset, length) / 1e-6
+        return [[9e-9, -2e-9, -coupling], [-2e-9, 8e-9, -2e-9], [-coupling, -2e-9, 9e-9]]
+
+    mock_solver(monkeypatch, matrix)
+    evidence, _ = make_study(tmp_path, targeted_technology,
+        MessageToDict(specification, preserving_proto_field_name=True), fake=True,
+        case_count=len(specification.patterns))
+    code, output, report, _ = fit_study(evidence, tmp_path, 'fringe', 'ambiguous',
+                                       ('--validation-offsets-um', '0.8'))
+    assert code == 1, output
+    assert report.fit.status == report.fit.REJECTED
+    assert report.fit.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-8, abs=0.0)
+    assert report.fit.reverse_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-8, abs=0.0)
+    assert any('parameter response' in text for text in report.fit.diagnostics)
+    assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7

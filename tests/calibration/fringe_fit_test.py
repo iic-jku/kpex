@@ -178,3 +178,23 @@ def test_negative_candidate_coefficient_is_not_accepted():
     fit = fit_fringe_series(changed, [0.8], FringeModel(3e-18, 8, True), 1e-20)
     assert fit.edge_coefficient_f_per_um == pytest.approx(-5e-18, rel=1e-10)
     assert any('positive' in text for text in fit.diagnostics)
+
+
+@pytest.mark.parametrize('forward,reverse', [(40e-18, 70e-18), (80e-18, 26.06e-18)])
+def test_joint_parameter_response_rejects_nearly_parallel_edge_weights(forward: float, reverse: float):
+    data = []
+    for index, offset in enumerate((0.2, 0.5, 1.0, 0.8)):
+        edge, reverse_edge, overlap = reference_weights(2, 2.2, offset)
+        for length in (2, 4, 6, 8):
+            coupling = (forward * edge + reverse * reverse_edge + 3e-18 * overlap) * length + 4.2e-18
+            data.append(FringeObservation(f's{index}_l{length}', VALIDATION if length == 6 else TRAINING,
+                                         FringeGeometry(2, 2.2, offset), length, coupling))
+    fit = fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-17)
+    # Each edge alone has a strong signal; their nearly cancelling combination is unresolved.
+    assert fit.edge_coefficient_f_per_um == pytest.approx(forward, rel=1e-9, abs=0.0)
+    assert fit.reverse_edge_coefficient_f_per_um == pytest.approx(reverse, rel=1e-9, abs=0.0)
+    assert any('parameter response' in text and 'unresolved' in text for text in fit.diagnostics)
+    assert len(fit.predictions_f) == len(data)
+    resolved = fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-23)
+    assert not resolved.diagnostics
+    assert resolved.edge_coefficient_f_per_um == fit.edge_coefficient_f_per_um
