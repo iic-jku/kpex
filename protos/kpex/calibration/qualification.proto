@@ -105,8 +105,8 @@ message CalibrationQualificationCaseResult {
     repeated string diagnostics = 80;
     // Entries at or below the absolute floor, including requested native pairs.
     repeated CalibrationMatrixEntry unresolved_entries = 90;
-    // Present when coupling_pairs were requested. Preserve the native matrix
-    // and its index convention as evidence; only the selected pairs and the
+    // Present when coupling_pairs were requested and the reference result was collected.
+    // Preserve the native matrix and its index convention as evidence; only the selected pairs and the
     // grounded reference_matrix entries undergo refinement checks.
     kpex.result.MaxwellCapacitanceMatrix reference_native_matrix = 100;
 }
