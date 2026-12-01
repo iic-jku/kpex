@@ -68,8 +68,8 @@ class FasterCapModelOptions:
     """
     How far the laterally unbounded materials — the simple bands, the films that
     cover the field, the background, the ground plane — are drawn beyond the
-    geometry. Ignored when the scene carries a DOMAIN_BOX, which says it
-    outright.
+    geometry, rounded up to the grid. Ignored when the scene has a domain
+    (DOMAIN_BOX or DOMAIN_MARGIN), which says it outright.
     """
 
     geometry_check: bool = False

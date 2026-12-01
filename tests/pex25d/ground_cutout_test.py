@@ -34,7 +34,7 @@ from kpex import pex25d
 from kpex.fastercap.fastercap_model_generator import FasterCapModelBuilder
 from kpex.fastercap.pex25d_exporter import FasterCapModelOptions
 from kpex.fastercap.pex25d_model_builder import PEX25DFasterCapModelBuilder
-from kpex.plugin_api.v1 import retained_ground_region
+from kpex.plugin_api.v1 import retained_ground_region, scene_solids
 
 
 from tests.common.pex25d_ground import GROUND_CUTOUT_TEXT as BASE
@@ -244,13 +244,13 @@ def test_export_field_range_checked_before_native_construction(coordinate: int, 
         box.lower_left.x, box.upper_right.x = coordinate, coordinate + 100
     else:
         box.lower_left.x, box.upper_right.x = coordinate - 100, coordinate
-    builder = PEX25DFasterCapModelBuilder(scene, FasterCapModelOptions())
     if accepted:
-        assert builder.field.bbox().left == box.lower_left.x
-        assert builder.field.bbox().right == box.upper_right.x
+        field = scene_solids(scene, field_margin_um=8.0).field
+        assert field.left == box.lower_left.x
+        assert field.right == box.upper_right.x
     else:
         with pytest.raises(pex25d.ExportError, match='cannot be represented'):
-            _ = builder.field
+            scene_solids(scene, field_margin_um=8.0)
 
 
 @pytest.mark.parametrize('axis', ['x', 'y'])

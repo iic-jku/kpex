@@ -1,0 +1,48 @@
+# main 216b09b50b77e54672559d7f407003c3a0e67194; coordinates in um, area in um^2, volume integral in um^3
+FasterCap_Input_10_outside=ild_net=neta.geo	0	0	1.5	1	0.5	2	0.85999999999999999	-0.29333333333333333
+FasterCap_Input_10_outside=ild_net=neta.geo@z=2,normal=-1	0.46000000000000002
+FasterCap_Input_11_outside=(void)_net=neta.geo	0	0	2	1	0.5	2.3999999999999999	1.6999999999999997	0.53333333333333321
+FasterCap_Input_11_outside=(void)_net=neta.geo@z=2.4,normal=1	0.5
+FasterCap_Input_12_outside=fox_net=netb.geo	2	0	1	3	1	1	1	-0.33333333333333331
+FasterCap_Input_12_outside=fox_net=netb.geo@z=1,normal=-1	1
+FasterCap_Input_13_outside=lint_net=netb.geo	2	0	1	3	1	1.3999999999999999	2.5999999999999996	0.73333333333333317
+FasterCap_Input_13_outside=lint_net=netb.geo@z=1.4,normal=1	1
+FasterCap_Input_1_outside=fox_inside=lint.geo	-0.080000000000000002	-0.080000000000000002	1	3.0800000000000001	1.0800000000000001	1	0.6112000000000003	-0.20373333333333343
+FasterCap_Input_1_outside=fox_inside=lint.geo@z=1,normal=-1	0.6112000000000003
+FasterCap_Input_2_outside=fox_inside=ild.geo	-4.0800000000000001	-4.0800000000000001	1	7.0800000000000001	5.0800000000000001	1	100.1144	-33.371466666666663
+FasterCap_Input_2_outside=fox_inside=ild.geo@z=1,normal=-1	100.1144
+FasterCap_Input_3_outside=lint_inside=ild.geo	-0.080000000000000002	-0.080000000000000002	1	3.0800000000000001	1.0800000000000001	1.5	6.2112000000000007	-1.7393333333333336
+FasterCap_Input_3_outside=lint_inside=ild.geo@z=1.5,normal=-1	2.0712000000000002
+FasterCap_Input_4_outside=ild_inside=(void).geo	-4.0800000000000001	-4.0800000000000001	1	7.0800000000000001	5.0800000000000001	2	142.3656	-135.96746666666667
+FasterCap_Input_4_outside=ild_inside=(void).geo@z=2,normal=-1	101.7256
+FasterCap_Input_5_outside=(void)_inside=fox.geo	-4.0800000000000001	-4.0800000000000001	-0.10000000000000001	7.0800000000000001	5.0800000000000001	1	44.704000000000008	74.965440000000015
+FasterCap_Input_6_outside=(void)_net=subs.geo	-4.0800000000000001	-4.0800000000000001	-0.40000000000000002	7.0800000000000001	5.0800000000000001	-0.10000000000000001	114.41760000000001	34.075200000000009
+FasterCap_Input_6_outside=(void)_net=subs.geo@z=-0.4,normal=-1	102.2256
+FasterCap_Input_7_outside=fox_net=subs.geo	-4.0800000000000001	-4.0800000000000001	-0.10000000000000001	7.0800000000000001	5.0800000000000001	-0.10000000000000001	102.2256	-3.4075200000000003
+FasterCap_Input_7_outside=fox_net=subs.geo@z=-0.1,normal=1	102.2256
+FasterCap_Input_8_outside=fox_net=neta.geo	0	0	1	1	0.5	1	0.5	-0.16666666666666666
+FasterCap_Input_8_outside=fox_net=neta.geo@z=1,normal=-1	0.5
+FasterCap_Input_9_outside=lint_net=neta.geo	0	0	1	1	0.5	1.5	1.7399999999999998	0.35066666666666663
+FasterCap_Input_9_outside=lint_net=neta.geo@z=1.4,normal=1	0.46000000000000002
+FasterCap_Input_cond_neta.stl	0	0	1	1	0.5	2.3999999999999999	4.7999999999999998	0.42399999999999993
+FasterCap_Input_cond_neta.stl@z=1,normal=-1	0.5
+FasterCap_Input_cond_neta.stl@z=1.4,normal=1	0.46000000000000002
+FasterCap_Input_cond_neta.stl@z=2,normal=-1	0.46000000000000002
+FasterCap_Input_cond_neta.stl@z=2.4,normal=1	0.5
+FasterCap_Input_cond_netb.stl	2	0	1	3	1	1.3999999999999999	3.5999999999999996	0.39999999999999991
+FasterCap_Input_cond_netb.stl@z=1,normal=-1	1
+FasterCap_Input_cond_netb.stl@z=1.4,normal=1	1
+FasterCap_Input_cond_subs.stl	-4.0800000000000001	-4.0800000000000001	-0.40000000000000002	7.0800000000000001	5.0800000000000001	-0.10000000000000001	216.64320000000001	30.667680000000004
+FasterCap_Input_cond_subs.stl@z=-0.1,normal=1	102.2256
+FasterCap_Input_cond_subs.stl@z=-0.4,normal=-1	102.2256
+FasterCap_Input_diel_fox.stl	-4.0800000000000001	-4.0800000000000001	-0.10000000000000001	7.0800000000000001	5.0800000000000001	1	249.15520000000001	112.44816000000002
+FasterCap_Input_diel_fox.stl@z=-0.1,normal=-1	102.2256
+FasterCap_Input_diel_fox.stl@z=1,normal=1	102.2256
+FasterCap_Input_diel_ild.stl	-4.0800000000000001	-4.0800000000000001	1	7.0800000000000001	5.0800000000000001	2	249.55119999999999	101.15000000000001
+FasterCap_Input_diel_ild.stl@z=1,normal=-1	100.1144
+FasterCap_Input_diel_ild.stl@z=1.5,normal=-1	2.0712000000000002
+FasterCap_Input_diel_ild.stl@z=2,normal=1	102.18560000000001
+FasterCap_Input_diel_lint.stl	-0.080000000000000002	-0.080000000000000002	1	3.0800000000000001	1.0800000000000001	1.5	11.1624	0.45160000000000028
+FasterCap_Input_diel_lint.stl@z=1,normal=-1	0.6112000000000003
+FasterCap_Input_diel_lint.stl@z=1.4,normal=-1	1.46
+FasterCap_Input_diel_lint.stl@z=1.5,normal=1	2.0712000000000002

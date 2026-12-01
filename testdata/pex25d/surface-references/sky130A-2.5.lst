@@ -1,0 +1,43 @@
+* k_void=2.94
+D FasterCap_Input_1_outside=fox_inside=iox.geo 4.632 3.9 0 0 0 0 0 0
+D FasterCap_Input_2_outside=fox_inside=spnit.geo 4.632 7.5 0 0 0 0 0 0
+D FasterCap_Input_3_outside=fox_inside=psg.geo 4.632 3.9 0 0 0 0 0 0
+D FasterCap_Input_4_outside=iox_inside=spnit.geo 3.9 7.5 0 0 0 0 0 0
+D FasterCap_Input_5_outside=spnit_inside=psg.geo 7.5 3.9 0 0 0 0 0 0
+D FasterCap_Input_6_outside=psg_inside=lint.geo 3.9 7.3 0 0 0 0 0 0
+D FasterCap_Input_7_outside=lint_inside=nild2.geo 7.3 4.05 0 0 0 0 0 0
+D FasterCap_Input_8_outside=nild2_inside=nild3c.geo 4.05 3.5 0 0 0 0 0 0
+D FasterCap_Input_9_outside=nild2_inside=nild3.geo 4.05 4.5 0 0 0 0 0 0
+D FasterCap_Input_10_outside=nild3c_inside=nild3.geo 3.5 4.5 0 0 0 0 0 0
+D FasterCap_Input_11_outside=nild3_inside=nild4c.geo 4.5 3.5 0 0 0 0 0 0
+D FasterCap_Input_12_outside=nild3_inside=nild4.geo 4.5 4.2 0 0 0 0 0 0
+D FasterCap_Input_13_outside=nild4c_inside=nild4.geo 3.5 4.2 0 0 0 0 0 0
+D FasterCap_Input_14_outside=nild4_inside=nild5.geo 4.2 4.1 0 0 0 0 0 0
+D FasterCap_Input_15_outside=nild5_inside=nild5b.geo 4.1 4.1 0 0 0 0 0 0
+D FasterCap_Input_16_outside=nild5b_inside=nild6.geo 4.1 4 0 0 0 0 0 0
+D FasterCap_Input_17_outside=nild6_inside=nild6b.geo 4 4 0 0 0 0 0 0
+D FasterCap_Input_18_outside=nild6b_inside=topnit.geo 4 7.5 0 0 0 0 0 0
+D FasterCap_Input_19_outside=topnit_inside=(void).geo 7.5 2.94 0 0 0 0 0 0
+D FasterCap_Input_20_outside=(void)_inside=fox.geo 2.94 4.632 0 0 0 0 0 0
+D FasterCap_Input_21_outside=(void)_inside=psg.geo 2.94 3.9 0 0 0 0 0 0
+D FasterCap_Input_22_outside=(void)_inside=lint.geo 2.94 7.3 0 0 0 0 0 0
+D FasterCap_Input_23_outside=(void)_inside=nild2.geo 2.94 4.05 0 0 0 0 0 0
+D FasterCap_Input_24_outside=(void)_inside=nild3.geo 2.94 4.5 0 0 0 0 0 0
+D FasterCap_Input_25_outside=(void)_inside=nild4.geo 2.94 4.2 0 0 0 0 0 0
+D FasterCap_Input_26_outside=(void)_inside=nild5.geo 2.94 4.1 0 0 0 0 0 0
+D FasterCap_Input_27_outside=(void)_inside=nild5b.geo 2.94 4.1 0 0 0 0 0 0
+D FasterCap_Input_28_outside=(void)_inside=nild6.geo 2.94 4 0 0 0 0 0 0
+D FasterCap_Input_29_outside=(void)_inside=nild6b.geo 2.94 4 0 0 0 0 0 0
+C FasterCap_Input_30_outside=(void)_net=sub.geo  2.94  0 0 0 +
+C FasterCap_Input_31_outside=fox_net=sub.geo  4.632  0 0 0
+C FasterCap_Input_32_outside=fox_net=wire0.geo  4.632  0 0 0 +
+C FasterCap_Input_33_outside=spnit_net=wire0.geo  7.5  0 0 0 +
+C FasterCap_Input_34_outside=iox_net=wire0.geo  3.9  0 0 0
+C FasterCap_Input_35_outside=psg_net=wire1.geo  3.9  0 0 0 +
+C FasterCap_Input_36_outside=lint_net=wire1.geo  7.3  0 0 0
+C FasterCap_Input_37_outside=nild2_net=wire2.geo  4.05  0 0 0 +
+C FasterCap_Input_38_outside=nild3_net=wire2.geo  4.5  0 0 0 +
+C FasterCap_Input_39_outside=nild3c_net=wire2.geo  3.5  0 0 0
+C FasterCap_Input_40_outside=nild3_net=wire3.geo  4.5  0 0 0 +
+C FasterCap_Input_41_outside=nild4_net=wire3.geo  4.2  0 0 0 +
+C FasterCap_Input_42_outside=nild4c_net=wire3.geo  3.5  0 0 0
