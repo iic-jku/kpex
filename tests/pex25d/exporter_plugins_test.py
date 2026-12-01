@@ -474,6 +474,13 @@ def test_imports_and_builtin_discovery_need_no_geometry_or_generated_code():
             assert 'requires KLayout' in str(exc)
         else:
             raise AssertionError('native helpers should require the optional backend')
+        assert v1.SolidKind.GROUND_PLANE.value == 'ground-plane'
+        try:
+            v1.scene_solids(ground, field_margin_um=8.0)
+        except v1.ExporterUnavailable as exc:
+            assert 'require KLayout' in str(exc)
+        else:
+            raise AssertionError('scene solids should require the optional backend')
 
         from kpex import pex25d
         registry = pex25d.exporter_registry()
