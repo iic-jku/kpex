@@ -26,7 +26,7 @@
 from dataclasses import dataclass
 import math
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 
@@ -37,7 +37,8 @@ from .backend import calibration_backend
 from ..version import __version__
 
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
-    CalibrationMatrixDiagnostics, CalibrationQualificationCaseResult, CalibrationQualificationCaseStudy,
+    CalibrationCouplingPair, CalibrationMatrixDiagnostics, CalibrationQualificationCaseResult,
+    CalibrationQualificationCaseStudy,
     CalibrationQualificationReport, CalibrationQualificationStatus as Status,
     CalibrationQualificationStudy, CalibrationQualificationTolerance, CalibrationRefinementAxis as Axis,
     CalibrationRefinementResult, CalibrationRefinementStudy,
@@ -127,8 +128,34 @@ def _physical(measurement: QualificationMeasurement, tolerance: CalibrationQuali
     return diagnostics, errors
 
 
+def _tracked_entries(measurement: QualificationMeasurement, pairs: Sequence[CalibrationCouplingPair]
+                     ) -> Dict[Tuple[str, str], float]:
+    """Keep the grounded matrix and augment it with explicitly requested native couplings.
+
+    Values and changes remain signed Maxwell entries in charge-row convention.
+    A positive coupling capacitance is their negative, not the retained diagonal.
+    """
+    matrix = measurement.record.measured_matrix
+    values = charge_rows(matrix)
+    entries = {(charge, excitation): float(values[i, j])
+               for i, charge in enumerate(matrix.conductor_ids)
+               for j, excitation in enumerate(matrix.conductor_ids)}
+    if pairs:
+        native = measurement.record.native_matrix
+        native_values = charge_rows(native)
+        positions = {name: index for index, name in enumerate(native.conductor_ids)}
+        for pair in pairs:
+            first, second = pair.first_conductor_id, pair.second_conductor_id
+            if first not in positions or second not in positions:
+                raise CalibrationError(f"Native matrix lacks requested coupling {first} / {second}")
+            for charge, excitation in ((first, second), (second, first)):
+                entries[charge, excitation] = float(native_values[positions[charge], positions[excitation]])
+    return entries
+
+
 def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasurement,
-                measurements: Dict[str, QualificationMeasurement], tolerance: CalibrationQualificationTolerance
+                measurements: Dict[str, QualificationMeasurement], tolerance: CalibrationQualificationTolerance,
+                pairs: Sequence[CalibrationCouplingPair]
                 ) -> CalibrationRefinementResult:
     result = CalibrationRefinementResult(axis=spec.axis, status=Status.INCOMPLETE)
     levels = [measurements[name] for name in spec.collection_ids]
@@ -177,13 +204,10 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
     if incompatible or missing_matrix:
         return result
 
-    order = list(target.record.measured_matrix.conductor_ids)
-    matrices = []
-    for measurement in levels:
-        matrix = measurement.record.measured_matrix
-        native_order = list(matrix.conductor_ids)
-        positions = [native_order.index(name) for name in order]
-        matrices.append(charge_rows(matrix)[np.ix_(positions, positions)])
+    # Name-based alignment also handles different native orders and row conventions.
+    entries = [_tracked_entries(measurement, pairs) for measurement in levels]
+    order = list(_tracked_entries(target, pairs))
+    matrices = [np.array([values[key] for key in order]) for values in entries]
     budgets = np.maximum(tolerance.absolute_floor_f, tolerance.relative_tolerance * np.abs(matrices[-1]))
     for index, (previous, current) in enumerate(zip(matrices, matrices[1:])):
         with np.errstate(over='ignore', invalid='ignore'):
@@ -195,11 +219,10 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
         transition = result.changes.add(previous_collection_id=spec.collection_ids[index],
                                        next_collection_id=spec.collection_ids[index + 1],
                                        within_budget=bool(np.all(np.abs(delta) <= budgets)))
-        for i, charge in enumerate(order):
-            for j, excitation in enumerate(order):
-                entry = transition.entries.add(signed_delta_f=delta[i, j], allowed_change_f=budgets[i, j])
-                entry.entry.charge_conductor_id = charge
-                entry.entry.excitation_conductor_id = excitation
+        for (charge, excitation), difference, budget in zip(order, delta, budgets):
+            entry = transition.entries.add(signed_delta_f=difference, allowed_change_f=budget)
+            entry.entry.charge_conductor_id = charge
+            entry.entry.excitation_conductor_id = excitation
     if not all(change.within_budget for change in result.changes[-2:]):
         result.diagnostics.append('Both most recent entry-wise changes must meet the declared budget')
     elif not rejected:
@@ -225,6 +248,15 @@ def _validated_study(study: CalibrationQualificationStudy):
         if case.case_id in cases or case.reference_collection_id not in names:
             raise CalibrationError('Case IDs must be unique and reference a declared collection')
         cases.add(case.case_id)
+        pairs = set()
+        for pair in case.coupling_pairs:
+            first, second = pair.first_conductor_id, pair.second_conductor_id
+            if not first or not second or first == second:
+                raise CalibrationError('Coupling pairs need two distinct nonempty conductor IDs')
+            key = frozenset((first, second))
+            if key in pairs:
+                raise CalibrationError('Coupling pairs must be unique, including reversed pairs')
+            pairs.add(key)
         axes = set()
         for refinement in case.refinements:
             levels = refinement.collection_ids
@@ -243,19 +275,25 @@ def _qualify_case(spec: CalibrationQualificationCaseStudy, measurements: Dict[st
     result = CalibrationQualificationCaseResult(case_id=spec.case_id, pattern=reference.pattern,
                                                 technology=reference.run.preparation.technology,
                                                 units=reference.run.preparation.units)
+    available = {*reference.pattern.measurement.conductor_order, reference.pattern.measurement.reference.profile}
+    for pair in spec.coupling_pairs:
+        for name in (pair.first_conductor_id, pair.second_conductor_id):
+            if name not in available:
+                raise CalibrationError(f"Case '{spec.case_id}': unknown coupling conductor '{name}'; "
+                                       f"valid IDs: {', '.join(sorted(available))}")
     diagnostics, errors = _physical(reference, tolerance)
     result.reference_diagnostics.extend(diagnostics)
     result.diagnostics.extend(errors)
     if reference.record.status == CalibrationCaseResult.COLLECTED:
         matrix = reference.record.measured_matrix
         result.reference_matrix.CopyFrom(matrix)
-        values = charge_rows(matrix)
-        for i, charge in enumerate(matrix.conductor_ids):
-            for j, excitation in enumerate(matrix.conductor_ids):
-                if abs(values[i, j]) <= tolerance.absolute_floor_f:
-                    result.unresolved_entries.add(charge_conductor_id=charge, excitation_conductor_id=excitation)
+        if spec.coupling_pairs:
+            result.reference_native_matrix.CopyFrom(reference.record.native_matrix)
+        for (charge, excitation), value in _tracked_entries(reference, spec.coupling_pairs).items():
+            if abs(value) <= tolerance.absolute_floor_f:
+                result.unresolved_entries.add(charge_conductor_id=charge, excitation_conductor_id=excitation)
     for study in spec.refinements:
-        result.refinements.append(_refinement(study, reference, measurements, tolerance))
+        result.refinements.append(_refinement(study, reference, measurements, tolerance, spec.coupling_pairs))
     required_axes = calibration_backend(reference.run.manifest.solver.name).required_refinement_axes()
     missing = [Axis.Name(axis) for axis in required_axes
                if all(item.axis != axis for item in result.refinements)]

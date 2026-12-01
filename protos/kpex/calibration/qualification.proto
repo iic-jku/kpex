@@ -50,6 +50,17 @@ message CalibrationQualificationCaseStudy {
     string case_id = 1;
     string reference_collection_id = 10;
     repeated CalibrationRefinementStudy refinements = 20;
+    // In addition to every grounded-matrix entry, track both native matrix
+    // directions for these pairs. Use the prepared conductor IDs, including
+    // the ground-plane profile for explicit conductor–substrate coupling.
+    repeated CalibrationCouplingPair coupling_pairs = 30;
+}
+
+message CalibrationCouplingPair {
+    // Distinct finite conductors. The order names the two directions; it does
+    // not change qualification, which checks both without averaging.
+    string first_conductor_id = 1;
+    string second_conductor_id = 10;
 }
 
 enum CalibrationRefinementAxis {
@@ -92,7 +103,12 @@ message CalibrationQualificationCaseResult {
     repeated CalibrationMatrixDiagnostics reference_diagnostics = 60;
     repeated CalibrationRefinementResult refinements = 70;
     repeated string diagnostics = 80;
+    // Entries at or below the absolute floor, including requested native pairs.
     repeated CalibrationMatrixEntry unresolved_entries = 90;
+    // Present when coupling_pairs were requested. Preserve the native matrix
+    // and its index convention as evidence; only the selected pairs and the
+    // grounded reference_matrix entries undergo refinement checks.
+    kpex.result.MaxwellCapacitanceMatrix reference_native_matrix = 100;
 }
 
 message CalibrationMatrixEntry {

@@ -200,8 +200,9 @@ def test_shared_schemas_have_no_backend_dependency():
                                 'INITIAL_MESH_MAX_AREA', 'DOMAIN_MARGIN', 'ADAPTIVE_MESH_REFINEMENT'}
 
 
+@pytest.mark.parametrize('select_substrate', [False, True])
 def test_shared_qualification_accepts_backend_ordering_without_panels(
-        saved_study: Path, monkeypatch: pytest.MonkeyPatch):
+        saved_study: Path, monkeypatch: pytest.MonkeyPatch, select_substrate: bool):
     # An independent test backend refines by increasing a level index and has
     # no panel counts. Generic qualification must delegate both decisions.
     study = read_message(saved_study / 'study.pb.json', CalibrationQualificationStudy())
@@ -231,9 +232,17 @@ def test_shared_qualification_accepts_backend_ordering_without_panels(
             return []
 
     monkeypatch.setattr('kpex.calibration.qualification.calibration_backend', lambda _: LevelBackend())
-    result = _refinement(spec, target, measurements, study.tolerance)
+    pairs = study.cases[0].coupling_pairs
+    if select_substrate:
+        pairs.add(first_conductor_id='A', second_conductor_id='substrate')
+    result = _refinement(spec, target, measurements, study.tolerance, pairs)
     assert result.status == Status.STABILIZED, result
     assert all(item.solver_statistics.Is(StringValue.DESCRIPTOR) for item in result.levels)
+    if select_substrate:
+        for change in result.changes:
+            entries = {(entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id)
+                       for entry in change.entries}
+            assert {('A', 'substrate'), ('substrate', 'A')} <= entries
 
 
 @pytest.mark.parametrize('kind', ['length', 'overlap'])
