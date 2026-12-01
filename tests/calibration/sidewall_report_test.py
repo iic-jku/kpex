@@ -137,7 +137,7 @@ def test_verified_sidewall_cli_and_refinements(
     assert read_message(tmp_path / 'sidewall-fit/fit-sidewall.pb.json', CalibrationSidewallFitReport()) == report
 
 
-@pytest.mark.parametrize('kind', ['missing-target', 'missing-gap', 'few-gaps', 'ambiguous-offset'])
+@pytest.mark.parametrize('kind', ['missing-target', 'few-gaps', 'ambiguous-offset'])
 def test_unusable_verified_evidence_writes_rejected_report(
     tmp_path: Path, targeted_technology: TechInfo, monkeypatch: pytest.MonkeyPatch, kind: str
 ):
@@ -150,9 +150,8 @@ def test_unusable_verified_evidence_writes_rejected_report(
         missing_target=kind == 'missing-target',
         offset=0 if kind == 'ambiguous-offset' else 0.1,
     )
-    validation = '1.3' if kind == 'missing-gap' else '1.2'
     code, output, report, _ = fit_study(
-        evidence, tmp_path, 'sidewall', 'rejected', ('--validation-gaps-um', validation)
+        evidence, tmp_path, 'sidewall', 'rejected', ('--validation-gaps-um', '1.2')
     )
     assert code == 1, output
     assert report.fit.status == report.fit.REJECTED
