@@ -28,7 +28,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
 
-from .artifacts import sha256_file, validate_output_directory, write_message
+from .artifacts import validate_output_directory
+from .fit_report import sensitivity_sample, write_fit_report
 from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification
 from .length_fit import LengthFitPolicy, LengthObservation, fit_length_series
 from .qualification_evidence import QualificationMeasurement
@@ -88,11 +89,10 @@ def _add_refinement_sensitivity(
                                 policy)
         level.max_abs_training_residual_f = fit.max_abs_training_residual_f
         for item in fit.validation_samples:
-            level.validation_samples.add(
-                case_id=item.case_id, solver_coupling_ab_f=item.solver_coupling_f,
-                predicted_coupling_f=item.predicted_coupling_f, residual_f=item.residual_f,
-                residual_change_f=item.residual_f - reference_residuals[item.case_id],
-            )
+            level.validation_samples.append(sensitivity_sample(
+                item.case_id, item.solver_coupling_f, item.predicted_coupling_f,
+                reference_residuals[item.case_id],
+            ))
 
     add_refinement_sensitivity(
         result.refinement_sensitivity, result.diagnostics, [cases[item.case_id] for item in observations],
@@ -169,14 +169,4 @@ def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir
         _add_refinement_sensitivity(result, observations, cases, policy)
         result.status = (CalibrationLengthFitResult.REJECTED if result.diagnostics
                          else CalibrationLengthFitResult.ACCEPTED)
-    if sha256_file(qualification_path) != qualification_sha256:
-        raise CalibrationError('Qualification report changed during fitting')
-    output_dir.mkdir()
-    try:
-        return write_message(output_dir / 'fit-length.pb.json', report), report
-    except CalibrationError:
-        try:
-            output_dir.rmdir()
-        except OSError:
-            pass
-        raise
+    return write_fit_report(output_dir / 'fit-length.pb.json', report, qualification_path, qualification_sha256)

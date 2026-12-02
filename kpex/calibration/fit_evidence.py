@@ -257,7 +257,8 @@ def add_refinement_sensitivity(sensitivities: 'RepeatedCompositeFieldContainer[M
     ``refit`` fits the couplings at one setting, keyed by case ID, and records the
     result in the given level of the fit's report, including the maximum absolute
     training residual and the residual of each validation sample. It raises a
-    ``CalibrationError``, before recording, when the fit fails.
+    ``CalibrationError`` when the fit fails. Any samples already recorded by the
+    model-specific refit are retained alongside the diagnostic.
     """
     for settings in refinement_settings(cases, reference_couplings, solver_name, pair):
         name = Axis.Name(settings.axis)
