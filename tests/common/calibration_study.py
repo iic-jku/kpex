@@ -150,7 +150,14 @@ def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name:
 
 def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str, str], List[List[float]]],
                  adaptive_middle_panels: int = 60,
-                 conductor_labels: Tuple[str, ...] = ('g1_B', 'g2_substrate', 'g3_A')):
+                 conductor_labels: Tuple[str, ...] = ('g1_B', 'g2_substrate', 'g3_A'),
+                 *, export_geometry: bool = False):
+    """Supply independent numerical evidence without repeating geometry export.
+
+    Preparation, scene validation, checkpoints, hashing and collection remain real.
+    Use ``export_geometry=True`` when checking the exporter integration itself;
+    real field-solver tests do not install this helper.
+    """
     executable = Path(sys.executable).resolve()
     identity = SolverIdentity(name='fastercap', version='6.4.0', executable_path=str(executable),
                               executable_sha256=sha256_file(executable), operating_system='test', architecture='test')
@@ -173,6 +180,24 @@ def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str,
         return FasterCapRunResult((exe, deck), 0, 0.1)
 
     monkeypatch.setattr('kpex.fastercap.fastercap_runner.run_fastercap', run)
+
+    if not export_geometry:
+        def export(self: Any, scene: Any, *, output_dir_path: str, prefix: str = '',
+                   options: Any = None) -> List[str]:
+            # Only the numerical runner above consumes this synthetic deck. Two
+            # files retain the normal manifest and artifact-integrity checks.
+            directory = Path(output_dir_path)
+            directory.mkdir(parents=True, exist_ok=True)
+            stem = prefix or 'geometry'
+            panels = directory / (stem + '.geo')
+            panels.write_text('0 Synthetic panel for mocked calibration evidence\n'
+                              'Q conductor 0 0 0 1 0 0 1 1 0 0 1 0\n', encoding='utf-8')
+            deck = directory / (stem + '.lst')
+            deck.write_text('* Synthetic input; solver results are supplied by the test\n'
+                            f'C {panels.name} 1.0 0 0 0\n', encoding='utf-8')
+            return [str(deck), str(panels)]
+
+        monkeypatch.setattr('kpex.fastercap.pex25d_exporter.FasterCapSceneExporter.export', export)
 
 
 def wire_patterns_and_coupling(*, holdout_offset_f: float = 0, mesh_training_offset_f: float = 0,
