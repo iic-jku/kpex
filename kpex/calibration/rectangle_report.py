@@ -29,7 +29,8 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Dict, List, Tuple, Union
 
-from .artifacts import sha256_file, validate_output_directory, write_message
+from .artifacts import validate_output_directory
+from .fit_report import sensitivity_sample, write_fit_report
 from .fit_evidence import (add_refinement_sensitivity, micrometers, qualified_couplings,
                            qualified_substrate_couplings, read_verified_qualification)
 from .rectangle_fit import RectangleFit, RectangleObservation, fit_rectangles, rectangle_parameter_response
@@ -198,9 +199,9 @@ def _add_sensitivity(report: RectangleReport, evaluation: QualificationEvaluatio
             if item.role == TRAINING:
                 training_residuals.append(abs(residual))
                 continue
-            level.validation_samples.add(case_id=item.case_id, solver_coupling_ab_f=item.coupling_f,
-                                         predicted_coupling_f=prediction, residual_f=residual,
-                                         residual_change_f=residual - reference_errors[item.case_id])
+            level.validation_samples.append(sensitivity_sample(
+                item.case_id, item.coupling_f, prediction, reference_errors[item.case_id],
+            ))
         level.max_abs_training_residual_f = max(training_residuals)
         if diagnostics:
             raise CalibrationError('; '.join(diagnostics))
@@ -245,14 +246,4 @@ def fit_qualified_rectangles(study_path: Path, qualification_path: Path, output_
         _add_sensitivity(report, evaluation, observations, fit)
         report.fit.status = (report.fit.REJECTED if report.fit.diagnostics
                              else report.fit.ACCEPTED)
-    if sha256_file(qualification_path) != qualification_sha256:
-        raise CalibrationError('Qualification report changed during fitting')
-    output_dir.mkdir()
-    try:
-        return write_message(output_dir / f'fit-{label}.pb.json', report), report
-    except CalibrationError:
-        try:
-            output_dir.rmdir()
-        except OSError:
-            pass
-        raise
+    return write_fit_report(output_dir / f'fit-{label}.pb.json', report, qualification_path, qualification_sha256)
