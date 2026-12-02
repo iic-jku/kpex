@@ -84,20 +84,20 @@ def _add_refinement_sensitivity(
     reference_residuals = {item.case_id: item.residual_f for item in result.validation_samples}
 
     def refit(couplings: Dict[str, float], level: CalibrationLengthSensitivityLevel):
-        fit = fit_length_series([replace(item, capacitance_f=couplings[item.case_id]) for item in observations],
+        fit = fit_length_series([replace(item, solver_coupling_f=couplings[item.case_id]) for item in observations],
                                 policy)
-        level.max_abs_training_residual_f = fit['training']['max_abs_residual_f']
-        for item in fit['validation']['observations']:
+        level.max_abs_training_residual_f = fit.max_abs_training_residual_f
+        for item in fit.validation_samples:
             level.validation_samples.add(
-                case_id=item['case_id'], solver_coupling_f=item['measured_f'],
-                predicted_coupling_f=item['predicted_f'], residual_f=item['residual_f'],
-                residual_change_f=item['residual_f'] - reference_residuals[item['case_id']],
+                case_id=item.case_id, solver_coupling_f=item.solver_coupling_f,
+                predicted_coupling_f=item.predicted_coupling_f, residual_f=item.residual_f,
+                residual_change_f=item.residual_f - reference_residuals[item.case_id],
             )
 
     add_refinement_sensitivity(
         result.refinement_sensitivity, result.diagnostics, [cases[item.case_id] for item in observations],
-        {item.case_id: item.capacitance_f for item in observations}, result.series.solver.name,
-        policy.weight_floor_f * policy.max_weighted_residual, refit,
+        {item.case_id: item.solver_coupling_f for item in observations}, result.series.solver.name,
+        policy.residual_budget_f, refit,
     )
 
 
@@ -110,7 +110,7 @@ def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir
     report = CalibrationLengthFitReport(
         schema_version=1, kpex_version=__version__, study_sha256=evaluation.report.study_sha256,
         qualification_sha256=qualification_sha256,
-        residual_budget_f=policy.weight_floor_f * policy.max_weighted_residual,
+        residual_budget_f=policy.residual_budget_f,
         max_condition_number=policy.max_condition_number,
     )
     series_by_key: Dict[bytes, CalibrationLengthSeries] = {}
@@ -152,17 +152,19 @@ def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir
             result.diagnostics.append(str(exc))
             continue
 
-        result.distributed_coupling_f_per_um = fit['parameters']['c_infinite_f_per_um']
-        result.end_correction_f = fit['parameters']['c_end_f']
-        result.condition_number = fit['sensitivity']['dimensionless_condition_number']
-        result.zero_slope_constraint_active = bool(fit['constraints']['active'])
-        result.diagnostics.extend(fit['diagnostics'])
-        for subset, samples in (('training', result.training_samples), ('validation', result.validation_samples)):
-            for item in fit[subset]['observations']:
+        result.distributed_coupling_f_per_um = fit.distributed_coupling_f_per_um
+        result.end_correction_f = fit.end_correction_f
+        result.condition_number = fit.condition_number
+        result.zero_slope_constraint_active = fit.zero_slope_constraint_active
+        result.validation_extends_training_range = fit.validation_extends_training_range
+        result.diagnostics.extend(fit.diagnostics)
+        for fitted_samples, samples in ((fit.training_samples, result.training_samples),
+                                      (fit.validation_samples, result.validation_samples)):
+            for item in fitted_samples:
                 samples.add(
-                    case_id=item['case_id'], length_um=item['length_um'], solver_coupling_f=item['measured_f'],
-                    reverse_solver_coupling_f=reverse[item['case_id']],
-                    predicted_coupling_f=item['predicted_f'], residual_f=item['residual_f'],
+                    case_id=item.case_id, length_um=item.length_um, solver_coupling_f=item.solver_coupling_f,
+                    reverse_solver_coupling_f=reverse[item.case_id],
+                    predicted_coupling_f=item.predicted_coupling_f, residual_f=item.residual_f,
                 )
         _add_refinement_sensitivity(result, observations, cases, policy)
         result.status = (CalibrationLengthFitResult.REJECTED if result.diagnostics

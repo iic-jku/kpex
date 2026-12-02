@@ -82,6 +82,9 @@ message CalibrationLengthFitResult {
     // Full source identity of each case, including coefficient revision and catalog selection.
     // Also retained for rejected series that have no samples.
     map<string, CalibratedTechnology> case_technologies = 110;
+    // Present only after fitting. True means at least one held-out length lies
+    // strictly outside the training length range; it is an extrapolation check.
+    optional bool validation_extends_training_range = 120;
 }
 
 message CalibrationLengthFitSample {

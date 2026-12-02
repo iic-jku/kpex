@@ -108,6 +108,8 @@ def test_failed_series_keep_successful_length_fits(tmp_path: Path, tech_info: Te
     accepted, few_lengths, unsupported, unstabilized = report.fits
     assert accepted.status == CalibrationLengthFitResult.ACCEPTED
     assert accepted.case_ids == ['wire_4', 'wire_8', 'wire_12', 'wire_16']
+    assert accepted.HasField('validation_extends_training_range')
+    assert not accepted.validation_extends_training_range
     assert accepted.distributed_coupling_f_per_um == pytest.approx(2e-16, abs=1e-29)
     for result, case_id, message in [
         (few_lengths, 'plates', 'at least 3 independent training lengths'),
@@ -118,6 +120,25 @@ def test_failed_series_keep_successful_length_fits(tmp_path: Path, tech_info: Te
         assert result.case_ids == [case_id]
         assert any(message in diagnostic for diagnostic in result.diagnostics)
         assert not result.HasField('distributed_coupling_f_per_um')
+        assert not result.HasField('validation_extends_training_range')
+
+
+def test_length_report_identifies_extrapolated_holdout(tmp_path: Path, tech_info: TechInfo,
+                                                      pattern_data: Dict[str, Any], monkeypatch: pytest.MonkeyPatch):
+    from tests.common.calibration_study import fit_study
+
+    patterns, coupling = wire_patterns_and_coupling()
+    for pattern in patterns:
+        pattern['role'] = 'VALIDATION' if pattern['id'] == 'wire_16' else 'TRAINING'
+    mock_solver(monkeypatch, coupling)
+    study, _ = make_study(tmp_path, tech_info, dict(pattern_data, patterns=patterns), fake=True, case_count=4)
+    code, output, report, evidence = fit_study(study, tmp_path, 'length', 'extrapolation')
+    assert code == 0, output
+    fit, = report.fits
+    assert fit.HasField('validation_extends_training_range')
+    assert fit.validation_extends_training_range
+    assert [sample.length_um for sample in fit.training_samples] == [4, 8, 12]
+    assert [sample.length_um for sample in fit.validation_samples] == [16]
 
 
 def test_mixed_reference_controls_reject_length_series(tmp_path: Path, tech_info: TechInfo,
@@ -215,6 +236,8 @@ def test_fit_qualified_wire_lengths(tmp_path: Path, tech_info: TechInfo, pattern
     assert [sample.length_um for sample in fit.training_samples] == [4, 8, 16]
     held, = fit.validation_samples
     assert held.length_um == 12
+    assert fit.HasField('validation_extends_training_range')
+    assert not fit.validation_extends_training_range
     assert held.residual_f == pytest.approx(-holdout_offset_f, abs=1e-29)
     assert held.solver_coupling_f - held.reverse_solver_coupling_f == pytest.approx(1e-19, abs=1e-29)
     assert [s.axis for s in fit.refinement_sensitivity] == [

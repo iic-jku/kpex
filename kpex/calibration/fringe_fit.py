@@ -164,7 +164,7 @@ def fit_fringe_series(observations: Sequence[FringeObservation], validation_offs
     to slopes, excluding all sections at validation offsets. Their end intercepts
     are independently measured, not predictions from training cross sections.
     """
-    policy = LengthFitPolicy(budget_f, 1.0)
+    policy = LengthFitPolicy(budget_f)
     if (not validation_offsets_um or not all(map(math.isfinite, validation_offsets_um))
             or len(set(validation_offsets_um)) != len(validation_offsets_um)):
         raise CalibrationError('Held-out lateral offsets must be distinct finite values')
@@ -194,13 +194,13 @@ def fit_fringe_series(observations: Sequence[FringeObservation], validation_offs
             [LengthObservation(item.case_id, item.role, item.length_um, item.coupling_f) for item in members], policy
         )
         diagnostics.extend(f'Length fit for {geometry} is rejected: {reason}'
-                           for reason in fit['diagnostics'])
+                           for reason in fit.diagnostics)
         sections.append(FringeSectionFit(
             geometry, VALIDATION if geometry.lateral_offset_um in validation_offsets_um else TRAINING,
-            fit['parameters']['c_infinite_f_per_um'], fit['parameters']['c_end_f'],
-            fit['sensitivity']['dimensionless_condition_number'], max(item.length_um for item in members),
+            fit.distributed_coupling_f_per_um, fit.end_correction_f,
+            fit.condition_number, max(item.length_um for item in members),
             max(item.length_um for item in members if item.role == TRAINING),
-            fit['sensitivity']['hypothetical_parameter_response']['c_infinite_f_per_um'], *model.basis(geometry),
+            fit.slope_response_f_per_um, *model.basis(geometry),
         ))
     training = [item for item in sections if item.role == TRAINING]
     try:
