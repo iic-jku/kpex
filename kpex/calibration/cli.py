@@ -72,10 +72,29 @@ def add_calibration_subparser(subparsers: argparse._SubParsersAction):
     add_fit_substrate_subparser(commands)
     add_fit_sidewall_subparser(commands)
     add_fit_fringe_subparser(commands)
+    makefile = commands.add_parser(
+        'makefile', help='Generate a repeatable Makefile from a typed workflow specification',
+        description='Write a Makefile and protobuf inputs without running any solves. '
+                    'Use make all or individual stages from the generated directory.',
+        formatter_class=RichHelpFormatter, allow_abbrev=False)
+    makefile.add_argument('--specification', required=True, type=Path, metavar='WORKFLOW.pb.json')
+    makefile.add_argument('--out-dir', required=True, type=Path, metavar='DIR',
+                          help='New directory under an existing parent')
+    add_log_level_argument(makefile)
 
 
 def run_calibration_command(args: argparse.Namespace):
     set_log_level(args.log_level)
+    if args.calibration_command == 'makefile':
+        from .makefile import generate_makefile
+        try:
+            paths = generate_makefile(args.specification, args.out_dir)
+        except (CalibrationError, OSError) as exc:
+            error(str(exc))
+            sys.exit(ExitCode.USAGE)
+        info(f'Wrote {len(paths)} workflow files: {args.out_dir / "Makefile"}')
+        info('No preparation or solves have run')
+        return
     if args.calibration_command in ('solve', 'collect'):
         from .solve_cli import run_execution_command
         return run_execution_command(args)
