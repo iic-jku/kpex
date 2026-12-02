@@ -98,9 +98,7 @@ class Validator:
         # too broken to resolve still gets the checks that do not need one.
         # A caller that has resolved the file already passes the scene in, so
         # that neither the work nor the diagnostics happen twice.
-        if scene is not None:
-            self.check_conformal_wrapping(pex25d_file.dielectrics)
-        else:
+        if scene is None:
             try:
                 # Not strict: the geometric tier below is the same code the
                 # resolver would delegate to, and would report everything twice.

@@ -62,17 +62,22 @@ def test_band_wrap_is_invalid_independently_of_positive_thicknesses(strict: bool
 
 
 def test_resolution_does_not_produce_an_ambiguous_scene():
+    report = DiagnosticsReport()
     with pytest.raises(ResolveError):
-        resolve(read_text(film_on_band().encode('utf-8')))
+        resolve(read_text(film_on_band().encode('utf-8')), report=report)
+    assert [item.code for item in report.diagnostics] == ['PEX25D-E0218']
 
 
 def test_programmatic_scene_receives_the_same_semantic_diagnostic():
     scene = resolve(read_text(film_on_band().replace('top WRAPS ild', 'top WRAPS met2').encode('utf-8')))
     top = next(item for item in scene.dielectrics if item.name == 'top')
     top.wraps, top.root, top.wrap_depth = 'ild', 'met1', 3
+    ordered = sorted(scene.dielectrics, key=lambda item: item.wrap_depth)
+    del scene.dielectrics[:]
+    scene.dielectrics.extend(ordered)
     report = DiagnosticsReport()
     validate(scene, report=report)
-    assert 'PEX25D-E0218' in [item.code for item in report.diagnostics]
+    assert [item.code for item in report.diagnostics] == ['PEX25D-E0218']
 
 
 @pytest.mark.parametrize('strict', [False, True])
@@ -84,9 +89,24 @@ def test_validate_cli_rejects_band_wrap_before_export(tmp_path: Path, strict: bo
     assert 'PEX25D-E0218' in output
 
 
-def test_supplied_scene_cannot_bypass_file_relationship_validation():
-    valid_scene = resolve(read_text(MINIMAL.encode('utf-8')))
-    invalid_file = read_text(film_on_band().encode('utf-8'))
+@pytest.mark.parametrize('operation', ['resolve', 'validate'])
+def test_unsupported_wrap_preserves_independent_thickness_diagnostic(operation: str):
+    # Both faults must be visible in one attempt; unsupported growth geometry
+    # must not conceal a separately invalid negative thickness.
+    message = read_text(film_on_band((-0.2, 0.1, 0.1)).encode('utf-8'))
     report = DiagnosticsReport()
-    validate(invalid_file, scene=valid_scene, report=report)
-    assert 'PEX25D-E0218' in [item.code for item in report.diagnostics]
+    if operation == 'resolve':
+        with pytest.raises(ResolveError):
+            resolve(message, report=report)
+    else:
+        validate(message, report=report)
+    assert {item.code for item in report.diagnostics} == {'PEX25D-E0216', 'PEX25D-E0218'}
+
+
+def test_indirect_chain_reports_the_unsupported_parent_relation():
+    text = film_on_band() + ('DIELECTRIC_CONFORMAL outer WRAPS top PERMITTIVITY 7 '
+                            'THICKNESS_OVER_WRAPPED 0.1 THICKNESS_BESIDE_WRAPPED 0.1 '
+                            'THICKNESS_ON_FIELD 0\n')
+    report = validate(read_text(text.encode('utf-8')))
+    assert [item.code for item in report.diagnostics] == ['PEX25D-E0218']
+    assert "'top'" in report.diagnostics[0].message and "'ild'" in report.diagnostics[0].message

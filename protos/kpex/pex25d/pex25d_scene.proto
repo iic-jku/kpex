@@ -181,7 +181,7 @@ message ResolvedDielectric {
     double permittivity = 3;
 
     // The profile this film or fill is built on, resolved.
-    // A CONFORMAL film cannot wrap a SIMPLE dielectric band.
+    // A DIELECTRIC_CONFORMAL film cannot wrap a DIELECTRIC_SIMPLE band.
     string wraps = 4;
 
     // Number of WRAPS links from this dielectric down to the non-dielectric
