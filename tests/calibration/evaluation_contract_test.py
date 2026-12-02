@@ -137,3 +137,86 @@ def test_refinement_refit_selects_primary_derivation_not_first_matching_pair():
             entry.derivation, entry.charge_conductor_id, entry.excitation_conductor_id = method, 'A', 'B'
     values = recent_couplings(refinement, 1e-15, Units(), ('A', 'B'), Derivation.FIELD_ENERGY)
     assert sorted(values.values()) == [1e-15 + 1e-18, 1e-15 + 1e-18 + 1e-18]
+
+
+@pytest.mark.parametrize('change', ['none', 'boundary', 'primary', 'methods'])
+def test_refinement_rejects_changed_physical_boundary_or_derivation(monkeypatch: pytest.MonkeyPatch, change: str):
+    from pathlib import Path
+    from google.protobuf.any_pb2 import Any
+    from kpex.calibration.backend import RefinementControls
+    from kpex.calibration.qualification import _refinement
+    from kpex.calibration.qualification_evidence import QualificationMeasurement, QualificationRun
+    from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest, CalibrationCase
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, CalibrationRunManifest, CalibrationSolveOptions
+    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementStudy, CalibrationQualificationStatus as Status
+    from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
+
+    levels = {}
+    for index, name in enumerate(('coarse', 'medium', 'reference')):
+        record = CalibrationCaseResult(status=CalibrationCaseResult.COLLECTED,
+                                       primary_derivation=Derivation.FIELD_ENERGY,
+                                       evaluations=[evaluation(), evaluation(Derivation.FIELD_ENERGY)])
+        run = QualificationRun(Path('.'), str(index), CalibrationCollection(), CalibrationRunManifest(),
+                               CalibrationManifest(), {})
+        levels[name] = QualificationMeasurement(run, CalibrationCase(id='pattern'), record, PEX25DScene(), ())
+    changed = levels['coarse'].record
+    if change == 'boundary':
+        for item in changed.evaluations:
+            item.native_matrix.boundary_conditions.outer_boundary = Boundary.GROUND
+            item.measured_matrix.boundary_conditions.outer_boundary = Boundary.GROUND
+    elif change == 'primary':
+        changed.primary_derivation = Derivation.SURFACE_CHARGE
+    elif change == 'methods':
+        del changed.evaluations[1]
+        changed.primary_derivation = Derivation.SURFACE_CHARGE
+    # Isolate shared refinement semantics from solver-specific control parsing.
+    backend = SimpleNamespace(
+        refinement_controls=lambda item, axis: RefinementControls(
+            10.0 ** (-int(item.run.run_sha256)), CalibrationSolveOptions(), item.scene, True),
+        refinement_statistics=lambda record: Any(), requires_unchanged_inputs=lambda axis: False,
+        refinement_diagnostics=lambda axis, levels: [])
+    monkeypatch.setattr('kpex.calibration.qualification.calibration_backend', lambda name: backend)
+    result = _refinement(CalibrationRefinementStudy(axis=Axis.LINEAR_SOLVER_TOLERANCE,
+                                                  collection_ids=list(levels)),
+                         levels['reference'], levels, Tolerance(absolute_floor_f=1e-20), [])
+    if change == 'none':
+        assert result.status == Status.STABILIZED
+        assert {entry.entry.derivation for entry in result.changes[0].entries} == {
+            Derivation.SURFACE_CHARGE, Derivation.FIELD_ENERGY}
+    else:
+        assert result.status == Status.INCOMPLETE
+        expected = 'boundary conditions changed' if change == 'boundary' else 'derivation selection changed'
+        assert any(expected in diagnostic for diagnostic in result.diagnostics)
+        assert not result.changes
+
+
+@pytest.mark.parametrize('change', ['none', 'missing', 'duplicate', 'foreign', 'hash', 'conductor'])
+def test_evaluation_sources_belong_to_the_same_execution(change: str):
+    from kpex.calibration.run_artifacts import validate_evaluation_sources
+    from kpex.calibration.validation import CalibrationError
+    from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint
+    checkpoint = CalibrationRunCheckpoint()
+    checkpoint.log.path = 'cases/pattern/solver.log'
+    checkpoint.log.sha256 = 'a' * 64
+    pattern = CalibrationCase(id='pattern')
+    pattern.measurement.conductor_order.extend(['A', 'B'])
+    pattern.measurement.reference.profile = 'substrate'
+    record = CalibrationCaseResult(primary_derivation=Derivation.SURFACE_CHARGE, evaluations=[evaluation()])
+    value = record.evaluations[0]
+    value.source_artifacts.append(checkpoint.log)
+    if change == 'missing':
+        del value.source_artifacts[:]
+    elif change == 'duplicate':
+        value.source_artifacts.append(checkpoint.log)
+    elif change == 'foreign':
+        value.source_artifacts[0].path = 'cases/another/solver.log'
+    elif change == 'hash':
+        value.source_artifacts[0].sha256 = 'b' * 64
+    elif change == 'conductor':
+        pattern.measurement.conductor_order[:] = ['B', 'A']
+    if change == 'none':
+        validate_evaluation_sources(record, checkpoint, pattern)
+    else:
+        with pytest.raises(CalibrationError):
+            validate_evaluation_sources(record, checkpoint, pattern)
