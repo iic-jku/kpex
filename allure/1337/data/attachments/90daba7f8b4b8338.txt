@@ -1,0 +1,30 @@
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE substrate: z -300 … -100
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+SUBPROCESS __kpex__:kpex_cli.py:2106 kpex calibrate fit-overlap --study /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/study.pb.json --qualification /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/qualified/qualification.pb.json --residual-budget-f 1e-17 --out-dir /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/fit
+INFO     __kpex__:fit_cli.py:148 Overlap fit report: /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/fit/fit-overlap.pb.json
+INFO     __kpex__:fit_cli.py:151 ADAPTIVE_MESH_REFINEMENT: Sensitivity not evaluated: refinement evidence is missing for training_1, training_2, training_3, training_4, held_out
+SUBPROCESS __kpex__:kpex_cli.py:2106 kpex calibrate fit-overlap --study /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/study.pb.json --qualification /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/qualified/qualification.pb.json --residual-budget-f 1e-17 --out-dir /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/fit
+ERROR    __kpex__:fit_cli.py:144 Output path '/private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/fit' already exists; choose a new directory
+SUBPROCESS __kpex__:kpex_cli.py:2106 kpex calibrate fit-overlap --study /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/study.pb.json --qualification /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/qualified/qualification.pb.json --residual-budget-f 1e-17 --out-dir /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/edited
+ERROR    __kpex__:fit_cli.py:144 Qualification report differs from the recomputed study and solver evidence
+SUBPROCESS __kpex__:kpex_cli.py:2106 kpex calibrate fit-overlap --study /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/incomplete-overlap-study.pb.json --qualification /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/incomplete-qualification/qualification.pb.json --residual-budget-f 1e-17 --out-dir /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/unqualified-fit
+INFO     __kpex__:fit_cli.py:148 Overlap fit report: /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fit_qualified_overlap_0_10/unqualified-fit/fit-overlap.pb.json
+ERROR    __kpex__:fit_cli.py:154 Case 'held_out' is INCOMPLETE. Fit requires all cases to be numerically stabilized
