@@ -27,11 +27,11 @@
 from dataclasses import dataclass
 from fractions import Fraction
 import math
-from typing import Any, Sequence, Tuple
+from typing import Sequence, Tuple
 
 import numpy as np
 
-from .validation import CalibrationError
+from .validation import CalibrationError, validate_number
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
 
 
@@ -49,10 +49,8 @@ class LengthFitPolicy:
     max_condition_number: float = 1e8
 
     def __post_init__(self):
-        for name in ('residual_budget_f', 'max_condition_number'):
-            _number(getattr(self, name), name, positive=True)
-        if self.max_condition_number < 1:
-            raise CalibrationError('max_condition_number must be at least 1')
+        validate_number(self.residual_budget_f, 'residual_budget_f', 0)
+        validate_number(self.max_condition_number, 'max_condition_number', 1, minimum_inclusive=True)
 
 
 @dataclass(frozen=True)
@@ -81,17 +79,6 @@ class LengthFit:
     @property
     def max_abs_training_residual_f(self) -> float:
         return max(abs(item.residual_f) for item in self.training_samples)
-
-
-def _number(value: Any, name: str, *, positive: bool = False):
-    try:
-        valid = not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value) \
-                and (value > 0 if positive else value >= 0)
-    except OverflowError:
-        valid = False
-    if not valid:
-        sign = 'positive' if positive else 'nonnegative'
-        raise CalibrationError(f'{name} must be a finite {sign} number')
 
 
 def _rescale(value: float, numerator: float, denominator: float = 1.0) -> float:
@@ -137,8 +124,8 @@ def fit_length_series(observations: Sequence[LengthObservation], policy: LengthF
         identifiers.add(item.case_id.casefold())
         if item.role not in (TRAINING, VALIDATION):
             raise CalibrationError(f"Observation '{item.case_id}' role must be training or validation")
-        _number(item.length_um, f'{item.case_id}.length_um', positive=True)
-        _number(item.solver_coupling_f, f'{item.case_id}.solver_coupling_f')
+        validate_number(item.length_um, f'{item.case_id}.length_um', 0)
+        validate_number(item.solver_coupling_f, f'{item.case_id}.solver_coupling_f', 0, minimum_inclusive=True)
         if item.length_um in lengths:
             raise CalibrationError('Every observation must use an independent, distinct length; repeated lengths '
                                    'cannot increase training information or enter the held-out set')

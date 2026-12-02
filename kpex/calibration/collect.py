@@ -34,7 +34,7 @@ from typing import Dict, List, Optional, Tuple
 
 from .artifacts import (artifact_path, copy_artifact, read_message, sha256_file,
                         validate_output_directory, verify_artifacts, write_message)
-from .validation import CalibrationError
+from .validation import CalibrationError, validate_identifier
 from .backend import calibration_backend
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest, CapacitanceMeasurement
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
@@ -115,8 +115,9 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
     identities = set()
     declared_paths = set(files)
     for case, preparation in zip(manifest.cases, prepared.cases):
-        if case.case_id != preparation.id or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}', case.case_id):
+        if case.case_id != preparation.id:
             raise CalibrationError('Run cases differ from the prepared cases')
+        validate_identifier(case.case_id, 'Run case ID')
         if case.case_id.casefold() in identities:
             raise CalibrationError('Run case IDs must be unique ignoring case')
         identities.add(case.case_id.casefold())

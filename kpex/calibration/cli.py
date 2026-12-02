@@ -32,7 +32,8 @@ from google.protobuf.json_format import ParseError
 from rich_argparse import RichHelpFormatter
 
 from .patterns import CalibrationError, read_patterns
-from .prepare import prepare_calibration, validate_output_directory
+from .artifacts import validate_output_directory
+from .prepare import prepare_calibration
 from ..klayout.pex25d_stack import BuildError
 from ..log import error, info, set_log_level
 from ..pdk_config import PDK

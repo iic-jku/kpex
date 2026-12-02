@@ -39,7 +39,7 @@ from typing import Any, List, Optional, Tuple
 
 from .artifacts import (artifact_path, copy_artifact, read_message, sha256_file, validate_output_directory,
                         verify_artifacts, write_message)
-from .validation import CalibrationError
+from .validation import CalibrationError, validate_number
 from .prepared_input import PreparedInput, read_preparation, validated_scenes
 from ..version import __version__
 from ..util.number_range import DELAUNAY_B_MAX, RELATIVE_ERROR
@@ -59,20 +59,6 @@ THREAD_ENVIRONMENT_KEYS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_T
                            'VECLIB_MAXIMUM_THREADS', 'NUMEXPR_NUM_THREADS')
 
 
-def _number(value: Any, name: str, minimum: float, maximum: Optional[float] = None,
-            inclusive: bool = False):
-    try:
-        valid = (not isinstance(value, bool) and isinstance(value, (int, float))
-                 and math.isfinite(value) and (value >= minimum if inclusive else value > minimum)
-                 and (maximum is None or value <= maximum))
-    except OverflowError:
-        valid = False
-    if not valid:
-        relation = 'at least' if inclusive else 'greater than'
-        bound = '' if maximum is None else f' and at most {maximum:g}'
-        raise CalibrationError(f'{name} must be finite, {relation} {minimum:g}{bound}')
-
-
 @dataclass(frozen=True)
 class SolveOptions:
     jobs: int = 1
@@ -90,23 +76,23 @@ class SolveOptions:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
                 raise CalibrationError(f'{name} must be an integer from 1 to {maximum}')
-        _number(self.solver_timeout_seconds, 'solver_timeout_seconds', 0, threading.TIMEOUT_MAX)
-        _number(self.mesh_max_area_um2, 'mesh_max_area_um2', 0, inclusive=True)
-        _number(self.mesh_min_angle_deg, 'mesh_min_angle_deg', 0, MAX_MESH_MIN_ANGLE_DEG, inclusive=True)
-        _number(self.interaction_ratio, 'interaction_ratio', 0)
+        validate_number(self.solver_timeout_seconds, 'solver_timeout_seconds', 0, threading.TIMEOUT_MAX)
+        validate_number(self.mesh_max_area_um2, 'mesh_max_area_um2', 0, minimum_inclusive=True)
+        validate_number(self.mesh_min_angle_deg, 'mesh_min_angle_deg', 0, MAX_MESH_MIN_ANGLE_DEG, minimum_inclusive=True)
+        validate_number(self.interaction_ratio, 'interaction_ratio', 0)
         manual = self.mesh_refinement is not None or self.gmres_tolerance is not None
         if manual and self.automatic_tolerance is not None:
             raise CalibrationError('Automatic tolerance cannot be combined with manual mesh/GMRES controls')
         if manual and (self.mesh_refinement is None or self.gmres_tolerance is None):
             raise CalibrationError('Manual refinement requires both mesh_refinement and gmres_tolerance')
         if manual:
-            _number(self.mesh_refinement, 'mesh_refinement', 0)
+            validate_number(self.mesh_refinement, 'mesh_refinement', 0)
         elif self.automatic_tolerance is None:
             object.__setattr__(self, 'automatic_tolerance', 0.05)
         for name in ('automatic_tolerance', 'gmres_tolerance'):
             value = getattr(self, name)
             if value is not None:
-                _number(value, name, 0)
+                validate_number(value, name, 0)
                 if value not in RELATIVE_ERROR:
                     raise CalibrationError(f'{name} {RELATIVE_ERROR.error_message(str(value))}')
 

@@ -193,23 +193,9 @@ def test_refinement_budget_boundary(residual: float, rejected: bool):
 def test_fit_qualified_wire_lengths(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict[str, Any],
                                     monkeypatch: pytest.MonkeyPatch, holdout_offset_f: float,
                                     budget_f: float, accepted: bool):
-    lengths = {f'wire_{length}': length for length in (4, 8, 12, 16)}
-    pattern_data['patterns'] = [
-        {'id': name, 'role': 'VALIDATION' if length == 12 else 'TRAINING',
-         'length_um': str(length), 'width_um': '0.4', 'parallel_wires': {'layer': 'M1', 'gap_um': '0.2'}}
-        for name, length in lengths.items()
-    ]
-
-    def matrix_for_case(case_id: str, variant: str) -> List[List[float]]:
-        length = lengths[case_id]
-        coupling_f = 2e-16 * length + 1e-16 + (holdout_offset_f if length == 12 else 0)
-        if variant == 'mesh-medium':
-            coupling_f += 1.5e-18 if length == 12 else 0.5e-18
-        coupling = coupling_f / 1e-6  # The test report encodes values in microfarads.
-        # The native matrix is excitation-major and B comes first. A small
-        # in-budget asymmetry distinguishes directed selection from averaging.
-        return [[9e-9, -2e-9, -coupling],
-                [-2e-9, 8e-9, -2e-9], [-coupling + 1e-13, -2e-9, 9e-9]]
+    pattern_data['patterns'], matrix_for_case = wire_patterns_and_coupling(
+        holdout_offset_f=holdout_offset_f, mesh_training_offset_f=0.5e-18,
+        mesh_holdout_offset_f=1.5e-18, reverse_coupling_offset_f=1e-19)
 
     mock_solver(monkeypatch, matrix_for_case)
     _, path = make_study(tmp_path, tech_info, pattern_data, fake=True, case_count=4)

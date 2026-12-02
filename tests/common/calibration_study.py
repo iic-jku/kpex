@@ -175,7 +175,9 @@ def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str,
     monkeypatch.setattr('kpex.fastercap.fastercap_runner.run_fastercap', run)
 
 
-def wire_patterns_and_coupling() -> Tuple[List[Dict[str, Any]], Callable[[str, str], List[List[float]]]]:
+def wire_patterns_and_coupling(*, holdout_offset_f: float = 0, mesh_training_offset_f: float = 0,
+                               mesh_holdout_offset_f: float = 0, reverse_coupling_offset_f: float = 0
+                               ) -> Tuple[List[Dict[str, Any]], Callable[[str, str], List[List[float]]]]:
     lengths = {f'wire_{length}': length for length in (4, 8, 12, 16)}
     patterns = [
         {'id': name, 'role': 'VALIDATION' if length == 12 else 'TRAINING',
@@ -184,9 +186,16 @@ def wire_patterns_and_coupling() -> Tuple[List[Dict[str, Any]], Callable[[str, s
     ]
 
     def matrix_for_case(case_id: str, variant: str) -> List[List[float]]:
-        coupling = (2e-16 * lengths.get(case_id, 4) + 1e-16) / 1e-6
+        length = lengths.get(case_id, 4)
+        coupling_f = 2e-16 * length + 1e-16 + (holdout_offset_f if length == 12 else 0)
+        if variant == 'mesh-medium':
+            coupling_f += mesh_holdout_offset_f if length == 12 else mesh_training_offset_f
+        coupling = coupling_f / 1e-6  # The fixture's native matrix encodes microfarads.
+        # Perturb only C[B,A] to distinguish directed selection from averaging.
+        # The tests' 0.1 aF asymmetry stays within qualification tolerance but
+        # still exposes an incorrectly averaged fitting measurement.
         return [[9e-9, -2e-9, -coupling],
-                [-2e-9, 8e-9, -2e-9], [-coupling, -2e-9, 9e-9]]
+                [-2e-9, 8e-9, -2e-9], [-coupling + reverse_coupling_offset_f / 1e-6, -2e-9, 9e-9]]
 
     return patterns, matrix_for_case
 

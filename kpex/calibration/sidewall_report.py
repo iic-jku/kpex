@@ -35,7 +35,7 @@ from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_cou
 from .fit_settings import FitSettingsComparison, require_available_coordinates
 from .qualification import QualificationEvaluation
 from .sidewall_fit import SidewallFit, SidewallObservation, fit_sidewall_series
-from .validation import CalibrationError
+from .validation import CalibrationError, validate_number
 from ..pex25d.writer import format_exact
 from ..rcx25.c.capacitance_integrals import sidewall_separation
 from ..version import __version__
@@ -158,8 +158,7 @@ def _record(
 def fit_qualified_sidewall(
     study_path: Path, qualification_path: Path, output_dir: Path, budget_f: float, validation_gaps_um: Sequence[str]
 ) -> Tuple[Path, CalibrationSidewallFitReport]:
-    if not math.isfinite(budget_f) or budget_f <= 0:
-        raise CalibrationError('The residual budget must be finite and positive')
+    validate_number(budget_f, 'residual_budget_f', 0)
     gaps = validation_gaps(validation_gaps_um)
     validate_output_directory(output_dir)
     qualification_sha256, evaluation = read_verified_qualification(study_path, qualification_path)
