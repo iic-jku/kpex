@@ -28,6 +28,14 @@
 - No public API (protocols, entry-point groups, options, modules) without a caller and a
   test. Plugin API `v1` is provisional (colleagues are testing it) and may still change;
   once Martin declares it stable, breaking changes need a `v2`.
+- Calibration is still in its initial development phase, without external consumers.
+  Until Martin declares its first coherent milestone complete and stable, revise provisional
+  schemas and interfaces directly towards a clean, sound design. Update implementations,
+  tests, fixtures, examples and documentation together. Do not preserve internal prototypes
+  through compatibility aliases, migration layers, legacy variants or versioned schema copies.
+  PRs and documentation should describe the resulting contract, without migration instructions
+  or claims about existing users that do not exist. Revisit compatibility obligations when
+  the calibration system reaches that milestone or acquires actual external consumers.
 - Settle public terminology before expanding a contract. Use full, descriptive names
   such as `Specification` rather than abbreviations such as `Spec`. Distinguish requested
   input specifications from generated cases and results. Keep that vocabulary consistent
