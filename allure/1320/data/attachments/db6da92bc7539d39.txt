@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:2106 kpex calibrate qualify --study /tmp/pytest-of-runner/pytest-0/test_invalid_study_stops_befor6/invalid.pb.json --out-dir /tmp/pytest-of-runner/pytest-0/test_invalid_study_stops_befor6/out
+ERROR    __kpex__:qualification_cli.py:59 Study needs schema version 1, collections, cases, a positive finite absolute floor in farads and a relative tolerance in [0, 1)
