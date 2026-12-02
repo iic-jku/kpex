@@ -118,6 +118,11 @@ def read_patterns(path: Path) -> CalibrationPatternSpec:
         parse_protobuf_json(source.decode('utf-8'), specification)
     except (OSError, UnicodeError, ParseError, ValueError, RecursionError) as exc:
         raise CalibrationError(f"Cannot read pattern specification '{path}': {exc}") from exc
+    return validate_patterns(specification, source)
+
+
+def validate_patterns(specification: PatternSetSpecification, source: bytes) -> CalibrationPatternSpec:
+    """Validate a parsed specification without meshing or writing files."""
     if specification.schema_version != 1:
         raise CalibrationError('schema_version must be 1')
     grid = _positive(specification.grid_um, 'grid_um')

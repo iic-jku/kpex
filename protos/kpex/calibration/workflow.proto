@@ -1,0 +1,68 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+package kpex.calibration;
+
+import "kpex/calibration/patterns.proto";
+import "kpex/calibration/solving.proto";
+import "kpex/calibration/qualification.proto";
+
+// Requested experiment, not evidence that preparation, solving or fitting ran.
+message CalibrationWorkflowSpecification {
+    uint32 schema_version = 1;
+    string pdk = 10;
+    PatternSetSpecification patterns = 20;
+    string solver = 30;
+    repeated CalibrationWorkflowRun runs = 40;
+    CalibrationQualificationTolerance tolerance = 50;
+    // Collection IDs are the named run IDs. Paths and evidence hashes are generated.
+    repeated CalibrationQualificationCaseStudy cases = 60;
+    CalibrationWorkflowFit fit = 70;
+    // Solving requires a verified cgroup cap <= this value and zero swap.
+    // The limit applies to the whole workflow process tree, not each solver.
+    uint64 memory_limit_bytes = 80;
+}
+
+message CalibrationWorkflowRun {
+    string id = 1;
+    // Exact positive micrometers on patterns.grid_um, replacing its base margin.
+    string domain_margin_um = 10;
+    // Generated workflows run serially: jobs and threads_per_job must both be 1.
+    CalibrationSolveOptions options = 20;
+}
+
+message CalibrationWorkflowFit {
+    enum Method {
+        METHOD_UNSPECIFIED = 0;
+        LENGTH = 10;
+        OVERLAP = 20;
+        SUBSTRATE = 30;
+        SIDEWALL = 40;
+        FRINGE = 50;
+    }
+    Method method = 1;
+    double residual_budget_f = 10;
+    // Only SIDEWALL uses positive gaps; only FRINGE uses signed offsets.
+    // Exact micrometers, matching coordinates in the pattern set.
+    repeated string validation_gaps_um = 20;
+    repeated string validation_offsets_um = 30;
+}

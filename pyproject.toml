@@ -57,6 +57,8 @@ packages = [
     { include = "kpex_protobuf" }
 ]
 include = [
+    { path = "examples/calibration/length/workflow.pb.json", format = "sdist" },
+    { path = "examples/calibration/length/README.md", format = "sdist" },
     "kpex",
     "pdk/**/*",
     # NOTE: build-backend (backend-path) is needed to build a wheel from the sdist
@@ -76,6 +78,7 @@ include = [
     { path = "kpex_protobuf/kpex/result/capacitance_matrix_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/solver_execution_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/fastercap/calibration_pb2.py", format = ["sdist", "wheel"] },
+    { path = "kpex_protobuf/kpex/calibration/workflow_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/solving_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/qualification_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/fit_pb2.py", format = ["sdist", "wheel"] },
