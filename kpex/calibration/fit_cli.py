@@ -112,7 +112,7 @@ def run_fit_length_command(args: argparse.Namespace):
 
     set_log_level(args.log_level)
     try:
-        policy = LengthFitPolicy(weight_floor_f=args.residual_budget_f, max_weighted_residual=1.0)
+        policy = LengthFitPolicy(residual_budget_f=args.residual_budget_f)
         path, report = fit_qualified_lengths(args.study, args.qualification, args.out_dir, policy)
     except (OSError, CalibrationError) as exc:
         error(str(exc))

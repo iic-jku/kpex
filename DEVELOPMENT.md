@@ -547,8 +547,15 @@ Domain margins in both fit reports are expressed in micrometers, including the r
 setting and the two earlier settings used to check solver sensitivity.
 
 The report includes every series and its case IDs. A series without a fit has a rejection
-diagnostic and absent fitted parameters. The command exits with status 1 if any series
-is rejected, and 2 if the command cannot read or verify the input evidence.
+diagnostic and absent fitted parameters. A calculated fit also records
+`validation_extends_training_range`: `true` identifies an extrapolation check, while
+`false` means every held-out length lies inside the training range. The field is absent
+when no fit was calculated. A held-out length must differ from every training length.
+
+Training observations have equal weight in the least-squares fit. The residual budget
+bounds each capacitance residual; it is not a statistical uncertainty or an observation
+weight. The command exits with status 1 if any series is rejected, and 2 if the command
+cannot read or verify the input evidence.
 
 ### Fitting an overlap coefficient
 

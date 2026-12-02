@@ -172,7 +172,7 @@ def fit_sidewall_series(
     Gap errors are expressed in farads at that gap's longest sampled length.
     Numerical weighting scales are not statistical confidence bounds.
     """
-    policy = LengthFitPolicy(budget_f, 1.0)
+    policy = LengthFitPolicy(budget_f)
     if not validation_gaps_um or any(not math.isfinite(gap) or gap <= 0 for gap in validation_gaps_um):
         raise CalibrationError('At least one finite positive held-out gap is required')
     if len(set(validation_gaps_um)) != len(validation_gaps_um):
@@ -198,8 +198,8 @@ def fit_sidewall_series(
             [LengthObservation(item.case_id, item.role, item.length_um, item.coupling_f) for item in members], policy
         )
         diagnostics.extend(f'Length fit at gap {gap:g} um is rejected: {reason}'
-                           for reason in fit['diagnostics'])
-        slope = fit['parameters']['c_infinite_f_per_um']
+                           for reason in fit.diagnostics)
+        slope = fit.distributed_coupling_f_per_um
         if slope <= 0 and gap not in validation_gaps_um:
             raise CalibrationError(f'Length fit at gap {gap:g} um has no positive distributed coupling')
         training_length = max(item.length_um for item in members if item.role == TRAINING)
@@ -213,11 +213,11 @@ def fit_sidewall_series(
                 gap,
                 VALIDATION if gap in validation_gaps_um else TRAINING,
                 slope,
-                fit['parameters']['c_end_f'],
-                fit['sensitivity']['dimensionless_condition_number'],
+                fit.end_correction_f,
+                fit.condition_number,
                 max(item.length_um for item in members),
                 max(item.length_um for item in members if item.role == TRAINING),
-                fit['sensitivity']['hypothetical_parameter_response']['c_infinite_f_per_um'],
+                fit.slope_response_f_per_um,
             )
         )
     try:
