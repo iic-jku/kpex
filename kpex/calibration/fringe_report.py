@@ -25,7 +25,6 @@
 """Fit ordered fringe table rows from verified calibration evidence."""
 
 from dataclasses import replace
-import math
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
