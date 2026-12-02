@@ -107,6 +107,10 @@ message SimpleDielectric {
 //                              THICKNESS_BESIDE_WRAPPED <v>
 //                              THICKNESS_ON_FIELD <v>`
 //
+// WRAPS must name a conductor profile (METAL, VIA or GROUND_PLANE) or another
+// conformal film. A DIELECTRIC_SIMPLE band has no side surface or field reference
+// and cannot support conformal growth.
+//
 // A film that follows the profile of the wrapped object. Top and side
 // thicknesses are incremental from that object. The field extent is cumulative
 // from the bottom of the chain's root conductor. None is negative; the film's

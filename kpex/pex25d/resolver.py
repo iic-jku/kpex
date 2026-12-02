@@ -420,6 +420,10 @@ class Resolver:
             return below[0], above[0]
 
         if dielectric.kind == kinds.DIELECTRIC_KIND_CONFORMAL:
+            problem = conformal_wrap_problem(dielectric.name, self.dielectrics_by_name.get(dielectric.wraps))
+            if problem is not None:
+                self.diagnose('PEX25D-E0218', problem, source=dielectric)
+                return None
             problem = conformal_thickness_problem(dielectric.name, dielectric.conformal)
             if problem is not None:
                 self.diagnose('PEX25D-E0216', problem, source=dielectric)
@@ -687,6 +691,14 @@ def lateral_of(dielectric: Any) -> int:
     if dielectric.kind == kinds.DIELECTRIC_KIND_CONFORMAL:
         return dielectric.conformal.thickness_beside_wrapped
     return 0
+
+
+def conformal_wrap_problem(name: str, wrapped: Any) -> Optional[str]:
+    """Reject growth on a laterally unbounded band, which has no sides or field."""
+    if wrapped is not None and wrapped.kind == pex25d_dielectric_pb2().DIELECTRIC_KIND_SIMPLE:
+        return (f"Conformal dielectric '{name}' wraps the simple dielectric '{wrapped.name}', "
+                f"on which PEX25D defines no conformal growth")
+    return None
 
 
 def conformal_thickness_problem(name: str, film: Any) -> Optional[str]:

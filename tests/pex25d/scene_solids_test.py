@@ -288,9 +288,14 @@ def test_conformal_film_on_a_simple_band_is_rejected():
     # A band has neither sides nor a field, so PEX25D defines no growth on it
     text = (STACK + 'METAL met2 Z_OFFSETS 3.0 3.4\n'
             'DIELECTRIC_SIMPLE imd WRAPS met1 PERMITTIVITY 4.1 BETWEEN met1 met2\n'
-            + film('top', 'imd', 0.2, 0.1, 0.1))
+            + film('top', 'met2', 0.2, 0.1, 0.1))
+    # The resolver now rejects this relation. A directly supplied scene must
+    # still be rejected by the exporter without relying on prior validation.
+    scene = resolve(text)
+    top = next(item for item in scene.dielectrics if item.name == 'top')
+    top.wraps = 'imd'
     with pytest.raises(ExportError, match="'top' wraps the simple dielectric 'imd'"):
-        solids_of(text)
+        scene_solids(scene, field_margin_um=8.0)
 
 
 @allure.parent_suite("Unit Tests")
