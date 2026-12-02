@@ -95,12 +95,13 @@ def add_execution_subparsers(commands: argparse._SubParsersAction):
 
 def run_execution_command(args: argparse.Namespace):
     from .collect import collect_calibration
-    from .solve import SolveOptions, solve_calibration
+    from .solve import solve_calibration
+    from ..fastercap.calibration_execution import FasterCapSolveOptions
     import os
 
     try:
         if args.calibration_command == 'solve':
-            options = SolveOptions(jobs=args.jobs, threads_per_job=args.threads_per_job,
+            options = FasterCapSolveOptions(jobs=args.jobs, threads_per_job=args.threads_per_job,
                                    solver_timeout_seconds=args.solver_timeout_seconds,
                                    automatic_tolerance=args.fastercap_auto_tolerance,
                                    mesh_refinement=args.fastercap_mesh_refinement,
@@ -109,7 +110,7 @@ def run_execution_command(args: argparse.Namespace):
                                    mesh_max_area_um2=args.mesh_max_area_um2, mesh_min_angle_deg=args.mesh_min_angle_deg)
             executable = args.fastercap_exe or os.environ.get(EnvVar.FASTERCAP_EXE,
                                                              EnvVar.FASTERCAP_EXE.default_value)
-            result = solve_calibration(args.manifest, args.out_dir, executable=executable, options=options)
+            result = solve_calibration(args.manifest, args.out_dir, executable=executable, options=options, solver_name=args.solver)
             info(f'Run manifest: {result.manifest_path}')
             path = result.collection_path
         elif args.calibration_command == 'collect':

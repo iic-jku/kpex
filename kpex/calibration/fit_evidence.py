@@ -79,7 +79,7 @@ def qualified_couplings(case: CalibrationQualificationCaseResult) -> Tuple[float
                                'Fit requires all cases to be numerically stabilized')
     matrix = case.reference_matrix
     order = list(matrix.conductor_ids)
-    if matrix.reference_convention != Matrix.GROUNDED_PRINCIPAL_SUBMATRIX or sorted(order) != ['A', 'B']:
+    if matrix.conductor_selection != Matrix.GROUNDED_PRINCIPAL_SUBMATRIX or sorted(order) != ['A', 'B']:
         raise CalibrationError(f"Case '{case.case_id}' requires a grounded A/B Maxwell matrix")
     if any({entry.charge_conductor_id, entry.excitation_conductor_id} == {'A', 'B'}
            for entry in case.unresolved_entries):
@@ -98,7 +98,7 @@ def qualified_substrate_couplings(case: CalibrationQualificationCaseResult) -> T
     pair = ('A', reference)
     matrix = case.reference_native_matrix
     order = list(matrix.conductor_ids)
-    if (not reference or reference == 'A' or matrix.reference_convention != Matrix.POTENTIAL_AT_INFINITY
+    if (not reference or reference == 'A' or matrix.conductor_selection != Matrix.ALL_CONDUCTORS
             or sorted(order) != sorted(pair)):
         raise CalibrationError(f"Case '{case.case_id}' requires explicitly qualified native A/{reference} coupling")
     if any({entry.charge_conductor_id, entry.excitation_conductor_id} == set(pair)
@@ -110,7 +110,7 @@ def qualified_substrate_couplings(case: CalibrationQualificationCaseResult) -> T
     for refinement in case.refinements:
         for change in refinement.changes:
             entries = {(entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id)
-                       for entry in change.entries}
+                       for entry in change.entries if entry.entry.derivation == case.primary_derivation}
             if not directions <= entries:
                 raise CalibrationError(f"Case '{case.case_id}' lacks explicit A/{reference} refinement evidence")
     values = charge_rows(matrix)
@@ -146,7 +146,7 @@ def _setting(axis: int, level: CalibrationRefinementLevel, units: 'Units') -> Fr
 
 
 def recent_couplings(refinement: CalibrationRefinementResult, reference_f: float, units: 'Units',
-                     pair: Tuple[str, str] = ('A', 'B')
+                     pair: Tuple[str, str], derivation: int
                      ) -> Dict[Fraction, float]:
     couplings = {}
     value_f = reference_f
@@ -154,7 +154,8 @@ def recent_couplings(refinement: CalibrationRefinementResult, reference_f: float
         # The qualification deltas are in charge-row convention. Coupling is
         # minus the selected matrix entry, so walking backward adds its signed change.
         value_f += next(entry.signed_delta_f for entry in step.entries
-                        if (entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id) == pair)
+                        if entry.entry.derivation == derivation
+                        and (entry.entry.charge_conductor_id, entry.entry.excitation_conductor_id) == pair)
         couplings[_setting(refinement.axis, level, units)] = value_f
     return couplings
 
@@ -205,7 +206,7 @@ def refinement_settings(cases: Sequence[CalibrationQualificationCaseResult],
                                                 + ', '.join(missing))
             continue
         couplings = {case.case_id: recent_couplings(refinements[case.case_id], reference_couplings[case.case_id],
-                                                    case.units, pair)
+                                                    case.units, pair, case.primary_derivation)
                      for case in cases}
         common = set.intersection(*(set(values) for values in couplings.values()))
         diagnostic = ('Fewer than two recent refinement settings are shared by every case' if len(common) < 2 else '')

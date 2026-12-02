@@ -22,8 +22,8 @@
 syntax = "proto3";
 package kpex.calibration;
 
+import "kpex/result/artifact.proto";
 import "google/protobuf/any.proto";
-import "kpex/calibration/preparation.proto";
 import "kpex/result/capacitance_matrix.proto";
 import "kpex/result/solver_execution.proto";
 
@@ -44,7 +44,7 @@ message CalibrationSolveOptions {
 message CalibrationRunManifest {
     uint32 schema_version = 1;
     string kpex_version = 10;
-    CalibrationArtifactReference preparation = 20;
+    kpex.result.ArtifactReference preparation = 20;
     kpex.result.SolverIdentity solver = 30;
     CalibrationSolveOptions options = 40;
     repeated CalibrationRunCase cases = 50;
@@ -54,33 +54,32 @@ message CalibrationRunCase {
     string checkpoint_path = 10;
     string log_path = 20;
     string primary_input_path = 30;
-    repeated CalibrationArtifactReference inputs = 40;
-    // Empty for console-only saved runs. A requested report must never fall back to the log.
-    string numerical_report_path = 50;
+    repeated kpex.result.ArtifactReference inputs = 40;
+    repeated kpex.result.SolverOutputSpecification outputs = 50;
 }
 message CalibrationRunCheckpoint {
     uint32 schema_version = 1;
     string case_id = 10;
     kpex.result.SolverExecution execution = 20;
-    CalibrationArtifactReference log = 30;
-    // Native solver report, including failed/partial output, retained byte-for-byte.
-    CalibrationArtifactReference numerical_report = 40;
+    kpex.result.ArtifactReference log = 30;
+    // Native solver outputs, including failed/partial output, retained byte-for-byte.
+    repeated kpex.result.SolverOutputArtifact outputs = 40;
 }
 // Present only after every scheduled process has reached a terminal state.
 // A finished batch may still contain failed processes or invalid matrices.
 message CalibrationRunCompletion {
     uint32 schema_version = 1;
-    CalibrationArtifactReference manifest = 10;
-    repeated CalibrationArtifactReference checkpoints = 20;
+    kpex.result.ArtifactReference manifest = 10;
+    repeated kpex.result.ArtifactReference checkpoints = 20;
 }
 
 message CalibrationCollection {
     uint32 schema_version = 1;
-    CalibrationArtifactReference run_manifest = 10;
+    kpex.result.ArtifactReference run_manifest = 10;
     bool execution_complete = 20;
     repeated CalibrationCaseResult cases = 30;
     // Includes copied input/provenance, checkpoints, raw logs and native reports, excluding this file.
-    repeated CalibrationArtifactReference artifacts = 40;
+    repeated kpex.result.ArtifactReference artifacts = 40;
 }
 message CalibrationCaseResult {
     string case_id = 1;
@@ -93,8 +92,8 @@ message CalibrationCaseResult {
     }
     CollectionStatus status = 10;
     kpex.result.SolverExecution execution = 20;
-    kpex.result.MaxwellCapacitanceMatrix native_matrix = 30;
-    kpex.result.MaxwellCapacitanceMatrix measured_matrix = 40;
+    repeated kpex.result.CapacitanceEvaluation evaluations = 30;
+    kpex.result.CapacitanceDerivation primary_derivation = 40;
     repeated string diagnostics = 50;
     // A registered backend protobuf message. Missing statistics stay absent.
     google.protobuf.Any solver_statistics = 60;

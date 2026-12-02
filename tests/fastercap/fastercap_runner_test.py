@@ -65,7 +65,7 @@ class Test(unittest.TestCase):
         ):
             with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as tmp_dir:
                 process = mock.Mock(returncode=exit_code, stdout=io.StringIO("Capacitance matrix is:\n"))
-                with mock.patch('kpex.fastercap.fastercap_runner.subprocess.Popen', return_value=process), \
+                with mock.patch('kpex.common.solver_runner.subprocess.Popen', return_value=process), \
                      self.assertRaises(FasterCapError) as cm:
                     run_fastercap(exe_path='FasterCap', lst_file_path='plate.lst',
                                   log_path=os.path.join(tmp_dir, 'FasterCap_Output.txt'),
@@ -77,7 +77,7 @@ class Test(unittest.TestCase):
         # NOTE: -a overrides -m (#452)
         with tempfile.TemporaryDirectory() as tmp_dir:
             process = mock.Mock(returncode=0, stdout=io.StringIO("Capacitance matrix is:\n"))
-            with mock.patch('kpex.fastercap.fastercap_runner.subprocess.Popen',
+            with mock.patch('kpex.common.solver_runner.subprocess.Popen',
                             return_value=process) as popen:
                 run_fastercap(exe_path='FasterCap', lst_file_path='plate.lst',
                               log_path=os.path.join(tmp_dir, 'FasterCap_Output.txt'),

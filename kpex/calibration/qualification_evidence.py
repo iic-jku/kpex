@@ -33,6 +33,9 @@ from .artifacts import artifact_path, read_message, sha256_file, verify_artifact
 from .backend import calibration_backend
 from .prepared_input import read_preparation
 from .validation import CalibrationError
+from .run_artifacts import verify_checkpoint_outputs, validate_evaluation_sources
+from ..common.capacitance_evaluation import select_evaluation
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceEvaluation
 
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
     CalibrationCaseResult, CalibrationCollection, CalibrationRunCheckpoint, CalibrationRunManifest,
@@ -70,6 +73,13 @@ class QualificationMeasurement:
     record: CalibrationCaseResult
     scene: PEX25DScene
     solver_inputs: Tuple[Tuple[str, str], ...]
+
+    @property
+    def evaluation(self) -> CapacitanceEvaluation:
+        try:
+            return select_evaluation(self.record.evaluations, self.record.primary_derivation)
+        except ValueError as exc:
+            raise CalibrationError(f"Case '{self.pattern.id}': {exc}") from exc
 
 
 def read_collection(path: Path, expected_hash: str) -> QualificationRun:
@@ -143,18 +153,23 @@ def read_measurement(run: QualificationRun, case_id: str) -> QualificationMeasur
                 or not record.execution.HasField('return_code') or record.execution.return_code != 0
                 or not record.execution.arguments):
             raise CalibrationError(f"Collected case '{case_id}' does not identify a successful solver execution")
-        if (not case.numerical_report_path or checkpoint.numerical_report.path != case.numerical_report_path
-                or checkpoint.log.path != case.log_path):
-            raise CalibrationError(f"Collected case '{case_id}' requires the full-precision solver report")
-        log = run.artifact(artifact_path(run_root, case.log_path))
-        report = run.artifact(artifact_path(run_root, case.numerical_report_path))
-        log_name = log.relative_to(run.root).as_posix()
-        report_name = report.relative_to(run.root).as_posix()
-        if (run.artifacts.get(log_name) != checkpoint.log.sha256
-                or run.artifacts.get(report_name) != checkpoint.numerical_report.sha256):
-            raise CalibrationError(f"Collected case '{case_id}' has inconsistent checkpoint hashes")
+        if checkpoint.log.path != case.log_path:
+            raise CalibrationError(f"Collected case '{case_id}' has inconsistent log provenance")
+        missing = verify_checkpoint_outputs(case, checkpoint, run_root)
+        if missing:
+            raise CalibrationError('Required solver outputs missing: ' + ', '.join(missing))
+        for item in [checkpoint.log, *(output.artifact for output in checkpoint.outputs)]:
+            saved = run.artifact(artifact_path(run_root, item.path))
+            if run.artifacts.get(saved.relative_to(run.root).as_posix()) != item.sha256:
+                raise CalibrationError(f"Collected case '{case_id}' has inconsistent checkpoint hashes")
+        validate_evaluation_sources(record, checkpoint, pattern)
+        for evaluation in record.evaluations:
+            for item in evaluation.source_artifacts:
+                saved = run.artifact(artifact_path(run_root, item.path))
+                if run.artifacts.get(saved.relative_to(run.root).as_posix()) != item.sha256:
+                    raise CalibrationError(f"Evaluation source for '{case_id}' has inconsistent hashes")
         calibration_backend(run.manifest.solver.name).verify_result(
-            log, report, pattern, record, run.manifest.solver.version)
+            case, checkpoint, pattern, run_root, record, run.manifest.solver.version)
     elif record.status not in (CalibrationCaseResult.INCOMPLETE, CalibrationCaseResult.EXECUTION_FAILED,
                                CalibrationCaseResult.INVALID_RESULT):
         raise CalibrationError(f"Invalid collection status for '{case_id}'")

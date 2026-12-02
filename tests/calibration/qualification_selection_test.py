@@ -138,7 +138,7 @@ def test_missing_native_coupling_writes_rejection_without_losing_other_cases(
         # the generic qualifier must keep this failure inside the affected case.
         record = type(measurement.record)()
         record.CopyFrom(measurement.record)
-        native = record.native_matrix
+        native = record.evaluations[0].native_matrix
         keep = [] if empty else [i for i, name in enumerate(native.conductor_ids) if name != 'substrate']
         names = [native.conductor_ids[i] for i in keep]
         values = [[native.rows[i].values[j] for j in keep] for i in keep]

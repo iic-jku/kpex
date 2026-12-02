@@ -43,7 +43,7 @@ from kpex.calibration.collect import collect_calibration
 from kpex.calibration.fit_evidence import read_verified_qualification
 from kpex.calibration.qualification import qualify_study, _refinement
 from kpex.calibration.qualification_evidence import QualificationMeasurement, read_collection, read_measurement
-from kpex.calibration.solve import SolveOptions, options_message, validate_options_message
+from kpex.fastercap.calibration_execution import FasterCapSolveOptions, options_message, validate_options_message
 from kpex.calibration.validation import CalibrationError
 from kpex.fastercap.calibration_backend import (
     FasterCapCalibrationBackend, controls_message, statistics_message,
@@ -89,7 +89,7 @@ def test_study_requalifies_without_solver_or_evidence_changes(saved_study: Path,
     assert counts.input_panels == 20 and counts.refined_panels == 90
     collection = read_message(recollected.manifest_path, CalibrationCollection())
     assert collection.schema_version == 1 and collection.cases[0].status == 1
-    assert collection.cases[0].measured_matrix == case.reference_matrix
+    assert collection.cases[0].evaluations[0].measured_matrix == case.reference_matrix
     assert before == {p.relative_to(saved_study): sha256_file(p) for p in saved_study.rglob('*') if p.is_file()}
 
 
@@ -139,8 +139,8 @@ def test_axis_names_and_numeric_wire_ids(tmp_path: Path, axis: int, numeric: boo
     assert 'GMRES' not in MessageToJson(current)
 
 
-@pytest.mark.parametrize('options', [SolveOptions(), SolveOptions(mesh_refinement=0.1, gmres_tolerance=1e-7)])
-def test_typed_controls_round_trip(options: SolveOptions, tmp_path: Path):
+@pytest.mark.parametrize('options', [FasterCapSolveOptions(), FasterCapSolveOptions(mesh_refinement=0.1, gmres_tolerance=1e-7)])
+def test_typed_controls_round_trip(options: FasterCapSolveOptions, tmp_path: Path):
     manifest = CalibrationRunManifest(schema_version=1, options=options_message(options))
     manifest.solver.name = 'fastercap'
     path = write_message(tmp_path / 'run.json', manifest)
@@ -173,7 +173,7 @@ def test_valid_message_of_wrong_type_is_rejected():
 
 @pytest.mark.parametrize('extra', ['fastercap', 'unknown_option'])
 def test_unknown_controls_fields_rejected(tmp_path: Path, extra: str):
-    manifest = CalibrationRunManifest(schema_version=1, options=options_message(SolveOptions()))
+    manifest = CalibrationRunManifest(schema_version=1, options=options_message(FasterCapSolveOptions()))
     data = json.loads(MessageToJson(manifest))
     data['options'][extra] = {}
     path = tmp_path / 'run.json'

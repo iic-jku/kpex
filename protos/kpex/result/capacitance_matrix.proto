@@ -22,6 +22,33 @@
 syntax = "proto3";
 package kpex.result;
 
+import "kpex/result/artifact.proto";
+
+// Physical exterior treatment, independent of matrix selection or derivation.
+// The associated input artifacts retain the finite domain's actual geometry.
+message ElectrostaticBoundaryConditions {
+    enum OuterBoundary {
+        OUTER_BOUNDARY_UNSPECIFIED = 0;
+        OPEN_DOMAIN = 1; // Zero reference potential at infinity.
+        GROUND = 10; // Finite enclosing boundary at the reference potential.
+        ZERO_NORMAL_FLUX = 20; // Finite homogeneous Neumann boundary: n . D = 0.
+    }
+    OuterBoundary outer_boundary = 1;
+}
+
+enum CapacitanceDerivation {
+    DERIVATION_UNSPECIFIED = 0;
+    SURFACE_CHARGE = 10; // Directed Q_i / V_j, without symmetrization.
+    FIELD_ENERGY = 20; // Bilinear field-energy calculation, symmetric by construction.
+}
+
+message CapacitanceEvaluation {
+    CapacitanceDerivation derivation = 1;
+    MaxwellCapacitanceMatrix native_matrix = 10;
+    MaxwellCapacitanceMatrix measured_matrix = 20;
+    repeated ArtifactReference source_artifacts = 30;
+}
+
 // Electrical data shared by field solvers and saved-result consumers.
 message MaxwellCapacitanceMatrix {
     enum CapacitanceUnit {
@@ -36,12 +63,12 @@ message MaxwellCapacitanceMatrix {
     repeated Row rows = 20;
     // Empty for a derived matrix; otherwise the backend labels in native order.
     repeated string native_labels = 30;
-    enum ReferenceConvention {
-        REFERENCE_UNSPECIFIED = 0;
-        POTENTIAL_AT_INFINITY = 1;
-        GROUNDED_PRINCIPAL_SUBMATRIX = 2;
+    enum ConductorSelection {
+        CONDUCTOR_SELECTION_UNSPECIFIED = 0;
+        ALL_CONDUCTORS = 1;
+        GROUNDED_PRINCIPAL_SUBMATRIX = 10;
     }
-    ReferenceConvention reference_convention = 40;
+    ConductorSelection conductor_selection = 40;
     // Explicitly grounded finite bodies omitted from a principal submatrix.
     // This is not floating-conductor elimination or a change of reference.
     repeated string grounded_conductor_ids = 50;
@@ -51,9 +78,10 @@ message MaxwellCapacitanceMatrix {
     enum IndexConvention {
         INDEX_CONVENTION_UNSPECIFIED = 0;
         CHARGE_ROWS = 1; // Q_i = sum_j C_ij V_j
-        EXCITATION_ROWS = 2; // Q_i = sum_j C_ji V_j, FasterCap's native row order
+        EXCITATION_ROWS = 2; // Q_i = sum_j C_ji V_j
     }
-    // Explicit for new collections, including a principal selection. No transposition,
+    // Explicit for every evaluation, including a principal selection. No transposition,
     // symmetrization or clipping is implicit in collection.
     IndexConvention index_convention = 80;
+    ElectrostaticBoundaryConditions boundary_conditions = 90;
 }

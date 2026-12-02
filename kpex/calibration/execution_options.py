@@ -1,0 +1,46 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""Shared scheduling controls; numerical controls belong to each solver backend."""
+
+from dataclasses import dataclass
+import threading
+from .validation import CalibrationError, validate_number
+
+MAX_JOBS = 32
+MAX_THREADS_PER_JOB = 256
+
+
+@dataclass(frozen=True)
+class SolveOptions:
+    jobs: int = 1
+    solver_timeout_seconds: float = 600.0
+    threads_per_job: int = 1
+
+    def __post_init__(self):
+        for name, maximum in (('jobs', MAX_JOBS), ('threads_per_job', MAX_THREADS_PER_JOB)):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
+                raise CalibrationError(f'{name} must be an integer from 1 to {maximum}')
+        validate_number(self.solver_timeout_seconds, 'solver_timeout_seconds', 0, threading.TIMEOUT_MAX)

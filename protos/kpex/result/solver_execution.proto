@@ -22,6 +22,8 @@
 syntax = "proto3";
 package kpex.result;
 
+import "kpex/result/artifact.proto";
+
 message SolverIdentity {
     string name = 1;
     string version = 10;
@@ -48,4 +50,22 @@ message SolverExecution {
     double duration_seconds = 30;
     map<string, string> controlled_environment = 40;
     string diagnostic = 50;
+}
+
+// Declared before execution. Collection never discovers outputs by scanning a directory.
+enum SolverArtifactRole {
+    ARTIFACT_ROLE_UNSPECIFIED = 0;
+    NUMERICAL_REPORT = 10;
+    EXCITATION = 20;
+    MESH = 30;
+    RESOLVED_CONFIGURATION = 40;
+}
+message SolverOutputSpecification {
+    string path = 1; // Relative to the run root, owned by this case.
+    SolverArtifactRole role = 10;
+    bool required = 20; // Missing after a successful exit makes the result invalid.
+}
+message SolverOutputArtifact {
+    ArtifactReference artifact = 1;
+    SolverArtifactRole role = 10;
 }

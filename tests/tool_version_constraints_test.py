@@ -297,7 +297,7 @@ def test_fastercap_keeps_complete_version_token(version: str):
 def test_calibration_rejects_banners_below_stable_minimum(version: str):
     import subprocess
     import sys
-    from kpex.calibration.solve import _solver_identity
+    from kpex.fastercap.calibration_execution import solver_identity
     from kpex.calibration.validation import CalibrationError
 
     # Exercise detection and the actual calibration gate, not a pre-parsed mock.
@@ -305,7 +305,7 @@ def test_calibration_rejects_banners_below_stable_minimum(version: str):
     response = subprocess.CompletedProcess([], 64, f'FasterCap version {version}', '')
     with mock.patch('kpex.tool_version_constraints.subprocess.run', return_value=response):
         with pytest.raises(CalibrationError, match='Calibration requires FasterCap'):
-            _solver_identity(sys.executable)
+            solver_identity(sys.executable)
 
 
 @pytest.mark.parametrize('version,accepted', [

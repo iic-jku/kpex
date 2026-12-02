@@ -45,7 +45,7 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationReport, CalibrationQualificationStatus as Status, CalibrationQualificationStudy,
 )
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
-from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix, CapacitanceDerivation as Derivation
 from tests.common.calibration_study import make_study, mock_solver
 from tests.common.cli_runner import run_cli
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
@@ -171,7 +171,7 @@ def test_pair_selection_preserves_direction_and_named_order(
     reference = evaluate_qualification(path).references['plate']
     record = type(reference.record)()
     record.CopyFrom(reference.record)
-    native = record.native_matrix
+    native = record.evaluations[0].native_matrix
     names = ['substrate', 'A']
     # Deliberately asymmetric to catch transposition and accidental averaging.
     values = np.array([[6e-15, -3.001e-15], [-3e-15, 7e-15]])
@@ -184,9 +184,9 @@ def test_pair_selection_preserves_direction_and_named_order(
     for row in values if convention == Matrix.CHARGE_ROWS else values.T:
         native.rows.add(values=row)
     entries = _tracked_entries(replace(reference, record=record), study.cases[0].coupling_pairs)
-    assert entries['A', 'substrate'] == -3e-15
-    assert entries['substrate', 'A'] == -3.001e-15
-    assert entries['A', 'A'] == pytest.approx(7e-15, abs=1e-29)
+    assert entries[Derivation.SURFACE_CHARGE, 'A', 'substrate'] == -3e-15
+    assert entries[Derivation.SURFACE_CHARGE, 'substrate', 'A'] == -3.001e-15
+    assert entries[Derivation.SURFACE_CHARGE, 'A', 'A'] == pytest.approx(7e-15, abs=1e-29)
 
 
 @pytest.mark.parametrize('forward,reverse,unresolved', [
@@ -208,7 +208,7 @@ def test_substrate_resolution_is_reported_in_both_directions(
         measurement = original(run, case_id)
         # Exercise the qualifier with exact SI inputs. A divide/multiply by the
         # solver's output scale can round an adjacent float onto the boundary.
-        native = measurement.record.native_matrix
+        native = measurement.record.evaluations[0].native_matrix
         native.index_convention = Matrix.CHARGE_ROWS
         native.rows[0].values[1] = -reverse  # substrate charge, A excitation
         native.rows[1].values[0] = -forward
@@ -277,7 +277,7 @@ def test_substrate_refinements_with_field_solver(
     _select_substrate(study)
     path = write_message(tmp_path / 'selected.pb.json', study)
     case = qualify_study(path, tmp_path / 'qualified').report.cases[0]
-    assert case.reference_native_matrix.reference_convention == Matrix.POTENTIAL_AT_INFINITY
+    assert case.reference_native_matrix.conductor_selection == Matrix.ALL_CONDUCTORS
     for refinement in case.refinements:
         assert len(refinement.levels) == 3
         assert len(refinement.changes) == 2, list(refinement.diagnostics)
@@ -324,8 +324,8 @@ def test_missing_or_failed_native_evidence_cannot_qualify(
     collection = read_message(path, CalibrationCollection())
     record = collection.cases[0]
     record.status = record.EXECUTION_FAILED if failed else record.INCOMPLETE
-    record.ClearField('native_matrix')
-    record.ClearField('measured_matrix')
+    record.ClearField('evaluations')
+    record.ClearField('primary_derivation')
     write_message(path, collection, replace=True)
     artifact.sha256 = sha256_file(path)
     path = write_message(tmp_path / 'missing.pb.json', study)

@@ -30,7 +30,9 @@ from typing import List, Optional, Tuple
 
 from .fastercap_error import FasterCapError
 from .fastercap_runner import fastercap_parse_capacitance_matrix
-from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
+    MaxwellCapacitanceMatrix as Matrix, ElectrostaticBoundaryConditions as Boundary,
+)
 
 
 def collect_fastercap_matrix(log: Path, signals: List[str], ground: str, *,
@@ -54,13 +56,15 @@ def collect_fastercap_matrix(log: Path, signals: List[str], ground: str, *,
     if len(set(names)) != len(names) or set(names) != {*signals, ground}:
         raise FasterCapError('Native matrix does not identify exactly the prepared conductors and finite ground')
     native = Matrix(unit=Matrix.FARAD, conductor_ids=names, native_labels=parsed.conductor_names,
-                    reference_convention=Matrix.POTENTIAL_AT_INFINITY, source_value_scale_to_farads=1e-6,
+                    conductor_selection=Matrix.ALL_CONDUCTORS, source_value_scale_to_farads=1e-6,
                     index_convention=Matrix.EXCITATION_ROWS)
+    native.boundary_conditions.outer_boundary = Boundary.OPEN_DOMAIN
     for row in parsed.rows:
         native.rows.add(values=row)
     measured = Matrix(unit=Matrix.FARAD, conductor_ids=signals,
-                      reference_convention=Matrix.GROUNDED_PRINCIPAL_SUBMATRIX,
+                      conductor_selection=Matrix.GROUNDED_PRINCIPAL_SUBMATRIX,
                       grounded_conductor_ids=[ground], index_convention=Matrix.EXCITATION_ROWS)
+    measured.boundary_conditions.CopyFrom(native.boundary_conditions)
     positions = [names.index(name) for name in signals]
     for i in positions:
         measured.rows.add(values=[parsed.rows[i][j] for j in positions])
