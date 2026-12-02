@@ -22,7 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Fit ordered fringe coefficients after separating finite-length effects."""
+"""Fit edge-to-receiver and receiver-to-edge fringe coefficients after separating finite-length effects."""
 
 from dataclasses import dataclass
 import math
@@ -102,15 +102,15 @@ class FringeSectionFit:
     evaluation_length_um: float
     weighting_length_um: float
     slope_response_f_per_um: float
-    edge_weight: float
-    reverse_edge_weight: float
+    edge_to_receiver_weight: float
+    receiver_to_edge_weight: float
     overlap_width_um: float
 
 
 @dataclass(frozen=True)
 class FringeFit:
-    edge_coefficient_f_per_um: float
-    reverse_edge_coefficient_f_per_um: float
+    edge_to_receiver_coefficient_f_per_um: float
+    receiver_to_edge_coefficient_f_per_um: float
     condition_number: float
     sections: Tuple[FringeSectionFit, ...]
     predictions_f: Dict[str, float]
@@ -118,8 +118,8 @@ class FringeFit:
 
 
 def predicted_slope(fit: FringeFit, section: FringeSectionFit, model: FringeModel) -> float:
-    return (fit.edge_coefficient_f_per_um * section.edge_weight
-            + fit.reverse_edge_coefficient_f_per_um * section.reverse_edge_weight
+    return (fit.edge_to_receiver_coefficient_f_per_um * section.edge_to_receiver_weight
+            + fit.receiver_to_edge_coefficient_f_per_um * section.receiver_to_edge_weight
             + model.overlap_f_per_um2 * section.overlap_width_um)
 
 
@@ -128,17 +128,17 @@ def _coefficients(training: Sequence[FringeSectionFit], model: FringeModel) -> T
     weights = np.array([item.weighting_length_um / length_scale for item in training])
     if np.any(weights == 0):
         raise CalibrationError('Fringe lengths underflow normalized fitting coordinates')
-    design = np.array([(item.edge_weight, item.reverse_edge_weight) for item in training]) * weights[:, None]
+    design = np.array([(item.edge_to_receiver_weight, item.receiver_to_edge_weight) for item in training]) * weights[:, None]
     target = np.array([item.distributed_coupling_f_per_um - model.overlap_f_per_um2 * item.overlap_width_um
                        for item in training]) * weights
     scale = float(np.max(np.abs(target)))
     norms = np.linalg.norm(design, axis=0)
     if scale == 0 or np.any(norms == 0):
-        raise CalibrationError('Both ordered fringe coefficients must be identifiable after subtracting overlap')
+        raise CalibrationError('Both edge-to-receiver and receiver-to-edge fringe coefficients must be identifiable after subtracting overlap')
     solution, _, rank, singular = np.linalg.lstsq(design / norms, target / scale, rcond=None)
     condition = float(singular[0] / singular[-1]) if singular[-1] > 0 else math.inf
     if rank != 2 or not math.isfinite(condition) or condition > 1e8:
-        raise CalibrationError(f'Ordered fringe coefficients are not identifiable (condition {condition:g})')
+        raise CalibrationError(f'Edge-to-receiver and receiver-to-edge fringe coefficients are not identifiable (condition {condition:g})')
     coefficients = solution * scale / norms
     if not np.isfinite(coefficients).all():
         raise CalibrationError('Fringe coefficients exceed the finite fitting range')
@@ -149,7 +149,7 @@ def _coefficients(training: Sequence[FringeSectionFit], model: FringeModel) -> T
     diagnostics = tuple(
         f'{name} fringe coefficient is unresolved at the declared fit budget: '
         f'parameter response {change:.6g} F/um reaches its magnitude {abs(value):.6g} F/um'
-        for name, value, change in zip(('Forward', 'Reverse'), coefficients, response)
+        for name, value, change in zip(('Edge-to-receiver', 'Receiver-to-edge'), coefficients, response)
         if change >= abs(value)
     )
     return float(coefficients[0]), float(coefficients[1]), condition, diagnostics
@@ -157,12 +157,12 @@ def _coefficients(training: Sequence[FringeSectionFit], model: FringeModel) -> T
 
 def fit_fringe_series(observations: Sequence[FringeObservation], validation_offsets_um: Sequence[float],
                       model: FringeModel, budget_f: float) -> FringeFit:
-    """Fit two ordered rows; the overlap coefficient is fixed, not inferred here.
+    """Fit edge-to-receiver and receiver-to-edge rows; the overlap coefficient is fixed, not inferred here.
 
     At every (width, receiver width, offset), independently fit C(L)=slope*L+end
     on training lengths and check held-out lengths. Then fit the two edge weights
     to slopes, excluding all sections at validation offsets. Their end intercepts
-    are independently measured, not predictions from training cross sections.
+    are independently fitted, not predictions from training cross sections.
     """
     policy = LengthFitPolicy(budget_f)
     if (not validation_offsets_um or not all(map(math.isfinite, validation_offsets_um))
@@ -205,18 +205,19 @@ def fit_fringe_series(observations: Sequence[FringeObservation], validation_offs
     training = [item for item in sections if item.role == TRAINING]
     try:
         with np.errstate(over='raise', divide='raise', invalid='raise'):
-            forward, reverse, condition, sensitivity_diagnostics = _coefficients(training, model)
+            edge_to_receiver, receiver_to_edge, condition, sensitivity_diagnostics = _coefficients(training, model)
     except (ArithmeticError, np.linalg.LinAlgError, ValueError) as exc:
         raise CalibrationError(f'Fringe fit exceeds the stable numeric range: {exc}') from exc
     diagnostics.extend(sensitivity_diagnostics)
-    if min(forward, reverse) <= 0:
-        diagnostics.append('Both fitted directional fringe coefficients must be positive')
+    if min(edge_to_receiver, receiver_to_edge) <= 0:
+        diagnostics.append('Both edge-to-receiver and receiver-to-edge fringe coefficients must be positive')
     # A finite numerical rank alone does not establish signal resolution.
-    for coefficient, attribute in ((forward, 'edge_weight'), (reverse, 'reverse_edge_weight')):
+    for name, coefficient, attribute in (('Edge-to-receiver', edge_to_receiver, 'edge_to_receiver_weight'),
+                                         ('Receiver-to-edge', receiver_to_edge, 'receiver_to_edge_weight')):
         if max(abs(coefficient) * getattr(item, attribute) * item.weighting_length_um for item in training) <= budget_f:
-            diagnostics.append('A directional fringe contribution is unresolved at the declared fit budget')
+            diagnostics.append(f'{name} fringe contribution is unresolved at the declared fit budget')
     predictions: Dict[str, float] = {}
-    result = FringeFit(forward, reverse, condition, tuple(sections), predictions, ())
+    result = FringeFit(edge_to_receiver, receiver_to_edge, condition, tuple(sections), predictions, ())
     for section in sections:
         slope = predicted_slope(result, section, model)
         error = (slope - section.distributed_coupling_f_per_um) * section.evaluation_length_um
@@ -233,4 +234,4 @@ def fit_fringe_series(observations: Sequence[FringeObservation], validation_offs
             predictions[item.case_id] = prediction
             if abs(prediction - item.coupling_f) > budget_f:
                 diagnostics.append(f"Case '{item.case_id}' residual exceeds the declared budget")
-    return FringeFit(forward, reverse, condition, tuple(sections), predictions, tuple(diagnostics))
+    return FringeFit(edge_to_receiver, receiver_to_edge, condition, tuple(sections), predictions, tuple(diagnostics))

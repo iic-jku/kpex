@@ -27,7 +27,7 @@ import "kpex/calibration/patterns.proto";
 import "kpex/calibration/preparation.proto";
 import "kpex/calibration/fit.proto";
 import "kpex/calibration/qualification.proto";
-import "kpex/calibration/targets.proto";
+import "kpex/calibration/coefficients.proto";
 import "kpex/result/solver_execution.proto";
 
 // Fit -C[A,B] = distributed_coupling_f_per_um * L + end_correction_f.
@@ -90,8 +90,8 @@ message CalibrationLengthFitResult {
 message CalibrationLengthFitSample {
     string case_id = 1;
     double length_um = 10;
-    double solver_coupling_f = 20; // -C[A,B], charge-row convention.
-    double reverse_solver_coupling_f = 30; // -C[B,A], retained without averaging.
+    double solver_coupling_ab_f = 20; // -C[A,B], charge-row convention.
+    double solver_coupling_ba_f = 30; // -C[B,A], retained without averaging.
     double predicted_coupling_f = 40;
     double residual_f = 50; // Predicted minus measured.
 }
@@ -115,15 +115,7 @@ message CalibrationLengthSensitivityLevel {
     // Setting of the refinement axis, as in CalibrationRefinementLevel, except that
     // DOMAIN_MARGIN is converted from each case's grid units to micrometers.
     double parameter_value = 1;
-    repeated CalibrationLengthSensitivitySample validation_samples = 10;
+    repeated CalibrationFitSensitivitySample validation_samples = 10;
     optional double max_abs_training_residual_f = 20;
     string diagnostic = 30; // A numerical setting at which refitting failed.
-}
-
-message CalibrationLengthSensitivitySample {
-    string case_id = 1;
-    double solver_coupling_f = 10; // -C[A,B] at this setting.
-    double predicted_coupling_f = 20; // Training data from the same setting.
-    double residual_f = 30;
-    double residual_change_f = 40; // Residual at this setting minus the reference residual.
 }

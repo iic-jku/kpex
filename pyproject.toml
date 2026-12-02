@@ -70,7 +70,7 @@ include = [
     { path = "kpex_protobuf/ihp-sg13g2_tech.pb.json", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/ihp-sg13cmos5l_tech.pb.json", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/sky130A_tech.pb.json", format = ["sdist", "wheel"] },
-    { path = "kpex_protobuf/kpex/calibration/targets_pb2.py", format = ["sdist", "wheel"] },
+    { path = "kpex_protobuf/kpex/calibration/coefficients_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/patterns_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/preparation_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/capacitance_matrix_pb2.py", format = ["sdist", "wheel"] },

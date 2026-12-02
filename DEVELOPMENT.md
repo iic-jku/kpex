@@ -341,7 +341,16 @@ and refers to one or more declared `target_ids`. The four target variants are:
 | `substrate` | `AREA`, `PERIMETER`, or both | Canonical layer |
 | `overlap` | Area coefficient | Top and bottom canonical layers |
 | `sidewall` | `COEFFICIENT`, `OFFSET`, or both | Canonical layer |
-| `sideoverlap` | Directed fringe coefficient | Edge and receiver canonical layers |
+| `sideoverlap` | Fringe coefficient for one edge-to-receiver layer pair | Edge and receiver canonical layers |
+
+`fixed_inputs` declare table coefficients held constant during a fit; their values are read
+from the selected technology. Only `directional_fringe` patterns accept `fixed_input_ids`,
+and each referenced fixed input must select an overlap coefficient. Fringe
+fitting uses one fixed overlap coefficient and two fitted fringe targets. Fixed inputs are
+not independently qualified merely by being declared. An overlap target requires positive
+plate overlap; a fixed overlap input can also support disjoint fringe patterns. Preparation
+may include fixed inputs before fitted targets are chosen; `fit-fringe` still requires both
+fringe targets and the fixed overlap input.
 
 Each layer binding supplies both `canonical_layer` and `process_profile`. The computed-layer
 mapping in the technology must prove that relationship. Equal spelling, similar names or
@@ -351,7 +360,7 @@ have available metal geometry. Diffusion, wells and contact/via resistance targe
 outside this preparation flow.
 
 A targeted `SKY130A` input can use a single-conductor substrate case and an asymmetric
-fringe case. The same fringe geometry refers to its directed fringe and overlap targets:
+fringe case. The fringe geometry refers to both fringe targets and a fixed overlap input:
 
 ```json
 {
@@ -363,40 +372,83 @@ fringe case. The same fringe geometry refers to its directed fringe and overlap 
     {
       "id": "met3-substrate",
       "substrate": {
-        "layer": {"canonical_layer": "met3", "process_profile": "met3_ncap"},
-        "parameters": ["AREA", "PERIMETER"]
-      }
-    },
-    {
-      "id": "met3-met2-area",
-      "overlap": {
-        "top": {"canonical_layer": "met3", "process_profile": "met3_ncap"},
-        "bottom": {"canonical_layer": "met2", "process_profile": "met2"}
+        "layer": {
+          "canonical_layer": "met3",
+          "process_profile": "met3_ncap"
+        },
+        "parameters": [
+          "AREA",
+          "PERIMETER"
+        ]
       }
     },
     {
       "id": "met3-to-met2-fringe",
       "sideoverlap": {
-        "edge": {"canonical_layer": "met3", "process_profile": "met3_ncap"},
-        "receiver": {"canonical_layer": "met2", "process_profile": "met2"}
+        "edge": {
+          "canonical_layer": "met3",
+          "process_profile": "met3_ncap"
+        },
+        "receiver": {
+          "canonical_layer": "met2",
+          "process_profile": "met2"
+        }
+      }
+    },
+    {
+      "id": "met2-to-met3-fringe",
+      "sideoverlap": {
+        "edge": {
+          "canonical_layer": "met2",
+          "process_profile": "met2"
+        },
+        "receiver": {
+          "canonical_layer": "met3",
+          "process_profile": "met3_ncap"
+        }
+      }
+    }
+  ],
+  "fixed_inputs": [
+    {
+      "id": "met3-met2-area",
+      "overlap": {
+        "top": {
+          "canonical_layer": "met3",
+          "process_profile": "met3_ncap"
+        },
+        "bottom": {
+          "canonical_layer": "met2",
+          "process_profile": "met2"
+        }
       }
     }
   ],
   "patterns": [
     {
       "id": "met3-substrate",
+      "role": "TRAINING",
       "width_um": "2",
       "length_um": "4",
-      "role": "TRAINING",
-      "target_ids": ["met3-substrate"],
-      "substrate": {"layer": "met3_ncap"}
+      "target_ids": [
+        "met3-substrate"
+      ],
+      "substrate": {
+        "layer": "met3_ncap"
+      }
     },
     {
       "id": "met3-to-met2-overhang",
+      "role": "VALIDATION",
       "width_um": "2",
       "length_um": "4",
-      "role": "VALIDATION",
-      "target_ids": ["met3-met2-area", "met3-to-met2-fringe"],
+      "target_ids": [
+        "met3-to-met2-fringe",
+        "met2-to-met3-fringe"
+      ],
+      "fixed_input_ids": [
+        "met3-met2-area"
+      ],
       "directional_fringe": {
         "edge_layer": "met3_ncap",
         "receiver_layer": "met2",
@@ -408,12 +460,15 @@ fringe case. The same fringe geometry refers to its directed fringe and overlap 
 }
 ```
 
-Declare each canonical table row once, combining its selected parameters. Every target must
-have a referring pattern. Unknown IDs, duplicate IDs or rows, absent rows, ambiguous rows,
-unproven profile bindings and unrelated pattern references are rejected. Directed fringe
-references preserve which profile carries the edge and which receives its field.
+Declare each canonical table row once, combining its selected parameters. Targets and fixed
+inputs must have distinct IDs and cannot declare the same row. Every declaration must have
+a referring pattern. Unknown IDs, duplicate IDs or rows, absent rows, ambiguous rows,
+unproven profile bindings and unrelated pattern references are rejected. The two fringe
+references preserve which profile carries the edge and which receives its field. Both
+edge-to-receiver and receiver-to-edge rows can bind the same physical pattern; the pattern's
+conductor order does not restrict it to one of these table directions.
 
-Targeted inputs explicitly select `fringe_scale_mode`. `HALO_NORMALIZED` matches
+Inputs declaring targets or fixed inputs explicitly select `fringe_scale_mode`. `HALO_NORMALIZED` matches
 `kpex extract --scale true`; `UNSCALED` matches `--scale false`. The manifest records this
 mode and the selected technology's actual `side_halo` independently of the finite scene's
 `domain_margin_um`. Untargeted preparation remains available and defaults to
@@ -434,7 +489,7 @@ Nonnominal corner selection remains outside this preparation command.
 It reuses the `PEX25D` units and diagnostic messages and the technology selection/provenance
 schemas. Its exact grid coordinates use protobuf JSON's string encoding of 64-bit integers.
 
-The manifest records target definitions and case references, the actual fringe halo and scale
+The manifest records target and fixed-input definitions and case references, the actual fringe halo and scale
 mode, exact grid dimensions, artifact SHA256 hashes and separate identities for the physical
 process stack and complete resolved technology. Changing only fitted
 parasitic coefficients therefore changes the technology identity without changing the

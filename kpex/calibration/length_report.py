@@ -42,7 +42,7 @@ from kpex_protobuf.kpex.calibration.length_fit_pb2 import (
 )
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PARALLEL_PLATES, PARALLEL_WIRES
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationCaseResult
-from kpex_protobuf.kpex.calibration.targets_pb2 import CalibrationTarget
+from kpex_protobuf.kpex.calibration.coefficients_pb2 import CalibrationTarget
 
 
 def _series(reference: QualificationMeasurement) -> CalibrationLengthSeries:
@@ -70,10 +70,10 @@ def _bound_targets(references: Iterable[QualificationMeasurement]) -> List[Calib
 
 
 def _observation(case: CalibrationQualificationCaseResult) -> Tuple[LengthObservation, float]:
-    forward_f, reverse_f = qualified_couplings(case)
+    coupling_ab_f, coupling_ba_f = qualified_couplings(case)
     length_um = float(micrometers(case.pattern.dimensions_grid.length, case.units))
-    observation = LengthObservation(case.case_id, case.pattern.role, length_um, forward_f)
-    return observation, reverse_f
+    observation = LengthObservation(case.case_id, case.pattern.role, length_um, coupling_ab_f)
+    return observation, coupling_ba_f
 
 
 def _add_refinement_sensitivity(
@@ -89,7 +89,7 @@ def _add_refinement_sensitivity(
         level.max_abs_training_residual_f = fit.max_abs_training_residual_f
         for item in fit.validation_samples:
             level.validation_samples.add(
-                case_id=item.case_id, solver_coupling_f=item.solver_coupling_f,
+                case_id=item.case_id, solver_coupling_ab_f=item.solver_coupling_f,
                 predicted_coupling_f=item.predicted_coupling_f, residual_f=item.residual_f,
                 residual_change_f=item.residual_f - reference_residuals[item.case_id],
             )
@@ -128,7 +128,7 @@ def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir
         result = report.fits.add(series=series, case_ids=[case.case_id for case in members])
         for case in members:
             result.case_technologies[case.case_id].CopyFrom(case.technology)
-        observations, reverse = [], {}
+        observations, coupling_ba_by_case = [], {}
         try:
             if series.pattern_family not in (PARALLEL_PLATES, PARALLEL_WIRES):
                 raise CalibrationError('A length fit requires parallel plates or parallel wires')
@@ -142,7 +142,7 @@ def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir
                 options = run.manifest.options
                 settings.add((micrometers(run.preparation.domain_margin_grid, run.preparation.units),
                               options.threads_per_job, options.solver_controls.SerializeToString(deterministic=True)))
-                observation, reverse[case.case_id] = _observation(case)
+                observation, coupling_ba_by_case[case.case_id] = _observation(case)
                 observations.append(observation)
             if len(settings) != 1:
                 raise CalibrationError('The cases use different reference numerical settings')
@@ -162,8 +162,8 @@ def fit_qualified_lengths(study_path: Path, qualification_path: Path, output_dir
                                       (fit.validation_samples, result.validation_samples)):
             for item in fitted_samples:
                 samples.add(
-                    case_id=item.case_id, length_um=item.length_um, solver_coupling_f=item.solver_coupling_f,
-                    reverse_solver_coupling_f=reverse[item.case_id],
+                    case_id=item.case_id, length_um=item.length_um, solver_coupling_ab_f=item.solver_coupling_f,
+                    solver_coupling_ba_f=coupling_ba_by_case[item.case_id],
                     predicted_coupling_f=item.predicted_coupling_f, residual_f=item.residual_f,
                 )
         _add_refinement_sensitivity(result, observations, cases, policy)

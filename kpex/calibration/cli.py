@@ -55,7 +55,7 @@ def add_calibration_subparser(subparsers: argparse._SubParsersAction):
     prepare = commands.add_parser(
         'prepare', help='Write validated PEX25D patterns and a preparation manifest',
         description='Create finite substrate, parallel-plate, parallel-wire and directional-fringe patterns '
-                    'from exact dimensions and optional typed table targets in protobuf JSON. '
+                    'from exact dimensions and optional typed table targets and fixed inputs in protobuf JSON. '
                     'The output is ready for inspection or export, not a qualified reference solution.',
         formatter_class=RichHelpFormatter)
     prepare.add_argument('--pdk', required=True, type=PDK.from_string, choices=list(PDK),

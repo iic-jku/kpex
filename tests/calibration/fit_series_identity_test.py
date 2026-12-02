@@ -34,7 +34,7 @@ from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationStudy, CalibrationQualificationStatus as Status, CalibrationRefinementAxis as Axis,
 )
-from kpex_protobuf.kpex.calibration.targets_pb2 import HALO_NORMALIZED, SidewallTarget
+from kpex_protobuf.kpex.calibration.coefficients_pb2 import HALO_NORMALIZED, SidewallTarget
 from tests.common.calibration_study import (
     append_study, assert_circuit_coupling, fit_study, make_study, mock_solver,
     overlap_patterns_and_coupling, wire_patterns_and_coupling,

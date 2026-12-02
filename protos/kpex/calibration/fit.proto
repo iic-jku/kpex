@@ -32,10 +32,12 @@ enum CalibrationFitRefinementCoverage {
     COMPLETE = 30; // Every case supplies this axis.
 }
 
+// A held-out sample evaluated after refitting the training data at another
+// numerical setting. The enclosing report defines the measured conductor pair.
 message CalibrationFitSensitivitySample {
     string case_id = 1;
-    double solver_coupling_f = 10;
+    double solver_coupling_ab_f = 10;
     double predicted_coupling_f = 20;
     double residual_f = 30;
-    double residual_change_f = 40; // Relative to the reference-setting residual.
+    double residual_change_f = 40; // This residual minus the reference-setting residual.
 }

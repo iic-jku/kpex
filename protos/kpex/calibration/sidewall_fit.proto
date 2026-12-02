@@ -24,14 +24,13 @@ package kpex.calibration;
 
 import "kpex/calibration/patterns.proto";
 import "kpex/calibration/preparation.proto";
-import "kpex/calibration/targets.proto";
+import "kpex/calibration/coefficients.proto";
 import "kpex/calibration/qualification.proto";
 import "kpex/calibration/fit.proto";
-import "kpex/calibration/length_fit.proto";
 import "kpex/result/solver_execution.proto";
 
 // Fit the full facing-edge pair: C/L = coefficient_f / max(gap+offset, gap/2).
-// End intercepts are measured separately at each gap, including held-out gaps.
+// End intercepts are fitted separately at each gap, including held-out gaps.
 // This report neither edits technology data nor certifies agreement with silicon.
 message CalibrationSidewallFitReport {
     uint32 schema_version = 1;
@@ -72,9 +71,9 @@ message CalibrationSidewallGapFit {
     CalibrationPatternRole role = 10; // Gap role, independent of pattern length roles.
     double distributed_coupling_f_per_um = 20; // Independently fitted length slope at this gap.
     double predicted_distributed_coupling_f_per_um = 30;
-    double end_correction_f = 40; // Measured at this gap; not predicted from the other gaps.
+    double end_correction_f = 40; // Fitted at this gap; not predicted from the other gaps.
     double evaluation_length_um = 50; // Longest sampled length, for the gap error in farads.
-    double distributed_coupling_error_f = 60; // (Predicted slope - measured slope) * evaluation_length_um.
+    double distributed_coupling_error_f = 60; // (Predicted slope - fitted slope) * evaluation_length_um.
     double length_fit_condition_number = 70;
 }
 
@@ -84,9 +83,9 @@ message CalibrationSidewallFitSample {
     double length_um = 20;
     CalibrationPatternRole length_role = 30;
     CalibrationPatternRole gap_role = 40;
-    double solver_coupling_f = 50;
-    double reverse_solver_coupling_f = 60;
-    double predicted_coupling_f = 70; // Predicted distributed term plus independently measured gap intercept.
+    double solver_coupling_ab_f = 50;
+    double solver_coupling_ba_f = 60;
+    double predicted_coupling_f = 70; // Predicted distributed term plus independently fitted gap intercept.
     double residual_f = 80;
 }
 
@@ -104,6 +103,6 @@ message CalibrationSidewallSensitivityLevel {
     optional double coefficient_f = 10;
     optional double separation_offset_um = 20;
     optional double max_abs_training_residual_f = 30;
-    repeated CalibrationLengthSensitivitySample validation_samples = 40;
+    repeated CalibrationFitSensitivitySample validation_samples = 40;
     string diagnostic = 50;
 }

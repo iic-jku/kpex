@@ -22,7 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Identifiability, holdout independence and extractor agreement for ordered fringe rows."""
+"""Identifiability, holdout independence and extractor agreement for edge-to-receiver and receiver-to-edge rows."""
 
 from dataclasses import replace
 import math
@@ -55,11 +55,11 @@ def observations(*, symmetric: bool = False, scaled: bool = True) -> List[Fringe
 
 
 @pytest.mark.parametrize('scaled', [False, True])
-def test_joint_fit_recovers_ordered_rows_and_independent_end_terms(scaled: bool):
+def test_joint_fit_recovers_both_table_directions_and_independent_end_terms(scaled: bool):
     fit = fit_fringe_series(observations(scaled=scaled), [0.8], FringeModel(3e-18, 8, scaled), 1e-20)
     assert not fit.diagnostics
-    assert fit.edge_coefficient_f_per_um == approx(40e-18, rel=1e-12)
-    assert fit.reverse_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
+    assert fit.edge_to_receiver_coefficient_f_per_um == approx(40e-18, rel=1e-12)
+    assert fit.receiver_to_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
     for section in fit.sections:
         assert section.end_correction_f == approx(
             (section.geometry.width_um + section.geometry.receiver_width_um) * 1e-18, rel=1e-10)
@@ -106,7 +106,7 @@ def test_basis_matches_actual_extractor_with_rotation(scaled: bool, offset: floa
             assert actual == pytest.approx(expected, rel=1e-12, abs=1e-30)
 
 
-def test_symmetric_geometry_cannot_identify_two_ordered_coefficients():
+def test_symmetric_geometry_cannot_identify_both_table_coefficients():
     with pytest.raises(CalibrationError, match='not identifiable'):
         fit_fringe_series(observations(symmetric=True), [0.8], FringeModel(3e-18, 8, True), 1e-20)
 
@@ -118,8 +118,8 @@ def test_length_and_offset_holdouts_do_not_select_coefficients():
                     [replace(item, coupling_f=item.coupling_f + 1e-16 * item.length_um)
                      if item.geometry.lateral_offset_um == 0.8 else item for item in data]):
         fit = fit_fringe_series(changed, [0.8], FringeModel(3e-18, 8, True), 1e-17)
-        assert fit.edge_coefficient_f_per_um == baseline.edge_coefficient_f_per_um
-        assert fit.reverse_edge_coefficient_f_per_um == baseline.reverse_edge_coefficient_f_per_um
+        assert fit.edge_to_receiver_coefficient_f_per_um == baseline.edge_to_receiver_coefficient_f_per_um
+        assert fit.receiver_to_edge_coefficient_f_per_um == baseline.receiver_to_edge_coefficient_f_per_um
     assert any('Cross section' in message for message in fit.diagnostics)
 
 
@@ -165,8 +165,8 @@ def test_fitting_halo_boundary_in_both_width_orders(width: float, receiver: floa
     if where == 'inside':
         fit = fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-20)
         assert not fit.diagnostics
-        assert fit.edge_coefficient_f_per_um == approx(40e-18, rel=1e-10)
-        assert fit.reverse_edge_coefficient_f_per_um == approx(70e-18, rel=1e-10)
+        assert fit.edge_to_receiver_coefficient_f_per_um == approx(40e-18, rel=1e-10)
+        assert fit.receiver_to_edge_coefficient_f_per_um == approx(70e-18, rel=1e-10)
     else:
         with pytest.raises(CalibrationError, match='strictly inside the side halo'):
             fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-20)
@@ -193,28 +193,28 @@ def test_negative_candidate_coefficient_is_not_accepted():
                        reference_weights(item.geometry.width_um, item.geometry.receiver_width_um,
                                          item.geometry.lateral_offset_um)[0] * item.length_um) for item in data]
     fit = fit_fringe_series(changed, [0.8], FringeModel(3e-18, 8, True), 1e-20)
-    assert fit.edge_coefficient_f_per_um == approx(-5e-18, rel=1e-10)
+    assert fit.edge_to_receiver_coefficient_f_per_um == approx(-5e-18, rel=1e-10)
     assert any('positive' in text for text in fit.diagnostics)
 
 
-@pytest.mark.parametrize('forward,reverse', [(40e-18, 70e-18), (80e-18, 26.06e-18)])
-def test_joint_parameter_response_rejects_nearly_parallel_edge_weights(forward: float, reverse: float):
+@pytest.mark.parametrize('edge_to_receiver_coefficient,receiver_to_edge_coefficient', [(40e-18, 70e-18), (80e-18, 26.06e-18)])
+def test_joint_parameter_response_rejects_nearly_parallel_weight_columns(edge_to_receiver_coefficient: float, receiver_to_edge_coefficient: float):
     data = []
     for index, offset in enumerate((0.2, 0.5, 1.0, 0.8)):
-        edge, reverse_edge, overlap = reference_weights(2, 2.2, offset)
+        edge_to_receiver_weight, receiver_to_edge_weight, overlap = reference_weights(2, 2.2, offset)
         for length in (2, 4, 6, 8):
-            coupling = (forward * edge + reverse * reverse_edge + 3e-18 * overlap) * length + 4.2e-18
+            coupling = (edge_to_receiver_coefficient * edge_to_receiver_weight + receiver_to_edge_coefficient * receiver_to_edge_weight + 3e-18 * overlap) * length + 4.2e-18
             data.append(FringeObservation(f's{index}_l{length}', VALIDATION if length == 6 else TRAINING,
                                          FringeGeometry(2, 2.2, offset), length, coupling))
     fit = fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-17)
-    # Each edge alone has a strong signal; their nearly cancelling combination is unresolved.
-    assert fit.edge_coefficient_f_per_um == pytest.approx(forward, rel=1e-9, abs=0.0)
-    assert fit.reverse_edge_coefficient_f_per_um == pytest.approx(reverse, rel=1e-9, abs=0.0)
+    # Each edge_to_receiver_weight alone has a strong signal; their nearly cancelling combination is unresolved.
+    assert fit.edge_to_receiver_coefficient_f_per_um == pytest.approx(edge_to_receiver_coefficient, rel=1e-9, abs=0.0)
+    assert fit.receiver_to_edge_coefficient_f_per_um == pytest.approx(receiver_to_edge_coefficient, rel=1e-9, abs=0.0)
     assert any('parameter response' in text and 'unresolved' in text for text in fit.diagnostics)
     assert len(fit.predictions_f) == len(data)
     resolved = fit_fringe_series(data, [0.8], FringeModel(3e-18, 8, True), 1e-23)
     assert not resolved.diagnostics
-    assert resolved.edge_coefficient_f_per_um == fit.edge_coefficient_f_per_um
+    assert resolved.edge_to_receiver_coefficient_f_per_um == fit.edge_to_receiver_coefficient_f_per_um
 
 
 def test_negative_joint_prediction_retains_fringe_coefficients_and_samples():
@@ -231,8 +231,8 @@ def test_negative_joint_prediction_retains_fringe_coefficients_and_samples():
             item = replace(item, length_um=length, coupling_f=3 * slope * length - 0.2 * slope)
         changed.append(item)
     result = fit_fringe_series(changed, [0.8], FringeModel(3e-18, 8, True), 1e-17)
-    assert result.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-10, abs=0.0)
-    assert result.reverse_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-10, abs=0.0)
+    assert result.edge_to_receiver_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-10, abs=0.0)
+    assert result.receiver_to_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-10, abs=0.0)
     assert len(result.sections) == 4 and len(result.predictions_f) == len(data)
     assert min(result.predictions_f.values()) < 0
     assert any('negative predicted capacitance' in text for text in result.diagnostics)

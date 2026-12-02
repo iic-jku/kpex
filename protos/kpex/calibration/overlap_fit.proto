@@ -27,7 +27,7 @@ import "kpex/calibration/preparation.proto";
 import "kpex/calibration/fit.proto";
 import "kpex/calibration/rectangle_fit.proto";
 import "kpex/calibration/qualification.proto";
-import "kpex/calibration/targets.proto";
+import "kpex/calibration/coefficients.proto";
 import "kpex/result/solver_execution.proto";
 
 // A fit of aligned, overlapping rectangles to one declared overlap target.

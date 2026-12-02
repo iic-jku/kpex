@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Tuple, TYPE_CHECKING
 
 from .artifacts import serialize_message, validate_output_directory
 from .patterns import CalibrationError, CalibrationPatternCase, CalibrationPatternSpec
-from .targets import validate_target_rows
+from .coefficient_bindings import validate_coefficient_rows
 from ..klayout.native_coordinates import is_supported_native_coordinate
 from ..klayout.pex25d_stack import BuilderOptions, build_pex25d_stack
 from ..pex25d.artifact import ArtifactFormat, ArtifactKind, derive_path
@@ -150,7 +150,7 @@ def prepare_calibration(tech_info: TechInfo, spec: CalibrationPatternSpec, outpu
     Returned paths are exactly those written by this invocation.
     """
     validate_output_directory(output_dir)
-    validate_target_rows(tech_info, spec.targets)
+    validate_coefficient_rows(tech_info, (*spec.targets, *spec.fixed_inputs))
     halo = tech_info.tech.process_parasitics.side_halo
     if not math.isfinite(halo) or halo <= 0:
         raise CalibrationError('The selected technology side_halo must be positive and finite')
@@ -170,6 +170,7 @@ def prepare_calibration(tech_info: TechInfo, spec: CalibrationPatternSpec, outpu
                     grid_denominator=spec.grid.denominator),
         domain_margin_grid=spec.domain_margin,
         targets=[target.definition for target in spec.targets],
+        fixed_inputs=[binding.definition for binding in spec.fixed_inputs],
         technology_side_halo_um=halo, fringe_scale_mode=spec.fringe_scale_mode)
     for case in spec.patterns:
         file = _case_file(stack, case)
@@ -180,7 +181,8 @@ def prepare_calibration(tech_info: TechInfo, spec: CalibrationPatternSpec, outpu
         outputs[file_path] = write_pex25d_text(file)
         outputs[scene_path] = scene.SerializeToString(deterministic=True)
         record = manifest.cases.add(id=case.case_id, family=case.family, role=case.role,
-                                    layers=case.layers, file=file_path, scene=scene_path, target_ids=case.target_ids)
+                                    layers=case.layers, file=file_path, scene=scene_path, target_ids=case.target_ids,
+                                    fixed_input_ids=case.fixed_input_ids)
         record.dimensions_grid.width = case.width
         record.dimensions_grid.length = case.length
         record.dimensions_grid.gap = case.gap
