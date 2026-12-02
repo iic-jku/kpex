@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_f77042217cd15748_fit_evidence_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-02 14:24 +0000
+            created at 2026-12-02 16:33 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -162,9 +162,9 @@
     <p class="pln"><span class="n"><a id="t80" href="#t80">80</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t81" href="#t81">81</a></span><span class="t"><span class="key">def</span> <span class="nam">add_fit_fringe_subparser</span><span class="op">(</span><span class="nam">commands</span><span class="op">:</span> <span class="nam">argparse</span><span class="op">.</span><span class="nam">_SubParsersAction</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t82" href="#t82">82</a></span><span class="t">    <span class="nam">parser</span> <span class="op">=</span> <span class="nam">commands</span><span class="op">.</span><span class="nam">add_parser</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t83" href="#t83">83</a></span><span class="t">        <span class="str">&#x27;fit-fringe&#x27;</span><span class="op">,</span> <span class="nam">help</span><span class="op">=</span><span class="str">&#x27;Fit both ordered fringe coefficients from asymmetric cross sections&#x27;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t84" href="#t84">84</a></span><span class="t">        <span class="nam">description</span><span class="op">=</span><span class="str">&#x27;Separate finite-length effects, subtract the declared overlap row, then jointly fit &#x27;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t85" href="#t85">85</a></span><span class="t">                    <span class="str">&#x27;both directional fringe coefficients. Use at least three training cross sections and &#x27;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t83" href="#t83">83</a></span><span class="t">        <span class="str">&#x27;fit-fringe&#x27;</span><span class="op">,</span> <span class="nam">help</span><span class="op">=</span><span class="str">&#x27;Fit edge-to-receiver and receiver-to-edge fringe coefficients from asymmetric cross sections&#x27;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t84" href="#t84">84</a></span><span class="t">        <span class="nam">description</span><span class="op">=</span><span class="str">&#x27;Separate finite-length effects, subtract the fixed overlap contribution, then jointly fit &#x27;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t85" href="#t85">85</a></span><span class="t">                    <span class="str">&#x27;the edge-to-receiver and receiver-to-edge coefficients. Use at least three training cross sections and &#x27;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t86" href="#t86">86</a></span><span class="t">                    <span class="str">&#x27;one held-out offset, each with at least three training lengths and one held-out length.&#x27;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t87" href="#t87">87</a></span><span class="t">        <span class="nam">formatter_class</span><span class="op">=</span><span class="nam">RichHelpFormatter</span><span class="op">,</span> <span class="nam">allow_abbrev</span><span class="op">=</span><span class="key">False</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t88" href="#t88">88</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -194,7 +194,7 @@
     <p class="pln"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t">    <span class="nam">set_log_level</span><span class="op">(</span><span class="nam">args</span><span class="op">.</span><span class="nam">log_level</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t114" href="#t114">114</a></span><span class="t">    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t115" href="#t115">115</a></span><span class="t">        <span class="nam">policy</span> <span class="op">=</span> <span class="nam">LengthFitPolicy</span><span class="op">(</span><span class="nam">weight_floor_f</span><span class="op">=</span><span class="nam">args</span><span class="op">.</span><span class="nam">residual_budget_f</span><span class="op">,</span> <span class="nam">max_weighted_residual</span><span class="op">=</span><span class="num">1.0</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t115" href="#t115">115</a></span><span class="t">        <span class="nam">policy</span> <span class="op">=</span> <span class="nam">LengthFitPolicy</span><span class="op">(</span><span class="nam">residual_budget_f</span><span class="op">=</span><span class="nam">args</span><span class="op">.</span><span class="nam">residual_budget_f</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t116" href="#t116">116</a></span><span class="t">        <span class="nam">path</span><span class="op">,</span> <span class="nam">report</span> <span class="op">=</span> <span class="nam">fit_qualified_lengths</span><span class="op">(</span><span class="nam">args</span><span class="op">.</span><span class="nam">study</span><span class="op">,</span> <span class="nam">args</span><span class="op">.</span><span class="nam">qualification</span><span class="op">,</span> <span class="nam">args</span><span class="op">.</span><span class="nam">out_dir</span><span class="op">,</span> <span class="nam">policy</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t117" href="#t117">117</a></span><span class="t">    <span class="key">except</span> <span class="op">(</span><span class="nam">OSError</span><span class="op">,</span> <span class="nam">CalibrationError</span><span class="op">)</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t118" href="#t118">118</a></span><span class="t">        <span class="nam">error</span><span class="op">(</span><span class="nam">str</span><span class="op">(</span><span class="nam">exc</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -315,7 +315,7 @@
             <a class="nav" href="z_f77042217cd15748_fit_evidence_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-02 14:24 +0000
+            created at 2026-12-02 16:33 +0000
         </p>
     </div>
 </footer>

@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">270 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">251<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">19<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">250<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">20<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_f77042217cd15748_qualification_cli_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-02 14:24 +0000
+            created at 2026-12-02 16:33 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -273,7 +273,7 @@
     <p class="run"><span class="n"><a id="t191" href="#t191">191</a></span><span class="t">            <span class="nam">result</span><span class="op">.</span><span class="nam">diagnostics</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst">: physical geometry, measurement or solver identity changed</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t192" href="#t192">192</a></span><span class="t">        <span class="key">if</span> <span class="op">(</span><span class="nam">backend</span><span class="op">.</span><span class="nam">requires_unchanged_inputs</span><span class="op">(</span><span class="nam">spec</span><span class="op">.</span><span class="nam">axis</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t193" href="#t193">193</a></span><span class="t">                <span class="key">and</span> <span class="nam">measurement</span><span class="op">.</span><span class="nam">solver_inputs</span> <span class="op">!=</span> <span class="nam">target</span><span class="op">.</span><span class="nam">solver_inputs</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t194" href="#t194">194</a></span><span class="t">            <span class="nam">result</span><span class="op">.</span><span class="nam">diagnostics</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst">: solver input files changed in the </span><span class="op">{</span><span class="nam">Axis</span><span class="op">.</span><span class="nam">Name</span><span class="op">(</span><span class="nam">spec</span><span class="op">.</span><span class="nam">axis</span><span class="op">)</span><span class="op">}</span><span class="fst"> study</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t194" href="#t194">194</a></span><span class="t">            <span class="nam">result</span><span class="op">.</span><span class="nam">diagnostics</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst">: solver input files changed in the </span><span class="op">{</span><span class="nam">Axis</span><span class="op">.</span><span class="nam">Name</span><span class="op">(</span><span class="nam">spec</span><span class="op">.</span><span class="nam">axis</span><span class="op">)</span><span class="op">}</span><span class="fst"> study</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t195" href="#t195">195</a></span><span class="t">        <span class="key">if</span> <span class="nam">controls</span><span class="op">.</span><span class="nam">fixed</span> <span class="op">!=</span> <span class="nam">target_controls</span><span class="op">.</span><span class="nam">fixed</span> <span class="key">or</span> <span class="key">not</span> <span class="nam">controls</span><span class="op">.</span><span class="nam">independently_controlled</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t196" href="#t196">196</a></span><span class="t">            <span class="nam">result</span><span class="op">.</span><span class="nam">diagnostics</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst">: fixed numerical controls changed or automatic refinement is active</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t197" href="#t197">197</a></span><span class="t">        <span class="nam">diagnostics</span><span class="op">,</span> <span class="nam">errors</span> <span class="op">=</span> <span class="nam">_physical</span><span class="op">(</span><span class="nam">measurement</span><span class="op">,</span> <span class="nam">tolerance</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -476,7 +476,7 @@
             <a class="nav" href="z_f77042217cd15748_qualification_cli_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-02 14:24 +0000
+            created at 2026-12-02 16:33 +0000
         </p>
     </div>
 </footer>
