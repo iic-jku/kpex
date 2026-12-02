@@ -31,13 +31,15 @@ import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import pytest
+from tests.common.calibration_solver import install_calibration_solver
 import numpy as np
 
 from kpex.calibration.artifacts import read_message, sha256_file, write_message
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.qualification import qualify_study
-from kpex.calibration.solve import SolveOptions, solve_calibration
+from kpex.calibration.solve import solve_calibration
+from kpex.fastercap.calibration_execution import FasterCapSolveOptions
 from kpex.fastercap.fastercap_runner import FasterCapRunResult
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
@@ -70,7 +72,7 @@ def make_study(root: Path, tech_info: TechInfo, pattern_data: Dict[str, Any],
         prepared[margin] = prepare_calibration(
             tech_info, read_patterns(specification), root / f'prepared-{margin}').manifest_path
     small, medium, reference_margin = domain_margins_um
-    reference = SolveOptions(mesh_refinement=0.06, gmres_tolerance=1e-8, mesh_max_area_um2=0.25,
+    reference = FasterCapSolveOptions(mesh_refinement=0.06, gmres_tolerance=1e-8, mesh_max_area_um2=0.25,
                              solver_timeout_seconds=120)
     variants = {
         'reference': (reference_margin, reference),
@@ -161,7 +163,7 @@ def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str,
     executable = Path(sys.executable).resolve()
     identity = SolverIdentity(name='fastercap', version='6.4.0', executable_path=str(executable),
                               executable_sha256=sha256_file(executable), operating_system='test', architecture='test')
-    monkeypatch.setattr('kpex.calibration.solve._solver_identity', lambda _: identity)
+    monkeypatch.setattr('kpex.fastercap.calibration_execution.solver_identity', lambda _: identity)
 
     def run(exe: str, deck: str, log: str, *args: Any, report_path: str, **kwargs: Any) -> FasterCapRunResult:
         variant = Path(log).parents[2].name
@@ -179,7 +181,7 @@ def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str,
                              f'Number of panels after refinement: {panels}\n', encoding='utf-8')
         return FasterCapRunResult((exe, deck), 0, 0.1)
 
-    monkeypatch.setattr('kpex.fastercap.fastercap_runner.run_fastercap', run)
+    install_calibration_solver(monkeypatch, run)
 
     if not export_geometry:
         def export(self: Any, scene: Any, *, output_dir_path: str, prefix: str = '',

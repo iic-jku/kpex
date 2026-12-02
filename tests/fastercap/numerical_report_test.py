@@ -148,7 +148,7 @@ def test_runner_returns_created_report_even_when_solver_fails(tmp_path: Path, ex
         assert arguments[-1] == 'geometry.lst'
         report.write_text('{"incomplete":', encoding='utf-8')
         return process
-    with mock.patch('kpex.fastercap.fastercap_runner.subprocess.Popen', side_effect=launch):
+    with mock.patch('kpex.common.solver_runner.subprocess.Popen', side_effect=launch):
         arguments = dict(exe_path='FasterCap', lst_file_path='geometry.lst',
                          log_path=str(tmp_path / 'solver.log'), tolerance=0.05, d_coeff=0.5,
                          ooc_condition=None, auto_preconditioner=False, galerkin_scheme=False,
@@ -176,7 +176,7 @@ def test_runner_rejects_unsafe_report_path_before_starting_or_truncating_log(tmp
         value = ''
     elif invalid == 'quoted':
         value = str(tmp_path / 'a"b.json')
-    with mock.patch('kpex.fastercap.fastercap_runner.subprocess.Popen') as launch:
+    with mock.patch('kpex.common.solver_runner.subprocess.Popen') as launch:
         with pytest.raises(FasterCapError):
             run_fastercap('FasterCap', 'geometry.lst', str(log), 0.05, 0.5, None,
                           False, False, False, report_path=value)
@@ -276,7 +276,7 @@ def test_extraction_keeps_failure_report_without_writing_matrix(
 @pytest.mark.parametrize('input_path', ['plain.lst', 'directory with spaces/geometry.lst', 'tab\tname.lst'])
 def test_input_argument_survives_fastercap_tokenizer(tmp_path: Path, input_path: str):
     process = mock.Mock(returncode=0, stdout=io.StringIO(''))
-    with mock.patch('kpex.fastercap.fastercap_runner.subprocess.Popen', return_value=process) as launch:
+    with mock.patch('kpex.common.solver_runner.subprocess.Popen', return_value=process) as launch:
         result = run_fastercap('FasterCap', input_path, str(tmp_path / 'solver.log'),
                                0.05, 0.5, 0, True, False, False)
     argument = result.arguments[-1]
@@ -286,7 +286,7 @@ def test_input_argument_survives_fastercap_tokenizer(tmp_path: Path, input_path:
 
 
 def test_literal_quote_in_input_is_rejected_before_creating_log(tmp_path: Path):
-    with mock.patch('kpex.fastercap.fastercap_runner.subprocess.Popen') as launch:
+    with mock.patch('kpex.common.solver_runner.subprocess.Popen') as launch:
         with pytest.raises(FasterCapError, match='double quotes'):
             run_fastercap('FasterCap', 'a"b.lst', str(tmp_path / 'solver.log'),
                           0.05, 0.5, 0, True, False, False)

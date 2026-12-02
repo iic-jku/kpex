@@ -33,6 +33,7 @@ from unittest import mock
 
 import allure
 import pytest
+from tests.common.calibration_solver import install_calibration_solver
 from typing import Any, Callable, Dict, List
 from kpex.tech_info import TechInfo
 
@@ -41,7 +42,8 @@ from kpex.calibration.artifacts import read_message, write_message, sha256_file
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.prepared_input import read_preparation, validated_scenes
-from kpex.calibration.solve import (solve_calibration, SolveOptions, MAX_MESH_MIN_ANGLE_DEG,
+from kpex.calibration.solve import solve_calibration
+from kpex.fastercap.calibration_execution import (FasterCapSolveOptions, MAX_MESH_MIN_ANGLE_DEG,
                                            options_message, validate_options_message)
 from kpex.calibration.collect import collect_calibration
 from kpex.calibration.validation import CalibrationError
@@ -65,7 +67,7 @@ def fake_solver(monkeypatch: pytest.MonkeyPatch) -> Callable:
     executable = Path(sys.executable).resolve()
     identity = SolverIdentity(name='fastercap', version='6.2.1', executable_path=str(executable),
                               executable_sha256=sha256_file(executable), operating_system='test', architecture='test')
-    monkeypatch.setattr('kpex.calibration.solve._solver_identity', lambda _: identity)
+    monkeypatch.setattr('kpex.fastercap.calibration_execution.solver_identity', lambda _: identity)
 
     def run(exe: str, deck: str, log: str, *args: Any, **kwargs: Any) -> FasterCapRunResult:
         # Native order differs deliberately: projection must follow identities,
@@ -76,7 +78,7 @@ def fake_solver(monkeypatch: pytest.MonkeyPatch) -> Callable:
                              'g3_A -1e-9 -3e-9 7e-9\n'
                              'Solve statistics:\nNumber of panels after refinement: 123\n', encoding='utf-8')
         return FasterCapRunResult((str(exe), deck), 0, 0.1)
-    monkeypatch.setattr('kpex.fastercap.fastercap_runner.run_fastercap', run)
+    install_calibration_solver(monkeypatch, run)
     return run
 
 
@@ -96,8 +98,8 @@ def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable
     assert set(result.written_paths) == {p for p in (tmp_path / 'runs').rglob('*') if p.is_file()}
     collection = read_message(result.collection_path, CalibrationCollection())
     assert collection.execution_complete
-    assert list(collection.cases[0].measured_matrix.conductor_ids) == ['A', 'B']
-    assert list(collection.cases[0].measured_matrix.rows[0].values) == approx([7e-15, -1e-15], rel=1e-6)
+    assert list(collection.cases[0].evaluations[0].measured_matrix.conductor_ids) == ['A', 'B']
+    assert list(collection.cases[0].evaluations[0].measured_matrix.rows[0].values) == approx([7e-15, -1e-15], rel=1e-6)
     assert statistics_message(collection.cases[0].solver_statistics).refined_panels == 123
     with mock.patch('subprocess.Popen', side_effect=AssertionError('collection must never execute')):
         again = collect_calibration(result.manifest_path, tmp_path / 'again')
@@ -110,13 +112,13 @@ def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable
                                     dict(automatic_tolerance=0.1, mesh_refinement=1, gmres_tolerance=1e-7)])
 def test_options_fail_before_solver(changes: Dict[str, Any]):
     with pytest.raises(CalibrationError):
-        SolveOptions(**changes)
+        FasterCapSolveOptions(**changes)
 
 
 @pytest.mark.parametrize('changes', [dict(jobs=1), dict(jobs=32), dict(threads_per_job=1), dict(threads_per_job=256),
                                     dict(mesh_refinement=0.1, gmres_tolerance=1e-7)])
 def test_option_boundaries(changes: Dict[str, Any]):
-    SolveOptions(**changes)
+    FasterCapSolveOptions(**changes)
 
 
 def test_changed_input_rejected_before_launch(preparation: Path, fake_solver: Callable, tmp_path: Path):
@@ -145,12 +147,12 @@ def test_failed_solves_preserve_evidence(preparation: Path, fake_solver: Callabl
             return result
         error = FasterCapTimeoutError if status == 'timeout' else FasterCapExecutionError
         raise error('deliberate failure', result=FasterCapRunResult(result.arguments, 75, 0.1))
-    monkeypatch.setattr('kpex.fastercap.fastercap_runner.run_fastercap', fail)
+    install_calibration_solver(monkeypatch, fail)
     result = solve_calibration(preparation, tmp_path / 'runs')
     assert result.successful_cases == 0 and result.failed_cases == 2
     collection = read_message(result.collection_path, CalibrationCollection())
     expected = CalibrationCaseResult.INVALID_RESULT if status == 'malformed' else CalibrationCaseResult.EXECUTION_FAILED
-    assert all(case.status == expected and not case.HasField('measured_matrix') for case in collection.cases)
+    assert all(case.status == expected and not case.evaluations for case in collection.cases)
     assert (tmp_path / 'runs/cases/plates/solver.log').read_text(encoding='utf-8')
 
 
@@ -205,7 +207,7 @@ def test_existing_output_is_untouched(preparation: Path, tmp_path: Path):
     output.mkdir()
     sentinel = output / 'notes.txt'
     sentinel.write_text('keep', encoding='utf-8')
-    with mock.patch('kpex.calibration.solve._solver_identity') as detect:
+    with mock.patch('kpex.fastercap.calibration_execution.solver_identity') as detect:
         with pytest.raises(CalibrationError, match='already exists'):
             solve_calibration(preparation, output)
     detect.assert_not_called()
@@ -276,7 +278,7 @@ def test_invalid_saved_contracts_fail_before_output(preparation: Path, fake_solv
         elif mutation == 'log':
             checkpoint.log.path = '../outside.log'
         elif mutation == 'report':
-            checkpoint.numerical_report.path = '../outside.json'
+            checkpoint.outputs.add(role=10).artifact.path = '../outside.json'
         write_message(path, checkpoint, replace=True)
     with pytest.raises(CalibrationError):
         collect_calibration(result.manifest_path, tmp_path / 'collected')
@@ -326,8 +328,8 @@ def test_parallel_results_keep_specification_order_and_thread_limits(preparation
                 active -= 1
             if case_id == 'wires':
                 wires_finished.set()
-    monkeypatch.setattr('kpex.fastercap.fastercap_runner.run_fastercap', run)
-    result = solve_calibration(preparation, tmp_path / 'runs', options=SolveOptions(jobs=2, threads_per_job=2))
+    install_calibration_solver(monkeypatch, run)
+    result = solve_calibration(preparation, tmp_path / 'runs', options=FasterCapSolveOptions(jobs=2, threads_per_job=2))
     assert result.successful_cases == 2 and result.failed_cases == 0
     assert maximum == 2
     assert completed == ['wires', 'plates']
@@ -386,7 +388,7 @@ def test_relative_tolerances_reject_invalid_bounds(field: str, value: float):
     if field == 'gmres_tolerance':
         values['mesh_refinement'] = 0.05
     with pytest.raises(CalibrationError, match=field):
-        SolveOptions(**values)
+        FasterCapSolveOptions(**values)
 
 
 @pytest.mark.parametrize('field', ['automatic_tolerance', 'gmres_tolerance'])
@@ -395,7 +397,7 @@ def test_relative_tolerances_accept_valid_bounds(field: str, value: float):
     values = {field: value}
     if field == 'gmres_tolerance':
         values['mesh_refinement'] = 0.05
-    options = SolveOptions(**values)
+    options = FasterCapSolveOptions(**values)
     assert validate_options_message(options_message(options)) == options
 
 
@@ -412,7 +414,7 @@ def test_mesh_angle_keeps_existing_exporter_bounds(
         return export(self, *args, **kwargs)
     monkeypatch.setattr(FasterCapSceneExporter, 'export', record)
     result = solve_calibration(preparation, tmp_path / 'runs',
-                               options=SolveOptions(mesh_min_angle_deg=angle))
+                               options=FasterCapSolveOptions(mesh_min_angle_deg=angle))
     assert result.successful_cases == 2
     expected = {0.0: 0.0, 30.0: 1.0, MAX_MESH_MIN_ANGLE_DEG: DELAUNAY_B_MAX}[angle]
     assert observed == pytest.approx([expected, expected])
@@ -423,7 +425,7 @@ def test_mesh_angle_keeps_existing_exporter_bounds(
                                    math.nextafter(MAX_MESH_MIN_ANGLE_DEG, math.inf), math.nan, math.inf])
 def test_mesh_angle_rejects_values_outside_mesher_limit(angle: float):
     with pytest.raises(CalibrationError, match='mesh_min_angle_deg'):
-        SolveOptions(mesh_min_angle_deg=angle)
+        FasterCapSolveOptions(mesh_min_angle_deg=angle)
 
 
 @pytest.mark.parametrize('arguments', [
@@ -476,7 +478,7 @@ def test_cli_records_explicit_controls_and_refinement_mode(
     assert f'Run manifest: {run_dir / "manifest.json"}' in output
     manifest = read_message(run_dir / 'manifest.json', CalibrationRunManifest())
     options = validate_options_message(manifest.options)
-    assert options == SolveOptions(jobs=2, threads_per_job=3, solver_timeout_seconds=20,
+    assert options == FasterCapSolveOptions(jobs=2, threads_per_job=3, solver_timeout_seconds=20,
         interaction_ratio=0.4, mesh_max_area_um2=2, mesh_min_angle_deg=25,
         automatic_tolerance=automatic, mesh_refinement=0.05 if automatic is None else None,
         gmres_tolerance=1e-7 if automatic is None else None)
@@ -490,8 +492,8 @@ def report_version(request: pytest.FixtureRequest) -> str:
 @pytest.fixture
 def report_solver(fake_solver: Callable, monkeypatch: pytest.MonkeyPatch, report_version: str) -> Callable:
     from tests.common.fastercap_report import numerical_report
-    from kpex.calibration.solve import _solver_identity
-    identity = _solver_identity('unused')
+    from kpex.fastercap.calibration_execution import solver_identity
+    identity = solver_identity('unused')
     identity.version = report_version
 
     def run(exe: str, deck: str, log: str, *args: Any, **kwargs: Any) -> FasterCapRunResult:
@@ -504,7 +506,7 @@ def report_solver(fake_solver: Callable, monkeypatch: pytest.MonkeyPatch, report
         data['build']['version'] = f'FasterCap version {report_version}'
         Path(kwargs['report_path']).write_text(json.dumps(data), encoding='utf-8')
         return result
-    monkeypatch.setattr('kpex.fastercap.fastercap_runner.run_fastercap', run)
+    install_calibration_solver(monkeypatch, run)
     return run
 
 
@@ -521,17 +523,17 @@ def test_numerical_report_precision_artifacts_and_relocated_offline_collection(
     # Raising the minimum for new solves must not relabel or reject saved runs
     # from the earlier report-capable solver during offline collection.
     assert read_message(result.manifest_path, CalibrationRunManifest()).solver.version == report_version
-    assert case.measured_matrix.index_convention == Matrix.EXCITATION_ROWS
-    assert case.native_matrix.index_convention == Matrix.EXCITATION_ROWS
-    assert list(case.measured_matrix.rows[0].values) == [7.000000000123456e-9 / 1e6, -1.01e-9 / 1e6]
-    assert case.measured_matrix.rows[1].values[0] == -1.000000000123456e-9 / 1e6
+    assert case.evaluations[0].measured_matrix.index_convention == Matrix.EXCITATION_ROWS
+    assert case.evaluations[0].native_matrix.index_convention == Matrix.EXCITATION_ROWS
+    assert list(case.evaluations[0].measured_matrix.rows[0].values) == [7.000000000123456e-9 / 1e6, -1.01e-9 / 1e6]
+    assert case.evaluations[0].measured_matrix.rows[1].values[0] == -1.000000000123456e-9 / 1e6
     # Report and console counts have different link conventions. Keep each source intact.
     assert statistics_message(case.solver_statistics).refined_panels == 123
     raw = tmp_path / 'runs/cases/plates/numerical-report.json'
     assert (tmp_path / 'runs/collection/runs/cases/plates/numerical-report.json').read_bytes() == raw.read_bytes()
     shutil.move(tmp_path / 'runs', tmp_path / 'relocated')
     with mock.patch('subprocess.Popen', side_effect=AssertionError('collection must never execute')), \
-            mock.patch('kpex.calibration.solve._solver_identity',
+            mock.patch('kpex.fastercap.calibration_execution.solver_identity',
                        side_effect=AssertionError('collection must not require an installed solver')):
         again = collect_calibration(tmp_path / 'relocated/manifest.json', tmp_path / 'again')
     assert read_message(again.manifest_path, CalibrationCollection()) == data
@@ -559,13 +561,13 @@ def test_report_failure_never_uses_successful_console_matrix(
             error = FasterCapTimeoutError if failure == 'timeout' else FasterCapExecutionError
             raise error('solver failed', result=FasterCapRunResult(result.arguments, 75, 0.1))
         return result
-    monkeypatch.setattr('kpex.fastercap.fastercap_runner.run_fastercap', run)
+    install_calibration_solver(monkeypatch, run)
     result = solve_calibration(preparation, tmp_path / 'runs')
     assert result.successful_cases == 0 and result.failed_cases == 2
     data = read_message(result.collection_path, CalibrationCollection())
     expected = (CalibrationCaseResult.EXECUTION_FAILED if failure in ('exit', 'timeout')
                 else CalibrationCaseResult.INVALID_RESULT)
-    assert all(case.status == expected and not case.HasField('native_matrix') for case in data.cases)
+    assert all(case.status == expected and not case.evaluations for case in data.cases)
     if failure != 'missing':
         assert (tmp_path / 'runs/collection/runs/cases/plates/numerical-report.json').read_bytes() == (
             tmp_path / 'runs/cases/plates/numerical-report.json').read_bytes()
@@ -584,11 +586,11 @@ def test_changed_numerical_report_is_rejected(preparation: Path, report_solver: 
     ('6.4.0', True), ('6.4.1', True),
 ])
 def test_calibration_requires_corrected_solver(version: str, accepted: bool, monkeypatch: pytest.MonkeyPatch):
-    from kpex.calibration.solve import _solver_identity
+    from kpex.fastercap.calibration_execution import solver_identity
     from kpex.tool_version_constraints import Tool
     monkeypatch.setattr(Tool, 'detect_version', lambda *_: Tool.FASTERCAP.parse_version(f'FasterCap version {version}'))
     if accepted:
-        assert _solver_identity(sys.executable).version == version
+        assert solver_identity(sys.executable).version == version
     else:
         with pytest.raises(CalibrationError, match='6.4.0'):
-            _solver_identity(sys.executable)
+            solver_identity(sys.executable)

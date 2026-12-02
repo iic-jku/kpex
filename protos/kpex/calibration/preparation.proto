@@ -23,6 +23,7 @@ syntax = "proto3";
 
 package kpex.calibration;
 
+import "kpex/result/artifact.proto";
 import "kpex/calibration/patterns.proto";
 import "kpex/calibration/coefficients.proto";
 import "kpex/pex25d/pex25d_units.proto";
@@ -45,7 +46,7 @@ message CalibrationManifest {
     kpex.pex25d.Units units = 60; // Normalized rational grid, length in um.
     int64 domain_margin_grid = 70;
     repeated CalibrationCase cases = 80;
-    repeated CalibrationArtifactReference artifacts = 90; // Excludes this manifest itself.
+    repeated kpex.result.ArtifactReference artifacts = 90; // Excludes this manifest itself.
     repeated CalibrationTarget targets = 100; // Validated row/profile bindings, not fitted results.
     double technology_side_halo_um = 110; // Actual selected technology value; not the scene margin.
     FringeScaleMode fringe_scale_mode = 120;
@@ -114,9 +115,4 @@ message CapacitanceMeasurement {
 message GroundPlaneReference {
     string profile = 1;
     double potential_v = 10; // Exactly zero for the preparation stage.
-}
-
-message CalibrationArtifactReference {
-    string path = 1; // Relative path within output directory, with forward slashes.
-    string sha256 = 10; // Exact file bytes, not normalized protobuf contents.
 }

@@ -23,6 +23,7 @@ syntax = "proto3";
 
 package kpex.calibration;
 
+import "kpex/result/artifact.proto";
 import "google/protobuf/any.proto";
 import "kpex/calibration/preparation.proto";
 import "kpex/pex25d/pex25d_units.proto";
@@ -43,7 +44,7 @@ message CalibrationQualificationTolerance {
 
 message CalibrationQualificationCollection {
     string id = 1;
-    CalibrationArtifactReference collection = 10; // Relative to the study file.
+    kpex.result.ArtifactReference collection = 10; // Relative to the study file.
 }
 
 message CalibrationQualificationCaseStudy {
@@ -109,19 +110,30 @@ message CalibrationQualificationCaseResult {
     // Preserve the native matrix and its index convention as evidence; only the selected pairs and the
     // grounded reference_matrix entries undergo refinement checks.
     kpex.result.MaxwellCapacitanceMatrix reference_native_matrix = 100;
+    kpex.result.CapacitanceDerivation primary_derivation = 110;
 }
 
 message CalibrationMatrixEntry {
     string charge_conductor_id = 1;
     string excitation_conductor_id = 10;
+    kpex.result.CapacitanceDerivation derivation = 20;
 }
 
 message CalibrationMatrixDiagnostics {
-    kpex.result.MaxwellCapacitanceMatrix.ReferenceConvention reference_convention = 1;
-    double maximum_reciprocity_error_f = 10;
+    kpex.result.MaxwellCapacitanceMatrix.ConductorSelection conductor_selection = 1;
+    // Absent for field-energy matrices: symmetry is not independent reciprocity evidence.
+    optional double maximum_reciprocity_error_f = 10;
     double minimum_energy_eigenvalue_f = 20;
     repeated double charge_row_sums_f = 30;
     repeated string violations = 40;
+    kpex.result.CapacitanceDerivation derivation = 50;
+    enum ReciprocityAssessment {
+        RECIPROCITY_ASSESSMENT_UNSPECIFIED = 0;
+        DIRECTED_ENTRIES = 10;
+        SYMMETRIC_BY_CONSTRUCTION = 20;
+    }
+    ReciprocityAssessment reciprocity_assessment = 60;
+    kpex.result.ElectrostaticBoundaryConditions boundary_conditions = 70;
 }
 
 message CalibrationRefinementResult {

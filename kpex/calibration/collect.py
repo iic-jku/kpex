@@ -36,6 +36,7 @@ from .artifacts import (artifact_path, copy_artifact, read_message, sha256_file,
                         validate_output_directory, verify_artifacts, write_message)
 from .validation import CalibrationError, validate_identifier
 from .backend import calibration_backend
+from .run_artifacts import artifact_reference as reference, validate_output_specifications, verify_checkpoint_outputs, validate_evaluation_sources
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest, CapacitanceMeasurement
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
     CalibrationRunManifest, CalibrationRunCheckpoint, CalibrationRunCompletion,
@@ -69,7 +70,6 @@ def _validate_checkpoint(checkpoint: CalibrationRunCheckpoint, case_id: str):
 
 def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationCollectionResult:
     # No geometry imports or executable discovery: saved evidence is portable.
-    from .solve import reference
     from .prepared_input import read_preparation
 
     validate_output_directory(output_dir)
@@ -122,9 +122,9 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
             raise CalibrationError('Run case IDs must be unique ignoring case')
         identities.add(case.case_id.casefold())
         if (case.checkpoint_path != f'cases/{case.case_id}/checkpoint.pb.json'
-                or case.log_path != f'cases/{case.case_id}/solver.log'
-                or case.numerical_report_path not in ('', f'cases/{case.case_id}/numerical-report.json')):
+                or case.log_path != f'cases/{case.case_id}/solver.log'):
             raise CalibrationError('Run case paths do not match their case identity')
+        validate_output_specifications(case)
         signals = list(preparation.measurement.conductor_order)
         measurement = preparation.measurement
         if (measurement.kind != CapacitanceMeasurement.MAXWELL_CAPACITANCE_MATRIX
@@ -139,8 +139,7 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
                 raise CalibrationError('Solver input paths must be unique and owned by their case')
             declared_paths.add(item.path.casefold())
             remember(path, item.sha256)
-        if case.inputs and (case.primary_input_path not in [item.path for item in case.inputs]
-                            or not case.primary_input_path.endswith('.lst')):
+        if case.inputs and case.primary_input_path not in [item.path for item in case.inputs]:
             raise CalibrationError('Primary solver input is absent from the declared inputs')
         checkpoint_path = artifact_path(root, case.checkpoint_path, required=False)
         if checkpoint_path.exists():
@@ -163,16 +162,16 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
             log = artifact_path(root, case.log_path, required=False)
             if log.is_file():
                 remember(log)  # Snapshot partial output, but never promote it to a successful result.
-        if checkpoint.HasField('numerical_report'):
-            if not case.numerical_report_path or checkpoint.numerical_report.path != case.numerical_report_path:
-                raise CalibrationError('Checkpoint numerical report does not belong to this case')
-            verify_artifacts(root, [checkpoint.numerical_report])
-            remember(root / case.numerical_report_path, checkpoint.numerical_report.sha256)
-        elif case.numerical_report_path and checkpoint.execution.status in (
-                SolverExecution.RUNNING, SolverExecution.NOT_STARTED):
-            report = artifact_path(root, case.numerical_report_path, required=False)
-            if report.is_file():
-                remember(report)  # Preserve partial evidence without accepting a result.
+        verify_checkpoint_outputs(case, checkpoint, root)
+        for item in checkpoint.outputs:
+            remember(root / item.artifact.path, item.artifact.sha256)
+        if checkpoint.execution.status in (SolverExecution.RUNNING, SolverExecution.NOT_STARTED):
+            recorded = {item.artifact.path for item in checkpoint.outputs}
+            for specification in case.outputs:
+                if specification.path not in recorded:
+                    partial = artifact_path(root, specification.path, required=False)
+                    if partial.is_file():
+                        remember(partial)  # Partial bytes are evidence, not a successful result.
         checkpoints.append(checkpoint)
     if sha256_file(run_manifest) != manifest_hash:
         raise CalibrationError('Run manifest changed during collection')
@@ -192,8 +191,22 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
                 record.status = CalibrationCaseResult.EXECUTION_FAILED
                 record.diagnostics.append(checkpoint.execution.diagnostic)
             elif status == SolverExecution.SUCCEEDED:
-                backend.collect_result(case, checkpoint, preparation, output / 'runs',
-                                       manifest.solver.version, record)
+                missing = verify_checkpoint_outputs(case, checkpoint, output / 'runs')
+                if missing:
+                    record.status = CalibrationCaseResult.INVALID_RESULT
+                    record.diagnostics.append('Required solver outputs missing: ' + ', '.join(missing))
+                else:
+                    try:
+                        backend.collect_result(case, checkpoint, preparation, output / 'runs',
+                                               manifest.solver.version, record)
+                        if record.status == CalibrationCaseResult.COLLECTED:
+                            validate_evaluation_sources(record, checkpoint, preparation)
+                    except CalibrationError as exc:
+                        record.status = CalibrationCaseResult.INVALID_RESULT
+                        record.diagnostics.append(str(exc))
+                    except Exception as exc:
+                        record.status = CalibrationCaseResult.INVALID_RESULT
+                        record.diagnostics.append(f"{manifest.solver.name} result collection failed: {exc}")
             else:
                 raise NotImplementedError(f'Collect execution status {status}')
         collection.artifacts.extend(reference(path, output) for path in written)

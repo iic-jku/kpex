@@ -37,6 +37,10 @@ from ..calibration.validation import CalibrationError
 from ..tool_version_constraints import Tool, effective_version_range
 from .fastercap_error import FasterCapError
 from .result_collection import collect_fastercap_matrix
+from ..calibration.run_artifacts import output_for_role, artifact_reference
+from ..common.capacitance_evaluation import select_evaluation
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation
+from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole as Role
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
     CalibrationCaseResult, CalibrationRunCase, CalibrationRunCheckpoint, CalibrationRunManifest,
@@ -51,6 +55,9 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..calibration.qualification_evidence import QualificationMeasurement
+    from ..calibration.execution_options import SolveOptions
+    from .calibration_execution import FasterCapSolveOptions
+    from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
 
 
 def controls_message(payload: Any) -> CalibrationControls:
@@ -123,6 +130,38 @@ class FasterCapCalibrationBackend:
     def solver_name(cls) -> str:
         return 'fastercap'
 
+    def default_executable(self) -> str:
+        return 'FasterCap'
+
+    def default_options(self) -> 'FasterCapSolveOptions':
+        from .calibration_execution import FasterCapSolveOptions
+        return FasterCapSolveOptions()
+
+    def options_message(self, options: 'SolveOptions') -> CalibrationSolveOptions:
+        from .calibration_execution import FasterCapSolveOptions, options_message
+        if not isinstance(options, FasterCapSolveOptions):
+            raise CalibrationError('FasterCap requires FasterCapSolveOptions')
+        return options_message(options)
+
+    def solver_identity(self, executable: str) -> 'SolverIdentity':
+        from .calibration_execution import solver_identity
+        return solver_identity(executable)
+
+    def prepare_case(self, scene: PEX25DScene, directory: Path, options: 'FasterCapSolveOptions',
+                     solver: 'SolverIdentity', case: CalibrationRunCase) -> Tuple[List[Path], Path]:
+        from .calibration_execution import export_inputs
+        from ..tool_version_constraints import FASTERCAP_NUMERICAL_REPORT
+        inputs = export_inputs(scene, directory, options)
+        primary = next(path for path in inputs if path.suffix == '.lst')
+        if FASTERCAP_NUMERICAL_REPORT.is_satisfied_by(Version(solver.version)):
+            case.outputs.add(path=f'cases/{case.case_id}/numerical-report.json', role=Role.NUMERICAL_REPORT, required=True)
+        return inputs, primary
+
+    def execution_arguments(self, case: CalibrationRunCase, solver: 'SolverIdentity', root: Path,
+                            options: 'FasterCapSolveOptions') -> Tuple[str, ...]:
+        from .calibration_execution import execution_arguments
+        return execution_arguments(case, solver, root, options)
+
     @classmethod
     def required_refinement_axes(cls) -> Tuple[int, ...]:
         return (Axis.LINEAR_SOLVER_TOLERANCE, Axis.INITIAL_MESH_MAX_AREA, Axis.DOMAIN_MARGIN)
@@ -132,7 +171,7 @@ class FasterCapCalibrationBackend:
         return (*cls.required_refinement_axes(), Axis.ADAPTIVE_MESH_REFINEMENT)
 
     def validate_run(self, manifest: CalibrationRunManifest, *, qualification: bool):
-        from ..calibration.solve import validate_options_message
+        from .calibration_execution import validate_options_message
 
         if manifest.solver.name != self.solver_name():
             raise CalibrationError('FasterCap backend received a different solver identity')
@@ -152,16 +191,21 @@ class FasterCapCalibrationBackend:
         log = root / case.log_path
         try:
             report, expected_input = None, None
-            if case.numerical_report_path:
-                if not checkpoint.HasField('numerical_report') or not checkpoint.execution.arguments:
+            specification = output_for_role(case, Role.NUMERICAL_REPORT)
+            if specification is not None:
+                if not any(item.artifact.path == specification.path for item in checkpoint.outputs) or not checkpoint.execution.arguments:
                     raise FasterCapError('Requested numerical report or recorded solver arguments are missing')
-                report = root / case.numerical_report_path
+                report = root / specification.path
                 expected_input = checkpoint.execution.arguments[-1].removeprefix('"').removesuffix('"')
             native, measured = collect_fastercap_matrix(
                 log, list(pattern.measurement.conductor_order), pattern.measurement.reference.profile,
                 numerical_report=report, expected_input=expected_input, expected_version=version)
-            record.native_matrix.CopyFrom(native)
-            record.measured_matrix.CopyFrom(measured)
+            evaluation = record.evaluations.add(derivation=Derivation.SURFACE_CHARGE,
+                                                native_matrix=native, measured_matrix=measured)
+            evaluation.source_artifacts.append(artifact_reference(log, root))
+            if report is not None:
+                evaluation.source_artifacts.append(artifact_reference(report, root))
+            record.primary_derivation = Derivation.SURFACE_CHARGE
             record.status = CalibrationCaseResult.COLLECTED
         except FasterCapError as exc:
             record.status = CalibrationCaseResult.INVALID_RESULT
@@ -173,8 +217,12 @@ class FasterCapCalibrationBackend:
             if re.match(r'^\s*(Warning|Error):', line, flags=re.IGNORECASE):
                 record.diagnostics.append(line)
 
-    def verify_result(self, log: Path, report: Path, pattern: CalibrationCase,
-                      record: CalibrationCaseResult, version: str):
+    def verify_result(self, case: CalibrationRunCase, checkpoint: CalibrationRunCheckpoint,
+                      pattern: CalibrationCase, root: Path, record: CalibrationCaseResult, version: str):
+        specification = output_for_role(case, Role.NUMERICAL_REPORT)
+        if specification is None or not any(item.artifact.path == specification.path for item in checkpoint.outputs):
+            raise CalibrationError('Qualification requires the full-precision numerical report')
+        log, report = root / case.log_path, root / specification.path
         expected_input = record.execution.arguments[-1].removeprefix('"').removesuffix('"')
         try:
             native, measured = collect_fastercap_matrix(
@@ -188,7 +236,13 @@ class FasterCapCalibrationBackend:
             if (statistics.HasField(field.name) != actual.HasField(field.name)
                     or getattr(statistics, field.name) != getattr(actual, field.name)):
                 raise CalibrationError(f"Collected {field.name} for '{record.case_id}' differs from the saved log")
-        if record.native_matrix != native or record.measured_matrix != measured:
+        try:
+            evaluation = select_evaluation(record.evaluations, record.primary_derivation)
+        except ValueError as exc:
+            raise CalibrationError(f"Invalid capacitance evaluation for '{record.case_id}': {exc}") from exc
+        if (len(record.evaluations) != 1 or record.primary_derivation != Derivation.SURFACE_CHARGE
+                or list(evaluation.source_artifacts) != [artifact_reference(log, root), artifact_reference(report, root)]
+                or evaluation.native_matrix != native or evaluation.measured_matrix != measured):
             raise CalibrationError(f"Collected matrix for '{record.case_id}' differs from the native report")
 
     def refinement_controls(self, measurement: 'QualificationMeasurement', axis: int) -> RefinementControls:
