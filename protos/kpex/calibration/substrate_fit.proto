@@ -1,0 +1,103 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+
+package kpex.calibration;
+
+import "kpex/calibration/preparation.proto";
+import "kpex/calibration/fit.proto";
+import "kpex/calibration/rectangle_fit.proto";
+import "kpex/calibration/qualification.proto";
+import "kpex/calibration/targets.proto";
+import "kpex/result/solver_execution.proto";
+
+// A fit of the explicit conductor A to substrate coupling, in charge-row convention.
+// Both area and perimeter terms are candidates for the selected substrate table row.
+// The signed constant describes the finite pattern only and is never a table coefficient.
+// All cases must share the target, physical stack and reference settings.
+message CalibrationSubstrateFitReport {
+    uint32 schema_version = 1; // Currently 1.
+    string kpex_version = 10;
+    string study_sha256 = 20;
+    string qualification_sha256 = 30;
+    double residual_budget_f = 40;
+    string physical_stack_sha256 = 50; // Common physical stack; coefficients are not part of fit identity.
+    CalibrationTarget target = 60;
+    kpex.result.SolverIdentity solver = 70;
+    CapacitanceMeasurement measurement = 80;
+    CalibrationSubstrateFitResult fit = 90;
+    repeated CalibrationSubstrateRefinementSensitivity refinement_sensitivity = 100;
+    // Full source identity keyed by case ID, including coefficient revision and catalog selection.
+    // Also retained for a rejected fit without samples.
+    map<string, CalibratedTechnology> case_technologies = 110;
+}
+
+message CalibrationSubstrateFitResult {
+    enum FitStatus {
+        STATUS_UNSPECIFIED = 0;
+        ACCEPTED = 10;
+        REJECTED = 20;
+    }
+
+    FitStatus status = 1;
+    // A fit rejected before fitting has a diagnostic and no coefficients or samples.
+    optional double area_capacitance_f_per_um2 = 10;
+    optional double perimeter_capacitance_f_per_um = 20;
+    optional double constant_offset_f = 30; // Signed intercept for the whole rectangle, in farads.
+    optional double condition_number = 40; // Three-parameter design with normalized columns.
+    repeated CalibrationRectangleFitSample training_samples = 50;
+    repeated CalibrationRectangleFitSample validation_samples = 60;
+    repeated string diagnostics = 70;
+    // Worst coordinate response to independent per-sample changes bounded by the
+    // declared residual budget. Deterministic sensitivity, not confidence intervals.
+    optional double area_capacitance_response_f_per_um2 = 80;
+    optional double perimeter_capacitance_response_f_per_um = 90;
+    optional double constant_offset_response_f = 100;
+}
+
+message CalibrationSubstrateRefinementSensitivity {
+    CalibrationRefinementAxis axis = 1;
+    optional double reference_parameter_value = 10; // Shared reference setting, in the same units as the levels.
+    repeated CalibrationSubstrateSensitivityLevel levels = 20;
+    string diagnostic = 30;
+    // Every backend-supported axis is reported. Partial or absent optional
+    // coverage is informational; supplied evidence still has to qualify.
+    // A complete axis needs shared settings and successful refits.
+    CalibrationFitRefinementCoverage coverage = 40;
+    repeated string missing_case_ids = 50; // Cases in this fit without the axis.
+}
+
+message CalibrationSubstrateSensitivityLevel {
+    // Setting of the refinement axis, as in CalibrationRefinementLevel, except that
+    // DOMAIN_MARGIN is converted from each case's grid units to micrometers.
+    double parameter_value = 1;
+    optional double area_capacitance_f_per_um2 = 10;
+    optional double area_capacitance_change_f_per_um2 = 20;
+    optional double perimeter_capacitance_f_per_um = 30;
+    optional double perimeter_capacitance_change_f_per_um = 40;
+    repeated CalibrationFitSensitivitySample validation_samples = 50;
+    string diagnostic = 60;
+    optional double max_abs_training_residual_f = 70;
+    optional double area_capacitance_response_f_per_um2 = 80;
+    optional double perimeter_capacitance_response_f_per_um = 90;
+    optional double constant_offset_response_f = 100;
+}

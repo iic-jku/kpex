@@ -22,7 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Fit an area term, edge term and signed constant offset to aligned plates."""
+"""Fit an area term, edge term and signed constant offset to rectangular conductor measurements."""
 
 from dataclasses import dataclass
 import math
@@ -31,11 +31,12 @@ from typing import Dict, List, Tuple
 import numpy as np
 
 from .validation import CalibrationError
+from .fit_sensitivity import parameter_response
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
 
 
 @dataclass(frozen=True)
-class OverlapObservation:
+class RectangleObservation:
     case_id: str
     role: int
     width_um: float
@@ -44,19 +45,19 @@ class OverlapObservation:
 
 
 @dataclass(frozen=True)
-class OverlapFit:
+class RectangleFit:
     area_coupling_f_per_um2: float
-    edge_coupling_f_per_um: float
+    perimeter_coupling_f_per_um: float
     constant_offset_f: float
     condition_number: float
     predictions_f: Dict[str, float]
 
 
-def _geometry(item: OverlapObservation) -> Tuple[float, float, float]:
+def _geometry(item: RectangleObservation) -> Tuple[float, float, float]:
     return item.width_um * item.length_um, 2 * (item.width_um + item.length_um), 1.0
 
 
-def fit_overlap_rectangles(observations: List[OverlapObservation]) -> OverlapFit:
+def fit_rectangles(observations: List[RectangleObservation]) -> RectangleFit:
     """Use training rectangles only to fit the three terms."""
     geometries = set()
     identifiers = set()
@@ -75,11 +76,11 @@ def fit_overlap_rectangles(observations: List[OverlapObservation]) -> OverlapFit
         elif item.role != VALIDATION:
             raise CalibrationError(f"Case '{item.case_id}' has an unsupported fit role")
     if len(training) < 4 or len(training) == len(observations):
-        raise CalibrationError('An overlap fit needs at least four training rectangles and one held-out rectangle')
+        raise CalibrationError('A rectangle fit needs at least four training rectangles and one held-out rectangle')
 
     design = np.array([_geometry(item) for item in training])
     if not np.isfinite(design).all() or np.any(design[:, 0] == 0):
-        raise CalibrationError('Overlap geometry exceeds the finite fitting range')
+        raise CalibrationError('Rectangle geometry exceeds the finite fitting range')
     # Scale by each column's magnitude before taking its norm. This avoids
     # overflow even for finite input geometry with large aspect ratios.
     scales = design.max(axis=0)
@@ -88,22 +89,34 @@ def fit_overlap_rectangles(observations: List[OverlapObservation]) -> OverlapFit
     target_scale = max(item.coupling_f for item in training)
     target = np.array([item.coupling_f / target_scale for item in training])
     if np.any(target == 0) or np.any(normalized[:, :2] == 0):
-        raise CalibrationError('Input dynamic range underflows normalized overlap coordinates')
+        raise CalibrationError('Input dynamic range underflows normalized rectangle coordinates')
     try:
         solution, _, rank, singular = np.linalg.lstsq(normalized / norms, target, rcond=None)
     except np.linalg.LinAlgError as exc:
-        raise CalibrationError('Overlap least-squares fit failed') from exc
+        raise CalibrationError('Rectangle least-squares fit failed') from exc
     condition = float(singular[0] / singular[-1]) if singular[-1] > 0 else math.inf
     if rank != 3 or not math.isfinite(condition) or condition > 1e8:
-        raise CalibrationError(f'Overlap area, perimeter and constant terms are not identifiable (condition {condition:g})')
+        raise CalibrationError(f'Rectangle area, perimeter and constant terms are not identifiable (condition {condition:g})')
     coefficients = tuple(float(value) * target_scale / float(norm) / float(scale)
                          for value, norm, scale in zip(solution, norms, scales))
     if not all(map(math.isfinite, coefficients)):
-        raise CalibrationError('Overlap fit coefficients exceed the finite fitting range')
+        raise CalibrationError('Rectangle fit coefficients exceed the finite fitting range')
     predictions = {
         item.case_id: sum(coefficient * feature for coefficient, feature in zip(coefficients, _geometry(item)))
         for item in observations
     }
     if not all(map(math.isfinite, predictions.values())):
-        raise CalibrationError('Overlap fit predictions exceed the finite fitting range')
-    return OverlapFit(*coefficients, condition, predictions)
+        raise CalibrationError('Rectangle fit predictions exceed the finite fitting range')
+    return RectangleFit(*coefficients, condition, predictions)
+
+
+def rectangle_parameter_response(observations: List[RectangleObservation], budget_f: float) -> Tuple[float, float, float]:
+    """Bound the fitted parameters' response to the declared per-sample residual budget."""
+    design = np.array([_geometry(item) for item in observations if item.role == TRAINING])
+    scales = design.max(axis=0)
+    # Report an unrepresentable response through the domain diagnostic below.
+    with np.errstate(over='ignore', invalid='ignore'):
+        response = parameter_response(design / scales, np.full(len(design), budget_f)) / scales
+    if not np.isfinite(response).all():
+        raise CalibrationError('Rectangle parameter response exceeds the finite numeric range')
+    return tuple(float(value) for value in response)

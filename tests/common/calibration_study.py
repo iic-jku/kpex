@@ -41,6 +41,7 @@ from kpex.calibration.solve import SolveOptions, solve_calibration
 from kpex.fastercap.fastercap_runner import FasterCapRunResult
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
+from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import CalibrationSubstrateFitReport
 from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport
 from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import CalibrationSidewallFitReport
 from kpex_protobuf.kpex.calibration.fringe_fit_pb2 import CalibrationFringeFitReport
@@ -126,7 +127,7 @@ def append_study(combined: CalibrationQualificationStudy, study: CalibrationQual
 
 def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name: str,
               extra_args: Tuple[str, ...] = ()
-              ) -> Tuple[int, str, Optional[Union[CalibrationLengthFitReport, CalibrationOverlapFitReport, CalibrationSidewallFitReport, CalibrationFringeFitReport]],
+              ) -> Tuple[int, str, Optional[Union[CalibrationLengthFitReport, CalibrationOverlapFitReport, CalibrationSidewallFitReport, CalibrationFringeFitReport, CalibrationSubstrateFitReport]],
                          CalibrationQualificationReport]:
     """Write and qualify a study with collections relative to ``root``, then run the requested coefficient-fit command.
 
@@ -142,7 +143,7 @@ def fit_study(study: CalibrationQualificationStudy, root: Path, kind: str, name:
     ])
     report_path = output_dir / f'fit-{kind}.pb.json'
     schema = {'length': CalibrationLengthFitReport, 'overlap': CalibrationOverlapFitReport,
-              'sidewall': CalibrationSidewallFitReport, 'fringe': CalibrationFringeFitReport}[kind]
+              'sidewall': CalibrationSidewallFitReport, 'fringe': CalibrationFringeFitReport, 'substrate': CalibrationSubstrateFitReport}[kind]
     report = read_message(report_path, schema()) if report_path.exists() else None
     return code, output, report, qualification.report
 
@@ -243,3 +244,34 @@ def assert_circuit_coupling(root: Path, simulator: Callable, coupling_f: float, 
     predicted_y = -1j * math.tau * frequencies * prediction_f
     np.testing.assert_allclose(actual[:, 0, 1], predicted_y, rtol=5e-6, atol=1e-20)
     np.testing.assert_allclose(actual[:, 1, 0], predicted_y, rtol=5e-6, atol=1e-20)
+
+
+def substrate_patterns_and_coupling(holdout_offset_f: float = 0, perimeter_f_per_um: float = 2e-17,
+                                    exterior_f: float = 4e-15
+                                    ) -> Tuple[PatternSetSpecification, Callable[[str, str], List[List[float]]]]:
+    """Independent passive network with fixed diagonals and an explicit substrate pair."""
+    specification, _ = overlap_patterns_and_coupling()
+    del specification.targets[:]
+    target = specification.targets.add(id='substrate').substrate
+    target.layer.canonical_layer, target.layer.process_profile = 'routing1', 'M1'
+    target.parameters[:] = [target.AREA, target.PERIMETER]
+    dimensions = {}
+    for pattern in specification.patterns:
+        pattern.substrate.layer = 'M1'
+        pattern.target_ids[:] = ['substrate']
+        dimensions[pattern.id] = (float(pattern.width_um), float(pattern.length_um))
+
+    def matrix_for_case(case_id: str, variant: str) -> List[List[float]]:
+        width, length = dimensions[case_id]
+        coupling = 1e-16 * width * length + perimeter_f_per_um * 2 * (width + length) - 4e-17
+        if case_id == 'held_out':
+            coupling += holdout_offset_f
+        if variant == 'mesh-medium':
+            coupling += 1.5e-18 if case_id == 'held_out' else 0.5e-18
+        # All rows are in native excitation-major order: substrate, A.
+        # The +0.1 aF reverse mismatch catches averaging/transposition while
+        # remaining within qualification's 2 aF absolute resolution.
+        return [[(6e-15 + exterior_f) / 1e-6, -coupling / 1e-6],
+                [(-coupling + 1e-19) / 1e-6, (5e-15 + exterior_f) / 1e-6]]
+
+    return specification, matrix_for_case

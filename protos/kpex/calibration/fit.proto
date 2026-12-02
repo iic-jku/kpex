@@ -31,3 +31,11 @@ enum CalibrationFitRefinementCoverage {
     PARTIAL = 20; // Some, but not all, cases supply this axis.
     COMPLETE = 30; // Every case supplies this axis.
 }
+
+message CalibrationFitSensitivitySample {
+    string case_id = 1;
+    double solver_coupling_f = 10;
+    double predicted_coupling_f = 20;
+    double residual_f = 30;
+    double residual_change_f = 40; // Relative to the reference-setting residual.
+}

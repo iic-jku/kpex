@@ -55,6 +55,16 @@ def add_fit_overlap_subparser(commands: argparse._SubParsersAction):
     _add_fit_arguments(parser)
 
 
+def add_fit_substrate_subparser(commands: argparse._SubParsersAction):
+    parser = commands.add_parser(
+        'fit-substrate', help='Fit substrate area and perimeter coefficients from qualified native couplings',
+        description='Fit the substrate area, perimeter and signed constant terms using four or more '
+                    'training rectangles and one or more held-out rectangles. Write a protobuf JSON report.',
+        formatter_class=RichHelpFormatter, allow_abbrev=False,
+    )
+    _add_fit_arguments(parser)
+
+
 def add_fit_sidewall_subparser(commands: argparse._SubParsersAction):
     parser = commands.add_parser(
         'fit-sidewall', help='Fit a sidewall coefficient and separation offset across wire gaps',
@@ -140,6 +150,29 @@ def run_fit_overlap_command(args: argparse.Namespace):
         if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
             info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
     if report.fit.status != CalibrationOverlapFitResult.ACCEPTED:
+        for diagnostic in report.fit.diagnostics:
+            error(diagnostic)
+        sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
+
+
+def run_fit_substrate_command(args: argparse.Namespace):
+    from .substrate_report import fit_qualified_substrate
+    from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
+    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import CalibrationSubstrateFitResult
+
+    try:
+        path, report = fit_qualified_substrate(args.study, args.qualification, args.out_dir, args.residual_budget_f)
+    except (OSError, CalibrationError) as exc:
+        error(str(exc))
+        for note in getattr(exc, '__notes__', ()):
+            error(note)
+        sys.exit(ExitCode.USAGE)
+    info(f'Substrate fit report: {path}')
+    for sensitivity in report.refinement_sensitivity:
+        if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
+            info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
+    if report.fit.status != CalibrationSubstrateFitResult.ACCEPTED:
         for diagnostic in report.fit.diagnostics:
             error(diagnostic)
         sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
