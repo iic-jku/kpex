@@ -499,9 +499,14 @@ for these content hashes.
 Each measurement request is a Maxwell capacitance matrix in farads, relative to the stack's
 grounded substrate. Its conductor order is `A` for a substrate pattern and `A`, `B` for the
 other families. For each excitation, other measured conductors are held at zero potential.
-These prepared patterns contain no floating conductors. The exterior boundary condition is explicitly unspecified until a
-reference solver is configured. The manifest's `stage` is `PREPARED`. Solver results and
-fitted coefficients require their own contracts when those stages are added.
+These prepared patterns contain no floating conductors. The exterior boundary condition is
+explicitly unspecified until a reference solver is configured. The manifest's `stage` is
+`PREPARED`.
+
+Solver runs, collected matrices, qualification evidence and fit reports have separate
+protobuf contracts. The fit commands write reports with candidate coefficients and their
+validation results. They leave technology tables unchanged. Reviewing and exporting updated
+technology coefficients remains a later stage of the calibration flow.
 
 A later fit must separate numerical error from model error. In particular, dividing one
 finite wire's capacitance by its length mixes distributed capacitance with end effects.
