@@ -420,13 +420,13 @@ class Resolver:
             return below[0], above[0]
 
         if dielectric.kind == kinds.DIELECTRIC_KIND_CONFORMAL:
+            problem = conformal_thickness_problem(dielectric.name, dielectric.conformal)
+            if problem is not None:
+                self.diagnose('PEX25D-E0216', problem, source=dielectric)
             problem = conformal_wrap_problem(dielectric.name, self.dielectrics_by_name.get(dielectric.wraps))
             if problem is not None:
                 self.diagnose('PEX25D-E0218', problem, source=dielectric)
                 return None
-            problem = conformal_thickness_problem(dielectric.name, dielectric.conformal)
-            if problem is not None:
-                self.diagnose('PEX25D-E0216', problem, source=dielectric)
             wrapped = self.wrapped_extent(dielectric.wraps)
             if wrapped is None:
                 return None
