@@ -1,0 +1,70 @@
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE subs: z -2800 … 0
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=1.0
+INFO     __kpex__:fastercap_model_generator.py:121 DBU: 0.0001
+INFO     __kpex__:fastercap_model_generator.py:122 Delaunay b: 0.5
+INFO     __kpex__:fastercap_model_generator.py:123 Delaunay area_max: 0
+INFO     __kpex__:pex25d_model_builder.py:105 Ground plane subs: z=-0.28, height=0.28
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric fox: z=-0.28, height=0.68
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric nitride: z=0.4, height=0.21
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric nitride: z=0.4, height=0.05
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric ild1: z=1.04, height=0.96
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric ild2: z=2.0, height=1.03
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric ild3: z=3.03, height=1.03
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric ild4: z=4.06, height=1.03
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric ildtm1c: z=5.62, height=0.81
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric ildtm2: z=6.43, height=4.8
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric pass1: z=11.23, height=1.5
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric ild0: z=0.4, height=0.64
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric ildtm1b: z=5.09, height=0.53
+INFO     __kpex__:pex25d_model_builder.py:118 Dielectric pass2: z=11.23, height=1.9
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_1_outside=fox_inside=nitride.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_2_outside=nitride_inside=ild0.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_3_outside=ild0_inside=ild1.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_4_outside=ild1_inside=ild2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_5_outside=ild2_inside=ild3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_6_outside=ild3_inside=ild4.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_7_outside=ild4_inside=ildtm1b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_8_outside=ildtm1b_inside=ildtm1c.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_9_outside=ildtm1c_inside=ildtm2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_10_outside=ildtm2_inside=pass1.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_11_outside=pass1_inside=pass2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_12_outside=pass2_inside=(void).geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_13_outside=(void)_inside=fox.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_14_outside=(void)_inside=nitride.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_15_outside=(void)_inside=ild0.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_16_outside=(void)_inside=ild1.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_17_outside=(void)_inside=ild2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_18_outside=(void)_inside=ild3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_19_outside=(void)_inside=ild4.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_20_outside=(void)_inside=ildtm1b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_21_outside=(void)_inside=ildtm1c.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_22_outside=(void)_inside=ildtm2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_23_outside=(void)_inside=pass1.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_24_outside=(void)_net=sub.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_25_outside=fox_net=sub.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_26_outside=fox_net=wire0.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_27_outside=nitride_net=wire0.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_28_outside=ild0_net=wire1.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_29_outside=ild1_net=wire1.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_30_outside=ild1_net=wire2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_31_outside=ild2_net=wire2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_32_outside=ild2_net=wire3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:840 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_33_outside=ild3_net=wire3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:827 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_.lst
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_fox.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_nitride.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_ild1.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_ild2.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_ild3.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_ild4.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_ildtm1c.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_ildtm2.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_pass1.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_ild0.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_ildtm1b.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_diel_pass2.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_cond_sub.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_cond_wire0.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_cond_wire1.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_cond_wire2.stl
+SUBPROCESS __kpex__:fastercap_model_generator.py:1015 /private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/pytest-of-runner/pytest-0/test_fastercap_and_stl_surface3/FasterCap_Input_cond_wire3.stl
