@@ -32,9 +32,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Tuple, TYPE_CHECKING
 
-from google.protobuf.json_format import MessageToJson
-from google.protobuf.message import Message
-
+from .artifacts import serialize_message, validate_output_directory
 from .patterns import CalibrationError, CalibrationPatternCase, CalibrationPatternSpec
 from .targets import validate_target_rows
 from ..klayout.native_coordinates import is_supported_native_coordinate
@@ -62,11 +60,6 @@ if TYPE_CHECKING:
 class CalibrationPreparationResult:
     manifest_path: Path
     written_paths: Tuple[Path, ...]
-
-
-def _json_bytes(message: Message) -> bytes:
-    return (MessageToJson(message, preserving_proto_field_name=True, sort_keys=True,
-                          ensure_ascii=False, always_print_fields_with_no_presence=True) + '\n').encode('utf-8')
 
 
 def _stack(tech_info: TechInfo, spec: CalibrationPatternSpec) -> Any:
@@ -150,14 +143,6 @@ def _resolve_case(file: Any, case: CalibrationPatternCase) -> Tuple[Any, Diagnos
     return scene, report
 
 
-def validate_output_directory(output_dir: Path):
-    """Refuse existing outputs before expensive preparation or technology loading."""
-    if output_dir.exists() or output_dir.is_symlink():
-        raise CalibrationError(f"Output path '{output_dir}' already exists; choose a new directory")
-    if not output_dir.parent.is_dir():
-        raise CalibrationError(f"Output parent '{output_dir.parent}' must be an existing directory")
-
-
 def prepare_calibration(tech_info: TechInfo, spec: CalibrationPatternSpec, output_dir: Path) -> CalibrationPreparationResult:
     """Validate all cases, then create a new directory and write its manifest last.
 
@@ -172,7 +157,7 @@ def prepare_calibration(tech_info: TechInfo, spec: CalibrationPatternSpec, outpu
     stack = _stack(tech_info, spec)
     outputs: Dict[str, bytes] = {
         'patterns.json': spec.source,
-        'technology.pb.json': _json_bytes(tech_info.tech),
+        'technology.pb.json': serialize_message(tech_info.tech),
     }
     manifest = CalibrationManifest(
         schema_version=1, pattern_generator_version=1, stage=CalibrationManifest.PREPARED,
@@ -214,7 +199,7 @@ def prepare_calibration(tech_info: TechInfo, spec: CalibrationPatternSpec, outpu
     selection = getattr(tech_info, 'selection', None)
     if selection is not None:
         manifest.technology.selection.CopyFrom(selection.to_proto())
-    outputs['manifest.json'] = _json_bytes(manifest)
+    outputs['manifest.json'] = serialize_message(manifest)
     written: List[Path] = []
     created = False
     try:

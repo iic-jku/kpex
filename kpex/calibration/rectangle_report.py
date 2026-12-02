@@ -26,7 +26,6 @@
 
 from dataclasses import replace
 from enum import Enum, auto
-import math
 from pathlib import Path
 from typing import Dict, List, Tuple, Union
 
@@ -35,7 +34,7 @@ from .fit_evidence import (add_refinement_sensitivity, micrometers, qualified_co
                            qualified_substrate_couplings, read_verified_qualification)
 from .rectangle_fit import RectangleFit, RectangleObservation, fit_rectangles, rectangle_parameter_response
 from .qualification import QualificationEvaluation
-from .validation import CalibrationError
+from .validation import CalibrationError, validate_number
 from ..version import __version__
 
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import (
@@ -219,8 +218,7 @@ def fit_qualified_rectangles(study_path: Path, qualification_path: Path, output_
 
     Verified evidence that cannot support the fit gives a rejected fit with its diagnostic.
     """
-    if not math.isfinite(budget_f) or budget_f <= 0:
-        raise CalibrationError('The residual budget must be finite and positive')
+    validate_number(budget_f, 'residual_budget_f', 0)
     validate_output_directory(output_dir)
     qualification_sha256, evaluation = read_verified_qualification(study_path, qualification_path)
     match family:

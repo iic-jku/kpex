@@ -33,7 +33,7 @@ from unittest import mock
 
 import pytest
 
-from kpex.calibration.artifacts import read_message, write_message
+from kpex.calibration.artifacts import read_message, serialize_message, write_message
 from kpex.calibration.validation import CalibrationError
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
 
@@ -157,3 +157,16 @@ def test_windows_unsupported_operation_is_distinct_from_invalid_argument(
             with pytest.raises(CalibrationError):
                 write_message(target, message)
             assert not target.exists()
+
+
+def test_serialized_protobuf_bytes_preserve_unicode_and_match_written_evidence(tmp_path: Path):
+    from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport
+
+    message = CalibrationLengthFitReport(schema_version=1, kpex_version='0.12.0-β')
+    data = serialize_message(message)
+    assert 'β'.encode('utf-8') in data
+    assert b'\\u03b2' not in data
+    assert data.endswith(b'\n')
+    output = write_message(tmp_path / 'unicode.pb.json', message)
+    assert output.read_bytes() == data
+    assert read_message(output, CalibrationLengthFitReport()) == message

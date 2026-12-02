@@ -25,7 +25,6 @@
 """Fit ordered fringe table rows from verified calibration evidence."""
 
 from dataclasses import replace
-import math
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
@@ -37,7 +36,7 @@ from .fringe_fit import (FringeFit, FringeGeometry, FringeModel, FringeObservati
 from .fit_settings import FitSettingsComparison, require_available_coordinates
 from .qualification import QualificationEvaluation
 from .targets import read_targets, validate_target_rows
-from .validation import CalibrationError
+from .validation import CalibrationError, validate_number
 from ..pex25d.writer import format_exact
 from ..tech_info import TechInfo
 from ..version import __version__
@@ -162,8 +161,7 @@ def _record(result: CalibrationFringeFitResult, fit: FringeFit, observations: Se
 
 def fit_qualified_fringe(study_path: Path, qualification_path: Path, output_dir: Path, budget_f: float,
                          validation_offsets_um: Sequence[str]) -> Tuple[Path, CalibrationFringeFitReport]:
-    if not math.isfinite(budget_f) or budget_f <= 0:
-        raise CalibrationError('The residual budget must be finite and positive')
+    validate_number(budget_f, 'residual_budget_f', 0)
     offsets = validation_coordinates(validation_offsets_um, 'Validation offsets')
     validate_output_directory(output_dir)
     digest, evaluation = read_verified_qualification(study_path, qualification_path)

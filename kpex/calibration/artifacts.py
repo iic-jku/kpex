@@ -68,9 +68,14 @@ def _write_exclusive(path: Path, data: bytes):
         os.fsync(stream.fileno())
 
 
+def serialize_message(message: Message) -> bytes:
+    """Encode protobuf JSON consistently for both hashing and artifact writing."""
+    return (MessageToJson(message, preserving_proto_field_name=True, sort_keys=True,
+                          ensure_ascii=False, always_print_fields_with_no_presence=True) + '\n').encode('utf-8')
+
+
 def write_message(path: Path, message: Message, *, replace: bool = False) -> Path:
-    data = (MessageToJson(message, preserving_proto_field_name=True, sort_keys=True,
-                         ensure_ascii=False, always_print_fields_with_no_presence=True) + '\n').encode('utf-8')
+    data = serialize_message(message)
     temporary = path.with_name(path.name + '.' + uuid4().hex + '.tmp')
     try:
         _write_exclusive(temporary, data)
