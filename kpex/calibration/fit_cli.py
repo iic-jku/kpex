@@ -59,7 +59,7 @@ def add_fit_sidewall_subparser(commands: argparse._SubParsersAction):
     parser = commands.add_parser(
         'fit-sidewall', help='Fit a sidewall coefficient and separation offset across wire gaps',
         description='Separate finite-length effects at each gap, then fit the bounded sidewall model '
-                    'from at least three training gaps and one held-out gap. Each gap requires three '
+                    'from at least three training gaps and one held-out gap. Each gap requires at least three '
                     'training lengths and one held-out length. Write a protobuf JSON report.',
         formatter_class=RichHelpFormatter, allow_abbrev=False,
     )
@@ -73,7 +73,7 @@ def add_fit_fringe_subparser(commands: argparse._SubParsersAction):
         'fit-fringe', help='Fit both ordered fringe coefficients from asymmetric cross sections',
         description='Separate finite-length effects, subtract the declared overlap row, then jointly fit '
                     'both directional fringe coefficients. Use at least three training cross sections and '
-                    'one held-out offset, each with three training lengths and one held-out length.',
+                    'one held-out offset, each with at least three training lengths and one held-out length.',
         formatter_class=RichHelpFormatter, allow_abbrev=False,
     )
     _add_fit_arguments(parser)

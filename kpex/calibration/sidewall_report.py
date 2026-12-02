@@ -32,6 +32,7 @@ from typing import Dict, List, Sequence, Tuple
 
 from .artifacts import sha256_file, validate_output_directory, write_message
 from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification, validation_coordinates
+from .fit_settings import FitSettingsComparison, require_available_coordinates
 from .qualification import QualificationEvaluation
 from .sidewall_fit import SidewallFit, SidewallObservation, fit_sidewall_series
 from .validation import CalibrationError
@@ -55,7 +56,7 @@ def _observations(
     report: CalibrationSidewallFitReport, evaluation: QualificationEvaluation
 ) -> Tuple[List[SidewallObservation], Dict[str, float], Dict[float, str]]:
     observations, reverse, exact_gaps = [], {}, {}
-    identities = set()
+    settings = FitSettingsComparison()
     for case in evaluation.report.cases:
         reference = evaluation.references[case.case_id]
         pattern, run = reference.pattern, reference.run
@@ -82,24 +83,18 @@ def _observations(
         if gap > Fraction(str(run.preparation.technology_side_halo_um)):
             raise CalibrationError(f"Case '{case.case_id}' gap exceeds the technology side halo")
         options = run.manifest.options
-        identities.add(
-            (
-                canonical_target.SerializeToString(deterministic=True),
-                case.technology.physical_stack_sha256,
-                width,
-                pattern.measurement.SerializeToString(deterministic=True),
-                run.manifest.solver.SerializeToString(deterministic=True),
-                options.threads_per_job,
-                options.solver_controls.SerializeToString(deterministic=True),
-                micrometers(run.preparation.domain_margin_grid, run.preparation.units),
-                run.preparation.technology_side_halo_um,
-                run.preparation.fringe_scale_mode,
-            )
-        )
-        if len(identities) > 1:
-            raise CalibrationError(
-                'Cases do not share the sidewall target, width, physical stack or reference settings'
-            )
+        settings.check(case.case_id, {
+            'target': canonical_target,
+            'physical_stack_sha256': case.technology.physical_stack_sha256,
+            'width_um': width,
+            'measurement': pattern.measurement,
+            'solver': run.manifest.solver,
+            'threads_per_job': options.threads_per_job,
+            'solver_controls': options.solver_controls,
+            'domain_margin_um': micrometers(run.preparation.domain_margin_grid, run.preparation.units),
+            'technology_side_halo_um': run.preparation.technology_side_halo_um,
+            'fringe_scale_mode': run.preparation.fringe_scale_mode,
+        })
         report.target.CopyFrom(canonical_target)
         report.physical_stack_sha256 = case.technology.physical_stack_sha256
         report.width_um = format_exact(width)
@@ -168,6 +163,8 @@ def fit_qualified_sidewall(
     gaps = validation_gaps(validation_gaps_um)
     validate_output_directory(output_dir)
     qualification_sha256, evaluation = read_verified_qualification(study_path, qualification_path)
+    require_available_coordinates(gaps,
+        (micrometers(case.pattern.dimensions_grid.gap, case.units) for case in evaluation.report.cases), 'gaps')
     report = CalibrationSidewallFitReport(
         schema_version=1,
         kpex_version=__version__,
@@ -180,8 +177,6 @@ def fit_qualified_sidewall(
         report.case_technologies[case.case_id].CopyFrom(case.technology)
     try:
         observations, reverse, exact_gaps = _observations(report, evaluation)
-        if not set(report.validation_gaps_um).issubset(exact_gaps.values()):
-            raise CalibrationError('A declared validation gap is absent from the physical study dimensions')
         float_gaps = [float(gap) for gap in gaps]
         fit = fit_sidewall_series(observations, float_gaps, budget_f)
     except CalibrationError as exc:

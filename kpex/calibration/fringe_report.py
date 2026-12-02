@@ -34,6 +34,7 @@ from .fit_evidence import (add_refinement_sensitivity, micrometers, qualified_co
                            read_verified_qualification, validation_coordinates)
 from .fringe_fit import (FringeFit, FringeGeometry, FringeModel, FringeObservation,
                          fit_fringe_series, predicted_slope)
+from .fit_settings import FitSettingsComparison, require_available_coordinates
 from .qualification import QualificationEvaluation
 from .targets import read_targets, validate_target_rows
 from .validation import CalibrationError
@@ -52,7 +53,7 @@ from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 def _observations(report: CalibrationFringeFitReport, evaluation: QualificationEvaluation
                   ) -> Tuple[List[FringeObservation], Dict[str, float], Dict[FringeGeometry, CalibrationFringeCrossSection], FringeModel]:
     observations, reverse, exact_geometries = [], {}, {}
-    identities = set()
+    settings = FitSettingsComparison()
     technologies: Dict[Path, Technology] = {}
     for case in evaluation.report.cases:
         reference = evaluation.references[case.case_id]
@@ -104,16 +105,20 @@ def _observations(report: CalibrationFringeFitReport, evaluation: QualificationE
             raise CalibrationError('Distinct cross sections collapse in the fitting numeric range')
         model.basis(geometry)
         options = run.manifest.options
-        identities.add((
-            *(target.SerializeToString(deterministic=True) for target in (edge, reverse_edge, overlap)),
-            case.technology.physical_stack_sha256, overlap_f,
-            pattern.measurement.SerializeToString(deterministic=True),
-            run.manifest.solver.SerializeToString(deterministic=True), options.threads_per_job,
-            options.solver_controls.SerializeToString(deterministic=True),
-            micrometers(run.preparation.domain_margin_grid, run.preparation.units), model.halo_um, mode,
-        ))
-        if len(identities) > 1:
-            raise CalibrationError('Cases do not share fringe targets, fixed overlap coefficient, physical stack or reference settings')
+        settings.check(case.case_id, {
+            'edge_to_receiver_target': edge,
+            'receiver_to_edge_target': reverse_edge,
+            'fixed_overlap_input': overlap,
+            'physical_stack_sha256': case.technology.physical_stack_sha256,
+            'overlap_coefficient_f_per_um2': overlap_f,
+            'measurement': pattern.measurement,
+            'solver': run.manifest.solver,
+            'threads_per_job': options.threads_per_job,
+            'solver_controls': options.solver_controls,
+            'domain_margin_um': micrometers(run.preparation.domain_margin_grid, run.preparation.units),
+            'technology_side_halo_um': model.halo_um,
+            'fringe_scale_mode': mode,
+        })
         report.edge_target.CopyFrom(edge)
         report.reverse_edge_target.CopyFrom(reverse_edge)
         report.overlap_target.CopyFrom(overlap)
@@ -162,6 +167,9 @@ def fit_qualified_fringe(study_path: Path, qualification_path: Path, output_dir:
     offsets = validation_coordinates(validation_offsets_um, 'Validation offsets')
     validate_output_directory(output_dir)
     digest, evaluation = read_verified_qualification(study_path, qualification_path)
+    require_available_coordinates(offsets,
+        (micrometers(case.pattern.dimensions_grid.lateral_offset, case.units)
+         for case in evaluation.report.cases), 'offsets')
     report = CalibrationFringeFitReport(schema_version=1, kpex_version=__version__,
         study_sha256=evaluation.report.study_sha256, qualification_sha256=digest, residual_budget_f=budget_f,
         validation_offsets_um=[format_exact(offset) for offset in offsets])
@@ -169,8 +177,6 @@ def fit_qualified_fringe(study_path: Path, qualification_path: Path, output_dir:
         report.case_technologies[case.case_id].CopyFrom(case.technology)
     try:
         observations, reverse, geometries, model = _observations(report, evaluation)
-        if not set(report.validation_offsets_um).issubset({g.lateral_offset_um for g in geometries.values()}):
-            raise CalibrationError('A declared validation offset is absent from the physical study dimensions')
         float_offsets = [float(value) for value in offsets]
         fit = fit_fringe_series(observations, float_offsets, model, budget_f)
     except CalibrationError as exc:
