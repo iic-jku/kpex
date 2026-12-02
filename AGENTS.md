@@ -187,6 +187,32 @@
   budget is needed, specify it explicitly in the same units and justify its value.
 - Subprocess tests put the child's stderr in the assertion message.
 
+### Test runtime
+
+- Exercise each contract at the least expensive boundary that still detects its failure.
+  Validation and report tests should not repeatedly mesh geometry, export solver inputs or
+  run external tools when those operations are not being tested. Use shared helpers in
+  `tests/common/` with independently defined inputs and expected results. Replace only the
+  unrelated expensive boundary, never the behavior or validation under test
+- Account for fixture cost before expanding parameterized tests. A small assertion can
+  trigger `patterns × refinement variants × parameter combinations` full preparations.
+  Choose cases by equivalence classes and boundary risks, and avoid multiplying expensive
+  setup for parameters that do not affect that setup
+- Share immutable fixture data where safe, but give each test fresh mutable objects and
+  output paths. Do not trade runtime for order dependence, stale artifacts or leaked patches
+- Retain explicit integration and end-to-end coverage of real preparation, export, solving
+  and collection, including representative geometry families and failure paths. When
+  replacing expensive fixtures, verify equivalent observable results and preserve relevant
+  artifact-integrity checks. Keep independent regression assertions and circuit-simulation
+  tests rather than making every test use the replacement fixture
+- Inspect setup and call durations with `--durations=20` when adding or expanding costly
+  tests. For runtime improvements, compare the same test selection and environment with
+  fresh output directories, record case counts and before/after timings, and distinguish
+  local measurements from CI timings
+- Mark inherently expensive tests `slow` so the marker reflects actual cost. Do not hide
+  avoidable fixture work by relabeling or skipping tests, weakening assertions or loosening
+  tolerances. Preserve the required full-suite and simulator validation
+
 ## Git
 
 - Martin reviews in detail and commits himself: leave changes uncommitted in the working
