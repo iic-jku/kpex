@@ -35,7 +35,7 @@ from typing import List, Tuple
 
 from google.protobuf.json_format import ParseError
 
-from .targets import CalibrationTargetSpec, read_targets, validate_case_targets
+from .coefficient_bindings import CalibrationCoefficientBinding, read_targets, read_fixed_inputs, validate_coefficient_declarations, validate_case_targets, validate_case_fixed_inputs
 from .validation import CalibrationError, validate_identifier
 from ..klayout.native_coordinates import NATIVE_COORDINATE_MAX
 from ..util.protobuf_json import parse_protobuf_json
@@ -44,7 +44,7 @@ from kpex_protobuf.kpex.calibration.patterns_pb2 import (
     SUBSTRATE, DIRECTIONAL_FRINGE, TRAINING, VALIDATION,
 )
 
-from kpex_protobuf.kpex.calibration.targets_pb2 import FringeScaleMode, HALO_NORMALIZED, UNSCALED
+from kpex_protobuf.kpex.calibration.coefficients_pb2 import FringeScaleMode, HALO_NORMALIZED, UNSCALED
 
 
 # The native kernel cannot safely process its signed int32 endpoint itself.
@@ -65,6 +65,7 @@ class CalibrationPatternCase:
     receiver_width: int = 0
     lateral_offset: int = 0
     target_ids: Tuple[str, ...] = ()
+    fixed_input_ids: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -73,8 +74,9 @@ class CalibrationPatternSpec:
     domain_margin: int
     patterns: Tuple[CalibrationPatternCase, ...]
     source: bytes
-    targets: Tuple[CalibrationTargetSpec, ...] = ()
+    targets: Tuple[CalibrationCoefficientBinding, ...] = ()
     fringe_scale_mode: FringeScaleMode.ValueType = HALO_NORMALIZED
+    fixed_inputs: Tuple[CalibrationCoefficientBinding, ...] = ()
 
     @property
     def source_sha256(self) -> str:
@@ -125,8 +127,10 @@ def read_patterns(path: Path) -> CalibrationPatternSpec:
     if not 1 <= len(specification.patterns) <= MAX_CASES:
         raise CalibrationError(f'patterns must contain between 1 and {MAX_CASES} explicit patterns')
     targets = read_targets(specification.targets)
-    if targets and not specification.HasField('fringe_scale_mode'):
-        raise CalibrationError('Targeted patterns require explicit fringe_scale_mode: HALO_NORMALIZED or UNSCALED')
+    fixed_inputs = read_fixed_inputs(specification.fixed_inputs)
+    validate_coefficient_declarations(targets, fixed_inputs)
+    if (targets or fixed_inputs) and not specification.HasField('fringe_scale_mode'):
+        raise CalibrationError('Coefficient declarations require explicit fringe_scale_mode: HALO_NORMALIZED or UNSCALED')
     fringe_scale = specification.fringe_scale_mode if specification.HasField('fringe_scale_mode') else HALO_NORMALIZED
     if fringe_scale not in (HALO_NORMALIZED, UNSCALED):
         raise CalibrationError('fringe_scale_mode must be HALO_NORMALIZED or UNSCALED')
@@ -184,11 +188,16 @@ def read_patterns(path: Path) -> CalibrationPatternSpec:
         if max(abs(xlow), xhigh, length) + margin > MAX_COORDINATE:
             raise CalibrationError(f'{where} including domain margin exceeds {MAX_COORDINATE} grid units')
         case = CalibrationPatternCase(case_id, family, layers, width, length, gap, data.role,
-                                      receiver_width, lateral_offset, tuple(data.target_ids))
+                                      receiver_width, lateral_offset, tuple(data.target_ids), tuple(data.fixed_input_ids))
         validate_case_targets(case, targets)
+        validate_case_fixed_inputs(case, fixed_inputs)
         patterns.append(case)
     used = {target_id for case in patterns for target_id in case.target_ids}
-    unused = sorted(target.target_id for target in targets if target.target_id not in used)
+    unused = sorted(target.binding_id for target in targets if target.binding_id not in used)
     if unused:
         raise CalibrationError('Targets have no referring pattern: ' + ', '.join(unused))
-    return CalibrationPatternSpec(grid, margin, tuple(patterns), source, targets, fringe_scale)
+    used_inputs = {identifier for case in patterns for identifier in case.fixed_input_ids}
+    unused_inputs = sorted(binding.binding_id for binding in fixed_inputs if binding.binding_id not in used_inputs)
+    if unused_inputs:
+        raise CalibrationError('Fixed inputs have no referring pattern: ' + ', '.join(unused_inputs))
+    return CalibrationPatternSpec(grid, margin, tuple(patterns), source, targets, fringe_scale, fixed_inputs)

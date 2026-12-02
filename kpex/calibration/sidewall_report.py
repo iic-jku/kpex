@@ -40,7 +40,7 @@ from ..pex25d.writer import format_exact
 from ..rcx25.c.capacitance_integrals import sidewall_separation
 from ..version import __version__
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PARALLEL_WIRES, TRAINING, VALIDATION
-from kpex_protobuf.kpex.calibration.targets_pb2 import CalibrationTarget, SidewallTarget
+from kpex_protobuf.kpex.calibration.coefficients_pb2 import CalibrationTarget, SidewallTarget
 from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import (
     CalibrationSidewallFitReport,
     CalibrationSidewallFitResult,
@@ -55,7 +55,7 @@ def validation_gaps(values: Sequence[str]) -> Tuple[Fraction, ...]:
 def _observations(
     report: CalibrationSidewallFitReport, evaluation: QualificationEvaluation
 ) -> Tuple[List[SidewallObservation], Dict[str, float], Dict[float, str]]:
-    observations, reverse, exact_gaps = [], {}, {}
+    observations, coupling_ba_by_case, exact_gaps = [], {}, {}
     settings = FitSettingsComparison()
     for case in evaluation.report.cases:
         reference = evaluation.references[case.case_id]
@@ -101,24 +101,24 @@ def _observations(
         report.solver.CopyFrom(run.manifest.solver)
         report.technology_side_halo_um = run.preparation.technology_side_halo_um
         report.fringe_scale_mode = run.preparation.fringe_scale_mode
-        forward, reverse[case.case_id] = qualified_couplings(case)
+        coupling_ab_f, coupling_ba_by_case[case.case_id] = qualified_couplings(case)
         observations.append(
             SidewallObservation(
                 case.case_id,
                 pattern.role,
                 gap_float,
                 float(micrometers(pattern.dimensions_grid.length, run.preparation.units)),
-                forward,
+                coupling_ab_f,
             )
         )
-    return observations, reverse, exact_gaps
+    return observations, coupling_ba_by_case, exact_gaps
 
 
 def _record(
     result: CalibrationSidewallFitResult,
     fit: SidewallFit,
     observations: Sequence[SidewallObservation],
-    reverse: Dict[str, float],
+    coupling_ba_by_case: Dict[str, float],
     exact_gaps: Dict[float, str],
 ):
     result.coefficient_f = fit.coefficient_f
@@ -148,8 +148,8 @@ def _record(
             length_um=item.length_um,
             length_role=item.role,
             gap_role=role,
-            solver_coupling_f=item.coupling_f,
-            reverse_solver_coupling_f=reverse[item.case_id],
+            solver_coupling_ab_f=item.coupling_f,
+            solver_coupling_ba_f=coupling_ba_by_case[item.case_id],
             predicted_coupling_f=predicted,
             residual_f=predicted - item.coupling_f,
         )
@@ -175,13 +175,13 @@ def fit_qualified_sidewall(
     for case in evaluation.report.cases:
         report.case_technologies[case.case_id].CopyFrom(case.technology)
     try:
-        observations, reverse, exact_gaps = _observations(report, evaluation)
+        observations, coupling_ba_by_case, exact_gaps = _observations(report, evaluation)
         float_gaps = [float(gap) for gap in gaps]
         fit = fit_sidewall_series(observations, float_gaps, budget_f)
     except CalibrationError as exc:
         report.fit.diagnostics.append(str(exc))
     else:
-        _record(report.fit, fit, observations, reverse, exact_gaps)
+        _record(report.fit, fit, observations, coupling_ba_by_case, exact_gaps)
 
         reference_errors = {item.case_id: item.residual_f for item in report.fit.validation_samples}
 
@@ -191,14 +191,14 @@ def fit_qualified_sidewall(
             if fit.diagnostics:
                 raise CalibrationError('; '.join(fit.diagnostics))
             result = CalibrationSidewallFitResult()
-            _record(result, fit, alternate, reverse, exact_gaps)
+            _record(result, fit, alternate, coupling_ba_by_case, exact_gaps)
             level.coefficient_f = fit.coefficient_f
             level.separation_offset_um = fit.separation_offset_um
             level.max_abs_training_residual_f = max(abs(item.residual_f) for item in result.training_samples)
             for item in result.validation_samples:
                 level.validation_samples.add(
                     case_id=item.case_id,
-                    solver_coupling_f=item.solver_coupling_f,
+                    solver_coupling_ab_f=item.solver_coupling_ab_f,
                     predicted_coupling_f=item.predicted_coupling_f,
                     residual_f=item.residual_f,
                     residual_change_f=item.residual_f - reference_errors[item.case_id],

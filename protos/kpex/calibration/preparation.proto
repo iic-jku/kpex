@@ -24,7 +24,7 @@ syntax = "proto3";
 package kpex.calibration;
 
 import "kpex/calibration/patterns.proto";
-import "kpex/calibration/targets.proto";
+import "kpex/calibration/coefficients.proto";
 import "kpex/pex25d/pex25d_units.proto";
 import "kpex/pex25d/pex25d_diagnostics.proto";
 import "kpex/tech/tech_selection.proto";
@@ -49,6 +49,7 @@ message CalibrationManifest {
     repeated CalibrationTarget targets = 100; // Validated row/profile bindings, not fitted results.
     double technology_side_halo_um = 110; // Actual selected technology value; not the scene margin.
     FringeScaleMode fringe_scale_mode = 120;
+    repeated CalibrationFixedInput fixed_inputs = 130;
 }
 
 // Technology selected for calibration; this record does not imply a completed fit.
@@ -71,6 +72,7 @@ message CalibrationCase {
     CapacitanceMeasurement measurement = 70;
     repeated kpex.pex25d.Diagnostic diagnostics = 80;
     repeated string target_ids = 90;
+    repeated string fixed_input_ids = 100;
 }
 
 message GridDimensions {

@@ -48,8 +48,8 @@ def reference_weights(width: float, receiver_width: float, offset: float,
 
 def reference_coupling(width: float, receiver_width: float, offset: float, length: float,
                         *, scaled: bool = True) -> float:
-    forward, reverse, overlap = reference_weights(width, receiver_width, offset, scaled=scaled)
-    return (40e-18 * forward + 70e-18 * reverse + 3e-18 * overlap) * length + (width + receiver_width) * 1e-18
+    edge_to_receiver, receiver_to_edge, overlap = reference_weights(width, receiver_width, offset, scaled=scaled)
+    return (40e-18 * edge_to_receiver + 70e-18 * receiver_to_edge + 3e-18 * overlap) * length + (width + receiver_width) * 1e-18
 
 
 def fringe_patterns(*, symmetric: bool = False, scaled: bool = True) -> PatternSetSpecification:
@@ -59,7 +59,7 @@ def fringe_patterns(*, symmetric: bool = False, scaled: bool = True) -> PatternS
         target = specification.targets.add(id=name).sideoverlap
         target.edge.canonical_layer, target.edge.process_profile = f'routing{first}', f'M{first}'
         target.receiver.canonical_layer, target.receiver.process_profile = f'routing{second}', f'M{second}'
-    overlap = specification.targets.add(id='overlap').overlap
+    overlap = specification.fixed_inputs.add(id='overlap').overlap
     overlap.top.canonical_layer, overlap.top.process_profile = 'routing2', 'M2'
     overlap.bottom.canonical_layer, overlap.bottom.process_profile = 'routing1', 'M1'
     cross_sections = [(1, 2, 0.2), (3, 1, 0.5), (2, 1, -0.5), (1.5, 2.5, 0.8)]
@@ -69,7 +69,7 @@ def fringe_patterns(*, symmetric: bool = False, scaled: bool = True) -> PatternS
         for length in (2, 4, 6, 8):
             pattern = specification.patterns.add(id=f'section{index}_length{length}', width_um=str(width),
                 length_um=str(length), role=VALIDATION if length == 6 else TRAINING,
-                target_ids=['up', 'down', 'overlap'])
+                target_ids=['up', 'down'], fixed_input_ids=['overlap'])
             pattern.directional_fringe.edge_layer, pattern.directional_fringe.receiver_layer = 'M1', 'M2'
             pattern.directional_fringe.receiver_width_um = str(receiver_width)
             pattern.directional_fringe.lateral_offset_um = str(offset)

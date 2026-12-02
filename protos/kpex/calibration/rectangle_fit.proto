@@ -23,12 +23,14 @@ syntax = "proto3";
 
 package kpex.calibration;
 
+// A denotes the patterned conductor. B denotes the other plate for overlap fits
+// or the selected substrate reference for substrate fits.
 message CalibrationRectangleFitSample {
     string case_id = 1;
     double width_um = 10;
     double length_um = 20;
-    double solver_coupling_f = 30; // Forward coupling of the pair defined by the enclosing report.
-    double reverse_solver_coupling_f = 40; // Reverse coupling, retained without averaging.
+    double solver_coupling_ab_f = 30; // -C[A,B] of the pair defined by the enclosing report.
+    double solver_coupling_ba_f = 40; // -C[B,A], retained without averaging.
     double predicted_coupling_f = 50;
     double residual_f = 60; // Prediction minus solver coupling.
 }

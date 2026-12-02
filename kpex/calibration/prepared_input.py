@@ -83,15 +83,16 @@ def read_preparation(path: Path) -> PreparedInput:
                                 grid_denominator=spec.grid.denominator)
             or manifest.domain_margin_grid != spec.domain_margin
             or list(manifest.targets) != [target.definition for target in spec.targets]
+            or list(manifest.fixed_inputs) != [binding.definition for binding in spec.fixed_inputs]
             or manifest.fringe_scale_mode != spec.fringe_scale_mode
             or manifest.technology_side_halo_um != tech.process_parasitics.side_halo):
-        raise CalibrationError('Preparation units, targets, halo or fringe scale differ from its source')
+        raise CalibrationError('Preparation units, coefficient bindings, halo or fringe scale differ from its source')
     if len(manifest.cases) != len(spec.patterns):
         raise CalibrationError('Preparation case count differs from its source')
     expected_paths = {'patterns.json', 'technology.pb.json'}
     for case, pattern in zip(manifest.cases, spec.patterns):
         expected = CalibrationCase(id=pattern.case_id, family=pattern.family, role=pattern.role,
-                                   layers=pattern.layers, target_ids=pattern.target_ids,
+                                   layers=pattern.layers, target_ids=pattern.target_ids, fixed_input_ids=pattern.fixed_input_ids,
                                    file=f'case_{pattern.case_id}.pex25d',
                                    scene=f'case_{pattern.case_id}.pex25d.scene.pb')
         expected.dimensions_grid.CopyFrom(type(case.dimensions_grid)(
@@ -122,9 +123,9 @@ def validated_scenes(prepared: PreparedInput) -> List[PEX25DScene]:
     from ..tech_info import TechInfo
 
     try:
-        from .targets import validate_target_rows
+        from .coefficient_bindings import validate_coefficient_rows
         tech = TechInfo(prepared.technology, dielectric_filter=None)
-        validate_target_rows(tech, prepared.specification.targets)
+        validate_coefficient_rows(tech, (*prepared.specification.targets, *prepared.specification.fixed_inputs))
         stack = _stack(tech, prepared.specification)
         scenes = []
         for case, pattern in zip(prepared.manifest.cases, prepared.specification.patterns):

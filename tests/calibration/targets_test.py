@@ -41,7 +41,7 @@ from kpex.pdk_config import PDK
 from kpex.pex25d.reader import read_pex25d_text
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest
-from kpex_protobuf.kpex.calibration.targets_pb2 import HALO_NORMALIZED, UNSCALED
+from kpex_protobuf.kpex.calibration.coefficients_pb2 import HALO_NORMALIZED, UNSCALED
 from tests.common.calibration import read_pattern_data
 from tests.common.cli_runner import run_cli
 
@@ -98,6 +98,9 @@ def test_directional_fringe_keeps_receiver_width_direction_and_exact_signed_offs
         tmp_path: Path, targeted_data: Dict[str, Any], targeted_technology: TechInfo,
         offset: str, xlow: int, xhigh: int, index: int):
     # Gap/flush/overlap boundaries affect the fringe integral and must not be rounded or mirrored.
+    # This geometry check does not claim that a disjoint pattern constrains overlap.
+    if 'area' in targeted_data['patterns'][index]['target_ids']:
+        targeted_data['patterns'][index]['target_ids'].remove('area')
     targeted_data['patterns'][index]['directional_fringe']['lateral_offset_um'] = offset
     result = prepare_calibration(targeted_technology, read_pattern_data(tmp_path, targeted_data), tmp_path / 'prepared')
     case = targeted_data['patterns'][index]
@@ -348,6 +351,7 @@ def test_selected_parameter_subsets_are_retained_explicitly(
 @pytest.mark.parametrize('value,accepted', [('-0.001', False), ('0', False), ('0.0009', False), ('0.001', True), ('0.002', True)])
 def test_receiver_width_minimum_is_one_positive_grid_unit(
         tmp_path: Path, targeted_data: Dict[str, Any], value: str, accepted: bool):
+    targeted_data['patterns'][3]['target_ids'].remove('area')
     targeted_data['patterns'][3]['directional_fringe']['receiver_width_um'] = value
     if accepted:
         assert read_pattern_data(tmp_path, targeted_data).patterns[3].receiver_width in (1, 2)

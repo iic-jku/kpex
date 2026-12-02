@@ -23,7 +23,7 @@ syntax = "proto3";
 
 package kpex.calibration;
 
-import "kpex/calibration/targets.proto";
+import "kpex/calibration/coefficients.proto";
 
 // Decimal strings are intentional: never pass geometry through a binary float.
 // Positive finite values must be exact multiples of grid_um. The reader checks
@@ -33,9 +33,10 @@ message PatternSetSpecification {
     string grid_um = 10;
     string domain_margin_um = 20;
     repeated PatternSpecification patterns = 30; // 1..1000, with case-insensitively unique IDs.
-    repeated CalibrationTarget targets = 40; // Optional preparation-only declarations, not fit qualification.
-    // Required when targets are declared. Untargeted preparation defaults to HALO_NORMALIZED.
+    repeated CalibrationTarget targets = 40; // Coefficients intended to be fitted; declaration alone does not qualify a fit.
+    // Required when targets or fixed_inputs are declared. Geometry-only preparation defaults to HALO_NORMALIZED.
     optional FringeScaleMode fringe_scale_mode = 50;
+    repeated CalibrationFixedInput fixed_inputs = 60; // Known coefficients read from the selected technology.
 }
 
 enum CalibrationPatternRole {
@@ -59,9 +60,14 @@ message PatternSpecification {
     string length_um = 30;
     // Case-sensitive references to CalibrationTarget.id in the enclosing pattern set
     // (PatternSetSpecification.targets). Each reference must be unique within this pattern
-    // and compatible with its geometry and layers. Empty allows geometry-only preparation.
+    // and compatible with its geometry and layers. May be empty during preparation;
+    // each fitter checks its required target associations.
     // These associations declare intended calibration use, not fit identifiability or quality.
     repeated string target_ids = 40;
+    // Exact IDs from fixed_inputs. These coefficients stay fixed during fitting;
+    // they are not coefficients the pattern is intended to constrain. Only directional_fringe
+    // patterns accept fixed inputs, and each input must select an overlap coefficient.
+    repeated string fixed_input_ids = 50;
     // Exactly one geometry is required. Width applies to A; directional_fringe overrides B's width.
     // Length applies to every conductor. Other two-conductor families use equal widths.
     oneof geometry {

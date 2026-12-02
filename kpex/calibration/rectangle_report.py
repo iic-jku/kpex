@@ -41,7 +41,7 @@ from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import (
     CalibrationOverlapFitReport, CalibrationOverlapFitResult, CalibrationOverlapSensitivityLevel,
 )
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PARALLEL_PLATES, SUBSTRATE, TRAINING
-from kpex_protobuf.kpex.calibration.targets_pb2 import CalibrationTarget, SubstrateTarget
+from kpex_protobuf.kpex.calibration.coefficients_pb2 import CalibrationTarget, SubstrateTarget
 
 from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import (
     CalibrationSubstrateFitReport, CalibrationSubstrateFitResult, CalibrationSubstrateSensitivityLevel,
@@ -61,7 +61,7 @@ RectangleSensitivity = Union[CalibrationOverlapSensitivityLevel, CalibrationSubs
 def _plate_observations(report: RectangleReport, evaluation: QualificationEvaluation
                         ) -> Tuple[List[RectangleObservation], Dict[str, float]]:
     observations: List[RectangleObservation] = []
-    reverse_couplings: Dict[str, float] = {}
+    coupling_ba_by_case: Dict[str, float] = {}
     first = evaluation.report.cases[0]
     first_run = evaluation.references[first.case_id].run
     report.physical_stack_sha256 = first.technology.physical_stack_sha256
@@ -78,7 +78,7 @@ def _plate_observations(report: RectangleReport, evaluation: QualificationEvalua
         case _:
             raise NotImplementedError(f'Rectangle observations for {type(report).__name__}')
     for case in evaluation.report.cases:
-        forward_f, reverse_f = (qualified_substrate_couplings(case) if substrate else qualified_couplings(case))
+        coupling_ab_f, coupling_ba_f = (qualified_substrate_couplings(case) if substrate else qualified_couplings(case))
         family = SUBSTRATE if substrate else PARALLEL_PLATES
         label = 'substrate' if substrate else 'overlap'
         if case.pattern.family != family or len(case.pattern.target_ids) != 1:
@@ -114,9 +114,9 @@ def _plate_observations(report: RectangleReport, evaluation: QualificationEvalua
         dimensions = case.pattern.dimensions_grid
         observations.append(RectangleObservation(case.case_id, case.pattern.role,
                                                float(micrometers(dimensions.width, case.units)),
-                                               float(micrometers(dimensions.length, case.units)), forward_f))
-        reverse_couplings[case.case_id] = reverse_f
-    return observations, reverse_couplings
+                                               float(micrometers(dimensions.length, case.units)), coupling_ab_f))
+        coupling_ba_by_case[case.case_id] = coupling_ba_f
+    return observations, coupling_ba_by_case
 
 
 def _substrate_parameter_response(result: Union[CalibrationSubstrateFitResult, CalibrationSubstrateSensitivityLevel],
@@ -135,7 +135,7 @@ def _substrate_parameter_response(result: Union[CalibrationSubstrateFitResult, C
 
 
 def _record_fit(result: RectangleResult, observations: List[RectangleObservation],
-                reverse_couplings: Dict[str, float], fit: RectangleFit, budget_f: float):
+                coupling_ba_by_case: Dict[str, float], fit: RectangleFit, budget_f: float):
     if isinstance(result, CalibrationSubstrateFitResult):
         result.area_capacitance_f_per_um2 = fit.area_coupling_f_per_um2
         result.perimeter_capacitance_f_per_um = fit.perimeter_coupling_f_per_um
@@ -159,7 +159,7 @@ def _record_fit(result: RectangleResult, observations: List[RectangleObservation
         residual = prediction - item.coupling_f
         samples = result.training_samples if item.role == TRAINING else result.validation_samples
         samples.add(case_id=item.case_id, width_um=item.width_um, length_um=item.length_um,
-                    solver_coupling_f=item.coupling_f, reverse_solver_coupling_f=reverse_couplings[item.case_id],
+                    solver_coupling_ab_f=item.coupling_f, solver_coupling_ba_f=coupling_ba_by_case[item.case_id],
                     predicted_coupling_f=prediction, residual_f=residual)
         if prediction < 0:
             result.diagnostics.append(f"Case '{item.case_id}' has negative predicted coupling")
@@ -198,7 +198,7 @@ def _add_sensitivity(report: RectangleReport, evaluation: QualificationEvaluatio
             if item.role == TRAINING:
                 training_residuals.append(abs(residual))
                 continue
-            level.validation_samples.add(case_id=item.case_id, solver_coupling_f=item.coupling_f,
+            level.validation_samples.add(case_id=item.case_id, solver_coupling_ab_f=item.coupling_f,
                                          predicted_coupling_f=prediction, residual_f=residual,
                                          residual_change_f=residual - reference_errors[item.case_id])
         level.max_abs_training_residual_f = max(training_residuals)
@@ -235,13 +235,13 @@ def fit_qualified_rectangles(study_path: Path, qualification_path: Path, output_
     for case in evaluation.report.cases:
         report.case_technologies[case.case_id].CopyFrom(case.technology)
     try:
-        observations, reverse_couplings = _plate_observations(report, evaluation)
+        observations, coupling_ba_by_case = _plate_observations(report, evaluation)
         fit = fit_rectangles(observations)
     except CalibrationError as exc:
         report.fit.status = report.fit.REJECTED
         report.fit.diagnostics.append(str(exc))
     else:
-        _record_fit(report.fit, observations, reverse_couplings, fit, budget_f)
+        _record_fit(report.fit, observations, coupling_ba_by_case, fit, budget_f)
         _add_sensitivity(report, evaluation, observations, fit)
         report.fit.status = (report.fit.REJECTED if report.fit.diagnostics
                              else report.fit.ACCEPTED)

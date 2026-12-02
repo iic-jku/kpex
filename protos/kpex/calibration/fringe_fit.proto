@@ -24,16 +24,15 @@ package kpex.calibration;
 
 import "kpex/calibration/patterns.proto";
 import "kpex/calibration/preparation.proto";
-import "kpex/calibration/targets.proto";
+import "kpex/calibration/coefficients.proto";
 import "kpex/calibration/qualification.proto";
 import "kpex/calibration/fit.proto";
-import "kpex/calibration/length_fit.proto";
 import "kpex/result/solver_execution.proto";
 
-// Joint fit of two ordered sideoverlap rows using the KPEX/2.5D fringe integral.
+// Joint fit of edge-to-receiver and receiver-to-edge sideoverlap rows using the KPEX/2.5D fringe integral.
 // A is the pattern's edge layer, B its receiver layer. Both directed edges can
 // contribute to ONE reciprocal A-B capacitance; matrix reciprocity does not
-// identify the two coefficients. Finite-end intercepts are measured separately
+// identify the two coefficients. Finite-end intercepts are fitted separately
 // at each cross section, including held-out offsets. No table is modified.
 message CalibrationFringeFitReport {
     uint32 schema_version = 1;
@@ -42,9 +41,9 @@ message CalibrationFringeFitReport {
     string qualification_sha256 = 30;
     double residual_budget_f = 40;
     repeated string validation_offsets_um = 50; // Exact decimals, separate from pattern length roles.
-    CalibrationTarget edge_target = 60; // A edge to B receiver.
-    CalibrationTarget reverse_edge_target = 70; // B edge to A receiver.
-    CalibrationTarget overlap_target = 80; // Fixed row used for overlap subtraction and fringe alpha.
+    CalibrationTarget edge_to_receiver_target = 60; // A edge to B receiver.
+    CalibrationTarget receiver_to_edge_target = 70; // B edge to A receiver.
+    CalibrationFixedInput fixed_overlap_input = 80; // Fixed row used for overlap subtraction and fringe alpha.
     optional double overlap_coefficient_f_per_um2 = 90;
     string physical_stack_sha256 = 100;
     kpex.result.SolverIdentity solver = 110;
@@ -58,8 +57,8 @@ message CalibrationFringeFitReport {
 message CalibrationFringeFitResult {
     enum FitStatus { STATUS_UNSPECIFIED = 0; ACCEPTED = 10; REJECTED = 20; }
     FitStatus status = 1;
-    optional double edge_coefficient_f_per_um = 10;
-    optional double reverse_edge_coefficient_f_per_um = 20;
+    optional double edge_to_receiver_coefficient_f_per_um = 10;
+    optional double receiver_to_edge_coefficient_f_per_um = 20;
     optional double condition_number = 30; // Column-normalized weighted two-parameter design.
     repeated CalibrationFringeCrossSectionFit cross_sections = 40;
     repeated CalibrationFringeFitSample training_samples = 50;
@@ -78,12 +77,12 @@ message CalibrationFringeCrossSectionFit {
     CalibrationPatternRole role = 10; // Whole cross-section role, separate from length roles.
     double distributed_coupling_f_per_um = 20;
     double predicted_distributed_coupling_f_per_um = 30;
-    double end_correction_f = 40; // Measured at this geometry, including held-out offsets.
+    double end_correction_f = 40; // Fitted at this geometry, including held-out offsets.
     double evaluation_length_um = 50;
     double distributed_coupling_error_f = 60; // Slope error at the longest sampled length.
     double length_fit_condition_number = 70;
-    double edge_weight = 80; // Dimensionless sum of outward edge integration fractions.
-    double reverse_edge_weight = 90;
+    double edge_to_receiver_weight = 80; // Dimensionless sum of outward edge integration fractions.
+    double receiver_to_edge_weight = 90;
     double overlap_width_um = 100;
 }
 
@@ -93,9 +92,9 @@ message CalibrationFringeFitSample {
     double length_um = 20;
     CalibrationPatternRole length_role = 30;
     CalibrationPatternRole cross_section_role = 40;
-    double solver_coupling_f = 50; // -C[A,B], never averaged with its reciprocal.
-    double reverse_solver_coupling_f = 60; // -C[B,A], NOT the reverse edge contribution.
-    double predicted_coupling_f = 70; // Distributed model plus independently measured section intercept.
+    double solver_coupling_ab_f = 50; // -C[A,B], never averaged with its reciprocal.
+    double solver_coupling_ba_f = 60; // -C[B,A], a matrix entry, independent of the coefficient-row direction.
+    double predicted_coupling_f = 70; // Distributed model plus independently fitted section intercept.
     double residual_f = 80;
 }
 
@@ -110,9 +109,9 @@ message CalibrationFringeRefinementSensitivity {
 
 message CalibrationFringeSensitivityLevel {
     double parameter_value = 1;
-    optional double edge_coefficient_f_per_um = 10;
-    optional double reverse_edge_coefficient_f_per_um = 20;
+    optional double edge_to_receiver_coefficient_f_per_um = 10;
+    optional double receiver_to_edge_coefficient_f_per_um = 20;
     optional double max_abs_training_residual_f = 30;
-    repeated CalibrationLengthSensitivitySample validation_samples = 40;
+    repeated CalibrationFitSensitivitySample validation_samples = 40;
     string diagnostic = 50;
 }

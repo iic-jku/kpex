@@ -80,9 +80,9 @@ def add_fit_sidewall_subparser(commands: argparse._SubParsersAction):
 
 def add_fit_fringe_subparser(commands: argparse._SubParsersAction):
     parser = commands.add_parser(
-        'fit-fringe', help='Fit both ordered fringe coefficients from asymmetric cross sections',
-        description='Separate finite-length effects, subtract the declared overlap row, then jointly fit '
-                    'both directional fringe coefficients. Use at least three training cross sections and '
+        'fit-fringe', help='Fit edge-to-receiver and receiver-to-edge fringe coefficients from asymmetric cross sections',
+        description='Separate finite-length effects, subtract the fixed overlap contribution, then jointly fit '
+                    'the edge-to-receiver and receiver-to-edge coefficients. Use at least three training cross sections and '
                     'one held-out offset, each with at least three training lengths and one held-out length.',
         formatter_class=RichHelpFormatter, allow_abbrev=False,
     )

@@ -35,7 +35,7 @@ from kpex.calibration.fit_evidence import qualified_substrate_couplings
 from kpex.calibration.validation import CalibrationError
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING
-from kpex_protobuf.kpex.calibration.targets_pb2 import SubstrateTarget
+from kpex_protobuf.kpex.calibration.coefficients_pb2 import SubstrateTarget
 from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import CalibrationSubstrateFitReport, CalibrationSubstrateFitResult
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy, CalibrationRefinementAxis as Axis
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
@@ -80,15 +80,15 @@ def test_cli_fits_native_substrate_coupling_and_preserves_sensitivity(
     assert report.fit.perimeter_capacitance_f_per_um == pytest.approx(2e-17, abs=1e-28)
     assert report.fit.constant_offset_f == pytest.approx(-4e-17, abs=1e-28)
     sample, = report.fit.validation_samples
-    assert sample.solver_coupling_f == pytest.approx(2.12e-15, abs=1e-28)
-    assert sample.reverse_solver_coupling_f == pytest.approx(2.12e-15 - 1e-19, abs=1e-28)
+    assert sample.solver_coupling_ab_f == pytest.approx(2.12e-15, abs=1e-28)
+    assert sample.solver_coupling_ba_f == pytest.approx(2.12e-15 - 1e-19, abs=1e-28)
     assert abs(sample.residual_f) < 1e-28
     assert dict(report.case_technologies) == {case.case_id: case.technology for case in evidence.cases}
     mesh = next(axis for axis in report.refinement_sensitivity if axis.axis == Axis.INITIAL_MESH_MAX_AREA)
     medium = next(level for level in mesh.levels if level.parameter_value == 0.75)
     held_out, = medium.validation_samples
     # The diagonals never changed. Only the explicit pair can recover this shift.
-    assert held_out.solver_coupling_f - sample.solver_coupling_f == pytest.approx(1.5e-18, abs=1e-28)
+    assert held_out.solver_coupling_ab_f - sample.solver_coupling_ab_f == pytest.approx(1.5e-18, abs=1e-28)
     assert held_out.residual_change_f == pytest.approx(-1e-18, abs=1e-28)
     assert medium.perimeter_capacitance_f_per_um == pytest.approx(2e-17, abs=1e-28)
     assert abs(medium.area_capacitance_change_f_per_um2) < 1e-28

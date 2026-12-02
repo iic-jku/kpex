@@ -35,9 +35,18 @@ message CalibrationTarget {
     // One declaration per table row. Parameters identify which entries are targets.
     oneof quantity {
         SubstrateTarget substrate = 100;
-        OverlapTarget overlap = 110;
+        OverlapCoefficientReference overlap = 110;
         SidewallTarget sidewall = 120;
         SideOverlapTarget sideoverlap = 130;
+    }
+}
+
+// A known coefficient used without fitting it. Its value is read from the
+// saved technology snapshot; this binding makes no calibration claim.
+message CalibrationFixedInput {
+    string id = 1;
+    oneof quantity {
+        OverlapCoefficientReference overlap = 100;
     }
 }
 
@@ -51,7 +60,7 @@ message SubstrateTarget {
     repeated Parameter parameters = 10; // Nonempty and unique.
 }
 
-message OverlapTarget {
+message OverlapCoefficientReference {
     LayerProfileBinding top = 1;
     LayerProfileBinding bottom = 10;
 }

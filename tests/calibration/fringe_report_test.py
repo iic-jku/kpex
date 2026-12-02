@@ -54,7 +54,8 @@ from tests.common.vacask import vacask_port_admittance, requires_vacask
 
 
 def study(root: Path, tech: TechInfo, monkeypatch: pytest.MonkeyPatch, *, symmetric: bool = False,
-          variant_error: Optional[str] = None, negative_joint_prediction: bool = False
+          variant_error: Optional[str] = None, negative_joint_prediction: bool = False,
+          ba_slope_offset_f_per_um: float = 0
           ) -> Tuple[CalibrationQualificationStudy, Path]:
     specification = fringe_patterns(symmetric=symmetric)
     if negative_joint_prediction:
@@ -74,7 +75,8 @@ def study(root: Path, tech: TechInfo, monkeypatch: pytest.MonkeyPatch, *, symmet
         if variant == variant_error and offset == 0.8:
             coupling += 1e-19 * length
         coupling /= 1e-6
-        return [[9e-9, -2e-9, -coupling], [-2e-9, 8e-9, -2e-9], [-coupling - 1e-14, -2e-9, 9e-9]]
+        ba_offset = (1e-20 + ba_slope_offset_f_per_um * length) / 1e-6
+        return [[9e-9, -2e-9, -coupling], [-2e-9, 8e-9, -2e-9], [-coupling - ba_offset, -2e-9, 9e-9]]
 
     mock_solver(monkeypatch, matrix)
     return make_study(root, tech, MessageToDict(specification, preserving_proto_field_name=True),
@@ -87,20 +89,20 @@ def test_verified_fringe_cli_and_refinements(tmp_path: Path, targeted_technology
     assert code == 0, output
     assert report.fit.status == report.fit.ACCEPTED
     for sample in (*report.fit.training_samples, *report.fit.validation_samples):
-        assert abs(sample.solver_coupling_f - sample.reverse_solver_coupling_f) == pytest.approx(1e-20, rel=1e-9, abs=1e-30)
+        assert abs(sample.solver_coupling_ab_f - sample.solver_coupling_ba_f) == pytest.approx(1e-20, rel=1e-9, abs=1e-30)
     assert report.validation_offsets_um == ['0.8']
     assert len(report.case_technologies) == 16
-    assert (report.edge_target.id, report.reverse_edge_target.id, report.overlap_target.id) == ('up', 'down', 'overlap')
+    assert (report.edge_to_receiver_target.id, report.receiver_to_edge_target.id, report.fixed_overlap_input.id) == ('up', 'down', 'overlap')
     assert report.overlap_coefficient_f_per_um2 == approx(3e-18, rel=1e-6)
-    assert report.fit.edge_coefficient_f_per_um == approx(40e-18, rel=1e-12)
-    assert report.fit.reverse_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
+    assert report.fit.edge_to_receiver_coefficient_f_per_um == approx(40e-18, rel=1e-12)
+    assert report.fit.receiver_to_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
     assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
     assert len(report.fit.cross_sections) == 4
     assert len(report.refinement_sensitivity) == 4
     for sensitivity in report.refinement_sensitivity:
         for level in sensitivity.levels:
-            assert level.edge_coefficient_f_per_um == approx(40e-18, rel=1e-12)
-            assert level.reverse_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
+            assert level.edge_to_receiver_coefficient_f_per_um == approx(40e-18, rel=1e-12)
+            assert level.receiver_to_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
     assert read_message(tmp_path / 'fringe-fit/fit-fringe.pb.json', CalibrationFringeFitReport()) == report
 
 
@@ -109,8 +111,8 @@ def test_symmetric_evidence_produces_rejected_report(tmp_path: Path, targeted_te
     code, output, report, _ = fit_study(evidence, tmp_path, 'fringe', 'rejected', ('--validation-offsets-um', '0.8'))
     assert code == 1, output
     assert any('not identifiable' in item for item in report.fit.diagnostics)
-    assert not report.fit.HasField('edge_coefficient_f_per_um')
-    assert not report.fit.HasField('reverse_edge_coefficient_f_per_um')
+    assert not report.fit.HasField('edge_to_receiver_coefficient_f_per_um')
+    assert not report.fit.HasField('receiver_to_edge_coefficient_f_per_um')
     assert len(report.case_technologies) == 16
 
 
@@ -147,7 +149,7 @@ def test_refinement_refit_checks_cross_section_budget(tmp_path: Path, targeted_t
     result = qualify_study(path, tmp_path / 'qualified')
     _, report = fit_qualified_fringe(path, result.report_path, tmp_path / 'fit', 1e-20, ['0.8'])
     assert report.fit.status == report.fit.REJECTED
-    assert report.fit.HasField('edge_coefficient_f_per_um')
+    assert report.fit.HasField('edge_to_receiver_coefficient_f_per_um')
     sensitivity = next(item for item in report.refinement_sensitivity if item.axis == Axis.INITIAL_MESH_MAX_AREA)
     assert any('budget' in level.diagnostic for level in sensitivity.levels)
 
@@ -242,10 +244,10 @@ def test_directional_fringe_evidence_with_fastercap(tmp_path: Path, targeted_tec
         identified = any('Reciprocity defect' in text and conductor in text and 'substrate' in text
                          for text in diagnostic.violations)
         assert identified == (error > budget)
-    assert not report.fit.HasField('edge_coefficient_f_per_um')
+    assert not report.fit.HasField('edge_to_receiver_coefficient_f_per_um')
 
 
-def test_nearly_parallel_edge_weights_are_rejected_by_cli_with_fitted_evidence(
+def test_nearly_parallel_weight_columns_are_rejected_by_cli_with_fitted_evidence(
     tmp_path: Path, targeted_technology: TechInfo, monkeypatch: pytest.MonkeyPatch
 ):
     specification = fringe_patterns()
@@ -270,8 +272,8 @@ def test_nearly_parallel_edge_weights_are_rejected_by_cli_with_fitted_evidence(
                                        ('--validation-offsets-um', '0.8'))
     assert code == 1, output
     assert report.fit.status == report.fit.REJECTED
-    assert report.fit.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-8, abs=0.0)
-    assert report.fit.reverse_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-8, abs=0.0)
+    assert report.fit.edge_to_receiver_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-8, abs=0.0)
+    assert report.fit.receiver_to_edge_coefficient_f_per_um == pytest.approx(70e-18, rel=1e-8, abs=0.0)
     assert any('parameter response' in text for text in report.fit.diagnostics)
     assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
 
@@ -284,10 +286,26 @@ def test_negative_prediction_keeps_both_coefficients_and_report_samples(
                                        ('--validation-offsets-um', '0.8'))
     assert code == 1, output
     assert report.fit.status == report.fit.REJECTED
-    assert report.fit.HasField('edge_coefficient_f_per_um')
-    assert report.fit.HasField('reverse_edge_coefficient_f_per_um')
-    assert report.fit.edge_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-8, abs=0.0)
+    assert report.fit.HasField('edge_to_receiver_coefficient_f_per_um')
+    assert report.fit.HasField('receiver_to_edge_coefficient_f_per_um')
+    assert report.fit.edge_to_receiver_coefficient_f_per_um == pytest.approx(40e-18, rel=1e-8, abs=0.0)
     assert len(report.fit.cross_sections) == 4
     assert len(report.fit.training_samples) == 9 and len(report.fit.validation_samples) == 7
     assert any(item.predicted_coupling_f < 0 for item in report.fit.validation_samples)
     assert any('negative predicted capacitance' in text for text in report.fit.diagnostics)
+
+
+def test_reciprocal_matrix_difference_does_not_change_fitted_table_directions(
+        tmp_path: Path, targeted_technology: TechInfo, monkeypatch: pytest.MonkeyPatch):
+    # The B/A perturbation grows with length, so averaging it into A/B would
+    # change the distributed fit rather than only its finite-pattern intercept.
+    # It stays below the study's 2 aF reciprocity tolerance at every length.
+    delta = 0.1e-18
+    evidence, _ = study(tmp_path, targeted_technology, monkeypatch, ba_slope_offset_f_per_um=delta)
+    code, output, report, _ = fit_study(evidence, tmp_path, 'fringe', 'reciprocal', ('--validation-offsets-um', '0.8'))
+    assert code == 0, output
+    assert report.fit.edge_to_receiver_coefficient_f_per_um == approx(40e-18, rel=1e-12)
+    assert report.fit.receiver_to_edge_coefficient_f_per_um == approx(70e-18, rel=1e-12)
+    for sample in (*report.fit.training_samples, *report.fit.validation_samples):
+        assert sample.solver_coupling_ba_f - sample.solver_coupling_ab_f == approx(
+            1e-20 + delta * sample.length_um, rel=1e-10)

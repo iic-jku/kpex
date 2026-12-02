@@ -225,7 +225,7 @@ def test_fit_qualified_wire_lengths(tmp_path: Path, tech_info: TechInfo, pattern
     assert fit.HasField('validation_extends_training_range')
     assert not fit.validation_extends_training_range
     assert held.residual_f == pytest.approx(-holdout_offset_f, abs=1e-29)
-    assert held.solver_coupling_f - held.reverse_solver_coupling_f == pytest.approx(1e-19, abs=1e-29)
+    assert held.solver_coupling_ab_f - held.solver_coupling_ba_f == pytest.approx(1e-19, abs=1e-29)
     assert [s.axis for s in fit.refinement_sensitivity] == [
         Axis.LINEAR_SOLVER_TOLERANCE, Axis.INITIAL_MESH_MAX_AREA, Axis.DOMAIN_MARGIN, Axis.ADAPTIVE_MESH_REFINEMENT,
     ]
@@ -237,7 +237,7 @@ def test_fit_qualified_wire_lengths(tmp_path: Path, tech_info: TechInfo, pattern
     assert alternative.case_id == held.case_id
     # The held-out measurement moves by 1.5 aF. Only the 0.5 aF change
     # in training data moves the prediction, so the residual falls by 1 aF.
-    assert alternative.solver_coupling_f - held.solver_coupling_f == pytest.approx(1.5e-18, abs=1e-29)
+    assert alternative.solver_coupling_ab_f - held.solver_coupling_ab_f == pytest.approx(1.5e-18, abs=1e-29)
     assert alternative.predicted_coupling_f - held.predicted_coupling_f == pytest.approx(0.5e-18, abs=1e-29)
     assert alternative.residual_change_f == pytest.approx(-1e-18, abs=1e-29)
     assert mesh.levels[1].max_abs_training_residual_f == pytest.approx(0, abs=1e-29)
@@ -296,7 +296,7 @@ def test_fit_qualified_overlap(tmp_path: Path, targeted_technology: TechInfo,
     assert len(report.fit.training_samples) == 4
     holdout, = report.fit.validation_samples
     assert holdout.residual_f == pytest.approx(-holdout_offset_f, abs=1e-29)
-    assert holdout.solver_coupling_f - holdout.reverse_solver_coupling_f == pytest.approx(1e-19, abs=1e-29)
+    assert holdout.solver_coupling_ab_f - holdout.solver_coupling_ba_f == pytest.approx(1e-19, abs=1e-29)
     solver, mesh, domain, adaptive = report.refinement_sensitivity
     assert adaptive.coverage == Coverage.NOT_PROVIDED
     assert (solver.axis, mesh.axis, domain.axis) == (Axis.LINEAR_SOLVER_TOLERANCE, Axis.INITIAL_MESH_MAX_AREA, Axis.DOMAIN_MARGIN)
