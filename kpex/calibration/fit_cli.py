@@ -106,8 +106,7 @@ def _add_fit_arguments(parser: argparse.ArgumentParser):
 def run_fit_length_command(args: argparse.Namespace):
     from .length_fit import LengthFitPolicy
     from .length_report import fit_qualified_lengths
-    from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from .fit_report import incomplete_refinement_diagnostics
     from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitResult
 
     set_log_level(args.log_level)
@@ -121,10 +120,9 @@ def run_fit_length_command(args: argparse.Namespace):
         sys.exit(ExitCode.USAGE)
     info(f'Length fit report: {path}')
     for result in report.fits:
-        for sensitivity in result.refinement_sensitivity:
-            if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
-                info(f"Length series {', '.join(result.case_ids)}, {Axis.Name(sensitivity.axis)}: "
-                     f'{sensitivity.diagnostic}')
+        for diagnostic in incomplete_refinement_diagnostics(
+                result.refinement_sensitivity, context=f"Length series {', '.join(result.case_ids)}"):
+            info(diagnostic)
     if any(result.status != CalibrationLengthFitResult.ACCEPTED for result in report.fits):
         for result in report.fits:
             for diagnostic in result.diagnostics:
@@ -134,8 +132,7 @@ def run_fit_length_command(args: argparse.Namespace):
 
 def run_fit_overlap_command(args: argparse.Namespace):
     from .overlap_report import fit_qualified_overlap
-    from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from .fit_report import incomplete_refinement_diagnostics
     from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitResult
 
     try:
@@ -146,9 +143,8 @@ def run_fit_overlap_command(args: argparse.Namespace):
             error(note)
         sys.exit(ExitCode.USAGE)
     info(f'Overlap fit report: {path}')
-    for sensitivity in report.refinement_sensitivity:
-        if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
-            info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
+    for diagnostic in incomplete_refinement_diagnostics(report.refinement_sensitivity):
+        info(diagnostic)
     if report.fit.status != CalibrationOverlapFitResult.ACCEPTED:
         for diagnostic in report.fit.diagnostics:
             error(diagnostic)
@@ -157,8 +153,7 @@ def run_fit_overlap_command(args: argparse.Namespace):
 
 def run_fit_substrate_command(args: argparse.Namespace):
     from .substrate_report import fit_qualified_substrate
-    from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from .fit_report import incomplete_refinement_diagnostics
     from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import CalibrationSubstrateFitResult
 
     try:
@@ -169,9 +164,8 @@ def run_fit_substrate_command(args: argparse.Namespace):
             error(note)
         sys.exit(ExitCode.USAGE)
     info(f'Substrate fit report: {path}')
-    for sensitivity in report.refinement_sensitivity:
-        if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
-            info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
+    for diagnostic in incomplete_refinement_diagnostics(report.refinement_sensitivity):
+        info(diagnostic)
     if report.fit.status != CalibrationSubstrateFitResult.ACCEPTED:
         for diagnostic in report.fit.diagnostics:
             error(diagnostic)
@@ -180,8 +174,7 @@ def run_fit_substrate_command(args: argparse.Namespace):
 
 def run_fit_sidewall_command(args: argparse.Namespace):
     from .sidewall_report import fit_qualified_sidewall
-    from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from .fit_report import incomplete_refinement_diagnostics
     from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import CalibrationSidewallFitResult
 
     try:
@@ -193,9 +186,8 @@ def run_fit_sidewall_command(args: argparse.Namespace):
             error(note)
         sys.exit(ExitCode.USAGE)
     info(f'Sidewall fit report: {path}')
-    for sensitivity in report.refinement_sensitivity:
-        if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
-            info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
+    for diagnostic in incomplete_refinement_diagnostics(report.refinement_sensitivity):
+        info(diagnostic)
     if report.fit.status != CalibrationSidewallFitResult.ACCEPTED:
         for diagnostic in report.fit.diagnostics:
             error(diagnostic)
@@ -204,8 +196,7 @@ def run_fit_sidewall_command(args: argparse.Namespace):
 
 def run_fit_fringe_command(args: argparse.Namespace):
     from .fringe_report import fit_qualified_fringe
-    from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from .fit_report import incomplete_refinement_diagnostics
     from kpex_protobuf.kpex.calibration.fringe_fit_pb2 import CalibrationFringeFitResult
 
     try:
@@ -217,9 +208,8 @@ def run_fit_fringe_command(args: argparse.Namespace):
             error(note)
         sys.exit(ExitCode.USAGE)
     info(f'Fringe fit report: {path}')
-    for sensitivity in report.refinement_sensitivity:
-        if sensitivity.coverage in (Coverage.NOT_PROVIDED, Coverage.PARTIAL):
-            info(f'{Axis.Name(sensitivity.axis)}: {sensitivity.diagnostic}')
+    for diagnostic in incomplete_refinement_diagnostics(report.refinement_sensitivity):
+        info(diagnostic)
     if report.fit.status != CalibrationFringeFitResult.ACCEPTED:
         for diagnostic in report.fit.diagnostics:
             error(diagnostic)

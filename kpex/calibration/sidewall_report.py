@@ -30,7 +30,8 @@ import math
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
-from .artifacts import sha256_file, validate_output_directory, write_message
+from .artifacts import validate_output_directory
+from .fit_report import sensitivity_sample, write_fit_report
 from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification, validation_coordinates
 from .fit_settings import FitSettingsComparison, require_available_coordinates
 from .qualification import QualificationEvaluation
@@ -196,13 +197,10 @@ def fit_qualified_sidewall(
             level.separation_offset_um = fit.separation_offset_um
             level.max_abs_training_residual_f = max(abs(item.residual_f) for item in result.training_samples)
             for item in result.validation_samples:
-                level.validation_samples.add(
-                    case_id=item.case_id,
-                    solver_coupling_ab_f=item.solver_coupling_ab_f,
-                    predicted_coupling_f=item.predicted_coupling_f,
-                    residual_f=item.residual_f,
-                    residual_change_f=item.residual_f - reference_errors[item.case_id],
-                )
+                level.validation_samples.append(sensitivity_sample(
+                    item.case_id, item.solver_coupling_ab_f, item.predicted_coupling_f,
+                    reference_errors[item.case_id],
+                ))
 
         add_refinement_sensitivity(
             report.refinement_sensitivity,
@@ -216,14 +214,4 @@ def fit_qualified_sidewall(
     report.fit.status = (
         CalibrationSidewallFitResult.REJECTED if report.fit.diagnostics else CalibrationSidewallFitResult.ACCEPTED
     )
-    if sha256_file(qualification_path) != qualification_sha256:
-        raise CalibrationError('Qualification report changed during fitting')
-    output_dir.mkdir()
-    try:
-        return write_message(output_dir / 'fit-sidewall.pb.json', report), report
-    except CalibrationError:
-        try:
-            output_dir.rmdir()
-        except OSError:
-            pass
-        raise
+    return write_fit_report(output_dir / 'fit-sidewall.pb.json', report, qualification_path, qualification_sha256)
