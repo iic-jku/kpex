@@ -38,7 +38,8 @@ from kpex.tech_info import TechInfo
 from kpex.calibration.artifacts import read_message
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
-from kpex.calibration.solve import SolveOptions, solve_calibration
+from kpex.calibration.solve import solve_calibration
+from kpex.fastercap.calibration_execution import FasterCapSolveOptions
 from kpex.calibration.collect import collect_calibration
 from kpex.fastercap.result_collection import collect_fastercap_matrix
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
@@ -62,7 +63,7 @@ def test_all_pattern_families_solve_and_recollect(tmp_path: Path, tech_info: Tec
     source = tmp_path / 'patterns.json'
     source.write_text(json.dumps(pattern_data), encoding='utf-8')
     preparation = prepare_calibration(tech_info, read_patterns(source), tmp_path / 'patterns')
-    result = solve_calibration(preparation.manifest_path, tmp_path / 'runs with spaces', options=SolveOptions(
+    result = solve_calibration(preparation.manifest_path, tmp_path / 'runs with spaces', options=FasterCapSolveOptions(
         jobs=1, mesh_refinement=0.05, gmres_tolerance=1e-7, solver_timeout_seconds=180))
     data = read_message(result.collection_path, CalibrationCollection())
     assert result.successful_cases == 5, data
@@ -70,16 +71,16 @@ def test_all_pattern_families_solve_and_recollect(tmp_path: Path, tech_info: Tec
     for case in data.cases:
         report = tmp_path / 'runs with spaces/cases' / case.case_id / 'numerical-report.json'
         parsed = read_numerical_report(report)
-        assert [list(row.values) for row in case.native_matrix.rows] == parsed.rows
-        values = np.array([row.values for row in case.native_matrix.rows])
+        assert [list(row.values) for row in case.evaluations[0].native_matrix.rows] == parsed.rows
+        values = np.array([row.values for row in case.evaluations[0].native_matrix.rows])
         assert np.isfinite(values).all()
         assert np.all(np.diag(values) > 0)
         # Independent invariants detect invalid units/order/signs without a
         # platform-specific golden matrix or claiming convergence qualification.
         assert np.linalg.eigvalsh((values + values.T) / 2).min() > 0
-        assert list(case.measured_matrix.grounded_conductor_ids) == ['substrate']
+        assert list(case.evaluations[0].measured_matrix.grounded_conductor_ids) == ['substrate']
         expected = 1 if case.case_id == 'substrate' else 2
-        assert len(case.measured_matrix.rows) == expected
+        assert len(case.evaluations[0].measured_matrix.rows) == expected
     again = collect_calibration(result.manifest_path, tmp_path / 'collected')
     assert read_message(again.manifest_path, CalibrationCollection()) == data
 
@@ -124,3 +125,26 @@ def test_collected_grounded_matrix_matches_circuit(
     # Grounding keeps the diagonal including exterior coupling. Taking only
     # -C[A,G], or eliminating G as floating, yields a different capacitance.
     assert matrix[0, 0] == approx(7e-15, rel=1e-6)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('simulator', [pytest.param(ngspice_port_admittance, marks=requires_ngspice, id='ngspice'),
+                                     pytest.param(xyce_port_admittance, marks=requires_xyce, id='Xyce'),
+                                     pytest.param(vacask_port_admittance, marks=requires_vacask, id='VACASK')])
+def test_shared_evaluation_boundaries_match_independent_circuit(tmp_path: Path, simulator: Callable):
+    from kpex.common.capacitance_evaluation import charge_rows, select_evaluation
+    from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation
+    from tests.common.capacitance_evaluation import evaluation
+
+    values = [evaluation(), evaluation(Derivation.FIELD_ENERGY)]
+    selected = select_evaluation(values, Derivation.FIELD_ENERGY)
+    netlist = tmp_path / 'reference.spice'
+    # The independent network includes the grounded substrate and exterior.
+    # Its A/B mutual term is 2 fF; grounding must keep both diagonal contributions.
+    netlist.write_text('.subckt dut A B\nCab A B 2f\nCas A 0 1f\nCbs B 0 3f\n'
+                       'Cae A 0 1f\nCbe B 0 1f\n.ends\n', encoding='utf-8')
+    frequencies, actual = simulator(str(netlist), 'dut', ['A', 'B'], (3, 10), str(tmp_path))
+    expected = (1j * math.tau * frequencies)[:, None, None] * charge_rows(selected.measured_matrix)
+    # The 1e-20 S absolute allowance covers simulator print precision well below
+    # the smallest response here (several 1e-14 S at the low-frequency end).
+    np.testing.assert_allclose(actual, expected, rtol=5e-6, atol=1e-20)

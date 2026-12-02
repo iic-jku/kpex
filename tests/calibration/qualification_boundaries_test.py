@@ -123,7 +123,11 @@ def test_active_relative_budget_is_inclusive(
               'above': math.nextafter(boundary, math.inf)}[where]
     for name, measurement in measurements.items():
         # Changing a positive diagonal cannot manufacture a reciprocity defect.
-        measurement.record.measured_matrix.rows[0].values[0] = coarse if name == 'solver-coarse' else reference
+        evaluation = measurement.record.evaluations[0]
+        value = coarse if name == 'solver-coarse' else reference
+        evaluation.measured_matrix.rows[0].values[0] = value
+        index = list(evaluation.native_matrix.conductor_ids).index(evaluation.measured_matrix.conductor_ids[0])
+        evaluation.native_matrix.rows[index].values[index] = value
     tolerance = CalibrationQualificationTolerance(absolute_floor_f=2.0**-60, relative_tolerance=relative)
     result = _refinement(study.cases[0].refinements[0], measurements['reference'], measurements, tolerance, [])
     assert result.status == status
@@ -179,7 +183,7 @@ def test_insufficient_levels_do_not_create_refinement_changes(
 def test_fit_rejects_either_unresolved_coupling_direction(pair: Tuple[str, str]):
     case = CalibrationQualificationCaseResult(case_id='plate', status=Status.STABILIZED)
     case.reference_matrix.CopyFrom(Matrix(unit=Matrix.FARAD, index_convention=Matrix.CHARGE_ROWS,
-        reference_convention=Matrix.GROUNDED_PRINCIPAL_SUBMATRIX, conductor_ids=['A', 'B']))
+        conductor_selection=Matrix.GROUNDED_PRINCIPAL_SUBMATRIX, conductor_ids=['A', 'B']))
     case.reference_matrix.rows.add(values=[5e-15, -1e-18])
     case.reference_matrix.rows.add(values=[-1e-18, 5e-15])
     case.unresolved_entries.add(charge_conductor_id=pair[0], excitation_conductor_id=pair[1])

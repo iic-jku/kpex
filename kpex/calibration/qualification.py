@@ -35,6 +35,11 @@ from .qualification_evidence import QualificationMeasurement, QualificationRun, 
 from .validation import CalibrationError, validate_identifier
 from .backend import calibration_backend
 from ..version import __version__
+from ..common.capacitance_evaluation import (charge_rows as matrix_charge_rows,
+                                            validate_matrix_metadata, select_evaluation)
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
+    CapacitanceDerivation as Derivation, ElectrostaticBoundaryConditions as Boundary,
+)
 
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationCouplingPair, CalibrationMatrixDiagnostics, CalibrationQualificationCaseResult,
@@ -62,21 +67,15 @@ class QualificationEvaluation:
 
 
 def charge_rows(matrix: Matrix) -> np.ndarray:
-    values = np.array([list(row.values) for row in matrix.rows], dtype=float)
-    names = matrix.conductor_ids
-    if (matrix.unit != Matrix.FARAD or not names or len(set(names)) != len(names)
-            or values.shape != (len(names), len(names)) or not np.isfinite(values).all()):
-        raise CalibrationError('Expected a finite square Maxwell matrix in farads')
-    match matrix.index_convention:
-        case Matrix.CHARGE_ROWS:
-            return values
-        case Matrix.EXCITATION_ROWS:
-            return values.T
-        case _:
-            raise CalibrationError('Undefined Maxwell matrix index convention')
+    try:
+        return matrix_charge_rows(matrix)
+    except ValueError as exc:
+        raise CalibrationError(str(exc)) from exc
 
 
-def _diagnose(matrix: Matrix, tolerance: CalibrationQualificationTolerance) -> CalibrationMatrixDiagnostics:
+def _diagnose(matrix: Matrix, tolerance: CalibrationQualificationTolerance,
+              derivation: int) -> CalibrationMatrixDiagnostics:
+    validate_matrix_metadata(matrix)
     values = charge_rows(matrix)
     names = matrix.conductor_ids
     bounds = np.maximum(tolerance.absolute_floor_f, tolerance.relative_tolerance * np.abs(values))
@@ -96,19 +95,33 @@ def _diagnose(matrix: Matrix, tolerance: CalibrationQualificationTolerance) -> C
     if not math.isfinite(eigenvalue):
         raise CalibrationError('Maxwell energy diagnostic exceeds the finite range')
     result = CalibrationMatrixDiagnostics(
-        reference_convention=matrix.reference_convention, maximum_reciprocity_error_f=float(asymmetry.max()),
+        conductor_selection=matrix.conductor_selection, derivation=derivation,
         minimum_energy_eigenvalue_f=eigenvalue, charge_row_sums_f=rows,
+        boundary_conditions=matrix.boundary_conditions,
     )
+    match derivation:
+        case Derivation.SURFACE_CHARGE:
+            result.reciprocity_assessment = CalibrationMatrixDiagnostics.DIRECTED_ENTRIES
+            result.maximum_reciprocity_error_f = float(asymmetry.max())
+        case Derivation.FIELD_ENERGY:
+            result.reciprocity_assessment = CalibrationMatrixDiagnostics.SYMMETRIC_BY_CONSTRUCTION
+        case _:
+            raise CalibrationError(f'Unsupported capacitance derivation {derivation}')
     for i, name in enumerate(names):
         if values[i, i] < -bounds[i, i]:
             result.violations.append(f'Negative diagonal for {name}')
-        if rows[i] < -row_budgets[i]:
+        if (matrix.conductor_selection == Matrix.ALL_CONDUCTORS
+                and matrix.boundary_conditions.outer_boundary == Boundary.ZERO_NORMAL_FLUX):
+            if abs(rows[i]) > row_budgets[i]:
+                result.violations.append(f'Nonzero charge-row sum at a zero-flux boundary for {name}')
+        elif rows[i] < -row_budgets[i]:
             result.violations.append(f'Negative charge-row sum for {name}')
         for j, other in enumerate(names):
             if i != j and values[i, j] > bounds[i, j]:
                 result.violations.append(f'Positive off-diagonal for {name} / {other}')
             if j > i and asymmetry[i, j] > max(bounds[i, j], bounds[j, i]):
-                result.violations.append(f'Reciprocity defect for {name} / {other}')
+                label = 'Reciprocity defect' if derivation == Derivation.SURFACE_CHARGE else 'Asymmetric field-energy matrix'
+                result.violations.append(f'{label} for {name} / {other}')
     if eigenvalue < -energy_budget:
         result.violations.append('Negative energy beyond the entry-wise perturbation budget')
     return result
@@ -120,40 +133,70 @@ def _physical(measurement: QualificationMeasurement, tolerance: CalibrationQuali
     if record.status != CalibrationCaseResult.COLLECTED:
         return [], [f'Raw collection status: {CalibrationCaseResult.CollectionStatus.Name(record.status)}']
     try:
-        diagnostics = [_diagnose(record.native_matrix, tolerance), _diagnose(record.measured_matrix, tolerance)]
+        primary = select_evaluation(record.evaluations, record.primary_derivation)
+        diagnostics = []
+        for evaluation in record.evaluations:
+            if (set(evaluation.native_matrix.conductor_ids) != set(primary.native_matrix.conductor_ids)
+                    or evaluation.native_matrix.boundary_conditions != primary.native_matrix.boundary_conditions
+                    or set(evaluation.measured_matrix.conductor_ids) != set(primary.measured_matrix.conductor_ids)):
+                raise CalibrationError('Capacitance evaluations disagree on conductors or physical boundary conditions')
+            diagnostics.extend(_diagnose(matrix, tolerance, evaluation.derivation)
+                               for matrix in (evaluation.native_matrix, evaluation.measured_matrix))
+        errors = [violation for report in diagnostics for violation in report.violations]
+        methods = {value.derivation: value for value in record.evaluations}
+        if Derivation.FIELD_ENERGY in methods:
+            if Derivation.SURFACE_CHARGE not in methods:
+                errors.append('Field-energy qualification requires independent surface-charge evidence')
+            else:
+                energy = methods[Derivation.FIELD_ENERGY].native_matrix
+                charge = methods[Derivation.SURFACE_CHARGE].native_matrix
+                indices = [list(charge.conductor_ids).index(name) for name in energy.conductor_ids]
+                charge_values = charge_rows(charge)[np.ix_(indices, indices)]
+                energy_values = charge_rows(energy)
+                budgets = np.maximum(tolerance.absolute_floor_f, tolerance.relative_tolerance * np.abs(energy_values))
+                with np.errstate(over='ignore', invalid='ignore'):
+                    difference = np.abs(charge_values - energy_values)
+                if not np.isfinite(difference).all() or np.any(difference > budgets):
+                    errors.append('Field-energy and surface-charge capacitances disagree beyond the declared budget')
     except (CalibrationError, ValueError) as exc:
         return [], [str(exc)]
-    errors = [violation for report in diagnostics for violation in report.violations]
     errors.extend(item for item in record.diagnostics if item.casefold().startswith('error:'))
     return diagnostics, errors
 
 
 def _tracked_entries(measurement: QualificationMeasurement, pairs: Sequence[CalibrationCouplingPair]
-                     ) -> Dict[Tuple[str, str], float]:
-    """Keep the grounded matrix and augment it with explicitly requested native couplings.
-
-    Values and changes remain signed Maxwell entries in charge-row convention.
-    A positive coupling capacitance is their negative, not the retained diagonal.
-    """
-    matrix = measurement.record.measured_matrix
-    values = charge_rows(matrix)
-    entries = {(charge, excitation): float(values[i, j])
-               for i, charge in enumerate(matrix.conductor_ids)
-               for j, excitation in enumerate(matrix.conductor_ids)}
-    if pairs:
-        native = measurement.record.native_matrix
-        positions = {name: index for index, name in enumerate(native.conductor_ids)}
+                     ) -> Dict[Tuple[int, str, str], float]:
+    """Track each derivation independently, including requested native directions."""
+    for evaluation in measurement.record.evaluations:
+        names = set(evaluation.native_matrix.conductor_ids)
         for pair in pairs:
             first, second = pair.first_conductor_id, pair.second_conductor_id
-            if first not in positions or second not in positions:
-                available = ', '.join(sorted(positions)) or '(none)'
+            if first not in names or second not in names:
+                available = ', '.join(sorted(names)) or '(none)'
                 raise CalibrationError(f"Case '{measurement.pattern.id}': native matrix lacks requested coupling "
                                        f"{first} / {second}; valid IDs: {available}")
-        native_values = charge_rows(native)
-        for pair in pairs:
-            first, second = pair.first_conductor_id, pair.second_conductor_id
-            for charge, excitation in ((first, second), (second, first)):
-                entries[charge, excitation] = float(native_values[positions[charge], positions[excitation]])
+    measurement.evaluation  # Validate all evaluations after reporting missing selected identities.
+    entries = {}
+    for evaluation in measurement.record.evaluations:
+        matrix = evaluation.measured_matrix
+        values = charge_rows(matrix)
+        entries.update({(evaluation.derivation, charge, excitation): float(values[i, j])
+                        for i, charge in enumerate(matrix.conductor_ids)
+                        for j, excitation in enumerate(matrix.conductor_ids)})
+        if pairs:
+            native = evaluation.native_matrix
+            positions = {name: index for index, name in enumerate(native.conductor_ids)}
+            for pair in pairs:
+                first, second = pair.first_conductor_id, pair.second_conductor_id
+                if first not in positions or second not in positions:
+                    available = ', '.join(sorted(positions)) or '(none)'
+                    raise CalibrationError(f"Case '{measurement.pattern.id}': native matrix lacks requested coupling "
+                                           f"{first} / {second}; valid IDs: {available}")
+            native_values = charge_rows(native)
+            for pair in pairs:
+                first, second = pair.first_conductor_id, pair.second_conductor_id
+                for charge, excitation in ((first, second), (second, first)):
+                    entries[evaluation.derivation, charge, excitation] = float(native_values[positions[charge], positions[excitation]])
     return entries
 
 
@@ -192,6 +235,16 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
         if (backend.requires_unchanged_inputs(spec.axis)
                 and measurement.solver_inputs != target.solver_inputs):
             result.diagnostics.append(f'{name}: solver input files changed in the {Axis.Name(spec.axis)} study')
+        if (record.primary_derivation != target.record.primary_derivation
+                or {item.derivation for item in record.evaluations} != {item.derivation for item in target.record.evaluations}):
+            result.diagnostics.append(f'{name}: capacitance derivation selection changed')
+        target_evaluations = {item.derivation: item for item in target.record.evaluations}
+        for item in record.evaluations:
+            reference = target_evaluations.get(item.derivation)
+            if reference is not None and (
+                    item.native_matrix.boundary_conditions != reference.native_matrix.boundary_conditions
+                    or item.native_matrix.reference_potential_v != reference.native_matrix.reference_potential_v):
+                result.diagnostics.append(f'{name}: electrostatic boundary conditions changed')
         if controls.fixed != target_controls.fixed or not controls.independently_controlled:
             result.diagnostics.append(f'{name}: fixed numerical controls changed or automatic refinement is active')
         diagnostics, errors = _physical(measurement, tolerance)
@@ -231,8 +284,9 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
         transition = result.changes.add(previous_collection_id=spec.collection_ids[index],
                                        next_collection_id=spec.collection_ids[index + 1],
                                        within_budget=bool(np.all(np.abs(delta) <= budgets)))
-        for (charge, excitation), difference, budget in zip(order, delta, budgets):
+        for (derivation, charge, excitation), difference, budget in zip(order, delta, budgets):
             entry = transition.entries.add(signed_delta_f=difference, allowed_change_f=budget)
+            entry.entry.derivation = derivation
             entry.entry.charge_conductor_id = charge
             entry.entry.excitation_conductor_id = excitation
     if not all(change.within_budget for change in result.changes[-2:]):
@@ -311,19 +365,23 @@ def _qualify_case(spec: CalibrationQualificationCaseStudy, measurements: Dict[st
     diagnostics, errors = _physical(reference, tolerance)
     result.reference_diagnostics.extend(diagnostics)
     if reference.record.status == CalibrationCaseResult.COLLECTED:
-        matrix = reference.record.measured_matrix
+        # Preserve the selected raw matrix even when semantic checks reject this case.
+        primary = next((item for item in reference.record.evaluations
+                        if item.derivation == reference.record.primary_derivation), None)
+        matrix = primary.measured_matrix if primary is not None else Matrix()
+        result.primary_derivation = reference.record.primary_derivation
         result.reference_matrix.CopyFrom(matrix)
         if spec.coupling_pairs:
-            result.reference_native_matrix.CopyFrom(reference.record.native_matrix)
+            result.reference_native_matrix.CopyFrom(primary.native_matrix if primary is not None else Matrix())
         try:
             entries = _tracked_entries(reference, spec.coupling_pairs)
         except CalibrationError as exc:
             if str(exc) not in errors:
                 errors.append(str(exc))
         else:
-            for (charge, excitation), value in entries.items():
+            for (derivation, charge, excitation), value in entries.items():
                 if abs(value) <= tolerance.absolute_floor_f:
-                    result.unresolved_entries.add(charge_conductor_id=charge, excitation_conductor_id=excitation)
+                    result.unresolved_entries.add(charge_conductor_id=charge, excitation_conductor_id=excitation, derivation=derivation)
     result.diagnostics.extend(errors)
     for study in spec.refinements:
         result.refinements.append(_refinement(study, reference, measurements, tolerance, spec.coupling_pairs))

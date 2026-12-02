@@ -40,10 +40,12 @@ from kpex.calibration.rectangle_fit import RectangleFit, RectangleObservation, f
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.qualification import _diagnose, qualify_study
-from kpex.calibration.solve import CalibrationSolveResult, SolveOptions, solve_calibration
+from kpex.calibration.solve import CalibrationSolveResult, solve_calibration
+from kpex.fastercap.calibration_execution import FasterCapSolveOptions
 from kpex.calibration.validation import CalibrationError
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation, ElectrostaticBoundaryConditions as Boundary
 from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
 from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport, CalibrationLengthFitResult
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport, CalibrationOverlapFitResult
@@ -151,7 +153,7 @@ def test_mixed_reference_controls_reject_length_series(tmp_path: Path, tech_info
         root = tmp_path / group
         root.mkdir()
         data = dict(pattern_data, patterns=patterns[2 * index:2 * index + 2])
-        def solve_at_reference(manifest_path: Path, output_dir: Path, *, options: SolveOptions
+        def solve_at_reference(manifest_path: Path, output_dir: Path, *, options: FasterCapSolveOptions
                                ) -> CalibrationSolveResult:
             # Scale the entire GMRES series so each case stays independently qualified.
             return solve_original(manifest_path, output_dir,
@@ -455,7 +457,7 @@ def test_qualification_compares_physics_and_numerical_settings(
     specification, baseline_path = study
     baseline = qualify_study(baseline_path, tmp_path / 'baseline').report.cases[0]
     assert baseline.status == Status.STABILIZED
-    options = SolveOptions(mesh_refinement=0.06, gmres_tolerance=1e-8, mesh_max_area_um2=0.25,
+    options = FasterCapSolveOptions(mesh_refinement=0.06, gmres_tolerance=1e-8, mesh_max_area_um2=0.25,
                            solver_timeout_seconds=120)
     prepared = tmp_path / 'prepared-8' / 'manifest.json'
     if change == 'jobs':
@@ -520,12 +522,12 @@ def test_changed_raw_collection_is_detected(study: Tuple[CalibrationQualificatio
     artifact = specification.collections[0].collection
     original = tmp_path / artifact.path
     data = read_message(original, CalibrationCollection())
-    data.cases[0].measured_matrix.rows[0].values[0] *= 2
+    data.cases[0].evaluations[0].measured_matrix.rows[0].values[0] *= 2
     write_message(original, data, replace=True)
     if recompute_hash:
         artifact.sha256 = sha256_file(original)
         write_message(path, specification, replace=True)
-    message = 'differs from the native report' if recompute_hash else 'SHA256 mismatch'
+    message = 'differs from the native principal submatrix' if recompute_hash else 'SHA256 mismatch'
     with pytest.raises(CalibrationError, match=message):
         qualify_study(path, tmp_path / 'bad')
     assert not (tmp_path / 'bad').exists()
@@ -565,7 +567,9 @@ def test_physical_checks_use_charge_rows():
                     conductor_ids=['A', 'B'])
     matrix.rows.add(values=[2e-15, -1e-15])
     matrix.rows.add(values=[-3e-15, 4e-15])
-    report = _diagnose(matrix, CalibrationQualificationTolerance(absolute_floor_f=1e-18))
+    matrix.conductor_selection = Matrix.ALL_CONDUCTORS
+    matrix.boundary_conditions.outer_boundary = Boundary.OPEN_DOMAIN
+    report = _diagnose(matrix, CalibrationQualificationTolerance(absolute_floor_f=1e-18), Derivation.SURFACE_CHARGE)
     assert list(report.charge_row_sums_f) == pytest.approx([-1e-15, 3e-15], abs=1e-30)
     assert 'Negative charge-row sum for A' in report.violations
     assert 'Reciprocity defect for A / B' in report.violations
@@ -651,7 +655,7 @@ def _cross_revision_study(tmp_path: Path, tech_info: TechInfo, monkeypatch: pyte
         options_scale = 0.5 if index == 1 and change == 'controls' else 1
         solve_original = solve_calibration
 
-        def solve_at_reference(manifest_path: Path, output_dir: Path, *, options: SolveOptions
+        def solve_at_reference(manifest_path: Path, output_dir: Path, *, options: FasterCapSolveOptions
                                ) -> CalibrationSolveResult:
             return solve_original(manifest_path, output_dir, options=replace(
                 options, gmres_tolerance=options.gmres_tolerance * options_scale))
@@ -749,7 +753,7 @@ def test_cross_revision_fit_predicts_circuit_coupling(tmp_path: Path, targeted_t
 def test_coefficient_update_preserves_field_solve(tmp_path: Path, targeted_technology: TechInfo,
                                                  pattern_data: Dict[str, Any]):
     matrices, technologies, scenes = [], [], []
-    options = SolveOptions(jobs=1, threads_per_job=1, mesh_refinement=0.18, gmres_tolerance=1e-6,
+    options = FasterCapSolveOptions(jobs=1, threads_per_job=1, mesh_refinement=0.18, gmres_tolerance=1e-6,
                            mesh_max_area_um2=2.0, solver_timeout_seconds=120)
     specification = tmp_path / 'patterns.pb.json'
     specification.write_text(json.dumps(pattern_data), encoding='utf-8')
@@ -766,7 +770,7 @@ def test_coefficient_update_preserves_field_solve(tmp_path: Path, targeted_techn
         collection = read_message(solved.collection_path, CalibrationCollection())
         assert solved.successful_cases == 2, [(case.case_id, list(case.diagnostics))
                                               for case in collection.cases if case.status != case.COLLECTED]
-        matrices.append([case.measured_matrix for case in collection.cases])
+        matrices.append([case.evaluations[0].measured_matrix for case in collection.cases])
     assert technologies[0].resolved_technology_sha256 != technologies[1].resolved_technology_sha256
     assert technologies[0].physical_stack_sha256 == technologies[1].physical_stack_sha256
     assert scenes[0] == scenes[1]
