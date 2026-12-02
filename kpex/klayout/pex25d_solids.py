@@ -44,6 +44,7 @@ import klayout.db as kdb
 from ..log import warning
 from ..pex25d.electrical import conductor_body, ground_body
 from ..pex25d.protobuf import pex25d_dielectric_pb2
+from ..pex25d.resolver import conformal_wrap_problem
 from ..plugin_api.v1.pex25d_scene_exporter import ExportError
 from ..plugin_api.v1.pex25d_scene_solids import ScenePrism, SceneSolid, SceneSolids, SolidKind
 from ..plugin_api.v1.pex25d_scene_tools import GroundGeometryError
@@ -222,12 +223,9 @@ class _SceneSolidsBuilder:
             wrapped = self.dielectrics.get(film.wraps)
             if wrapped is None:
                 return film.wraps, beside, over
-            if wrapped.kind == kinds.DIELECTRIC_KIND_SIMPLE:
-                # A band has neither sides nor a field, so PEX25D 1.0 defines no
-                # growth on it: https://github.com/iic-jku/kpex/issues/659
-                raise ExportError(f"Conformal dielectric '{film.name}' wraps the simple "
-                                  f"dielectric '{wrapped.name}', on which PEX25D defines "
-                                  f"no conformal growth")
+            problem = conformal_wrap_problem(film.name, wrapped)
+            if problem is not None:
+                raise ExportError(problem)
             if wrapped.kind != kinds.DIELECTRIC_KIND_CONFORMAL:
                 raise ExportError(f"Dielectric '{wrapped.name}' has no supported kind "
                                   f"({wrapped.kind})")

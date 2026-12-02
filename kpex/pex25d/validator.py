@@ -98,7 +98,9 @@ class Validator:
         # too broken to resolve still gets the checks that do not need one.
         # A caller that has resolved the file already passes the scene in, so
         # that neither the work nor the diagnostics happen twice.
-        if scene is None:
+        if scene is not None:
+            self.check_conformal_wrapping(pex25d_file.dielectrics)
+        else:
             try:
                 # Not strict: the geometric tier below is the same code the
                 # resolver would delegate to, and would report everything twice.
@@ -133,6 +135,7 @@ class Validator:
         self.check_units(scene)
         self.check_scene_layers(scene)
         self.check_scene_profiles(scene)
+        self.check_conformal_wrapping(scene.dielectrics)
         self.check_scene_references(scene)
         self.check_scene_order(scene)
         self.check_depth_ties(scene)
@@ -360,6 +363,18 @@ class Validator:
                               f"{'METAL' if metal else 'VIA'} but carries a "
                               f"{arm.split('_')[0].upper()} resistance",
                               source=layer)
+
+    def check_conformal_wrapping(self, dielectrics: Iterable[Any]):
+        from .resolver import conformal_wrap_problem
+
+        by_name = {item.name: item for item in dielectrics}
+        kinds = pex25d_dielectric_pb2()
+        for dielectric in by_name.values():
+            if dielectric.kind != kinds.DIELECTRIC_KIND_CONFORMAL:
+                continue
+            problem = conformal_wrap_problem(dielectric.name, by_name.get(dielectric.wraps))
+            if problem is not None:
+                self.diagnose('PEX25D-E0218', problem, source=dielectric)
 
     def check_scene_profiles(self, scene: Any):
         """The rules the resolver applies to the ground plane and the conformal films."""
