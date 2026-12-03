@@ -254,6 +254,15 @@ def assert_dspf_is_the_spice_netlist(dspf_path: str, spice_path: str, cell_name:
     def subcircuit(path: str) -> SpiceSubcircuit:
         return next(s for s in SpiceReader().read(path).subcircuits if s.name.casefold() == cell_name.casefold())
 
+    def device_key(name: str) -> str:
+        # NOTE: DSPF writes the names escaped (e.g. X\$1 of X$1)
+        return name.replace('\\', '').casefold()
+
+    # NOTE: the devices are the elements of the instance section, also the resistors without model
+    #       (e.g. R$1 of a metal resistor, #689), the other elements are the parasitics
+    with open(dspf_path, encoding='utf-8') as f:
+        device_keys = {device_key(tokens[0]) for tokens in read_dspf(f.read()).instances}
+
     spice, dspf = subcircuit(spice_path), subcircuit(dspf_path)
     assert len(spice.ports) == len(dspf.ports), (spice.ports, dspf.ports)
 
@@ -266,12 +275,14 @@ def assert_dspf_is_the_spice_netlist(dspf_path: str, spice_path: str, cell_name:
     for spice_port, dspf_port in zip(spice.ports, dspf.ports):
         map_node(spice_port, dspf_port)
 
-    dspf_elements = {e.name: e for e in dspf.elements}
+    dspf_elements = {e.name: e for e in dspf.elements if device_key(e.name) not in device_keys}
+    dspf_devices = {device_key(e.name): e for e in dspf.elements if device_key(e.name) in device_keys}
     spice_devices: List[SpiceElement] = []
     for element in spice.elements:
-        if element.kind not in ('C', 'R'):
+        if device_key(element.name) in device_keys:
             spice_devices.append(element)
             continue
+        assert element.kind in ('C', 'R'), f"the DSPF netlist has no instance {element.name}"
         other = dspf_elements.pop(element.name, None)
         assert other is not None, f"the DSPF netlist has no {element.name}"
         # NOTE: the SPICE netlist has the values with 6 significant digits
@@ -286,13 +297,13 @@ def assert_dspf_is_the_spice_netlist(dspf_path: str, spice_path: str, cell_name:
             ties.add(frozenset(element.nodes))
             del dspf_elements[name]
 
-    # NOTE: the devices by their names, which DSPF writes escaped (e.g. X\$1 of X$1)
-    dspf_devices = {name.replace('\\', '').casefold(): element for name, element in dspf_elements.items()}
+    assert dspf_elements == {}, f"the DSPF netlist has {sorted(dspf_elements)} in addition"
     assert len(spice_devices) == len(dspf_devices), (spice_devices, sorted(dspf_devices))
     used_ties: Set[FrozenSet[str]] = set()
     for device in spice_devices:
-        other = dspf_devices[device.name.replace('\\', '').casefold()]
-        assert (device.model, device.parameters) == (other.model, other.parameters), (device, other)
+        other = dspf_devices[device_key(device.name)]
+        assert (device.model, device.value, device.parameters) == (other.model, other.value, other.parameters), \
+            (device, other)
         for spice_node, instance_pin in zip(device.nodes, other.nodes, strict=True):
             node = node_map.get(spice_node, None)
             if node is None:  # NOTE: a node of only this terminal

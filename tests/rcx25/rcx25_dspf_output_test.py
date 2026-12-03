@@ -112,6 +112,19 @@ def test_dspf_of_standard_cell_ihp_sg13g2():
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
+def test_dspf_of_metal_resistors_ihp_sg13g2():
+    # NOTE: the metal resistors (res_metal1 to res_topmetal2) are resistors without model (#689, #697):
+    #       their instances have the value of the SPICE netlist, no model of their LVS device class
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=False)
+    dspf, _, _ = assert_dspf_is_consistent(extraction, 'test_patterns', 'res_lvsres_metal1_to_topmetal2.gds.gz')
+    assert len(dspf.instances) == 7
+    for name, *nodes, value in dspf.instances:
+        assert name[0] == 'R' and nodes == [f"{name}:A", f"{name}:B"], (name, nodes)
+        assert float(value) > 0, (name, value)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
 def test_dspf_of_net_of_two_labels_ihp_sg13g2():
     # NOTE: each label of the net is a port (#211 §11), so the net has two pins
     extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)

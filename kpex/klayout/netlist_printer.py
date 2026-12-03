@@ -144,58 +144,41 @@ class NetlistPrinter(kdb.NetlistSpiceWriterDelegate):
             super().write_device(device)
         else:
             mapping = self.device_models.mapping_by_lvs_device_class_name[dc.name]
-            match mapping.element:
-                case device_models_pb2.DeviceModelMapping.ELEMENT_UNSPECIFIED:
-                    self.write_modeled_device(device, mapping)
-                case device_models_pb2.DeviceModelMapping.ELEMENT_WITHOUT_MODEL:
-                    self.write_device_without_model(device, mapping)
-                case _:
-                    raise NotImplementedError(f"Netlist export: unsupported element {mapping.element} "
-                                              f"of the device model mapping of {dc.name}")
-
-    def write_device_without_model(self,
-                                   device: kdb.Device,
-                                   device_model_mapping: device_models_pb2.DeviceModelMapping):
-        """
-        e.g. R$1 a b 0.0055, see DeviceModelMapping.ELEMENT_WITHOUT_MODEL
-        """
-        dc = device.device_class()
-        items = [f"{device_model_mapping.spice_prefix}{self.format_name(device.expanded_name())}"]
-        items += [self.net_to_string(device.net_for_terminal(dc.terminal_id(t)))
-                  for t in device_model_mapping.terminal_names]
-        items.append(f"{device.parameter(device_model_mapping.value_lvs_parameter_name):.12g}")
-        self.emit_line(' '.join(items))
-
-    def write_modeled_device(self,
-                             device: kdb.Device,
-                             device_model_mapping: device_models_pb2.DeviceModelMapping):
-        dc = device.device_class()
-        self.emit_line(modeled_device_line(
-            device_models=self.device_models,
-            device_model_mapping=device_model_mapping,
-            device=device,
-            device_name=self.format_name(device.expanded_name()),
-            terminal_node=lambda t: self.net_to_string(device.net_for_terminal(dc.terminal_id(t))),
-            model_name=self.format_name(device_model_mapping.model_name or dc.name)
-        ))
+            self.emit_line(mapped_device_line(
+                device_models=self.device_models,
+                device_model_mapping=mapping,
+                device=device,
+                device_name=self.format_name(device.expanded_name()),
+                terminal_node=lambda t: self.net_to_string(device.net_for_terminal(dc.terminal_id(t))),
+                model_name=self.format_name(mapping.model_name or dc.name)
+            ))
 
 
-def modeled_device_line(device_models: DeviceModels,
-                        device_model_mapping: device_models_pb2.DeviceModelMapping,
-                        device: kdb.Device,
-                        device_name: str,
-                        terminal_node: Callable[[str], str],
-                        model_name: str) -> str:
+def mapped_device_line(device_models: DeviceModels,
+                       device_model_mapping: device_models_pb2.DeviceModelMapping,
+                       device: kdb.Device,
+                       device_name: str,
+                       terminal_node: Callable[[str], str],
+                       model_name: str) -> str:
     """
-    The SPICE line of a device of the LVS netlist, as its model mapping has it
+    The SPICE line of a device of the LVS netlist, as its model mapping has it,
+    e.g. XM1 d g s b sg13_lv_nmos w=1e-06 l=7.2e-07,
+    or R$1 a b 0.0055 of an element without model (see DeviceModelMapping.ELEMENT_WITHOUT_MODEL)
 
-    :param device_name: as written, without the SPICE prefix of the model
+    :param device_name: as written, without the SPICE prefix of the mapping
     :param terminal_node: the node of each LVS terminal, by its name, as written
-    :param model_name: as written
+    :param model_name: as written, of a mapping with a model
     """
     items = [f"{device_model_mapping.spice_prefix}{device_name}"]
     items += [terminal_node(t) for t in device_model_mapping.terminal_names]
-    items.append(model_name)
-    for name, value in device_models.model_parameter_values(device_model_mapping, device).items():
-        items.append(f"{name}={value:.12g}")
+    match device_model_mapping.element:
+        case device_models_pb2.DeviceModelMapping.ELEMENT_UNSPECIFIED:
+            items.append(model_name)
+            for name, value in device_models.model_parameter_values(device_model_mapping, device).items():
+                items.append(f"{name}={value:.12g}")
+        case device_models_pb2.DeviceModelMapping.ELEMENT_WITHOUT_MODEL:
+            items.append(f"{device.parameter(device_model_mapping.value_lvs_parameter_name):.12g}")
+        case element:
+            raise NotImplementedError(f"Netlist export: unsupported element {element} "
+                                      f"of the device model mapping of {device.device_class().name}")
     return ' '.join(items)
