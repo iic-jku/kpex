@@ -136,15 +136,16 @@ def test_shared_evaluation_boundaries_match_independent_circuit(tmp_path: Path, 
     from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation
     from tests.common.capacitance_evaluation import evaluation
 
-    values = [evaluation(), evaluation(Derivation.FIELD_ENERGY)]
-    selected = select_evaluation(values, Derivation.FIELD_ENERGY)
+    values = [evaluation(), evaluation(Derivation.FIELD_ENERGY), evaluation(Derivation.DISCRETE_REACTION)]
     netlist = tmp_path / 'reference.spice'
     # The independent network includes the grounded substrate and exterior.
     # Its A/B mutual term is 2 fF; grounding must keep both diagonal contributions.
     netlist.write_text('.subckt dut A B\nCab A B 2f\nCas A 0 1f\nCbs B 0 3f\n'
                        'Cae A 0 1f\nCbe B 0 1f\n.ends\n', encoding='utf-8')
     frequencies, actual = simulator(str(netlist), 'dut', ['A', 'B'], (3, 10), str(tmp_path))
-    expected = (1j * math.tau * frequencies)[:, None, None] * charge_rows(selected.measured_matrix)
     # The 1e-20 S absolute allowance covers simulator print precision well below
     # the smallest response here (several 1e-14 S at the low-frequency end).
-    np.testing.assert_allclose(actual, expected, rtol=5e-6, atol=1e-20)
+    for method in (Derivation.FIELD_ENERGY, Derivation.DISCRETE_REACTION):
+        selected = select_evaluation(values, method)
+        expected = (1j * math.tau * frequencies)[:, None, None] * charge_rows(selected.measured_matrix)
+        np.testing.assert_allclose(actual, expected, rtol=5e-6, atol=1e-20)
