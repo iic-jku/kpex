@@ -119,3 +119,48 @@ def test_saved_solver_identity_retains_selected_provider(monkeypatch, selector: 
     assert identity.name == 'example-plugin:example'
     assert identity.version == '1'
     assert identity.executable_path == '/selected/binary'
+
+
+@pytest.mark.parametrize('defect', ['missing', 'duplicate', 'import', 'not-message', 'wrong-name'])
+def test_protobuf_provider_failures_are_explicit(monkeypatch, defect: str):
+    from google.protobuf.wrappers_pb2 import StringValue
+    from kpex.plugin.protobuf_registry import register_protobuf_message
+    name = 'example.Controls'
+    entry = EntryPoint(name, broken=defect == 'import')
+    if defect == 'not-message':
+        monkeypatch.setattr(entry, 'load', lambda: object)
+    elif defect == 'wrong-name':
+        monkeypatch.setattr(entry, 'load', lambda: StringValue)
+    registrations = [] if defect == 'missing' else [entry, entry] if defect == 'duplicate' else [entry]
+    monkeypatch.setattr('kpex.plugin.protobuf_registry.metadata.entry_points', lambda **kw: registrations)
+    with pytest.raises(ValueError, match='example.Controls'):
+        register_protobuf_message(name)
+
+
+def test_protobuf_registration_loads_only_requested_message(monkeypatch):
+    from google.protobuf.wrappers_pb2 import StringValue
+    from kpex.plugin.protobuf_registry import register_protobuf_message
+    requested = []
+    def discover(**selection):
+        requested.append(selection)
+        return [SimpleNamespace(value='google.protobuf.wrappers_pb2:StringValue', load=lambda: StringValue)]
+    monkeypatch.setattr('kpex.plugin.protobuf_registry.metadata.entry_points', discover)
+    register_protobuf_message(StringValue.DESCRIPTOR.full_name)
+    assert requested == [{'group': 'kpex.protobuf_messages.v1', 'name': 'google.protobuf.StringValue'}]
+
+
+
+def test_protobuf_provider_must_register_the_shared_descriptor_pool(monkeypatch):
+    from google.protobuf.descriptor_pb2 import FileDescriptorProto
+    from google.protobuf.descriptor_pool import DescriptorPool
+    from google.protobuf.message_factory import GetMessageClass
+    from kpex.plugin.protobuf_registry import register_protobuf_message
+    source = FileDescriptorProto(name='private_provider.proto', package='private_provider', syntax='proto3')
+    source.message_type.add(name='Controls')
+    pool = DescriptorPool()
+    pool.Add(source)
+    message_type = GetMessageClass(pool.FindMessageTypeByName('private_provider.Controls'))
+    entry = SimpleNamespace(value='private_provider:Controls', load=lambda: message_type)
+    monkeypatch.setattr('kpex.plugin.protobuf_registry.metadata.entry_points', lambda **kw: [entry])
+    with pytest.raises(ValueError, match='did not register'):
+        register_protobuf_message('private_provider.Controls')

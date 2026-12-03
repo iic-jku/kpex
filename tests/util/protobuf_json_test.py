@@ -53,3 +53,20 @@ def test_any_payload_is_strictly_schema_checked(mutation: str):
     text = json.dumps(data).replace('"FRACTION"', '10.0000000000000000001')
     with pytest.raises(ParseError):
         parse_protobuf_json(text, Any())
+
+
+def test_schema_loader_is_only_called_for_typed_any_fields():
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
+    calls = []
+    def resolve(name: str):
+        calls.append(name)
+        raise ValueError('schema provider unavailable')
+    with pytest.raises(ValueError, match='schema provider unavailable'):
+        parse_protobuf_json('{"options":{"solverControls":{"@type":"type.googleapis.com/not.installed.Controls"}}}',
+                            CalibrationRunManifest(), message_type_resolver=resolve)
+    assert calls == ['not.installed.Controls']
+    calls.clear()
+    with pytest.raises(ParseError):
+        parse_protobuf_json('{"invented":{"@type":"type.googleapis.com/not.installed.Controls"}}',
+                            CalibrationRunManifest(), message_type_resolver=resolve)
+    assert calls == []
