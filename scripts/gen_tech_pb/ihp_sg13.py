@@ -834,9 +834,18 @@ class TechBuilder:
             add_device_model_mapping(dmi, "schottky_nbl1", "X",   ["E", "B", "C"],              multiplier)
             add_device_model_mapping(dmi, "isolbox",       "X",   ["S", "I", "Bn"],             isolbox)
 
+        # NOTE: the metal resistors (lvsres, a marker <metal>/29 over a piece of a wire) split a net for LVS,
+        #       e.g. the leads of an inductor. They need no model: a resistor of their resistance R (e.g. R1 a b 0.0055),
+        #       which the LVS deck extracts as sheet resistance × L / W (res_extraction.lvs, RSH_RES_*,
+        #       the sheet resistances of build_process_parasitics_info)
+        metal_resistors = ['res_metal1', 'res_metal2', 'res_metal3', 'res_metal4', 'res_topmetal1']
+        if self.is_g2:  # sg13cmos5l has neither Metal5 nor TopMetal2
+            metal_resistors += ['res_metal5', 'res_topmetal2']
+        for lvs_device_class_name in metal_resistors:
+            add_element_without_model_mapping(dmi, lvs_device_class_name, "R", ["A", "B"], "R")
+
         # NOTE: no device model mapping (yet), a netlist with these devices is an error:
-        #       - idiodevdd_2kv, idiodevdd_4kv, idiodevss_2kv, idiodevss_4kv,
-        #         res_metal1..5, res_topmetal1..2: no ngspice models
+        #       - idiodevdd_2kv, idiodevdd_4kv, idiodevss_2kv, idiodevss_4kv: no ngspice models
 
         # NOTE: the subcircuits of the VACASK models (libs.tech/vacask, which VACASK's sg13g2tovc.py and
         #       sg13cmos5ltovc.py convert from the ngspice models) that declare the multiplier m,
