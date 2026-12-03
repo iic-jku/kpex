@@ -35,6 +35,7 @@ from typing import Any, List, Optional, Tuple
 from ..calibration.artifacts import artifact_path, sha256_file
 from ..calibration.execution_options import SolveOptions
 from ..calibration.validation import CalibrationError, validate_number
+from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
 from ..calibration.run_artifacts import output_for_role
 from ..util.number_range import DELAUNAY_B_MAX, RELATIVE_ERROR
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationSolveOptions, CalibrationRunCase
@@ -119,7 +120,7 @@ def solver_identity(executable: str) -> SolverIdentity:
         raise CalibrationError(f"Calibration requires FasterCap {supported}; '{path}' reported {version or 'unknown'}")
     if sha256_file(path) != before:
         raise CalibrationError('FasterCap executable changed during version detection')
-    return SolverIdentity(name='fastercap', version=str(version), executable_path=str(path),
+    return SolverIdentity(name=FASTERCAP_BACKEND_NAME, version=str(version), executable_path=str(path),
                           executable_sha256=before, operating_system=platform.system(),
                           architecture=platform.machine(), operating_system_release=platform.release())
 

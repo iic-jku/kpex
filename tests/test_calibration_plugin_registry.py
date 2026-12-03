@@ -30,6 +30,11 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from google.protobuf.any_pb2 import Any
+from google.protobuf.json_format import MessageToJson
+from google.protobuf.message import Message
+
+from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationControls, CalibrationStatistics
 
 from kpex.calibration.backend import calibration_backend
 from kpex.calibration.validation import CalibrationError
@@ -121,6 +126,32 @@ def test_saved_solver_identity_retains_selected_provider(monkeypatch, selector: 
     assert identity.executable_path == '/selected/binary'
 
 
+@pytest.mark.parametrize('message', [CalibrationControls(mesh_max_area_um2=4), CalibrationStatistics(input_panels=7)])
+def test_builtin_payload_resolution_defers_schemas_and_avoids_native_imports(message: Message):
+    # A fresh interpreter is essential: other tests may already have registered
+    # the generated descriptors and would hide eager or missing schema loading.
+    payload = Any()
+    payload.Pack(message)
+    source = f"""
+import sys
+from google.protobuf.any_pb2 import Any
+from google.protobuf import symbol_database
+from kpex.plugin.protobuf_registry import register_protobuf_message
+from kpex.util.protobuf_json import parse_protobuf_json
+assert not any(name.startswith('kpex_protobuf') for name in sys.modules)
+parsed = parse_protobuf_json({MessageToJson(payload)!r}, Any(),
+                             message_type_resolver=register_protobuf_message)
+message_type = symbol_database.Default().GetSymbol({message.DESCRIPTOR.full_name!r})
+restored = message_type()
+assert parsed.Unpack(restored)
+assert restored.SerializeToString(deterministic=True) == {message.SerializeToString(deterministic=True)!r}
+assert not any(name.startswith(('klayout', 'gmsh', 'kpex.klayout', 'kpex.fastercap'))
+               for name in sys.modules)
+"""
+    result = subprocess.run([sys.executable, '-c', source], capture_output=True, text=True, encoding='utf-8')
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.mark.parametrize('defect', ['missing', 'duplicate', 'import', 'not-message', 'wrong-name'])
 def test_protobuf_provider_failures_are_explicit(monkeypatch, defect: str):
     from google.protobuf.wrappers_pb2 import StringValue
@@ -137,7 +168,7 @@ def test_protobuf_provider_failures_are_explicit(monkeypatch, defect: str):
         register_protobuf_message(name)
 
 
-def test_protobuf_registration_loads_only_requested_message(monkeypatch):
+def test_protobuf_registration_selects_only_requested_plugin_provider(monkeypatch):
     from google.protobuf.wrappers_pb2 import StringValue
     from kpex.plugin.protobuf_registry import register_protobuf_message
     requested = []

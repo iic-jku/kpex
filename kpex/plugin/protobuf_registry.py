@@ -33,16 +33,19 @@ from ..plugin_api.v1.protobuf import PROTOBUF_MESSAGE_ENTRY_POINT_GROUP
 
 
 def register_protobuf_message(full_name: str):
-    """Import only the class registered for this protobuf full name.
+    """Register a requested payload schema without importing native backends.
 
-    Entry points refer to generated Message classes, not backend factories.
+    Built-in schemas load on resolution, with names derived from their classes.
+    Plugin entry points refer to generated Message classes, not backend factories.
     Reading saved evidence therefore requires neither a mesher nor a solver.
     Unknown names, duplicate providers and mismatched descriptors are errors.
     """
-    if full_name in ('kpex.fastercap.CalibrationControls', 'kpex.fastercap.CalibrationStatistics'):
-        from kpex_protobuf.kpex.fastercap import calibration_pb2
-        message_type = getattr(calibration_pb2, full_name.rsplit('.', 1)[-1])
-    else:
+    from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationControls, CalibrationStatistics
+
+    builtin_types = {message_type.DESCRIPTOR.full_name: message_type
+                     for message_type in (CalibrationControls, CalibrationStatistics)}
+    message_type = builtin_types.get(full_name)
+    if message_type is None:
         registrations = list(metadata.entry_points(group=PROTOBUF_MESSAGE_ENTRY_POINT_GROUP, name=full_name))
         if len(registrations) != 1:
             raise ValueError(f'Protobuf message {full_name!r} needs exactly one installed schema provider; '

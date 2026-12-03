@@ -34,6 +34,7 @@ from .patterns import validate_patterns, _decimal_quantity
 from .qualification import _validated_study
 from .validation import CalibrationError, validate_identifier, validate_number
 from ..pdk_config import PDK
+from ..plugin.calibration_registry import FASTERCAP_BACKEND_SELECTORS
 from ..pex25d.writer import format_exact
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowRun
 from kpex_protobuf.kpex.calibration.patterns_pb2 import (PatternSetSpecification, PARALLEL_PLATES,
@@ -163,7 +164,7 @@ def preparations(specification: CalibrationWorkflowSpecification) -> Tuple[Dict[
 
 
 def _solve_arguments(specification: CalibrationWorkflowSpecification, run: CalibrationWorkflowRun) -> str:
-    if specification.solver in ('fastercap', 'kpex:fastercap'):
+    if specification.solver in FASTERCAP_BACKEND_SELECTORS:
         from ..fastercap.calibration_makefile import solve_arguments
         return ' '.join(solve_arguments(run.options)) + ' $(SOLVER_EXECUTABLE_ARGUMENT)'
     return (f'--solver-options options/{run.id}.pb.json --jobs {run.options.jobs} '
@@ -175,7 +176,7 @@ def render_makefile(specification: CalibrationWorkflowSpecification) -> str:
     patterns, selected = preparations(specification)
     names = [run.id for run in specification.runs]
     input_files = ' '.join(f'--input patterns/{name}.pb.json' for name in patterns)
-    plugin_options = specification.solver not in ('fastercap', 'kpex:fastercap')
+    plugin_options = specification.solver not in FASTERCAP_BACKEND_SELECTORS
     if plugin_options:
         input_files += ' ' + ' '.join(f'--input options/{name}.pb.json' for name in names)
     command = fit_command(specification.fit)
@@ -273,7 +274,7 @@ def generate_makefile(specification_path: Path, output: Path) -> Tuple[Path, ...
              write_message(output / 'study.pb.json', study_template(specification))]
     paths.extend(write_message(output / 'patterns' / f'{name}.pb.json', pattern)
                  for name, pattern in patterns.items())
-    if specification.solver not in ('fastercap', 'kpex:fastercap'):
+    if specification.solver not in FASTERCAP_BACKEND_SELECTORS:
         from google.protobuf.descriptor_pool import Default
         from google.protobuf.message_factory import GetMessageClass
         (output / 'options').mkdir()

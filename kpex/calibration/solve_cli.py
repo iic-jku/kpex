@@ -33,6 +33,7 @@ from rich_argparse import RichHelpFormatter
 from ..env import EnvVar
 from ..log import error, info
 from ..pex25d.diagnostics import ExitCode
+from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
 from ..util.argparse_helpers import (add_log_level_argument,
                                      non_negative_square_micrometers, positive_number, relative_error)
 from .validation import CalibrationError
@@ -47,8 +48,8 @@ def add_execution_subparsers(commands: argparse._SubParsersAction):
     solve.add_argument('--manifest', required=True, type=Path, metavar='FILE',
                        help='Input CalibrationManifest from calibrate prepare (protobuf JSON)')
     execution = solve.add_argument_group('Execution controls')
-    execution.add_argument('--solver', default='fastercap',
-                           help='Installed backend name or distribution:name (default: fastercap)')
+    execution.add_argument('--solver', default=FASTERCAP_BACKEND_NAME,
+                           help='Installed backend name or distribution:name (default: %(default)s)')
     execution.add_argument('--solver-exe', metavar='PATH', help='Selected solver executable name or path')
     execution.add_argument('--solver-options', type=Path, metavar='FILE',
                            help='Selected backend controls as protobuf JSON; cannot be combined with numerical flags')
@@ -113,9 +114,9 @@ def run_execution_command(args: argparse.Namespace):
                 raise CalibrationError('--solver-exe and --fastercap-exe cannot be combined')
             if args.solver_options and any(value is not None for value in numerical):
                 raise CalibrationError('--solver-options cannot be combined with numerical flags')
-            if backend.solver_name() != 'fastercap' and (args.fastercap_exe or any(value is not None for value in numerical)):
+            if backend.solver_name() != FASTERCAP_BACKEND_NAME and (args.fastercap_exe or any(value is not None for value in numerical)):
                 raise CalibrationError('FasterCap numerical flags and --fastercap-exe require the fastercap backend')
-            if args.solver_options or backend.solver_name() != 'fastercap':
+            if args.solver_options or backend.solver_name() != FASTERCAP_BACKEND_NAME:
                 from .artifacts import read_message
                 from google.protobuf.message_factory import GetMessageClass
                 from google.protobuf.descriptor_pool import Default
@@ -139,7 +140,7 @@ def run_execution_command(args: argparse.Namespace):
                                        mesh_max_area_um2=0 if args.mesh_max_area_um2 is None else args.mesh_max_area_um2,
                                        mesh_min_angle_deg=30 if args.mesh_min_angle_deg is None else args.mesh_min_angle_deg)
             executable = args.solver_exe
-            if backend.solver_name() == 'fastercap':
+            if backend.solver_name() == FASTERCAP_BACKEND_NAME:
                 executable = executable or args.fastercap_exe or os.environ.get(EnvVar.FASTERCAP_EXE,
                                                                                EnvVar.FASTERCAP_EXE.default_value)
             result = solve_calibration(args.manifest, args.out_dir, executable=executable, options=options, solver_name=args.solver)
