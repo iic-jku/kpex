@@ -230,6 +230,11 @@ jobs:
       run: |
         for plugin in gmsh palace elmer kqcircuits; do
           git clone --depth 1 "https://github.com/iic-jku/kpex-plugin-$plugin.git" "plugins/kpex-plugin-$plugin"
+          if [ "$plugin" = palace ]; then
+            # Matching backend API until Palace 0.4.0 is merged and released.
+            git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 18afbe8f0f96692fbae758e7c601c43fdc184ef6
+            git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
+          fi
         done
 
     - name: Configure Ubuntu package downloads
@@ -265,6 +270,23 @@ jobs:
       run: >
         poetry run coverage run --data-file=${{ env.COVERAGE_DATA_PATH }}
         -m pytest plugins/kpex-plugin-${{ matrix.plugin }}
+        --alluredir ${{ env.ALLURE_RESULTS_PATH }}
+        --color no
+        -rA
+
+    - name: Install ngspice for calibration result checks
+      if: matrix.plugin == 'palace'
+      timeout-minutes: 5
+      run: sudo apt-get install --yes ngspice
+
+    - name: Check core CLI and Makefiles with Palace backend
+      if: matrix.plugin == 'palace'
+      run: >
+        poetry run coverage run --append --data-file=${{ env.COVERAGE_DATA_PATH }}
+        -m pytest tests/test_calibration_plugin_registry.py
+        tests/calibration/plugin_cli_test.py
+        tests/calibration/makefile_workflow_test.py::test_plugin_workflow_writes_typed_options_without_running_solver
+        tests/calibration/palace_simulation_test.py::test_palace_units_and_grounding_match_independent_circuit
         --alluredir ${{ env.ALLURE_RESULTS_PATH }}
         --color no
         -rA
