@@ -1,0 +1,33 @@
+--- generated/pex25d.sif
++++ diagnostic/unsymmetrized-three-terminal.sif
+@@ -8,7 +8,7 @@
+   Constraint Modes Analysis = True
+ End
+ Simulation
+-  Max Output Level = 6
++  Max Output Level = 10
+   Coordinate System = "Cartesian 3D"
+   Simulation Type = "Steady State"
+   Steady State Max Iterations = 1
+@@ -26,10 +26,11 @@
+   Procedure = "StatElecSolveVec" "StatElecSolver"
+   Variable = Potential
+   Calculate Capacitance Matrix = True
++  Constraint Modes Matrix Symmetric = False
+   Calculate Electric Field = True
+   Calculate Elemental Fields = True
+   Average Within Materials = False
+-  Capacitance Matrix Filename = pex25d/capacitance.dat
++  Capacitance Matrix Filename = pex25d/unsymmetrized-three-terminal.dat
+   Nonlinear System Max Iterations = 1
+   Nonlinear System Consistent Norm = True
+   $pn=2
+@@ -245,7 +246,7 @@
+ End
+ Boundary Condition 1
+   Target Boundaries(1) = $ excitation_0_boundary
+-  Potential = 0.0
++  Capacitance Body = 3
+ End
+ Boundary Condition 2
+   Target Boundaries(1) = $ excitation_1_boundary
