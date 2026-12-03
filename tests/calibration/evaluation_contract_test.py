@@ -143,7 +143,7 @@ def test_refinement_refit_selects_primary_derivation_not_first_matching_pair():
 def test_refinement_rejects_changed_physical_boundary_or_derivation(monkeypatch: pytest.MonkeyPatch, change: str):
     from pathlib import Path
     from google.protobuf.any_pb2 import Any
-    from kpex.calibration.backend import RefinementControls
+    from kpex.plugin_api.v1.calibration import RefinementControls
     from kpex.calibration.qualification import _refinement
     from kpex.calibration.qualification_evidence import QualificationMeasurement, QualificationRun
     from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest, CalibrationCase
@@ -173,7 +173,7 @@ def test_refinement_rejects_changed_physical_boundary_or_derivation(monkeypatch:
     backend = SimpleNamespace(
         refinement_controls=lambda item, axis: RefinementControls(
             10.0 ** (-int(item.run.run_sha256)), CalibrationSolveOptions(), item.scene, True),
-        refinement_statistics=lambda record: Any(), requires_unchanged_inputs=lambda axis: False,
+        refinement_statistics=lambda record: Any(), refinement_inputs=lambda measurement, axis: (),
         refinement_diagnostics=lambda axis, levels: [])
     monkeypatch.setattr('kpex.calibration.qualification.calibration_backend', lambda name: backend)
     result = _refinement(CalibrationRefinementStudy(axis=Axis.LINEAR_SOLVER_TOLERANCE,

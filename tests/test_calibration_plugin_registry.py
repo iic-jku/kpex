@@ -1,0 +1,121 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""Discovery isolates unavailable plugins and defers all heavy imports."""
+
+from dataclasses import dataclass
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from kpex.calibration.backend import calibration_backend
+from kpex.calibration.validation import CalibrationError
+from kpex.plugin.calibration_registry import CalibrationBackendRegistry
+from kpex.plugin_api.v1.calibration import CalibrationBackend
+
+
+@dataclass
+class EntryPoint:
+    name: str
+    broken: bool = False
+    value: str = 'example:create_backend'
+    dist = SimpleNamespace(name='example-plugin', metadata={'Version': '1'})
+
+    def load(self):
+        if self.broken:
+            raise ImportError('optional native library absent')
+        # Supply every method; tests below exercise discovery, not numerical work.
+        backend = SimpleNamespace(**{name: lambda *a, **k: None for name, value in vars(CalibrationBackend).items()
+                                   if not name.startswith('_') and (callable(value) or isinstance(value, classmethod))})
+        return lambda: backend
+
+
+def test_discovery_does_not_import_backends():
+    source = """
+import sys
+from kpex.plugin.calibration_registry import CalibrationBackendRegistry
+assert any(info.name == 'fastercap' for info in CalibrationBackendRegistry().plugins)
+assert not any(name.startswith(('klayout', 'kpex_protobuf', 'gmsh')) for name in sys.modules)
+"""
+    result = subprocess.run([sys.executable, '-c', source], capture_output=True, text=True, encoding='utf-8')
+    assert result.returncode == 0, result.stderr
+
+
+def test_unavailable_plugin_does_not_break_builtin(monkeypatch):
+    monkeypatch.setattr('kpex.plugin.registry.metadata.entry_points', lambda **kw: [EntryPoint('broken', True)])
+    assert calibration_backend('fastercap').solver_name() == 'fastercap'
+    with pytest.raises(CalibrationError, match='example-plugin:broken.*optional native library absent'):
+        calibration_backend('broken')
+
+
+def test_selected_plugin_and_qualified_collision(monkeypatch):
+    monkeypatch.setattr('kpex.plugin.registry.metadata.entry_points', lambda **kw: [EntryPoint('fastercap')])
+    assert calibration_backend('fastercap').solver_name() == 'fastercap'
+    assert calibration_backend('example-plugin:fastercap').solver_name() is None
+
+
+def test_missing_methods_rejected_before_use(monkeypatch):
+    entry = EntryPoint('incomplete')
+    monkeypatch.setattr(entry, 'load', lambda: lambda: SimpleNamespace(collect_result=lambda: None))
+    monkeypatch.setattr('kpex.plugin.registry.metadata.entry_points', lambda **kw: [entry])
+    with pytest.raises(CalibrationError, match='lacks methods:.*prepare_case'):
+        calibration_backend('incomplete')
+
+
+def test_missing_plugin_names_available_choices(monkeypatch):
+    monkeypatch.setattr('kpex.plugin.registry.metadata.entry_points', lambda **kw: [])
+    with pytest.raises(CalibrationError, match='Available calibration backends: kpex:fastercap'):
+        calibration_backend('palace')
+
+
+def test_backend_call_failure_names_provider_and_operation(monkeypatch):
+    entry = EntryPoint('fails')
+    original = entry.load
+    def load():
+        backend = original()()
+        def fail():
+            raise ValueError('bad native options')
+        backend.default_options = fail
+        return lambda: backend
+    monkeypatch.setattr(entry, 'load', load)
+    monkeypatch.setattr('kpex.plugin.registry.metadata.entry_points', lambda **kw: [entry])
+    with pytest.raises(CalibrationError, match='example-plugin:fails.*default_options.*bad native options') as exc:
+        calibration_backend('fails').default_options()
+    assert isinstance(exc.value.__cause__, ValueError)
+
+
+@pytest.mark.parametrize('selector', ['example', 'example-plugin:example'])
+def test_saved_solver_identity_retains_selected_provider(monkeypatch, selector: str):
+    from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
+    entry = EntryPoint('example')
+    backend = entry.load()()
+    backend.solver_identity = lambda executable: SolverIdentity(name='example', version='1', executable_path=executable)
+    monkeypatch.setattr(entry, 'load', lambda: lambda: backend)
+    monkeypatch.setattr('kpex.plugin.registry.metadata.entry_points', lambda **kw: [entry])
+    identity = calibration_backend(selector).solver_identity('/selected/binary')
+    assert identity.name == 'example-plugin:example'
+    assert identity.version == '1'
+    assert identity.executable_path == '/selected/binary'

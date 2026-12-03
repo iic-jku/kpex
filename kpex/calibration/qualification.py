@@ -232,8 +232,7 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
                 or technology.physical_stack_sha256 != target_tech.physical_stack_sha256
                 or measurement.run.manifest.solver != target.run.manifest.solver):
             result.diagnostics.append(f'{name}: physical geometry, measurement or solver identity changed')
-        if (backend.requires_unchanged_inputs(spec.axis)
-                and measurement.solver_inputs != target.solver_inputs):
+        if backend.refinement_inputs(measurement, spec.axis) != backend.refinement_inputs(target, spec.axis):
             result.diagnostics.append(f'{name}: solver input files changed in the {Axis.Name(spec.axis)} study')
         if (record.primary_derivation != target.record.primary_derivation
                 or {item.derivation for item in record.evaluations} != {item.derivation for item in target.record.evaluations}):

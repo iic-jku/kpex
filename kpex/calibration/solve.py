@@ -37,7 +37,8 @@ from .artifacts import (artifact_path, copy_artifact, read_message, sha256_file,
                         verify_artifacts, write_message)
 from .validation import CalibrationError
 from .execution_options import SolveOptions
-from .backend import CalibrationBackend, calibration_backend
+from .backend import calibration_backend
+from ..plugin_api.v1.calibration import CalibrationBackend
 from ..common.solver_runner import run_solver, SolverExecutionError, SolverTimeoutError, SolverCancelledError
 from .run_artifacts import capture_outputs, validate_output_specifications, artifact_reference as reference
 from .prepared_input import PreparedInput, read_preparation, validated_scenes
