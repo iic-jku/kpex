@@ -59,6 +59,7 @@ packages = [
 include = [
     { path = "examples/calibration/length/workflow.pb.json", format = "sdist" },
     { path = "examples/calibration/length/README.md", format = "sdist" },
+    { path = "examples/calibration/sky130-overlap/**/*", format = "sdist" },
     "kpex",
     "pdk/**/*",
     # NOTE: build-backend (backend-path) is needed to build a wheel from the sdist
