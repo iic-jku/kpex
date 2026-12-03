@@ -143,6 +143,10 @@ jobs:
               # Same sources as the Palace tests in ci-cd.yml.
               git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 18afbe8f0f96692fbae758e7c601c43fdc184ef6
               git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
+            elif [ "$plugin" = kqcircuits ]; then
+              # Same sources as the KQCircuits tests in ci-cd.yml.
+              git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 0dd492881c15602b4488226c153ecc3cc7220f96
+              git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
             fi
           done
 
