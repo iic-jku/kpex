@@ -61,6 +61,7 @@ METAL4_PIN:   GDSPair = (50, 2)
 METAL5:       GDSPair = (67, 0)
 METAL5_PIN:   GDSPair = (67, 2)
 MIM:          GDSPair = (36, 0)
+PWELLBLOCK:   GDSPair = (46, 21)
 VMIM:         GDSPair = (129, 0)
 TOPMETAL1:    GDSPair = (126, 0)
 TOPMETAL1_PIN: GDSPair = (126, 2)
@@ -1194,6 +1195,32 @@ def res_lvsres_metal1_to_topmetal2() -> Pattern:
     return res_lvsres_wires('res_lvsres_metal1_to_topmetal2', LVSRES_WIRES)
 
 
+def res_lvsres_metal5_x3_mim_rfcmim() -> Pattern:
+    """
+    Three Metal5 wires of 4 µm width with a metal resistor (res_metal5) of 1 µm length (see res_lvsres_wires),
+    each resistor entirely in another of the layers that the deck splits Metal5 into for PEX
+    (the one of res_lvsres_metal1_to_topmetal2 is in metal5_n_cap):
+
+    - MIM: under a MIM of 4 µm x 6 µm across the wire (metal5_cap)
+    - RFCAP: under that MIM within a PWellBlock of 7 µm x 8 µm around it, an RF MIM area (metal5_rfcap)
+    - FEED: within such an area, beside its MIM of 1.5 µm x 6 µm (metal5_rfcap_feed)
+
+    The MIMs have no TopMetal1 over them, so they are no capacitors
+    """
+    labels = ('MIM', 'RFCAP', 'FEED')
+    p = res_lvsres_wires('res_lvsres_metal5_x3_mim_rfcmim',
+                         [(METAL5, METAL5_PIN, label, 4000, 1000) for label in labels])
+    for index, label in enumerate(labels):
+        y = index * 10000
+        if label in ('MIM', 'RFCAP'):
+            p.box(MIM, 3000, y - 1000, 7000, y + 5000)
+        else:
+            p.box(MIM, 2000, y - 1000, 3500, y + 5000)
+        if label in ('RFCAP', 'FEED'):
+            p.box(PWELLBLOCK, 1500, y - 2000, 8500, y + 6000)
+    return p
+
+
 def inductor2_x2_markers_touching() -> Pattern:
     """
     Two inductors (inductor2 pcells of the PDK, 1 turn), whose markers touch
@@ -1569,6 +1596,7 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'cap_svaricap_nwell_guard_ring_digisub': cap_svaricap_nwell_guard_ring_digisub,
     'res_rppd_x2_one_marker': res_rppd_x2_one_marker,
     'res_lvsres_metal1_to_topmetal2': res_lvsres_metal1_to_topmetal2,
+    'res_lvsres_metal5_x3_mim_rfcmim': res_lvsres_metal5_x3_mim_rfcmim,
     'inductor2_x2_markers_touching': inductor2_x2_markers_touching,
     'cap_rfcmim_w7u_l7u_over_m4_wire': cap_rfcmim_w7u_l7u_over_m4_wire,
     'cap_rfcmim_w7u_l7u_metal5_routes_in_cells': cap_rfcmim_w7u_l7u_metal5_routes_in_cells,
