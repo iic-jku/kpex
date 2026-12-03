@@ -40,6 +40,10 @@ enum CapacitanceDerivation {
     DERIVATION_UNSPECIFIED = 0;
     SURFACE_CHARGE = 10; // Directed Q_i / V_j, without symmetrization.
     FIELD_ENERGY = 20; // Bilinear field-energy calculation, symmetric by construction.
+    // Directed conductor charge from reactions of the assembled discrete equations,
+    // without enforced symmetry. This is not an independent surface-field integral.
+    // Example: Elmer constraint-mode fluxes (ElmerSolver Manual, constraint modes).
+    DISCRETE_REACTION = 30;
 }
 
 message CapacitanceEvaluation {

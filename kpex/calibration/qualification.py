@@ -100,7 +100,10 @@ def _diagnose(matrix: Matrix, tolerance: CalibrationQualificationTolerance,
         boundary_conditions=matrix.boundary_conditions,
     )
     match derivation:
-        case Derivation.SURFACE_CHARGE:
+        case Derivation.SURFACE_CHARGE | Derivation.DISCRETE_REACTION:
+            # Unsymmetrized reactions retain directed values. Their reciprocity
+            # primarily checks the discrete equations and linear solve; independent
+            # surface-charge evidence is required separately below.
             result.reciprocity_assessment = CalibrationMatrixDiagnostics.DIRECTED_ENTRIES
             result.maximum_reciprocity_error_f = float(asymmetry.max())
         case Derivation.FIELD_ENERGY:
@@ -120,7 +123,8 @@ def _diagnose(matrix: Matrix, tolerance: CalibrationQualificationTolerance,
             if i != j and values[i, j] > bounds[i, j]:
                 result.violations.append(f'Positive off-diagonal for {name} / {other}')
             if j > i and asymmetry[i, j] > max(bounds[i, j], bounds[j, i]):
-                label = 'Reciprocity defect' if derivation == Derivation.SURFACE_CHARGE else 'Asymmetric field-energy matrix'
+                label = ('Asymmetric field-energy matrix' if derivation == Derivation.FIELD_ENERGY
+                         else 'Reciprocity defect')
                 result.violations.append(f'{label} for {name} / {other}')
     if eigenvalue < -energy_budget:
         result.violations.append('Negative energy beyond the entry-wise perturbation budget')
@@ -144,20 +148,23 @@ def _physical(measurement: QualificationMeasurement, tolerance: CalibrationQuali
                                for matrix in (evaluation.native_matrix, evaluation.measured_matrix))
         errors = [violation for report in diagnostics for violation in report.violations]
         methods = {value.derivation: value for value in record.evaluations}
-        if Derivation.FIELD_ENERGY in methods:
+        for derivation, name in ((Derivation.FIELD_ENERGY, 'Field-energy'),
+                                 (Derivation.DISCRETE_REACTION, 'Discrete-reaction')):
+            if derivation not in methods:
+                continue
             if Derivation.SURFACE_CHARGE not in methods:
-                errors.append('Field-energy qualification requires independent surface-charge evidence')
+                errors.append(f'{name} qualification requires independent surface-charge evidence')
             else:
-                energy = methods[Derivation.FIELD_ENERGY].native_matrix
+                derived = methods[derivation].native_matrix
                 charge = methods[Derivation.SURFACE_CHARGE].native_matrix
-                indices = [list(charge.conductor_ids).index(name) for name in energy.conductor_ids]
+                indices = [list(charge.conductor_ids).index(conductor) for conductor in derived.conductor_ids]
                 charge_values = charge_rows(charge)[np.ix_(indices, indices)]
-                energy_values = charge_rows(energy)
-                budgets = np.maximum(tolerance.absolute_floor_f, tolerance.relative_tolerance * np.abs(energy_values))
+                derived_values = charge_rows(derived)
+                budgets = np.maximum(tolerance.absolute_floor_f, tolerance.relative_tolerance * np.abs(derived_values))
                 with np.errstate(over='ignore', invalid='ignore'):
-                    difference = np.abs(charge_values - energy_values)
+                    difference = np.abs(charge_values - derived_values)
                 if not np.isfinite(difference).all() or np.any(difference > budgets):
-                    errors.append('Field-energy and surface-charge capacitances disagree beyond the declared budget')
+                    errors.append(f'{name} and surface-charge capacitances disagree beyond the declared budget')
     except (CalibrationError, ValueError) as exc:
         return [], [str(exc)]
     errors.extend(item for item in record.diagnostics if item.casefold().startswith('error:'))

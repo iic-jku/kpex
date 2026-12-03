@@ -24,7 +24,6 @@
 
 """Installed Palace backend: real serial execution and independent circuit checks."""
 
-from dataclasses import replace
 import json
 import math
 from pathlib import Path
@@ -34,7 +33,7 @@ from typing import Any, Callable, Dict
 import numpy as np
 import pytest
 
-from kpex.calibration.artifacts import read_message, write_message, sha256_file
+from kpex.calibration.artifacts import read_message
 from kpex.calibration.collect import collect_calibration
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
@@ -100,42 +99,9 @@ def test_palace_units_and_grounding_match_independent_circuit(tmp_path: Path, si
 @pytest.mark.skipif(shutil.which('palace') is None, reason='Palace is not installed')
 def test_palace_refinement_study_retains_all_axes(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict[str, Any]):
     options_module = pytest.importorskip('klayout_pex_plugins.palace.options')
-    from kpex.calibration.qualification import qualify_study
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import (
-        CalibrationQualificationStudy, CalibrationQualificationReport, CalibrationRefinementAxis as Axis)
-    # Seven tiny serial solves share the final reference across three axes.
-    # This proves the real qualification path, not physical accuracy of a coarse mesh.
-    # Invalid settings and artifact permutations remain cheap unit tests.
-    study = CalibrationQualificationStudy(schema_version=1)
-    study.tolerance.absolute_floor_f = 1e-17
-    study.tolerance.relative_tolerance = 0.03
-    pattern_data['patterns'] = pattern_data['patterns'][:1]
-    defaults = options_module.PalaceSolveOptions(mesh_scale=0.5)
-    runs = [('reference', '2', defaults),
-            ('linear-coarse', '2', replace(defaults, linear_solver_tolerance=1e-4)),
-            ('linear-medium', '2', replace(defaults, linear_solver_tolerance=1e-6)),
-            ('mesh-coarse', '2', replace(defaults, mesh_scale=1.5)),
-            ('mesh-medium', '2', replace(defaults, mesh_scale=1.0)),
-            ('domain-small', '1', defaults), ('domain-medium', '1.5', defaults)]
-    preparations = {}
-    for name, margin, options in runs:
-        if margin not in preparations:
-            pattern_data['domain_margin_um'] = margin
-            path = tmp_path / f'patterns-{margin}.pb.json'
-            path.write_text(json.dumps(pattern_data), encoding='utf-8')
-            preparations[margin] = prepare_calibration(tech_info, read_patterns(path), tmp_path / f'prepared-{margin}')
-        result = solve_calibration(preparations[margin].manifest_path, tmp_path / name,
-                                   solver_name='palace', options=options)
-        assert result.successful_cases == 1, read_message(result.collection_path, CalibrationCollection())
-        item = study.collections.add(id=name)
-        item.collection.path = result.collection_path.relative_to(tmp_path).as_posix()
-        item.collection.sha256 = sha256_file(result.collection_path)
-    case = study.cases.add(case_id='plates', reference_collection_id='reference')
-    for axis, prefix in ((Axis.LINEAR_SOLVER_TOLERANCE, 'linear'), (Axis.INITIAL_MESH_SIZE, 'mesh')):
-        case.refinements.add(axis=axis, collection_ids=[f'{prefix}-coarse', f'{prefix}-medium', 'reference'])
-    case.refinements.add(axis=Axis.DOMAIN_MARGIN, collection_ids=['domain-small', 'domain-medium', 'reference'])
-    result = qualify_study(write_message(tmp_path / 'study.pb.json', study), tmp_path / 'qualified')
-    report = read_message(result.report_path, CalibrationQualificationReport())
+    from tests.common.fem_calibration import fem_refinement_study
+    report = fem_refinement_study(tmp_path, tech_info, pattern_data, 'palace',
+                                  options_module.PalaceSolveOptions(mesh_scale=0.5))
     actual = report.cases[0]
     assert actual.primary_derivation == Derivation.FIELD_ENERGY
     assert {item.derivation for item in actual.reference_diagnostics} == {Derivation.FIELD_ENERGY, Derivation.SURFACE_CHARGE}
