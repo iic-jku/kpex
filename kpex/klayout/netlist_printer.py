@@ -149,10 +149,32 @@ class NetlistPrinter(kdb.NetlistSpiceWriterDelegate):
                              device: kdb.Device,
                              device_model_mapping: device_models_pb2.DeviceModelMapping):
         dc = device.device_class()
-        items = [f"{device_model_mapping.spice_prefix}{self.format_name(device.expanded_name())}"]
-        items += [self.net_to_string(device.net_for_terminal(dc.terminal_id(t)))
-                  for t in device_model_mapping.terminal_names]
-        items.append(self.format_name(device_model_mapping.model_name or dc.name))
-        for name, value in self.device_models.model_parameter_values(device_model_mapping, device).items():
-            items.append(f"{name}={value:.12g}")
-        self.emit_line(' '.join(items))
+        self.emit_line(modeled_device_line(
+            device_models=self.device_models,
+            device_model_mapping=device_model_mapping,
+            device=device,
+            device_name=self.format_name(device.expanded_name()),
+            terminal_node=lambda t: self.net_to_string(device.net_for_terminal(dc.terminal_id(t))),
+            model_name=self.format_name(device_model_mapping.model_name or dc.name)
+        ))
+
+
+def modeled_device_line(device_models: DeviceModels,
+                        device_model_mapping: device_models_pb2.DeviceModelMapping,
+                        device: kdb.Device,
+                        device_name: str,
+                        terminal_node: Callable[[str], str],
+                        model_name: str) -> str:
+    """
+    The SPICE line of a device of the LVS netlist, as its model mapping has it
+
+    :param device_name: as written, without the SPICE prefix of the model
+    :param terminal_node: the node of each LVS terminal, by its name, as written
+    :param model_name: as written
+    """
+    items = [f"{device_model_mapping.spice_prefix}{device_name}"]
+    items += [terminal_node(t) for t in device_model_mapping.terminal_names]
+    items.append(model_name)
+    for name, value in device_models.model_parameter_values(device_model_mapping, device).items():
+        items.append(f"{name}={value:.12g}")
+    return ' '.join(items)

@@ -32,6 +32,7 @@ class NetlistFormat(StrEnum):
     """
     SPICE = 'spice'
     VACASK = 'vacask'  # an include file of the VACASK simulator (https://codeberg.org/arpadbuermen/VACASK)
+    DSPF = 'dspf'  # Detailed Standard Parasitic Format, a SPICE subcircuit with its nets (see dspf_writer.py)
 
     @property
     def file_extension(self) -> str:
@@ -40,3 +41,5 @@ class NetlistFormat(StrEnum):
                 return '.spice'
             case NetlistFormat.VACASK:
                 return '.inc'  # NOTE: as the include files of the VACASK views of PDKs
+            case NetlistFormat.DSPF:
+                return '.dspf'
