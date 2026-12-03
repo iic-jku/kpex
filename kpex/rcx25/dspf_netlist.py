@@ -37,7 +37,7 @@ import klayout.db as kdb
 from .capacitance_distributor import NodeSite
 from .extraction_results import DeviceTerminalKey, ExtractionResults, ExtractionSummary, NetworkNodeNames
 from ..device_models import DeviceModels
-from ..klayout.netlist_printer import modeled_device_line
+from ..klayout.netlist_printer import mapped_device_line
 from ..klayout import parasitic_device_classes
 from ..netlist.dspf_writer import (
     DSPFElement,
@@ -158,7 +158,7 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
                                       DeviceTerminalKey(device.id(), terminal_id), None))
             pin_by_terminal[terminal_name] = pin
             instance_pins_by_node[net.expanded_name()].append(pin)
-        instance_lines.append(modeled_device_line(
+        instance_lines.append(mapped_device_line(
             device_models=device_models,
             device_model_mapping=mapping,
             device=device,
