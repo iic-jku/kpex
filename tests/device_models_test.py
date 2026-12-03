@@ -29,7 +29,7 @@ import klayout.db as kdb
 
 from kpex.device_models import DeviceModelError, DeviceModels, rectangle_sides
 from kpex.netlist.spice_netlist import SpiceElement
-from tests.common.device_model_mappings import MIM, MOM, NMOS, NPN, RPPD, device_models
+from tests.common.device_model_mappings import MIM, MOM, NMOS, NPN, RPPD, W_L, device_models
 
 
 def netlist() -> kdb.Netlist:
@@ -115,6 +115,57 @@ class Test(unittest.TestCase):
                          "  - rppd: parameter 'w': no LVS parameter 'X' (parameters are R, L, W, A, P)\n"
                          "  - rppd: parameter 'l': no side of the rectangle",
                          str(ctx.exception))
+
+    def test_elements_without_model_pass(self):
+        # A resistor (e.g. an IHP metal resistor) and a capacitor of their values,
+        # with a prefix in either case, as SPICE reads it
+        nl = netlist()
+        nl.circuit_by_name('TOP').create_device(nl.device_class_by_name('cap_cmim'), 'C1')
+        rppd = {'lvs_device_class_name': 'rppd', 'element': 'ELEMENT_WITHOUT_MODEL', 'spice_prefix': 'R',
+                'terminal_names': ['A', 'B'], 'value_lvs_parameter_name': 'R'}
+        cap_cmim = {**rppd, 'lvs_device_class_name': 'cap_cmim', 'spice_prefix': 'c', 'value_lvs_parameter_name': 'C'}
+        device_models(NMOS, rppd, cap_cmim).check_mappings(nl)
+
+    def test_invalid_elements_without_model_are_reported(self):
+        # NOTE: each would write a line that SPICE reads otherwise, or leave out what the mapping gives:
+        #       a prefix whose element needs a model, a model or parameters an element without model doesn't take,
+        #       a value of no LVS parameter, and a third terminal (of a resistor with bulk), which every other
+        #       mapping may have, but a resistor of SPICE doesn't
+        nl = netlist()
+        res_with_bulk = kdb.DeviceClassResistorWithBulk()
+        res_with_bulk.name = 'res_bulk'
+        nl.add(res_with_bulk)
+        nl.circuit_by_name('TOP').create_device(res_with_bulk, 'R3')
+        rppd = {'lvs_device_class_name': 'rppd', 'element': 'ELEMENT_WITHOUT_MODEL', 'spice_prefix': 'X',
+                'model_name': 'rppd', 'terminal_names': ['A', 'B'], 'parameters': W_L,
+                'value_lvs_parameter_name': 'X'}
+        res_bulk = {'lvs_device_class_name': 'res_bulk', 'element': 'ELEMENT_WITHOUT_MODEL', 'spice_prefix': 'R',
+                    'terminal_names': ['A', 'B', 'W']}
+        with self.assertRaises(DeviceModelError) as ctx:
+            device_models(NMOS, rppd, res_bulk).check_mappings(nl)
+        self.assertEqual("The device model mappings of the tech info are missing or invalid "
+                         "for these LVS device classes:\n"
+                         "  - rppd: SPICE prefix 'X' of an element without model (prefixes are C, L, R)\n"
+                         "  - rppd: model 'rppd' of an element without model\n"
+                         "  - rppd: parameters of an element without model, which takes its value only: w, l\n"
+                         "  - rppd: value: no LVS parameter 'X' (parameters are R, L, W, A, P)\n"
+                         "  - res_bulk: 3 terminals of an element without model, which has 2\n"
+                         "  - res_bulk: no value LVS parameter of an element without model",
+                         str(ctx.exception))
+
+    def test_value_of_an_instance_of_a_model_is_reported(self):
+        # NOTE: the instance of a model takes its parameters, the value would silently be left out
+        with self.assertRaises(DeviceModelError) as ctx:
+            device_models(NMOS, {**RPPD, 'value_lvs_parameter_name': 'R'}).check_mappings(netlist())
+        self.assertIn("  - rppd: value LVS parameter 'R', which only an element without model takes",
+                      str(ctx.exception))
+
+    def test_unknown_element_is_reported(self):
+        # NOTE: e.g. of a newer tech info, which the JSON parser keeps as a number
+        with self.assertRaises(DeviceModelError) as ctx:
+            device_models(NMOS, {**RPPD, 'element': 2}).check_mappings(netlist())
+        self.assertIn("  - rppd: unknown element 2 (elements are ELEMENT_UNSPECIFIED, ELEMENT_WITHOUT_MODEL)",
+                      str(ctx.exception))
 
     def test_rectangle_sides(self):
         self.assertEqual((2.0, 1.0), rectangle_sides(area=2.0, perimeter=6.0))

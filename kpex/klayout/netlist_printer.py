@@ -143,7 +143,28 @@ class NetlistPrinter(kdb.NetlistSpiceWriterDelegate):
             # KLayout writes custom classes as X instances instead of dropping them.
             super().write_device(device)
         else:
-            self.write_modeled_device(device, self.device_models.mapping_by_lvs_device_class_name[dc.name])
+            mapping = self.device_models.mapping_by_lvs_device_class_name[dc.name]
+            match mapping.element:
+                case device_models_pb2.DeviceModelMapping.ELEMENT_UNSPECIFIED:
+                    self.write_modeled_device(device, mapping)
+                case device_models_pb2.DeviceModelMapping.ELEMENT_WITHOUT_MODEL:
+                    self.write_device_without_model(device, mapping)
+                case _:
+                    raise NotImplementedError(f"Netlist export: unsupported element {mapping.element} "
+                                              f"of the device model mapping of {dc.name}")
+
+    def write_device_without_model(self,
+                                   device: kdb.Device,
+                                   device_model_mapping: device_models_pb2.DeviceModelMapping):
+        """
+        e.g. R$1 a b 0.0055, see DeviceModelMapping.ELEMENT_WITHOUT_MODEL
+        """
+        dc = device.device_class()
+        items = [f"{device_model_mapping.spice_prefix}{self.format_name(device.expanded_name())}"]
+        items += [self.net_to_string(device.net_for_terminal(dc.terminal_id(t)))
+                  for t in device_model_mapping.terminal_names]
+        items.append(f"{device.parameter(device_model_mapping.value_lvs_parameter_name):.12g}")
+        self.emit_line(' '.join(items))
 
     def write_modeled_device(self,
                              device: kdb.Device,
