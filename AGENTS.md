@@ -115,6 +115,15 @@
 - Prefer enums and named, typed constants for variant dispatch. Do not replace them with
   string literals from protobuf `WhichOneof`; keep field-name reflection at the
   serialization and validation boundaries.
+- Derive protobuf type identities from generated message classes and their descriptors.
+  Do not hard-code fully qualified message names or reconstruct class names from strings.
+  Keep string-based type URLs and plugin metadata at the serialization and registration
+  boundaries, where they are resolved and validated against the generated types
+- Define shared selectors and protocol identifiers once as immutable, typed named constants
+  or enums. Derive qualified forms from those definitions and reuse them in registration,
+  defaults and dispatch. Keep identifier definitions lightweight; do not import a backend
+  or native dependency merely to obtain its name. Where schema loading must remain lazy,
+  import generated classes inside the resolver and verify import isolation in a fresh process
 - Dispatch intended to cover all supported variants must fail explicitly for an unhandled
   case, using `NotImplementedError` with the operation and offending value where appropriate.
   Name intentionally skipped variants explicitly. Invalid external input gets the domain

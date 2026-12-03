@@ -25,7 +25,7 @@
 """Lazy registration of calibration backends, including built-in FasterCap."""
 
 from functools import wraps
-from typing import Any, TYPE_CHECKING
+from typing import Any, Final, Tuple, TYPE_CHECKING
 
 from ..calibration.validation import CalibrationError
 from .registry import PluginRegistry
@@ -36,6 +36,10 @@ if TYPE_CHECKING:
 
 
 CALIBRATION_BACKEND_ENTRY_POINT_GROUP = 'kpex.calibration_backends.v1'
+FASTERCAP_BACKEND_NAME: Final[str] = 'fastercap'
+FASTERCAP_BACKEND_SELECTORS: Final[Tuple[str, ...]] = (
+    FASTERCAP_BACKEND_NAME, f'kpex:{FASTERCAP_BACKEND_NAME}',
+)
 
 
 def _fastercap() -> 'CalibrationBackend':
@@ -52,7 +56,7 @@ class CalibrationBackendRegistry(PluginRegistry):
     unavailable = CalibrationError
 
     def __init__(self):
-        super().__init__(builtins={'fastercap': _fastercap})
+        super().__init__(builtins={FASTERCAP_BACKEND_NAME: _fastercap})
 
     def load(self, selector: str) -> 'CalibrationBackend':
         plugin = super().load(selector)

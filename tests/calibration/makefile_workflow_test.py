@@ -493,10 +493,15 @@ def test_plugin_workflow_writes_typed_options_without_running_solver(tmp_path: P
         assert f'--input options/{run.id}.pb.json' in content
 
 
-def test_qualified_builtin_selector_generates_workflow(tmp_path: Path):
+@pytest.mark.parametrize('selector', ['fastercap', 'kpex:fastercap'])
+def test_builtin_selectors_generate_fastercap_workflow(tmp_path: Path, selector: str):
     specification = read_message(EXAMPLE / 'workflow.pb.json', CalibrationWorkflowSpecification())
-    specification.solver = 'kpex:fastercap'
+    specification.solver = selector
     path = write_message(tmp_path / 'workflow.pb.json', specification)
     files = generate_makefile(path, tmp_path / 'generated')
     assert tmp_path / 'generated/Makefile' in files
-    assert '$(SOLVER_EXECUTABLE_ARGUMENT)' in (tmp_path / 'generated/Makefile').read_text(encoding='utf-8').split('--solver kpex:fastercap', 1)[1]
+    content = (tmp_path / 'generated/Makefile').read_text(encoding='utf-8')
+    assert '$(SOLVER_EXECUTABLE_ARGUMENT)' in content.split(f'--solver {selector}', 1)[1]
+    assert '--fastercap-' in content
+    assert '--solver-options' not in content
+    assert not (tmp_path / 'generated/options').exists()

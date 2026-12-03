@@ -39,6 +39,7 @@ from .validation import CalibrationError
 from .execution_options import SolveOptions
 from .backend import calibration_backend
 from ..plugin_api.v1.calibration import CalibrationBackend
+from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
 from ..common.solver_runner import run_solver, SolverExecutionError, SolverTimeoutError, SolverCancelledError
 from .run_artifacts import capture_outputs, validate_output_specifications, artifact_reference as reference
 from .prepared_input import PreparedInput, read_preparation, validated_scenes
@@ -124,7 +125,7 @@ def _execute(case: CalibrationRunCase, manifest: CalibrationRunManifest, output:
 
 
 def solve_calibration(prepared_path: Path, output_dir: Path, *, executable: Optional[str] = None,
-                      options: Optional[SolveOptions] = None, solver_name: str = 'fastercap',
+                      options: Optional[SolveOptions] = None, solver_name: str = FASTERCAP_BACKEND_NAME,
                       cancel_event: Optional[threading.Event] = None) -> CalibrationSolveResult:
     """Run and collect raw results. Existing outputs are never reused or overwritten."""
     from .collect import collect_calibration

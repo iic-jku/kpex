@@ -33,6 +33,7 @@ from google.protobuf.message import DecodeError
 from packaging.version import InvalidVersion, Version
 
 from ..plugin_api.v1.calibration import RefinementControls
+from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
 from ..calibration.validation import CalibrationError
 from ..tool_version_constraints import Tool, effective_version_range
 from .fastercap_error import FasterCapError
@@ -128,7 +129,7 @@ def _statistics(log: Path) -> CalibrationStatistics:
 class FasterCapCalibrationBackend:
     @classmethod
     def solver_name(cls) -> str:
-        return 'fastercap'
+        return FASTERCAP_BACKEND_NAME
 
     def default_executable(self) -> str:
         return 'FasterCap'
