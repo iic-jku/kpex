@@ -38,12 +38,16 @@ from typing import *
 import klayout.db as kdb
 
 from ihp_sg13g2 import (
+    LVSRES_WIRES,
     METAL3,
     METAL3_PIN,
     METAL4,
     METAL4_PIN,
+    METAL5,
+    TOPMETAL2,
     label_terminals_from_left,
     mom_cap,
+    res_lvsres_wires,
     wire_across,
 )
 from pattern_builder import Pattern, main
@@ -73,9 +77,21 @@ def cap_cmomi_w8u9_l3u36_m2_m4_m45() -> Pattern:
     return p
 
 
+#
+# Device patterns
+#
+
+def res_lvsres_metal1_to_topmetal1() -> Pattern:
+    # the metal resistors res_metal1 to res_topmetal1 (see res_lvsres_wires) of the wires of ihp-sg13g2,
+    # but Metal5 and TopMetal2, which this PDK doesn't have
+    return res_lvsres_wires('res_lvsres_metal1_to_topmetal1',
+                            [wire for wire in LVSRES_WIRES if wire[0] not in (METAL5, TOPMETAL2)])
+
+
 PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'cap_cmomf_w5u_l5u_m2_m3_m4_wire': cap_cmomf_w5u_l5u_m2_m3_m4_wire,
     'cap_cmomi_w8u9_l3u36_m2_m4_m45': cap_cmomi_w8u9_l3u36_m2_m4_m45,
+    'res_lvsres_metal1_to_topmetal1': res_lvsres_metal1_to_topmetal1,
 }
 
 

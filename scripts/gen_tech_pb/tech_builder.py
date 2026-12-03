@@ -471,6 +471,22 @@ def add_device_model_mapping(dmi: DeviceModelsInfo,
                                   parameters=parameters)
 
 
+def add_element_without_model_mapping(dmi: DeviceModelsInfo,
+                                      lvs_device_class_name: str,
+                                      spice_prefix: str,
+                                      terminal_names: List[str],
+                                      value_lvs_parameter_name: str):
+    """
+    A device written as a SPICE element without model, of the value of an LVS parameter,
+    e.g. R1 a b 0.0055 of a resistor (see DeviceModelMapping.ELEMENT_WITHOUT_MODEL)
+    """
+    dmi.device_model_mappings.add(lvs_device_class_name=lvs_device_class_name,
+                                  element=DeviceModelMapping.ELEMENT_WITHOUT_MODEL,
+                                  spice_prefix=spice_prefix,
+                                  terminal_names=terminal_names,
+                                  value_lvs_parameter_name=value_lvs_parameter_name)
+
+
 def add_device_layers(tech: Technology,
                       lvs_device_class_patterns: Iterable[str],
                       gds_pairs: Iterable[GDSPair]):

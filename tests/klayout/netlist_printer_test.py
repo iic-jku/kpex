@@ -80,6 +80,17 @@ DANTENNA = device_model_mapping(lvs_device_class_name='dantenna',
                                                                          'side': 'SIDE_SHORT'}}])
 
 
+# as the IHP metal resistors (lvsres): a resistor without model, of the resistance LVS extracts
+RES_TOPMETAL2 = device_model_mapping(lvs_device_class_name='res_topmetal2',
+                                     element='ELEMENT_WITHOUT_MODEL',
+                                     spice_prefix='R',
+                                     terminal_names=['A', 'B'],
+                                     value_lvs_parameter_name='R')
+
+# of 2 µm x 4 µm of IHP TopMetal2 (0.011 Ω/square), in Ω
+METAL_RESISTANCE = 0.0055
+
+
 def empty_netlist() -> kdb.Netlist:
     netlist = kdb.Netlist()
     circuit = kdb.Circuit()
@@ -138,6 +149,27 @@ def lvs_netlist() -> kdb.Netlist:
     d.set_parameter('W', 1.0)
     d.set_parameter('L', 0.72)
 
+    return netlist
+
+
+def metal_resistor_netlist() -> kdb.Netlist:
+    """
+    An LVS netlist with a metal resistor res_topmetal2 of 2 µm x 4 µm between the pins a and b,
+    as the IHP LVS deck extracts it (R in Ω, L and W in µm)
+    """
+    netlist = empty_netlist()
+    circuit = netlist.circuit_by_name('TOP')
+    res = kdb.DeviceClassResistor()
+    res.name = 'res_topmetal2'
+    netlist.add(res)
+    r = circuit.create_device(res, 'R1')
+    for terminal, name in (('A', 'a'), ('B', 'b')):
+        net = circuit.create_net(name)
+        r.connect_terminal(terminal, net)
+        circuit.connect_pin(circuit.create_pin(name).id(), net)
+    r.set_parameter('R', METAL_RESISTANCE)
+    r.set_parameter('L', 2.0)
+    r.set_parameter('W', 4.0)
     return netlist
 
 
@@ -202,6 +234,11 @@ class Test(unittest.TestCase):
                          "for these LVS device classes:\n"
                          "  - rfnmos (1 devices): no mapping",
                          str(ctx.exception))
+
+    def test_device_without_model_is_written_with_its_value_only(self):
+        # Not as KLayout writes it, R1 a b 0.0055 res_topmetal2 L=2U W=4U, with a model that no PDK has (#689)
+        self.assertEqual(['RR1 a b 0.0055'],
+                         self.device_lines(self.printer(RES_TOPMETAL2), metal_resistor_netlist()))
 
     def test_rectangle_sides_are_written_for_area_and_perimeter(self):
         netlist = empty_netlist()
@@ -381,3 +418,65 @@ def test_kept_mos_simulates_with_user_model_vacask(unmapped_mos_circuit: Path,
     result = read_ascii_raw(str(tmp_path / 'op1.raw'))
     assert -result['vd:flow(br)'][0].real == pytest.approx(expected_mos_current(gate_voltage), rel=1e-6, abs=3e-12)
     assert -result['vload:flow(br)'][0].real == pytest.approx(1 / 12.5, rel=1e-6)
+
+
+@pytest.fixture
+def metal_resistor_circuit(tmp_path: Path) -> Path:
+    path = tmp_path / 'metal_resistor.spice'
+    Test.printer(RES_TOPMETAL2).write(metal_resistor_netlist(), path)
+    return path
+
+
+@allure.parent_suite('Unit Tests')
+def test_device_without_model_is_a_vacask_resistor(metal_resistor_circuit: Path, tmp_path: Path):
+    # VACASK's own resistor device, rather than a model of the PDK, which has none (#689)
+    circuit, _ = convert_to_vacask(str(metal_resistor_circuit), str(tmp_path / 'metal_resistor.inc'), ())
+    lines = [line.strip() for line in Path(circuit).read_text(encoding='utf-8').splitlines()]
+    assert 'RR1 (a b) resistor r=0.0055' in lines
+
+
+# NOTE: 1 mV across the few mΩ, so that the current stays far from the limits of the simulators,
+#       which simulate the netlist as it is, without a model of the PDK
+METAL_RESISTOR_VOLTAGE = 1e-3
+
+
+@allure.parent_suite('Simulation Tests')
+@pytest.mark.slow
+@requires_ngspice
+def test_device_without_model_simulates_without_models_ngspice(metal_resistor_circuit: Path, tmp_path: Path):
+    deck = f'.include "{metal_resistor_circuit}"\nX1 a 0 TOP\nVa a 0 {METAL_RESISTOR_VOLTAGE}\n'
+    result = ngspice_operating_point(deck, ['i(va)'], str(tmp_path))
+    assert -result['i(va)'] == pytest.approx(METAL_RESISTOR_VOLTAGE / METAL_RESISTANCE, rel=1e-6, abs=0)
+
+
+@allure.parent_suite('Simulation Tests')
+@pytest.mark.slow
+@requires_xyce
+def test_device_without_model_simulates_without_models_xyce(metal_resistor_circuit: Path, tmp_path: Path):
+    deck = tmp_path / 'tb.cir'
+    deck.write_text('* metal resistor without model\n'
+                    f'.include "{metal_resistor_circuit}"\n'
+                    f'X1 a 0 TOP\nVa a 0 {METAL_RESISTOR_VOLTAGE}\n'
+                    f'.dc Va {METAL_RESISTOR_VOLTAGE} {METAL_RESISTOR_VOLTAGE} 1\n.print dc I(Va)\n.end\n',
+                    encoding='utf-8')
+    run_xyce(str(deck))
+    current, = read_prn(str(deck) + '.prn')['I(VA)']
+    assert -current == pytest.approx(METAL_RESISTOR_VOLTAGE / METAL_RESISTANCE, rel=1e-6, abs=0)
+
+
+@allure.parent_suite('Simulation Tests')
+@pytest.mark.slow
+@requires_vacask
+def test_device_without_model_simulates_without_models_vacask(metal_resistor_circuit: Path, tmp_path: Path):
+    circuit, options = convert_to_vacask(str(metal_resistor_circuit), str(tmp_path / 'metal_resistor.inc'), ())
+    deck = tmp_path / 'tb.sim'
+    deck.write_text('Metal resistor without model\n'
+                    f'include "{circuit}"\n'
+                    'x1 (a 0) TOP\nmodel supply vsource\n'
+                    f'va (a 0) supply dc={METAL_RESISTOR_VOLTAGE}\n'
+                    f'control\ninclude "{options}"\noptions rawfile="ascii"\n'
+                    'save default\nanalysis op1 op\nendc\n', encoding='utf-8')
+    run_vacask(str(deck))
+    result = read_ascii_raw(str(tmp_path / 'op1.raw'))
+    assert -result['va:flow(br)'][0].real == pytest.approx(METAL_RESISTOR_VOLTAGE / METAL_RESISTANCE,
+                                                           rel=1e-6, abs=0)
