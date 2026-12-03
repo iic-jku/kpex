@@ -38,7 +38,8 @@ from kpex.tech_info import TechInfo
 from tests.common.calibration_study import make_study, mock_solver
 
 from kpex.calibration.artifacts import read_message, sha256_file, write_message
-from kpex.calibration.backend import calibration_backend, RefinementControls
+from kpex.calibration.backend import calibration_backend
+from kpex.plugin_api.v1.calibration import RefinementControls
 from kpex.calibration.collect import collect_calibration
 from kpex.calibration.fit_evidence import read_verified_qualification
 from kpex.calibration.qualification import qualify_study, _refinement
@@ -167,7 +168,7 @@ def test_valid_message_of_wrong_type_is_rejected():
     payload.Pack(CalibrationControls())
     with pytest.raises(CalibrationError, match='CalibrationStatistics'):
         statistics_message(payload)
-    with pytest.raises(CalibrationError, match='Unsupported calibration solver'):
+    with pytest.raises(CalibrationError, match='No calibration backend'):
         calibration_backend('not-installed')
 
 
@@ -197,7 +198,7 @@ def test_shared_schemas_have_no_backend_dependency():
         assert all('fastercap' not in item.name for item in descriptor.dependencies)
         assert all('FasterCap' not in name for name in descriptor.message_types_by_name)
     assert set(Axis.keys()) == {'REFINEMENT_AXIS_UNSPECIFIED', 'LINEAR_SOLVER_TOLERANCE',
-                                'INITIAL_MESH_MAX_AREA', 'DOMAIN_MARGIN', 'ADAPTIVE_MESH_REFINEMENT'}
+                                'INITIAL_MESH_MAX_AREA', 'INITIAL_MESH_SIZE', 'DOMAIN_MARGIN', 'ADAPTIVE_MESH_REFINEMENT'}
 
 
 @pytest.mark.parametrize('select_substrate', [False, True])
@@ -224,8 +225,8 @@ def test_shared_qualification_accepts_backend_ordering_without_panels(
             payload.Pack(StringValue(value='independent mesh evidence'))
             return payload
 
-        def requires_unchanged_inputs(self, axis: int) -> bool:
-            return True
+        def refinement_inputs(self, measurement: QualificationMeasurement, axis: int):
+            return measurement.solver_inputs
 
         def refinement_diagnostics(self, axis: int, levels: Sequence[CalibrationRefinementLevel]) -> List[str]:
             assert [item.parameter_value for item in levels] == [1, 2, 3]

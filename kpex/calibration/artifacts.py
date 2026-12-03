@@ -39,8 +39,7 @@ from google.protobuf.message import Message
 
 from .validation import CalibrationError
 from ..util.protobuf_json import parse_protobuf_json
-# Register supported backend payload schemas for strict protobuf JSON parsing.
-from kpex_protobuf.kpex.fastercap import calibration_pb2 as _fastercap_schema
+from ..plugin.protobuf_registry import register_protobuf_message
 
 MessageType = TypeVar('MessageType', bound=Message)
 MAX_JSON_BYTES = 16 * 1024 * 1024
@@ -56,7 +55,7 @@ def read_message(path: Path, message: MessageType) -> MessageType:
             data = stream.read(MAX_JSON_BYTES + 1)
         if len(data) > MAX_JSON_BYTES:
             raise CalibrationError(f"Artifact '{path}' exceeds {MAX_JSON_BYTES} bytes")
-        return parse_protobuf_json(data.decode('utf-8'), message)
+        return parse_protobuf_json(data.decode('utf-8'), message, message_type_resolver=register_protobuf_message)
     except (OSError, UnicodeError, ValueError, ParseError, RecursionError) as exc:
         raise CalibrationError(f"Cannot read protobuf artifact '{path}': {exc}") from exc
 

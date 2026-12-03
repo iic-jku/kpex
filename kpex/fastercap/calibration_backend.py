@@ -32,7 +32,7 @@ from google.protobuf.any_pb2 import Any
 from google.protobuf.message import DecodeError
 from packaging.version import InvalidVersion, Version
 
-from ..calibration.backend import RefinementControls
+from ..plugin_api.v1.calibration import RefinementControls
 from ..calibration.validation import CalibrationError
 from ..tool_version_constraints import Tool, effective_version_range
 from .fastercap_error import FasterCapError
@@ -142,6 +142,10 @@ class FasterCapCalibrationBackend:
         if not isinstance(options, FasterCapSolveOptions):
             raise CalibrationError('FasterCap requires FasterCapSolveOptions')
         return options_message(options)
+
+    def options_from_message(self, options: CalibrationSolveOptions) -> 'SolveOptions':
+        from .calibration_execution import validate_options_message
+        return validate_options_message(options)
 
     def solver_identity(self, executable: str) -> 'SolverIdentity':
         from .calibration_execution import solver_identity
@@ -286,8 +290,8 @@ class FasterCapCalibrationBackend:
         return payload
 
     @classmethod
-    def requires_unchanged_inputs(cls, axis: int) -> bool:
-        return axis in (Axis.LINEAR_SOLVER_TOLERANCE, Axis.ADAPTIVE_MESH_REFINEMENT)
+    def refinement_inputs(cls, measurement: 'QualificationMeasurement', axis: int) -> Tuple[Tuple[str, str], ...]:
+        return measurement.solver_inputs if axis in (Axis.LINEAR_SOLVER_TOLERANCE, Axis.ADAPTIVE_MESH_REFINEMENT) else ()
 
     @classmethod
     def refinement_diagnostics(cls, axis: int, levels: Sequence[CalibrationRefinementLevel]) -> List[str]:

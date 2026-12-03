@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 import json
-from typing import Any, Dict, TypeVar
+from typing import Any, Callable, Dict, Optional, TypeVar
 
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.descriptor_pool import Default
@@ -83,14 +83,52 @@ def _check_representation(value: Any, descriptor: Descriptor):
                 _check_representation(scalar, member.message_type)
 
 
-def parse_protobuf_json(text: str, message: MessageType) -> MessageType:
-    """Use the protobuf schema and reject ambiguous representations it may coerce.
+def _register_any_types(value: Any, descriptor: Descriptor, resolver: Callable[[str], None], depth: int = 0):
+    if depth > 100:
+        raise ParseError('Maximum protobuf JSON recursion depth exceeded')
+    if not isinstance(value, dict):
+        return
+    if descriptor.full_name == 'google.protobuf.Any':
+        url = value.get('@type')
+        if not isinstance(url, str):
+            return  # Parse supplies the schema diagnostic.
+        full_name = url.rsplit('/', 1)[-1]
+        try:
+            payload = Default().FindMessageTypeByName(full_name)
+        except KeyError:
+            resolver(full_name)
+            payload = Default().FindMessageTypeByName(full_name)
+        _register_any_types({name: item for name, item in value.items() if name != '@type'},
+                            payload, resolver, depth + 1)
+        return
+    for field in descriptor.fields:
+        if field.message_type is None:
+            continue
+        for name in {field.name, field.json_name}:
+            if name not in value:
+                continue
+            item = value[name]
+            if field.message_type.GetOptions().map_entry:
+                member = field.message_type.fields_by_name['value']
+                values = list(item.values()) if isinstance(item, dict) else []
+            else:
+                member = field
+                values = item if field.is_repeated and isinstance(item, list) else [item]
+            if member.message_type is not None:
+                for nested in values:
+                    _register_any_types(nested, member.message_type, resolver, depth + 1)
 
-    Parse runs first to diagnose unknown fields, duplicate keys, oneof conflicts,
-    types and recursion limits. Exact decimal inspection then catches fractional
-    integer/enum tokens even when float parsing rounded or truncated them.
-    Requiredness and physical rules remain domain checks.
+
+def parse_protobuf_json(text: str, message: MessageType, *,
+                        message_type_resolver: Optional[Callable[[str], None]] = None) -> MessageType:
+    """Strict schema parsing, optionally registering encountered plugin payloads.
+
+    Descriptor-guided discovery visits Any fields only. The final protobuf parser
+    still rejects unknown fields, duplicate keys, oneof conflicts and invalid
+    types. Exact decimal checks catch integer tokens that float parsing rounds.
     """
+    if message_type_resolver is not None:
+        _register_any_types(json.loads(text), message.DESCRIPTOR, message_type_resolver)
     parsed = Parse(text, message, ignore_unknown_fields=False)
     _check_representation(json.loads(text, parse_float=Decimal), message.DESCRIPTOR)
     return parsed

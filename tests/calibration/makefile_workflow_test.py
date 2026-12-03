@@ -466,3 +466,37 @@ def test_incompatible_fit_is_rejected_before_solving(tmp_path: Path, method: int
     with pytest.raises(CalibrationError, match='Pattern families do not support'):
         generate_makefile(source, tmp_path / 'generated')
     assert not (tmp_path / 'generated').exists()
+
+
+def test_plugin_workflow_writes_typed_options_without_running_solver(tmp_path: Path):
+    plugin = pytest.importorskip('klayout_pex_plugins.palace.options', reason='Palace backend is not installed')
+    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+    from klayout_pex_plugins.palace.protobuf.calibration_pb2 import CalibrationControls
+    source = read_message(EXAMPLE / 'workflow.pb.json', CalibrationWorkflowSpecification())
+    source.solver = 'palace'
+    for run in source.runs:
+        run.options.CopyFrom(plugin.options_message(plugin.PalaceSolveOptions()))
+    for case in source.cases:
+        for refinement in case.refinements:
+            if refinement.axis == Axis.INITIAL_MESH_MAX_AREA:
+                refinement.axis = Axis.INITIAL_MESH_SIZE
+    path = write_message(tmp_path / 'workflow.pb.json', source)
+    files = generate_makefile(path, tmp_path / 'generated')
+    content = (tmp_path / 'generated/Makefile').read_text(encoding='utf-8')
+    assert '--fastercap-' not in content
+    for run in source.runs:
+        controls_path = tmp_path / 'generated/options' / f'{run.id}.pb.json'
+        assert controls_path in files
+        controls = read_message(controls_path, CalibrationControls())
+        assert controls.mesh_size_edge_um == 1
+        assert f'--solver-options options/{run.id}.pb.json' in content
+        assert f'--input options/{run.id}.pb.json' in content
+
+
+def test_qualified_builtin_selector_generates_workflow(tmp_path: Path):
+    specification = read_message(EXAMPLE / 'workflow.pb.json', CalibrationWorkflowSpecification())
+    specification.solver = 'kpex:fastercap'
+    path = write_message(tmp_path / 'workflow.pb.json', specification)
+    files = generate_makefile(path, tmp_path / 'generated')
+    assert tmp_path / 'generated/Makefile' in files
+    assert '$(SOLVER_EXECUTABLE_ARGUMENT)' in (tmp_path / 'generated/Makefile').read_text(encoding='utf-8').split('--solver kpex:fastercap', 1)[1]

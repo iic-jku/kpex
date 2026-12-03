@@ -22,65 +22,11 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Internal calibration backend selection and refinement evidence contract."""
+"""Select installed calibration backends without loading unrelated plugins."""
 
-from dataclasses import dataclass
-from typing import List, Protocol, Sequence, Tuple, TYPE_CHECKING
-
-from .validation import CalibrationError
-
-if TYPE_CHECKING:
-    from .execution_options import SolveOptions
-    from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
-    from pathlib import Path
-    from google.protobuf.any_pb2 import Any
-    from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementLevel
-    from kpex_protobuf.kpex.calibration.solving_pb2 import (
-        CalibrationCaseResult, CalibrationRunCase, CalibrationRunCheckpoint,
-        CalibrationRunManifest, CalibrationSolveOptions,
-    )
-    from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
-    from .qualification_evidence import QualificationMeasurement
-
-
-@dataclass(frozen=True)
-class RefinementControls:
-    parameter_value: float
-    fixed: 'CalibrationSolveOptions'
-    scene: 'PEX25DScene'
-    independently_controlled: bool
-
-
-class CalibrationBackend(Protocol):
-    """Solver-owned preparation and interpretation; core owns process execution."""
-
-    def default_executable(self) -> str: ...
-    def default_options(self) -> 'SolveOptions': ...
-    def options_message(self, options: 'SolveOptions') -> 'CalibrationSolveOptions': ...
-    def solver_identity(self, executable: str) -> 'SolverIdentity': ...
-    def prepare_case(self, scene: 'PEX25DScene', directory: 'Path', options: 'SolveOptions',
-                     solver: 'SolverIdentity', case: 'CalibrationRunCase') -> Tuple[List['Path'], 'Path']: ...
-    def execution_arguments(self, case: 'CalibrationRunCase', solver: 'SolverIdentity', root: 'Path',
-                            options: 'SolveOptions') -> Tuple[str, ...]: ...
-    def supported_refinement_axes(self) -> Tuple[int, ...]: ...
-    def required_refinement_axes(self) -> Tuple[int, ...]: ...
-    def validate_run(self, manifest: 'CalibrationRunManifest', *, qualification: bool): ...
-    def collect_result(self, case: 'CalibrationRunCase', checkpoint: 'CalibrationRunCheckpoint',
-                       pattern: 'CalibrationCase', root: 'Path', version: str,
-                       record: 'CalibrationCaseResult'): ...
-    def verify_result(self, case: 'CalibrationRunCase', checkpoint: 'CalibrationRunCheckpoint',
-                      pattern: 'CalibrationCase', root: 'Path', record: 'CalibrationCaseResult', version: str): ...
-    def refinement_controls(self, measurement: 'QualificationMeasurement', axis: int) -> RefinementControls: ...
-    def refinement_statistics(self, record: 'CalibrationCaseResult') -> 'Any': ...
-    def requires_unchanged_inputs(self, axis: int) -> bool: ...
-    def refinement_diagnostics(self, axis: int, levels: Sequence['CalibrationRefinementLevel']) -> List[str]: ...
+from ..plugin_api.v1.calibration import CalibrationBackend
+from ..plugin.calibration_registry import CalibrationBackendRegistry
 
 
 def calibration_backend(name: str) -> CalibrationBackend:
-    # This is the implemented calibration backend, not a new plugin discovery API.
-    from ..fastercap.calibration_backend import FasterCapCalibrationBackend
-
-    if name == FasterCapCalibrationBackend.solver_name():
-        return FasterCapCalibrationBackend()
-    raise CalibrationError(f"Unsupported calibration solver '{name}'; supported: fastercap")
+    return CalibrationBackendRegistry().load(name)

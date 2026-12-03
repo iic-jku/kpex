@@ -89,7 +89,7 @@ def validate_workflow(specification: CalibrationWorkflowSpecification):
         if run.options.jobs != 1 or run.options.threads_per_job != 1:
             raise CalibrationError('Generated workflows require jobs=1 and threads_per_job=1')
         manifest = CalibrationRunManifest(options=run.options)
-        manifest.solver.name = specification.solver
+        manifest.solver.name = backend.solver_name()
         backend.validate_run(manifest, qualification=False)
         patterns = PatternSetSpecification()
         patterns.CopyFrom(specification.patterns)
@@ -163,18 +163,21 @@ def preparations(specification: CalibrationWorkflowSpecification) -> Tuple[Dict[
 
 
 def _solve_arguments(specification: CalibrationWorkflowSpecification, run: CalibrationWorkflowRun) -> str:
-    # Keep numerical flag knowledge with its backend; shared workflows contain no
-    # FasterCap-specific fields or guessed mappings for another solver.
-    from ..fastercap.calibration_makefile import solve_arguments
-    if specification.solver == 'fastercap':
-        return ' '.join(solve_arguments(run.options))
-    raise NotImplementedError(f'Makefile arguments for solver {specification.solver!r}')
+    if specification.solver in ('fastercap', 'kpex:fastercap'):
+        from ..fastercap.calibration_makefile import solve_arguments
+        return ' '.join(solve_arguments(run.options)) + ' $(SOLVER_EXECUTABLE_ARGUMENT)'
+    return (f'--solver-options options/{run.id}.pb.json --jobs {run.options.jobs} '
+            f'--threads-per-job {run.options.threads_per_job} '
+            f'--solver-timeout-seconds {run.options.solver_timeout_seconds:.17g} $(SOLVER_EXECUTABLE_ARGUMENT)')
 
 
 def render_makefile(specification: CalibrationWorkflowSpecification) -> str:
     patterns, selected = preparations(specification)
     names = [run.id for run in specification.runs]
     input_files = ' '.join(f'--input patterns/{name}.pb.json' for name in patterns)
+    plugin_options = specification.solver not in ('fastercap', 'kpex:fastercap')
+    if plugin_options:
+        input_files += ' ' + ' '.join(f'--input options/{name}.pb.json' for name in names)
     command = fit_command(specification.fit)
     coordinates = ''
     if specification.fit.method == CalibrationWorkflowFit.SIDEWALL:
@@ -188,6 +191,8 @@ def render_makefile(specification: CalibrationWorkflowSpecification) -> str:
 .DELETE_ON_ERROR:
 PYTHON ?= python3
 KPEX ?= $(PYTHON) -m kpex
+SOLVER_EXE ?=
+SOLVER_EXECUTABLE_ARGUMENT = $(if $(SOLVER_EXE),--solver-exe "$(SOLVER_EXE)",)
 OUT ?= output/baseline
 REPORT ?= baseline
 ifneq ($(words $(OUT) $(REPORT)),2)
@@ -209,7 +214,7 @@ study: $(ANALYSIS)/stamps/study.sha256
 qualify: $(ANALYSIS)/stamps/qualify.sha256
 fit: $(ANALYSIS)/stamps/fit.sha256
 check:
-\t$(HELPER) check --out-dir "$(OUT)" --pdk {specification.pdk} --input Makefile --input workflow.pb.json --input patterns.pb.json {input_files} --setting 'KPEX=$(KPEX)' --setting 'PYTHON=$(PYTHON)' --setting 'KPEX_FASTERCAP_EXE=$(KPEX_FASTERCAP_EXE)'
+\t$(HELPER) check --out-dir "$(OUT)" --pdk {specification.pdk} --input Makefile --input workflow.pb.json --input patterns.pb.json {input_files} --setting 'KPEX=$(KPEX)' --setting 'PYTHON=$(PYTHON)' --setting 'KPEX_FASTERCAP_EXE=$(KPEX_FASTERCAP_EXE)' --setting 'SOLVER_EXE=$(SOLVER_EXE)'
 check-analysis: check
 \t$(HELPER) check --out-dir "$(ANALYSIS)" --pdk {specification.pdk} --input Makefile --input study.pb.json --input "$(OUT)/inputs.sha256" --residual-budget-f "$(RESIDUAL_BUDGET_F)" --setting 'KPEX=$(KPEX)'
 limits:
@@ -268,6 +273,16 @@ def generate_makefile(specification_path: Path, output: Path) -> Tuple[Path, ...
              write_message(output / 'study.pb.json', study_template(specification))]
     paths.extend(write_message(output / 'patterns' / f'{name}.pb.json', pattern)
                  for name, pattern in patterns.items())
+    if specification.solver not in ('fastercap', 'kpex:fastercap'):
+        from google.protobuf.descriptor_pool import Default
+        from google.protobuf.message_factory import GetMessageClass
+        (output / 'options').mkdir()
+        for run in specification.runs:
+            payload = run.options.solver_controls
+            controls = GetMessageClass(Default().FindMessageTypeByName(payload.TypeName()))()
+            if not payload.Unpack(controls):
+                raise CalibrationError('Cannot unpack validated solver controls')
+            paths.append(write_message(output / 'options' / f'{run.id}.pb.json', controls))
     makefile = output / 'Makefile'
     makefile.write_text(content, encoding='utf-8')
     paths.append(makefile)

@@ -139,6 +139,11 @@ jobs:
             git clone --depth 1 "https://github.com/iic-jku/kpex-plugin-$plugin.git" \
                       "plugins/kpex-plugin-$plugin" \
               || echo "::warning::Could not clone kpex-plugin-$plugin"
+            if [ "$plugin" = palace ]; then
+              # Same sources as the Palace tests in ci-cd.yml.
+              git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 18afbe8f0f96692fbae758e7c601c43fdc184ef6
+              git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
+            fi
           done
 
       - name: "[🐍] Download and merge coverage artifacts"
