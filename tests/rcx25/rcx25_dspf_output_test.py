@@ -1,0 +1,200 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+import cmath
+import os
+from typing import *
+
+import allure
+import numpy as np
+import pytest
+
+from kpex.netlist.netlist_format import NetlistFormat
+from kpex.rcx25.exclusion import ExclusionMarkerMode
+from kpex.rcx25.pex_mode import PEXMode
+from tests.common.dspf import DSPFFile, assert_dspf_is_the_spice_netlist, assert_dspf_structure, read_dspf
+from tests.common.ngspice import (
+    ngspice_port_admittance,
+    read_wrdata,
+    requires_ngspice,
+    run_ngspice,
+    write_spiceinit,
+)
+from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.rcx25.rcx25_test_helpers import RCX25Extraction
+
+
+parent_suite = "kpex/2.5D Extraction Tests [DSPF netlist]"
+tags = ("PEX", "2.5D", "DSPF")
+
+IHP_SG13G2 = PDKTestConfig(PDKName.IHP_SG13G2)
+SKY130A = PDKTestConfig(PDKName.SKY130A)
+
+
+def dspf_and_spice_netlists(extraction: RCX25Extraction,
+                            *path_components,
+                            extra_args: Sequence[str] = ()) -> Tuple[str, str]:
+    """
+    :return: the paths of the DSPF and the SPICE netlist of the extraction
+    """
+    paths = extraction.run_kpex(*path_components,
+                                extra_args=['--netlist-format', NetlistFormat.DSPF, *extra_args]).rcx25_netlist_paths
+    assert paths[NetlistFormat.DSPF] == paths[NetlistFormat.SPICE].removesuffix('.spice') + '.dspf'
+    return paths[NetlistFormat.DSPF], paths[NetlistFormat.SPICE]
+
+
+def assert_dspf_is_consistent(extraction: RCX25Extraction,
+                              *path_components,
+                              extra_args: Sequence[str] = ()) -> Tuple[DSPFFile, str, str]:
+    """
+    :return: the DSPF netlist, read, and the paths of the DSPF and the SPICE netlist
+    """
+    dspf_path, spice_path = dspf_and_spice_netlists(extraction, *path_components, extra_args=extra_args)
+    with open(dspf_path, encoding='utf-8') as f:
+        dspf = read_dspf(f.read())
+    assert_dspf_structure(dspf)
+    assert_dspf_is_the_spice_netlist(dspf_path, spice_path, cell_name=path_components[-1].removesuffix('.gds.gz'))
+    return dspf, dspf_path, spice_path
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_dspf_of_nmos_ihp_sg13g2():
+    # NOTE: the device $1 of LVS: its drain and source on nodes of their resistor networks,
+    #       its gate on the net $1 without port, its bulk on the substrate port sub!, tied to it
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+    dspf, _, _ = assert_dspf_is_consistent(extraction, 'test_patterns', 'nmos_metal1_redux.gds.gz')
+    assert dspf.subcircuit == 'nmos_metal1_redux'
+    assert dspf.ports == ['D', 'S', 'sub!']
+    assert dspf.ground_nets == ['sub!']
+    assert dspf.instance_line('X\\$1')[1:6] == ['\\$1:D', '\\$1:G', '\\$1:S', '\\$1:B', 'sg13_lv_nmos']
+    assert {(pin.instance, pin.pin) for pin in dspf.nets['D'].instance_pins} == {('\\$1', 'D')}
+    assert [p.node for p in dspf.nets['sub!'].instance_pins] == ['\\$1:B']
+    assert [r.name for r in dspf.nets['sub!'].resistors] == ['Rtie_1']
+    # NOTE: the labels and the device terminals have locations, in µm
+    assert len(dspf.nets['D'].pins['D']) == 2
+    assert all(len(pin.coordinates) == 2 for pin in dspf.nets['D'].instance_pins)
+    # NOTE: the capacitances to the substrate are in the blocks of the other nets
+    assert dspf.nets['sub!'].capacitors == []
+    assert dspf.nets['sub!'].total_capacitance > 0
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_dspf_of_standard_cell_ihp_sg13g2():
+    # NOTE: several devices on shared nodes of their nets, internal nets, coupling between the nets:
+    #       an AOI21 (6 MOS) and an inverter (2 MOS)
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+    dspf, _, _ = assert_dspf_is_consistent(extraction, 'sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+    assert len(dspf.instances) == 8
+    assert any(c.node_a not in dspf.ground_nets and c.node_b not in dspf.ground_nets for c in dspf.capacitors)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_dspf_of_net_of_two_labels_ihp_sg13g2():
+    # NOTE: each label of the net is a port (#211 §11), so the net has two pins
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+    dspf, _, _ = assert_dspf_is_consistent(extraction, 'test_patterns', 'nmos_metal1_redux_two_drain_labels.gds.gz')
+    nets_with_pins = {net.name: sorted(net.pins) for net in dspf.nets.values() if len(net.pins) > 1}
+    assert len(nets_with_pins) == 1, nets_with_pins
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_dspf_of_ports_at_exclusion_markers_ihp_sg13g2():
+    # NOTE: the net A,B, cut at the marker: its labels A and B and the cut A_B__m0_0 are its pins,
+    #       a mode without capacitances
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.R, blackbox=False)
+    path_components = ('test_patterns', 'exclusion_via_across.gds.gz')
+    dspf, _, _ = assert_dspf_is_consistent(extraction, *path_components,
+                                           extra_args=['--gds', IHP_SG13G2.gds_path(*path_components),
+                                                       '--exclusion-markers', ExclusionMarkerMode.PORTS])
+    assert sorted(dspf.nets['A|B'].pins) == ['A', 'A_B__m0_0', 'B']
+    assert dspf.capacitors == []
+    assert all(net.total_capacitance == 0.0 for net in dspf.nets.values())
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@requires_ngspice
+def test_ngspice_reads_the_dspf_as_the_spice_netlist_sky130A(tmp_path):
+    # NOTE: the T junction of the net A,B,C of three labels, without devices, so without models:
+    #       ngspice reads the *| statements as comments and the escaped names as they are
+    extraction = RCX25Extraction(pdk=SKY130A, pex_mode=PEXMode.RC, blackbox=False)
+    dspf, dspf_path, spice_path = assert_dspf_is_consistent(extraction, 'test_patterns',
+                                                            'r_wire_voltage_divider_li1.gds.gz')
+    assert dspf.instances == []
+    y = {}
+    for name, path in (('dspf', dspf_path), ('spice', spice_path)):
+        frequencies, y[name] = ngspice_port_admittance(path, 'r_wire_voltage_divider_li1', dspf.ports,
+                                                       decades=(0, 10), work_dir=str(tmp_path))
+    # NOTE: the SPICE netlist has the values with 6 significant digits
+    np.testing.assert_allclose(y['dspf'], y['spice'], rtol=1e-5, atol=1e-15)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.slow
+@requires_ngspice
+@IHP_SG13G2.requires_simulator_models('ngspice')
+def test_ngspice_simulates_the_dspf_of_an_nmos_as_the_spice_netlist_ihp_sg13g2():
+    # NOTE: the diode-connected NMOS between VDD and VSS, with the parasitic resistances and capacitances,
+    #       the DSPF netlist with the instance pins tied to their nodes
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+    _, dspf_path, spice_path = assert_dspf_is_consistent(extraction, 'nmos_diode2', 'nmos_diode2.gds.gz')
+    run_dir = os.path.join(os.path.dirname(dspf_path), 'simulation')
+    os.makedirs(run_dir, exist_ok=True)
+    models = IHP_SG13G2.simulator_models_dir('ngspice')
+    write_spiceinit(run_dir, models)
+
+    results = {}
+    for name, path in (('dspf', dspf_path), ('spice', spice_path)):
+        with open(os.path.join(run_dir, f"tb_{name}.cir"), 'w', encoding='utf-8') as f:
+            f.write(f"""nmos_diode2 ({name})
+.lib {models}/models/cornerMOSlv.lib mos_tt
+.include {path}
+Vdd vdd 0 dc 1.2 ac 1
+X1 vdd 0 0 nmos_diode2
+.control
+set wr_singlescale
+set wr_vecnames
+op
+wrdata op_{name}.txt i(vdd)
+ac dec 1 1e3 1e10
+wrdata ac_{name}.txt i(vdd)
+.endc
+.end
+""")
+        run_ngspice(os.path.join(run_dir, f"tb_{name}.cir"))
+        results[name] = (read_wrdata(os.path.join(run_dir, f"op_{name}.txt")),
+                         read_wrdata(os.path.join(run_dir, f"ac_{name}.txt")))
+
+    # NOTE: the tie resistors (1 mΩ) and the rounding of the SPICE netlist (6 significant digits)
+    #       change the currents by far less than the tolerance of the simulator (reltol 1e-3)
+    (dspf_op, dspf_ac), (spice_op, spice_ac) = results['dspf'], results['spice']
+    assert dspf_op[0][1] == pytest.approx(spice_op[0][1], rel=1e-4)
+    assert len(dspf_ac) == len(spice_ac) == 8
+    for (frequency, dspf_real, dspf_imag), (_, spice_real, spice_imag) in zip(dspf_ac, spice_ac):
+        assert cmath.isclose(complex(dspf_real, dspf_imag), complex(spice_real, spice_imag), rel_tol=1e-4), \
+            f"{frequency:g} Hz"

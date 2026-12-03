@@ -63,6 +63,34 @@ class KpexNetlistFormatTest(unittest.TestCase):
         self.assertIn('Only the 2.5D engine writes vacask netlists (--netlist-format vacask), '
                       'not MAGIC, FasterCap', output)
 
+    def test_dspf_netlists_need_resistor_networks_mappings_and_no_reduction(self):
+        # NOTE: a decision table of the options the DSPF netlist depends on,
+        #       errors before the layout is read (here: there is none, which fails the valid ones)
+        cases = [
+            (['--mode', 'RC'], None),
+            (['--mode', 'R'], None),
+            (['--mode', 'CC'], '--netlist-format dspf needs --mode R or RC, a CC netlist has no resistor networks'),
+            (['--mode', 'C'], '--netlist-format dspf needs --mode R or RC, a C netlist has no resistor networks'),
+            (['--mode', 'RC', '--reduce', 'none'], None),
+            (['--mode', 'RC', '--reduce', 'floating'],
+             '--netlist-format dspf writes the netlist as extracted, use --reduce none, not --reduce floating'),
+            (['--mode', 'RC', '--unmapped-devices', 'error'], None),
+            (['--mode', 'RC', '--unmapped-devices', 'keep'],
+             '--netlist-format dspf needs a device model mapping of every device, use --unmapped-devices error, '
+             'not --unmapped-devices keep'),
+        ]
+        for options, message in cases:
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as out_dir:
+                code, output = run_kpex('extract', '--pdk', 'ihp-sg13g2', '--gds', os.path.join(out_dir, 'x.gds'),
+                                        '--2.5D', '--netlist-format', 'dspf', '--out-dir', out_dir, *options)
+                self.assertEqual(1, code)
+                output = ' '.join(output.split())  # NOTE: as the console wraps it
+                if message is None:
+                    self.assertNotIn('--netlist-format dspf needs', output)
+                    self.assertNotIn('--netlist-format dspf writes', output)
+                else:
+                    self.assertIn(message, output)
+
     def test_deprecated_out_spice_writes_spice_only(self):
         # NOTE: errors before the layout is read (here: there is none)
         with tempfile.TemporaryDirectory() as out_dir:

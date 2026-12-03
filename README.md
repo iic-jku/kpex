@@ -145,7 +145,7 @@ The reference is the layout's substrate net, including its distributed nodes, or
 substrate net is available. It is not implicitly SPICE node `0`. Existing capacitance to reference
 nodes stays on those nodes. New grounded loads use the substrate's ideal net.
 
-The policy changes CSV, SPICE and VACASK netlists after spatial distribution and before reduction.
+The policy changes CSV, SPICE, VACASK and DSPF netlists after spatial distribution and before reduction.
 Reduction checks compare the approximated network with its reduced version. Geometry reports and
 `--check-device-caps` continue to describe the coupled extraction.
 
@@ -259,6 +259,38 @@ scales without first normalizing their model interfaces. The companion is rewrit
 also writes and reports both files. Numeric SPICE suffixes are converted to plain numbers because the
 simulators interpret some suffixes differently. Parameter expressions and model libraries remain outside
 the converter's supported input.
+
+## DSPF output
+
+`kpex --2.5D --mode RC --netlist-format dspf` also writes the extracted netlist in the
+Detailed Standard Parasitic Format (DSPF) 1.5, into the run directory and to `--out-netlist`.
+A simulator can include it as a SPICE subcircuit, or back-annotate the parasitics of each net onto the
+schematic netlist, by the names of the instances and their pins. It has the resistors and capacitors
+of the SPICE netlist, grouped by net:
+
+- `*|GROUND_NET`: the substrate net, which the capacitances to the substrate are on
+- `*|NET`: a block per net, with its total capacitance to the ground net and to the other nets, in farads
+- `*|P`: the ports on the net, of type `X`, as the extraction doesn't know their direction
+- `*|I`: the device terminals on the net, as `<instance>:<terminal>`, named after the LVS terminals
+  (e.g. `D`, `G`, `S`, `B`) and the device in the instance section, without the `X` of a subcircuit call
+  (e.g. `M1` of `XM1`)
+- `*|S`: the other nodes of the net, as `<net>:<index>`
+- the locations of the nodes, in µm, where the resistor network has them
+- a capacitor between two nets in the block of one of them, a capacitor to the ground net in the block
+  of the other net
+
+A device terminal is a node of its own. Where it shares its node with a port or with other terminals,
+a 1 mΩ resistor ties it to that node. The file has no `*|DATE`, so that the same extraction gives the
+same file.
+
+Names keep letters, digits and `_$!#&+.<>`. As in the SPICE netlists, `,` becomes `|` (e.g. the net `A,B`
+of two labels) and other characters `\xHH`. The divider `/`, the delimiter `:`, `\` and brackets other
+than those of a bus bit (e.g. `D[3]`) are escaped with `\`, and so is the first character of a name
+that starts with neither a letter, a digit nor `_` (e.g. `\$1`).
+
+The nodes of the nets are those of their resistor networks, so the DSPF netlist needs `--mode R` or `RC`.
+It is not reduced (`--reduce none`) and needs the device model mappings of all devices
+(`--unmapped-devices error`).
 
 ## Acknowledgements
 
