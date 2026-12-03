@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_b7daf585f790d5fa_exclusion_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-03 18:04 +0000
+            created at 2026-12-03 18:55 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -119,7 +119,7 @@
     <p class="run"><span class="n"><a id="t37" href="#t37">37</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">capacitance_distributor</span> <span class="key">import</span> <span class="nam">NodeSite</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t38" href="#t38">38</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">extraction_results</span> <span class="key">import</span> <span class="nam">DeviceTerminalKey</span><span class="op">,</span> <span class="nam">ExtractionResults</span><span class="op">,</span> <span class="nam">ExtractionSummary</span><span class="op">,</span> <span class="nam">NetworkNodeNames</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t39" href="#t39">39</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="op">.</span><span class="nam">device_models</span> <span class="key">import</span> <span class="nam">DeviceModels</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t40" href="#t40">40</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="op">.</span><span class="nam">klayout</span><span class="op">.</span><span class="nam">netlist_printer</span> <span class="key">import</span> <span class="nam">modeled_device_line</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t40" href="#t40">40</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="op">.</span><span class="nam">klayout</span><span class="op">.</span><span class="nam">netlist_printer</span> <span class="key">import</span> <span class="nam">mapped_device_line</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t41" href="#t41">41</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="op">.</span><span class="nam">klayout</span> <span class="key">import</span> <span class="nam">parasitic_device_classes</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t42" href="#t42">42</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="op">.</span><span class="nam">netlist</span><span class="op">.</span><span class="nam">dspf_writer</span> <span class="key">import</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t43" href="#t43">43</a></span><span class="t">    <span class="nam">DSPFElement</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -240,7 +240,7 @@
     <p class="run run2"><span class="n"><a id="t158" href="#t158">158</a></span><span class="t">                                      <span class="nam">DeviceTerminalKey</span><span class="op">(</span><span class="nam">device</span><span class="op">.</span><span class="nam">id</span><span class="op">(</span><span class="op">)</span><span class="op">,</span> <span class="nam">terminal_id</span><span class="op">)</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t159" href="#t159">159</a></span><span class="t">            <span class="nam">pin_by_terminal</span><span class="op">[</span><span class="nam">terminal_name</span><span class="op">]</span> <span class="op">=</span> <span class="nam">pin</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t160" href="#t160">160</a></span><span class="t">            <span class="nam">instance_pins_by_node</span><span class="op">[</span><span class="nam">net</span><span class="op">.</span><span class="nam">expanded_name</span><span class="op">(</span><span class="op">)</span><span class="op">]</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">pin</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t161" href="#t161">161</a></span><span class="t">        <span class="nam">instance_lines</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">modeled_device_line</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t161" href="#t161">161</a></span><span class="t">        <span class="nam">instance_lines</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">mapped_device_line</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t162" href="#t162">162</a></span><span class="t">            <span class="nam">device_models</span><span class="op">=</span><span class="nam">device_models</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t163" href="#t163">163</a></span><span class="t">            <span class="nam">device_model_mapping</span><span class="op">=</span><span class="nam">mapping</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t164" href="#t164">164</a></span><span class="t">            <span class="nam">device</span><span class="op">=</span><span class="nam">device</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -352,7 +352,7 @@
             <a class="nav" href="z_b7daf585f790d5fa_exclusion_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-03 18:04 +0000
+            created at 2026-12-03 18:55 +0000
         </p>
     </div>
 </footer>
