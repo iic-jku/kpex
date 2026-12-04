@@ -505,13 +505,27 @@
         "jobs": 1,
         "solver_controls": {
           "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
-          "linear_solver_max_iterations": 500,
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.1,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.1,
+              "conductor_id": "B",
+              "lateral_clearance_um": 0.5
+            }
+          ],
+          "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
-          "mesh_scale": 4.0,
-          "mesh_size_edge_um": 0.15,
-          "mesh_size_max_um": 1.5,
+          "mesh_scale": 2.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
           "outer_boundary": "ZERO_NORMAL_FLUX",
-          "polynomial_order": 2
+          "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
         "threads_per_job": 1
@@ -524,13 +538,27 @@
         "jobs": 1,
         "solver_controls": {
           "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
-          "linear_solver_max_iterations": 500,
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.1,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.1,
+              "conductor_id": "B",
+              "lateral_clearance_um": 0.5
+            }
+          ],
+          "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
-          "mesh_scale": 2.0,
-          "mesh_size_edge_um": 0.15,
-          "mesh_size_max_um": 1.5,
+          "mesh_scale": 1.5,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
           "outer_boundary": "ZERO_NORMAL_FLUX",
-          "polynomial_order": 2
+          "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
         "threads_per_job": 1
@@ -543,13 +571,27 @@
         "jobs": 1,
         "solver_controls": {
           "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
-          "linear_solver_max_iterations": 500,
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.1,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.1,
+              "conductor_id": "B",
+              "lateral_clearance_um": 0.5
+            }
+          ],
+          "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 1.0,
-          "mesh_size_edge_um": 0.15,
-          "mesh_size_max_um": 1.5,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
           "outer_boundary": "ZERO_NORMAL_FLUX",
-          "polynomial_order": 2
+          "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
         "threads_per_job": 1
@@ -562,13 +604,27 @@
         "jobs": 1,
         "solver_controls": {
           "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
-          "linear_solver_max_iterations": 500,
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.1,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.1,
+              "conductor_id": "B",
+              "lateral_clearance_um": 0.5
+            }
+          ],
+          "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-06,
           "mesh_scale": 1.0,
-          "mesh_size_edge_um": 0.15,
-          "mesh_size_max_um": 1.5,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
           "outer_boundary": "ZERO_NORMAL_FLUX",
-          "polynomial_order": 2
+          "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
         "threads_per_job": 1
@@ -581,13 +637,27 @@
         "jobs": 1,
         "solver_controls": {
           "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
-          "linear_solver_max_iterations": 500,
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.1,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.1,
+              "conductor_id": "B",
+              "lateral_clearance_um": 0.5
+            }
+          ],
+          "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-08,
           "mesh_scale": 1.0,
-          "mesh_size_edge_um": 0.15,
-          "mesh_size_max_um": 1.5,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
           "outer_boundary": "ZERO_NORMAL_FLUX",
-          "polynomial_order": 2
+          "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
         "threads_per_job": 1
@@ -600,13 +670,27 @@
         "jobs": 1,
         "solver_controls": {
           "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
-          "linear_solver_max_iterations": 500,
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.1,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.1,
+              "conductor_id": "B",
+              "lateral_clearance_um": 0.5
+            }
+          ],
+          "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 1.0,
-          "mesh_size_edge_um": 0.15,
-          "mesh_size_max_um": 1.5,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
           "outer_boundary": "ZERO_NORMAL_FLUX",
-          "polynomial_order": 2
+          "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
         "threads_per_job": 1
@@ -619,13 +703,27 @@
         "jobs": 1,
         "solver_controls": {
           "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
-          "linear_solver_max_iterations": 500,
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.1,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.1,
+              "conductor_id": "B",
+              "lateral_clearance_um": 0.5
+            }
+          ],
+          "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 1.0,
-          "mesh_size_edge_um": 0.15,
-          "mesh_size_max_um": 1.5,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
           "outer_boundary": "ZERO_NORMAL_FLUX",
-          "polynomial_order": 2
+          "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
         "threads_per_job": 1

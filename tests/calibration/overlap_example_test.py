@@ -32,8 +32,10 @@ import pytest
 
 from kpex.calibration.artifacts import read_message
 from kpex.calibration.makefile import generate_makefile
-from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, PatternSpecification, TRAINING, VALIDATION
+from kpex_protobuf.kpex.calibration.patterns_pb2 import (
+    PatternSetSpecification, PatternSpecification, TRAINING, VALIDATION)
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowSpecification
+from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
 
 ROOT = Path(__file__).resolve().parents[2] / 'examples/calibration/sky130-overlap'
 
@@ -68,20 +70,38 @@ def test_overlap_example_separates_holdouts_and_identifies_three_fit_terms(tmp_p
     assert {case.case_id for case in specification.cases} == {p.id for p in specification.patterns.patterns}
 
 
-def test_palace_comparison_uses_identical_physical_patterns(tmp_path: Path):
-    pytest.importorskip('klayout_pex_plugins.palace.options')
+@pytest.mark.parametrize("solver", ["palace", "kqcircuits"])
+def test_fem_comparison_uses_identical_physical_patterns(tmp_path: Path, solver: str):
+    backend_options = pytest.importorskip(f'klayout_pex_plugins.{solver}.options')
     fastercap = read_message(ROOT / 'workflow-fastercap.pb.json', CalibrationWorkflowSpecification())
-    palace = read_message(ROOT / 'workflow-palace.pb.json', CalibrationWorkflowSpecification())
-    generate_makefile(ROOT / 'workflow-palace.pb.json', tmp_path / 'palace')
-    assert palace.patterns == fastercap.patterns
-    assert palace.tolerance == fastercap.tolerance
-    assert palace.fit == fastercap.fit
-    assert {r.id: r.domain_margin_um for r in palace.runs} == {
+    fem = read_message(ROOT / f'workflow-{solver}.pb.json', CalibrationWorkflowSpecification())
+    generate_makefile(ROOT / f'workflow-{solver}.pb.json', tmp_path / solver)
+    assert fem.patterns == fastercap.patterns
+    assert fem.tolerance == fastercap.tolerance
+    assert fem.fit == fastercap.fit
+    assert {r.id: r.domain_margin_um for r in fem.runs} == {
         r.id: r.domain_margin_um for r in fastercap.runs}
     # These are executable examples: preserve containment and serial execution
     # when adding patterns or editing a numerical refinement series.
-    for specification in (fastercap, palace):
+    for specification in (fastercap, fem):
         assert specification.memory_limit_bytes == 5 * 1024 ** 3
         assert len(specification.runs) == 7
         assert all(run.options.jobs == run.options.threads_per_job == 1 for run in specification.runs)
         assert all(run.options.solver_timeout_seconds == 900 for run in specification.runs)
+
+    # Refinement must vary the declared control alone. Changing base lengths,
+    # even at a constant ratio, changes the fixed controls of these backends.
+    runs = {run.id: run for run in fem.runs}
+    for refinement in fem.cases[0].refinements:
+        fixed_controls = []
+        for collection_id in refinement.collection_ids:
+            controls = backend_options.CalibrationControls()
+            assert runs[collection_id].options.solver_controls.Unpack(controls)
+            if refinement.axis == Axis.INITIAL_MESH_SIZE:
+                controls.ClearField('mesh_scale')
+            elif refinement.axis == Axis.LINEAR_SOLVER_TOLERANCE:
+                controls.ClearField('linear_solver_tolerance')
+            else:
+                assert refinement.axis == Axis.DOMAIN_MARGIN
+            fixed_controls.append(controls)
+        assert all(controls == fixed_controls[-1] for controls in fixed_controls)
