@@ -120,6 +120,7 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
     and the other nodes (<net>:<index>), with the resistors and capacitors of the RC netlist.
 
     A node that only one instance pin is on becomes that pin, other instance pins are tied to their node.
+    A net without resistor network (e.g. of --mode C or CC) is a single node, the net of the expanded netlist.
     A capacitor between two nets is in the block of one of them, but the ground net, as written once.
 
     :param rc_netlist: as expanded (see RCX25NetlistExpander), with the device names as written (e.g. of the schematic)

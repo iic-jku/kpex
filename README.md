@@ -262,7 +262,7 @@ the converter's supported input.
 
 ## DSPF output
 
-`kpex --2.5D --mode RC --netlist-format dspf` also writes the extracted netlist in the
+`kpex --2.5D --netlist-format dspf` also writes the extracted netlist in the
 Detailed Standard Parasitic Format (DSPF) 1.5, into the run directory and to `--out-netlist`.
 A simulator can include it as a SPICE subcircuit, or back-annotate the parasitics of each net onto the
 schematic netlist (see [DSPF back-annotation](#dspf-back-annotation)). It has the resistors and capacitors
@@ -291,8 +291,12 @@ of two labels) and other characters `\xHH`. The divider `/`, the delimiter `:`, 
 than those of a bus bit (e.g. `D[3]`) are escaped with `\`, and so is the first character of a name
 that starts with neither a letter, a digit nor `_` (e.g. `\$1`).
 
-The nodes of the nets are those of their resistor networks, so the DSPF netlist needs `--mode R` or `RC`.
-It is not reduced (`--reduce none`) and needs the device model mappings of all devices
+With `--mode R` and `RC`, the nodes of a net are those of its resistor network. `--mode C` and `CC`
+extract no resistor networks, so each net is a single node, without location: the port on the net,
+otherwise `<net>:1`, or the device terminal if it is the only one on the net. The other terminals are tied
+to it.
+
+The DSPF netlist is not reduced (`--reduce none`) and needs the device model mappings of all devices
 (`--unmapped-devices error`).
 
 ## DSPF back-annotation
