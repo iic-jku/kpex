@@ -413,7 +413,8 @@ def test_capacitance_between_parts_of_a_net_on_one_node_is_dropped():
 def substrate_net_metal_caps() -> Tuple[OverlapCap, SideOverlapCap]:
     """
     :return: the capacitances of a plate of the substrate net on Metal3, at x from -100 to 100, to the substrate:
-             over it 10, and from its upper edge beyond it 4, along the edge 4 (t1² - t0²) between its fractions t0, t1
+             over it 10, and from its upper edge beyond it 4,
+             along the edge 4 (t1² - t0²) between its fractions t0 and t1
     """
     edge = kdb.Edge(-100, 50, 100, 50)  # NOTE: the metal on its right
     fringe = SideOverlapCap(key=SideOverlapKey(layer_inside='Metal3', net_inside=SUBSTRATE_NET,
@@ -510,8 +511,9 @@ def test_floating_conductor_couples_to_the_metal_of_the_substrate_net_like_the_s
     pytest.param('F', 'G', 'Metal2', id='floating conductors'),
 ])
 def test_capacitances_on_one_node_stay_left_out(net_top: str, net_bot: str, layer_bot: str):
-    # Unlike the substrate and the metal of the substrate net, by their nets: one without pieces,
-    # and conductors that nothing connects to the netlist, which go to the substrate (see Exclusions.net_of_capacitance)
+    # Unlike the substrate and the metal of the substrate net, by their nets: a net without pieces,
+    # and conductors that nothing connects to the netlist, which go to the substrate
+    # (see Exclusions.net_of_capacitance)
     r = results()
     r.exclusions.floating_net_names = {'F', 'G'}
     r.add_overlap_cap(overlap_cap(net_top, net_bot, layer_bot, kdb.Box(0, 0, 100, 100)))
@@ -521,12 +523,13 @@ def test_capacitances_on_one_node_stay_left_out(net_top: str, net_bot: str, laye
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_overlap_of_a_piece_of_the_substrate_net_on_the_substrate_is_kept():
-    # NOTE: unlike the one of a piece on a well of its net (see test_overlap_of_a_piece_on_the_substrate_of_its_net_…)
+    # NOTE: the substrate is apart from each piece of its net, unlike a well from the pieces of its net
+    #       (see test_overlap_of_a_piece_on_the_substrate_of_its_net_stays_left_out)
     r = results(kdb.Box(0, 0, 100, 100))
     r.exclusions.pieces_by_net[SUBSTRATE_NET] = [NetPiece('S#left', {'Metal3': kdb.Region(kdb.Box(-200, 0, 0, 100))})]
     r.add_overlap_cap(overlap_cap(SUBSTRATE_NET, SUBSTRATE_NET, SUBSTRATE_LAYER, kdb.Box(-100, 0, -50, 100)))
-    assert {key: sum(c.cap_value for c in caps) for key, caps in r.overlap_table.items()} == \
-        {OverlapKey(layer_top='Metal3', net_top='S#left', layer_bot=SUBSTRATE_LAYER, net_bot=SUBSTRATE_NET): approx(10.0)}
+    kept_key = OverlapKey(layer_top='Metal3', net_top='S#left', layer_bot=SUBSTRATE_LAYER, net_bot=SUBSTRATE_NET)
+    assert {key: sum(c.cap_value for c in caps) for key, caps in r.overlap_table.items()} == {kept_key: approx(10.0)}
 
 
 def per_layer_exclusions() -> Exclusions:

@@ -141,8 +141,9 @@ def test_empty_markers_keep_substrate_rc_port_admittance(tmp_path: Path):
     assert after_frequencies == approx(before_frequencies)
     assert np.abs(before.imag).max() > 9e-7  # S at 1 GHz; the broken output has no imaginary response.
     # Compare each complex component separately: the resistive response must not hide missing small susceptance.
-    assert after.real == approx(before.real, rel=1e-6)
-    assert after.imag == approx(before.imag, rel=1e-6)
+    # The default tolerance, as the markers without shapes must leave the netlist unchanged
+    assert after.real == approx(before.real)
+    assert after.imag == approx(before.imag)
 
 
 @allure.parent_suite(parent_suite)
