@@ -1,0 +1,49 @@
+SUBPROCESS __kpex__:kpex_cli.py:2153 main extract --pdk ihp-sg13g2 --mode RC --blackbox n --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/res_lvsres_metal5_x3_mim_rfcmim.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1074 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: /Users/runner/work/kpex/kpex/output_ihp-sg13g2/res_lvsres_metal5_x3_mim_rfcmim__res_lvsres_metal5_x3_mim_rfcmim/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2338 Peak memory (resident set size) after preparing the LVSDB: 1.2 GiB
+INFO     __kpex__:kpex_cli.py:2342 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2342 (67, 0) -> (metal5_n_cap metal5_cap metal5_rfcap metal5_rfcap_feed)
+INFO     __kpex__:kpex_cli.py:2342 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:1659 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:491 LVSDB: found 6pins
+INFO     __kpex__:extractor.py:548 Peak memory (resident set size) after the resistance extraction: 1.2 GiB
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 1.2 GiB
+SUBPROCESS __kpex__:kpex_cli.py:1743 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1743 C1;FEED_A;RFCAP_A;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C2;FEED_A;VSUBS;0.146;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C3;FEED_A.P0.Metal5;FEED_B.P0.Metal5;0.188;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C4;FEED_A.P0.Metal5;RFCAP_A.P0.Metal5;0.037;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C5;FEED_A.P0.Metal5;VSUBS;0.285;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C6;FEED_B;RFCAP_B;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C7;FEED_B;VSUBS;0.146;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C8;FEED_B.P0.Metal5;RFCAP_B.P0.Metal5;0.037;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C9;FEED_B.P0.Metal5;VSUBS;0.285;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C10;MIM_A;RFCAP_A;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C11;MIM_A;RFCAP_A.P0.Metal5;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C12;MIM_A;VSUBS;0.171;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C13;MIM_A.P0.Metal5;MIM_B.P0.Metal5;0.188;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C14;MIM_A.P0.Metal5;RFCAP_A.P0.Metal5;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C15;MIM_A.P0.Metal5;VSUBS;0.26;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C16;MIM_B;RFCAP_B;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C17;MIM_B;RFCAP_B.P0.Metal5;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C18;MIM_B;VSUBS;0.171;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C19;MIM_B.P0.Metal5;RFCAP_B.P0.Metal5;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C20;MIM_B.P0.Metal5;VSUBS;0.26;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C21;RFCAP_A;VSUBS;0.138;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C22;RFCAP_A.P0.Metal5;RFCAP_B.P0.Metal5;0.188;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C23;RFCAP_A.P0.Metal5;VSUBS;0.224;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C24;RFCAP_B;VSUBS;0.138;
+SUBPROCESS __kpex__:kpex_cli.py:1743 C25;RFCAP_B.P0.Metal5;VSUBS;0.224;
+SUBPROCESS __kpex__:kpex_cli.py:1743 R1;FEED_A;FEED_A.P0.Metal5;;0.011
+SUBPROCESS __kpex__:kpex_cli.py:1743 R2;FEED_B;FEED_B.P0.Metal5;;0.011
+SUBPROCESS __kpex__:kpex_cli.py:1743 R3;MIM_A;MIM_A.P0.Metal5;;0.027
+SUBPROCESS __kpex__:kpex_cli.py:1743 R4;MIM_B;MIM_B.P0.Metal5;;0.027
+SUBPROCESS __kpex__:kpex_cli.py:1743 R5;RFCAP_A;RFCAP_A.P0.Metal5;;0.011
+SUBPROCESS __kpex__:kpex_cli.py:1743 R6;RFCAP_B;RFCAP_B.P0.Metal5;;0.011
+SUBPROCESS __kpex__:kpex_cli.py:1746 /Users/runner/work/kpex/kpex/output_ihp-sg13g2/res_lvsres_metal5_x3_mim_rfcmim__res_lvsres_metal5_x3_mim_rfcmim/res_lvsres_metal5_x3_mim_rfcmim_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1774 Wrote expanded netlist to: /Users/runner/work/kpex/kpex/output_ihp-sg13g2/res_lvsres_metal5_x3_mim_rfcmim__res_lvsres_metal5_x3_mim_rfcmim/res_lvsres_metal5_x3_mim_rfcmim_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1809 Peak memory (resident set size) after the netlist: 1.2 GiB
+INFO     __kpex__:kpex_cli.py:2192 Peak memory (resident set size) after the run: 1.2 GiB
