@@ -33,6 +33,7 @@ from __future__ import annotations
 import csv
 import os
 import shutil
+from pathlib import Path
 from typing import *
 from unittest import mock
 
@@ -53,6 +54,7 @@ from kpex.types import GDSPair
 from tests.common.cli_runner import run_cli
 from tests.common.lvsdb_fixtures import committed_fixtures, lvsdb_fixture_path
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
+from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction, effective_resistance, netlist_path_of, netlist_ports, pair
 
@@ -94,6 +96,53 @@ def capacitances(cli: KpexCLI) -> Values:
 
 def resistances(cli: KpexCLI) -> Values:
     return values_of(cli, 'Resistance [Ω]')
+
+
+def substrate_rc_without_and_with_markers(tmp_path: Path,
+                                           marker_mode: ExclusionMarkerMode) -> Tuple[KpexCLI, KpexCLI]:
+    # The p-taps join the metal through the ideal substrate. Its routing nodes still have capacitance
+    # to the substrate node, even though both endpoints belong to the same LVS net (#707).
+    extraction = Extraction('r_ptap_pair_m1_m2_pins_A_B', PEXMode.RC)
+    return (extraction.run(ExclusionMarkerMode.IGNORE, '--out-dir', str(tmp_path / 'baseline')),
+            extraction.run(marker_mode, '--out-dir', str(tmp_path / 'markers')))
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('marker_mode', [ExclusionMarkerMode.TIE, ExclusionMarkerMode.PORTS])
+def test_empty_markers_keep_substrate_rc_capacitances(tmp_path: Path, marker_mode: ExclusionMarkerMode):
+    baseline, marked = substrate_rc_without_and_with_markers(tmp_path, marker_mode)
+    before = baseline.rcx25_extraction_results.summarize()
+    after = marked.rcx25_extraction_results.summarize()
+    # Independent positive baseline: equality alone would pass if both paths lost these capacitors.
+    assert len(before.capacitances) == 8
+    assert sum(before.capacitances.values()) == approx(1.04376500237, rel=1e-9)
+    assert after.capacitances == approx(before.capacitances)
+    assert after.resistances == approx(before.resistances)
+    assert netlist_ports(marked) == netlist_ports(baseline)
+    assert baseline.rcx25_netlist_problems == marked.rcx25_netlist_problems == []
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@requires_ngspice
+def test_empty_markers_keep_substrate_rc_port_admittance(tmp_path: Path):
+    baseline, marked = substrate_rc_without_and_with_markers(tmp_path, ExclusionMarkerMode.TIE)
+    ports = netlist_ports(baseline)
+    assert netlist_ports(marked) == ports
+    responses = []
+    for cli in (baseline, marked):
+        path = netlist_path_of(cli)
+        frequencies, admittance = ngspice_port_admittance(
+            path, 'r_ptap_pair_m1_m2_pins_A_B', ports, (6, 9), str(Path(path).parent))
+        responses.append((frequencies, admittance))
+    before_frequencies, before = responses[0]
+    after_frequencies, after = responses[1]
+    assert after_frequencies == approx(before_frequencies)
+    assert np.abs(before.imag).max() > 9e-7  # S at 1 GHz; the broken output has no imaginary response.
+    # Compare each complex component separately: the resistive response must not hide missing small susceptance.
+    assert after.real == approx(before.real, rel=1e-6)
+    assert after.imag == approx(before.imag, rel=1e-6)
 
 
 @allure.parent_suite(parent_suite)
