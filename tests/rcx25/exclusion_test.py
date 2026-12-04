@@ -75,14 +75,15 @@ import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 parent_suite = "kpex/2.5D exclusion markers"
 tags = ("PEX", "2.5D", "Exclusion")
 
-SUBSTRATE = 'VSUBS'
+SUBSTRATE_LAYER = 'VSUBS'  # see TechInfo.internal_substrate_layer_name
+SUBSTRATE_NET = 'sub!'
 
 
 def markers(*boxes: kdb.Box) -> Exclusions:
     region = kdb.Region()
     for box in boxes:
         region.insert(box)
-    return Exclusions.from_region(region, substrate_layer_name=SUBSTRATE)
+    return Exclusions.from_region(region, substrate_layer_name=SUBSTRATE_LAYER)
 
 
 @allure.parent_suite(parent_suite)
@@ -146,7 +147,7 @@ def test_excluded_area():
 def test_kept_edge_parts(edge_a: kdb.Edge, edge_b: Optional[kdb.Edge], kept):
     m = markers(kdb.Box(0, 0, 100, 100))
     if edge_b is None:
-        assert m.kept_edge_parts(edge_a, 'A', kdb.Edge(0, -500, 100, -500), SUBSTRATE) == kept
+        assert m.kept_edge_parts(edge_a, 'A', kdb.Edge(0, -500, 100, -500), SUBSTRATE_LAYER) == kept
     else:
         assert m.kept_edge_parts(edge_a, 'A', edge_b, 'A') == kept
 
@@ -179,7 +180,8 @@ def test_from_layout_flattens_and_merges_markers_of_child_cells():
 def results(*boxes: kdb.Box, keep_capacitance_geometry: bool = True) -> CellExtractionResults:
     return CellExtractionResults(cell_name='TOP',
                                  keep_capacitance_geometry=keep_capacitance_geometry,
-                                 substrate_layer_name=SUBSTRATE,
+                                 substrate_layer_name=SUBSTRATE_LAYER,
+                                 substrate_net_name=SUBSTRATE_NET,
                                  exclusions=markers(*boxes))
 
 
@@ -196,7 +198,7 @@ def overlap_cap(net_top: str, net_bot: str, layer_bot: str, area: kdb.Box, cap_v
 @allure.tag(*tags)
 def test_overlap_within_a_marker_is_left_out():
     r = results(kdb.Box(0, 0, 100, 100))
-    r.add_overlap_cap(overlap_cap('A', SUBSTRATE, SUBSTRATE, kdb.Box(0, 0, 100, 100)))
+    r.add_overlap_cap(overlap_cap('A', SUBSTRATE_NET, SUBSTRATE_LAYER, kdb.Box(0, 0, 100, 100)))
     assert r.overlap_table == {}
 
 
@@ -259,7 +261,8 @@ def test_exclusion_integrates_nonuniform_edge_capacitance(sidewall: bool, keep_g
 @allure.tag(*tags)
 def test_sideoverlap_to_the_substrate_is_left_out_by_its_plate_alone():
     r = results(kdb.Box(0, 0, 100, 100))
-    key = SideOverlapKey(layer_inside='Metal3', net_inside='A', layer_outside=SUBSTRATE, net_outside=SUBSTRATE)
+    key = SideOverlapKey(layer_inside='Metal3', net_inside='A',
+                         layer_outside=SUBSTRATE_LAYER, net_outside=SUBSTRATE_NET)
     # NOTE: the fringe of a plate within the marker ends on the substrate beyond it
     r.add_sideoverlap_cap(SideOverlapCap(key=key, cap_value=4.0,
                                          inside_edge=kdb.Edge(0, 100, 100, 100),
@@ -284,9 +287,9 @@ def test_capacitances_of_floating_nets_within_a_marker_go_to_the_substrate():
                                          cap_value=1.0,
                                          inside_edge=kdb.Edge(100, 110, 0, 110),
                                          outside_edge=kdb.Edge(100, 50, 0, 50)))
-    assert [k.net_bot for k in r.overlap_table] == [SUBSTRATE]
-    assert [(k.net1, k.net2) for k in r.sidewall_table] == [(SUBSTRATE, 'N')]
-    assert [(k.net_inside, k.net_outside) for k in r.sideoverlap_table] == [('N', SUBSTRATE)]
+    assert [k.net_bot for k in r.overlap_table] == [SUBSTRATE_NET]
+    assert [(k.net1, k.net2) for k in r.sidewall_table] == [(SUBSTRATE_NET, 'N')]
+    assert [(k.net_inside, k.net_outside) for k in r.sideoverlap_table] == [('N', SUBSTRATE_NET)]
     # NOTE: and they are summed up like the others, without the geometry
     assert math.isclose(sum(r.summarize().capacitances.values()), 12.0)
 
@@ -312,7 +315,7 @@ def test_area_parts_by_piece():
     assert sorted((name, part.area()) for part, name in parts) == [('N', 300 * 100), ('N#left', 100 * 100),
                                                                    ('N#right', 100 * 100), ('N#within', 100 * 100)]
     # NOTE: the substrate has no pieces, nor has another net
-    assert [name for _, name in m.area_parts(kdb.Region(kdb.Box(0, 0, 10, 10)), 'N', 'VSUBS')] == ['N']
+    assert [name for _, name in m.area_parts(kdb.Region(kdb.Box(0, 0, 10, 10)), 'N', SUBSTRATE_LAYER)] == ['N']
     assert [name for _, name in m.area_parts(kdb.Region(kdb.Box(0, 0, 10, 10)), 'X', 'Metal3')] == ['X']
 
 
@@ -348,7 +351,7 @@ def test_overlap_within_a_net_counts_between_its_pieces_only():
 def test_overlap_of_a_piece_on_the_substrate_of_its_net_stays_left_out():
     # NOTE: e.g. VDD over its nwell, the nwell has no pieces
     r = results_with_pieces()
-    r.add_overlap_cap(overlap_cap('N', 'N', 'VSUBS', kdb.Box(-100, 0, -50, 100)))
+    r.add_overlap_cap(overlap_cap('N', 'N', SUBSTRATE_LAYER, kdb.Box(-100, 0, -50, 100)))
     assert r.overlap_table == {}
 
 
@@ -406,7 +409,7 @@ def test_capacitance_between_parts_of_a_net_on_one_node_is_dropped():
 def per_layer_exclusions() -> Exclusions:
     return Exclusions([ExcludedBlock(name='m0', region=kdb.Region(kdb.Box(0, 0, 100, 100)),
                                      layer_regions={'Metal3': kdb.Region(kdb.Box(0, 0, 100, 100))})],
-                      substrate_layer_name=SUBSTRATE)
+                      substrate_layer_name=SUBSTRATE_LAYER)
 
 
 @allure.parent_suite(parent_suite)
@@ -415,15 +418,15 @@ def test_marker_of_a_layer_leaves_out_only_what_is_on_it():
     e = per_layer_exclusions()
     area = kdb.Region(kdb.Box(0, 0, 100, 100))
     # NOTE: a plate on the layer and the substrate, but not the plate above it
-    assert e.excluded_area(area, 'Metal3', SUBSTRATE).area() == 100 * 100
+    assert e.excluded_area(area, 'Metal3', SUBSTRATE_LAYER).area() == 100 * 100
     assert e.excluded_area(area, 'Metal4', 'Metal3').is_empty()
-    assert e.excluded_area(area, 'Metal4', SUBSTRATE).is_empty()
+    assert e.excluded_area(area, 'Metal4', SUBSTRATE_LAYER).is_empty()
 
     edge = kdb.Edge(0, 100, 100, 100)
     outside_edge = kdb.Edge(0, 90, 100, 90)
-    assert e.kept_edge_parts(edge, 'Metal3', outside_edge, SUBSTRATE) == []
+    assert e.kept_edge_parts(edge, 'Metal3', outside_edge, SUBSTRATE_LAYER) == []
     assert e.kept_edge_parts(edge, 'Metal3', outside_edge, 'Metal4') == [(0.0, 1.0)]
-    assert e.kept_edge_parts(edge, 'Metal4', outside_edge, SUBSTRATE) == [(0.0, 1.0)]
+    assert e.kept_edge_parts(edge, 'Metal4', outside_edge, SUBSTRATE_LAYER) == [(0.0, 1.0)]
 
     assert e.mask('Metal3').area() == 100 * 100
     assert e.mask('Metal4').is_empty()
@@ -436,20 +439,20 @@ def test_capacitance_pair_marker_leaves_out_only_the_capacitances_between_its_la
     e = Exclusions([ExcludedBlock(name='m0', region=region,
                                   layer_regions={'Metal2': region, 'Metal3': region},
                                   capacitance_pair=frozenset({'Metal2', 'Metal3'}))],
-                   substrate_layer_name=SUBSTRATE)
+                   substrate_layer_name=SUBSTRATE_LAYER)
     assert e.excluded_area(region, 'Metal3', 'Metal2').area() == 100 * 100
     assert e.excluded_area(region, 'Metal4', 'Metal3').is_empty()
-    assert e.excluded_area(region, 'Metal3', SUBSTRATE).is_empty()
+    assert e.excluded_area(region, 'Metal3', SUBSTRATE_LAYER).is_empty()
     edge_a, edge_b = kdb.Edge(0, 100, 100, 100), kdb.Edge(0, 90, 100, 90)
     assert e.kept_edge_parts(edge_a, 'Metal3', edge_b, 'Metal2') == []
-    assert e.kept_edge_parts(edge_a, 'Metal3', edge_b, SUBSTRATE) == [(0.0, 1.0)]
+    assert e.kept_edge_parts(edge_a, 'Metal3', edge_b, SUBSTRATE_LAYER) == [(0.0, 1.0)]
     # NOTE: and the resistance extraction doesn't see it
     assert e.mask('Metal3').is_empty()
 
     e = Exclusions([ExcludedBlock(name='m0', region=region, layer_regions={'Metal1': region},
-                                  capacitance_pair=frozenset({'Metal1', SUBSTRATE}))],
-                   substrate_layer_name=SUBSTRATE)
-    assert e.excluded_area(region, 'Metal1', SUBSTRATE).area() == 100 * 100
+                                  capacitance_pair=frozenset({'Metal1', SUBSTRATE_LAYER}))],
+                   substrate_layer_name=SUBSTRATE_LAYER)
+    assert e.excluded_area(region, 'Metal1', SUBSTRATE_LAYER).area() == 100 * 100
     assert e.excluded_area(region, 'Metal2', 'Metal1').is_empty()
 
 
@@ -821,7 +824,7 @@ def capacitances_of_matrix(matrix: CapacitanceMatrix) -> Dict[FrozenSet[str], fl
 def test_capacitance_matrix_of_nets_sums_parts_up_and_leaves_out_what_a_model_has():
     block = kdb.Region(kdb.Box(0, 0, 100, 100))
     other_block = kdb.Region(kdb.Box(200, 0, 300, 100))
-    e = Exclusions([ExcludedBlock('m0', block), ExcludedBlock('m1', other_block)], substrate_layer_name='VSUBS')
+    e = Exclusions([ExcludedBlock('m0', block), ExcludedBlock('m1', other_block)], substrate_layer_name=SUBSTRATE_LAYER)
     e.floating_net_names = {'F'}
 
     def name(*arguments, **keywords) -> str:

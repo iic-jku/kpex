@@ -25,7 +25,7 @@
 """Apply shared capacitance policies to analytical extraction results."""
 
 from dataclasses import replace
-from typing import Collection, Optional
+from typing import Collection
 
 from .extraction_results import ExtractionSummary, NetCoupleKey
 from ..netlist.coupling import CouplingPolicy, CouplingPolicyError, ground_capacitances
@@ -35,7 +35,6 @@ from ..types import NetName
 def apply_coupling_policy(summary: ExtractionSummary,
                           policy: CouplingPolicy,
                           reference_net_name: NetName,
-                          substrate_net_name: Optional[NetName] = None,
                           floating_net_names: Collection[NetName] = ()) -> ExtractionSummary:
     """Preserve extraction metadata while applying the shared grounding contract."""
     if CouplingPolicy(policy) == CouplingPolicy.COUPLED:
@@ -46,6 +45,5 @@ def apply_coupling_policy(summary: ExtractionSummary,
         net_by_node=summary.net_by_node,
         floating_net_names=floating_net_names,
         resistive_nodes={node for pair in summary.resistances for node in (pair.net1, pair.net2)},
-        reference_net_names=() if substrate_net_name is None else (substrate_net_name,),
         protected_net_names=set(summary.label_ports) | set(summary.exclusion_ports))
     return replace(summary, capacitances={NetCoupleKey(*pair): value for pair, value in capacitances.items()})

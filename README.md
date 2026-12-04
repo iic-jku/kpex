@@ -141,9 +141,10 @@ switching-dependent Miller effects or preserve arbitrary distributed-RC terminal
 Capacitance between distributed nodes of the same net stays between those nodes, including
 capacitance created by eliminating a floating conductor, so the internal RC dynamics are retained.
 
-The reference is the layout's substrate net, including its distributed nodes, or `VSUBS` when no
-substrate net is available. It is not implicitly SPICE node `0`. Existing capacitance to reference
-nodes stays on those nodes. New grounded loads use the substrate's ideal net.
+The reference is the layout's substrate net, including its distributed nodes, or the substrate net
+the tech info names when the layout has none (e.g. `sky130_gnd`). It is not implicitly SPICE node `0`.
+Existing capacitance to reference nodes stays on those nodes. New grounded loads use the substrate's
+ideal net.
 
 The policy changes CSV, SPICE, VACASK and DSPF netlists after spatial distribution and before reduction.
 Reduction checks compare the approximated network with its reduced version. Geometry reports and

@@ -61,6 +61,9 @@ tags = ("PEX", "2.5D", "Exclusion")
 
 Values = Dict[FrozenSet[str], float]
 
+# the substrate net of IHP (substrate.net_names of its tech info), which the layouts here have no tap of
+SUBSTRATE_NET = 'sub!'
+
 # draws over a design, with the layout, the top cell, a cell to cut, and the box of the design
 DrawOverDesign = Callable[[kdb.Layout, kdb.Cell, kdb.Cell, kdb.Box], None]
 
@@ -105,9 +108,9 @@ def test_what_is_outside_a_marker_keeps_its_values(mode: PEXMode):
     honored = capacitances(honored_cli)
 
     assert honored[pair('N', 'P')] == ignored[pair('N', 'P')] > 0.0
-    assert honored[pair('N', 'VSUBS')] == ignored[pair('N', 'VSUBS')] > 0.0
-    assert pair('P', 'VSUBS') in ignored
-    assert pair('P', 'VSUBS') not in honored
+    assert honored[pair('N', SUBSTRATE_NET)] == ignored[pair('N', SUBSTRATE_NET)] > 0.0
+    assert pair('P', SUBSTRATE_NET) in ignored
+    assert pair('P', SUBSTRATE_NET) not in honored
     assert honored_cli.rcx25_netlist_problems == []
 
 
@@ -115,9 +118,9 @@ def test_what_is_outside_a_marker_keeps_its_values(mode: PEXMode):
 @allure.tag(*tags)
 def test_wire_ending_within_a_marker_has_the_values_of_its_part_outside():
     wire = Extraction('exclusion_wire_end', PEXMode.CC).run()
-    assert capacitances(wire)[pair('VSUBS', 'W')] == \
+    assert capacitances(wire)[pair(SUBSTRATE_NET, 'W')] == \
            pytest.approx(capacitances(Extraction('exclusion_wire_end', PEXMode.CC).run(ExclusionMarkerMode.IGNORE))
-                         [pair('VSUBS', 'W')] / 2.0, rel=1e-3)
+                         [pair(SUBSTRATE_NET, 'W')] / 2.0, rel=1e-3)
 
     wire = Extraction('exclusion_wire_end', PEXMode.R).run()
     assert list(resistances(wire)) == [pair('W', 'W.P0.Metal3')]
@@ -138,7 +141,7 @@ def test_wire_through_a_marker_stays_connected_without_resistance_within():
     # NOTE: and the capacitances of its parts outside go to their nodes
     honored_rc = Extraction('exclusion_wire_through', PEXMode.RC).run()
     assert honored_rc.rcx25_netlist_problems == []
-    assert {n for key in capacitances(honored_rc) for n in key} == {'A', 'B', 'A,B', 'VSUBS'}
+    assert {n for key in capacitances(honored_rc) for n in key} == {'A', 'B', 'A,B', SUBSTRATE_NET}
     assert sum(capacitances(honored_rc).values()) == pytest.approx(
         sum(capacitances(Extraction('exclusion_wire_through', PEXMode.CC).run()).values()), rel=1e-3)
 
@@ -162,7 +165,7 @@ def test_capacitances_of_floating_metal_within_a_marker_go_to_the_substrate(mode
     extraction = Extraction('exclusion_floating_plate_neighbor', mode)
     ignored = capacitances(extraction.run(ExclusionMarkerMode.IGNORE))
     honored = extraction.run()
-    assert capacitances(honored) == {pair('N', 'VSUBS'): pytest.approx(sum(c for key, c in ignored.items()
+    assert capacitances(honored) == {pair('N', SUBSTRATE_NET): pytest.approx(sum(c for key, c in ignored.items()
                                                                            if 'N' in key), abs=0.002)}
     assert honored.rcx25_netlist_problems == []
 
@@ -254,7 +257,7 @@ def test_cuts_of_a_net_are_ports():
     honored = Extraction('exclusion_wire_through', PEXMode.RC).run(ExclusionMarkerMode.PORTS)
     assert honored.rcx25_netlist_problems == []
     assert netlist_ports(honored) == ['A', 'A_B__m0_0', 'A_B__m0_1', 'B', 'sub!']
-    assert {n for key in capacitances(honored) for n in key} == {'A', 'A_B__m0_0', 'A_B__m0_1', 'B', 'VSUBS'}
+    assert {n for key in capacitances(honored) for n in key} == {'A', 'A_B__m0_0', 'A_B__m0_1', 'B', SUBSTRATE_NET}
 
 
 @allure.parent_suite(parent_suite)
@@ -359,9 +362,10 @@ def test_coil_with_guard_ring_has_ports_of_its_labels_near_its_cuts():
     coil = 'OSCN,OSCP,VCT,ct,ind1,ind2'
     # NOTE: the wire and the guard ring keep their capacitances, also to the metal of the coil within the marker
     honored = capacitances(extraction.run(ExclusionMarkerMode.PORTS))
-    for key in (pair('VC', 'VSUBS'), pair('VDD', 'VSUBS'), pair('VDD', coil), pair('VC', coil), pair('VC', 'VDD')):
+    for key in (pair('VC', SUBSTRATE_NET), pair('VDD', SUBSTRATE_NET),
+                pair('VDD', coil), pair('VC', coil), pair('VC', 'VDD')):
         assert honored[key] == ignored[key] > 0.0
-    assert honored[pair(coil, 'VSUBS')] < ignored[pair(coil, 'VSUBS')] / 2.0
+    assert honored[pair(coil, SUBSTRATE_NET)] < ignored[pair(coil, SUBSTRATE_NET)] / 2.0
 
     extraction = Extraction('exclusion_coil_guard_ring', PEXMode.RC)
     honored = extraction.run(ExclusionMarkerMode.PORTS)
@@ -412,7 +416,7 @@ def test_wires_of_a_net_have_no_capacitance_where_the_netlist_has_them_on_one_ne
     honored = Extraction('exclusion_hairpin', mode).run(marker_mode)
     assert honored.rcx25_netlist_problems == []
     assert capacitances(honored)
-    assert all('VSUBS' in key for key in capacitances(honored)), capacitances(honored)
+    assert all(SUBSTRATE_NET in key for key in capacitances(honored)), capacitances(honored)
 
 
 @allure.parent_suite(parent_suite)
@@ -485,9 +489,9 @@ def test_marker_of_a_layer_keeps_the_values_of_the_wires_around_it():
     ignored = capacitances(extraction.run(ExclusionMarkerMode.IGNORE))
     honored = capacitances(extraction.run(ExclusionMarkerMode.TIE, '--exclusion-marker-layer', 'Metal3.noqrc'))
     assert {pair('A', 'B'), pair('A', 'P'), pair('B', 'P'),
-            pair('A', 'VSUBS'), pair('B', 'VSUBS'), pair('P', 'VSUBS')} \
+            pair('A', SUBSTRATE_NET), pair('B', SUBSTRATE_NET), pair('P', SUBSTRATE_NET)} \
            == set(ignored)
-    assert honored == {key: value for key, value in ignored.items() if key != pair('P', 'VSUBS')}
+    assert honored == {key: value for key, value in ignored.items() if key != pair('P', SUBSTRATE_NET)}
 
     # NOTE: and it isn't on by default, as the pcell of the rfcmim draws it
     assert capacitances(extraction.run()) == ignored
@@ -509,7 +513,7 @@ def test_marker_of_a_layer_has_no_resistance_within_it_on_that_layer_only():
 @allure.tag(*tags)
 @pytest.mark.parametrize('cell_name, left_out', [
     ('exclusion_plate_pair_m2m3', pair('A', 'P')),
-    ('exclusion_plate_pair_m3sub', pair('P', 'VSUBS')),
+    ('exclusion_plate_pair_m3sub', pair('P', SUBSTRATE_NET)),
 ])
 def test_capacitance_pair_marker_leaves_out_only_the_capacitances_between_its_layers(cell_name: str,
                                                                                      left_out: FrozenSet[str]):
@@ -933,7 +937,7 @@ def test_routing_over_a_cut_cell_stays_extracted():
     coil = 'OSCN,OSCP,VCT'
     assert set(ignored) == set(cut)
     for key, value in ignored.items():
-        if key == pair(coil, 'VSUBS'):
+        if key == pair(coil, SUBSTRATE_NET):
             assert cut[key] < value / 2.0
         else:
             assert cut[key] == value, key
@@ -947,12 +951,12 @@ def test_shapes_of_a_kept_net_are_no_shapes_of_the_cut_cell():
     assert without_keep.rcx25_netlist_problems == []
     # NOTE: the guard ring is left to the model, where the net enters the cell there is a port
     assert 'xind__VDD_0' in netlist_ports(without_keep)
-    ring_left_out = capacitances(without_keep)[pair('VDD', 'VSUBS')]
+    ring_left_out = capacitances(without_keep)[pair('VDD', SUBSTRATE_NET)]
 
     with_keep = extraction.run(ExclusionMarkerMode.IGNORE, '--cut', 'coil=xind', '--cut-keep-net', 'V?D')
     assert with_keep.rcx25_netlist_problems == []
     assert 'xind__VDD_0' not in netlist_ports(with_keep)
-    assert capacitances(with_keep)[pair('VDD', 'VSUBS')] > ring_left_out * 5.0
+    assert capacitances(with_keep)[pair('VDD', SUBSTRATE_NET)] > ring_left_out * 5.0
 
 
 @allure.parent_suite(parent_suite)
@@ -1170,7 +1174,7 @@ def test_marker_without_ports_beside_a_cut_cell_keeps_the_capacitances_of_the_pa
     with_marker = capacitances(with_marker_cli)
 
     def total_of(values: Values, nets: Set[str]) -> float:
-        return sum(value for key, value in values.items() if 'VSUBS' in key and key & nets)
+        return sum(value for key, value in values.items() if SUBSTRATE_NET in key and key & nets)
 
     assert pair('A', 'B') in cut and pair('A', 'B') in with_marker
     b_nodes = {'B', 'bend_0__B_0'}
@@ -1224,7 +1228,7 @@ def test_capacitances_of_a_wire_over_a_well_stay_on_its_side_of_a_marker():
     assert ported.rcx25_netlist_problems == []
 
     def to_well(cli: KpexCLI) -> float:
-        return sum(value for nodes, value in capacitances(cli).items() if 'N' in nodes and 'VSUBS' not in nodes
+        return sum(value for nodes, value in capacitances(cli).items() if 'N' in nodes and SUBSTRATE_NET not in nodes
                    and any(node.startswith('VPWR') for node in nodes))
 
     values = capacitances(ported)
@@ -1338,7 +1342,7 @@ def test_capacitances_of_a_well_within_a_cut_cell_go_to_the_ports_of_its_net():
     values = capacitances(cut)
     assert not [nodes for nodes in values if any('#' in node for node in nodes)], values
     assert values[pair('W', 'X__VDD_0')] == pytest.approx(sum(value for nodes, value in flat.items()
-                                                              if 'W' in nodes and 'VSUBS' not in nodes
+                                                              if 'W' in nodes and SUBSTRATE_NET not in nodes
                                                               and 'sky130_gnd' not in nodes), rel=0.05)
 
 
@@ -1361,7 +1365,7 @@ def test_terminals_of_two_devices_of_a_cut_cell_are_two_ports():
 @allure.tag(*tags)
 def test_fill_of_a_cut_cell_is_left_out_with_it():
     cut = Extraction('cut_plate_with_fill', PEXMode.CC).run(ExclusionMarkerMode.IGNORE, '--cut', 'block=X')
-    assert list(capacitances(cut)) == [pair('VSUBS', 'W')]
+    assert list(capacitances(cut)) == [pair(SUBSTRATE_NET, 'W')]
 
 
 @allure.parent_suite(parent_suite)
@@ -1653,10 +1657,10 @@ def test_excluded_net_has_no_capacitance_to_the_substrate_but_keeps_the_ones_of_
     excluded_cli = extraction.run(ExclusionMarkerMode.IGNORE, '--exclude-net', pattern)
     excluded = capacitances(excluded_cli)
 
-    assert ignored[pair('P', 'VSUBS')] > 0.0
-    assert pair('P', 'VSUBS') not in excluded
+    assert ignored[pair('P', SUBSTRATE_NET)] > 0.0
+    assert pair('P', SUBSTRATE_NET) not in excluded
     assert excluded[pair('N', 'P')] == ignored[pair('N', 'P')] > 0.0
-    assert excluded[pair('N', 'VSUBS')] == ignored[pair('N', 'VSUBS')] > 0.0
+    assert excluded[pair('N', SUBSTRATE_NET)] == ignored[pair('N', SUBSTRATE_NET)] > 0.0
     assert excluded_cli.rcx25_netlist_problems == []
 
 

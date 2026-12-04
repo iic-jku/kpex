@@ -937,15 +937,23 @@ class Exclusions:
             lambda i, j: self.leaves_out_between(parts[i], parts[j]))
 
 
-    def leaves_out_capacitance_of_net(self, net_name: NetName, other_net_name: NetName) -> bool:
+    def leaves_out_capacitance_of_net(self,
+                                      net_name: NetName,
+                                      other_net_name: NetName,
+                                      other_layer_name: LayerName,
+                                      substrate_net_name: NetName) -> bool:
         """
         :param net_name: the net of a plate
         :param other_net_name: the net of what the plate couples to
+        :param other_layer_name: the layer of what the plate couples to
+        :param substrate_net_name: the net of the substrate outside its wells
         :return: whether it's a capacitance of an excluded net to the substrate
 
-        NOTE: by the net, as a well of another net is on the layer of the substrate, which stays like any other net
+        NOTE: by the layer and the net, as a well of another net is on the layer of the substrate,
+              which stays like any other net, as does the metal of the substrate net
         """
-        return net_name in self.excluded_net_names and other_net_name == self.substrate_layer_name
+        return net_name in self.excluded_net_names and other_layer_name == self.substrate_layer_name \
+            and other_net_name == substrate_net_name
 
     def mask(self,
              layer_name: LayerName,

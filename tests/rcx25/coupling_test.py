@@ -57,13 +57,12 @@ def test_floating_node_is_eliminated_before_grounding():
     assert grounded.capacitances == {pair('A', 'G'): 1}
 
 
-def test_reference_alias_and_distributed_reference_nodes_are_kept():
+def test_distributed_reference_nodes_are_kept():
     original = ExtractionSummary(
-        {pair('A', 'VSUBS'): 1, pair('A', 'sub!'): 2, pair('A', 'sub!.$1'): 4, pair('A', 'B'): 8},
+        {pair('A', 'sub!'): 2, pair('A', 'sub!.$1'): 4, pair('A', 'B'): 8},
         {pair('sub!', 'sub!.$1'): 10}, net_by_node={'sub!.$1': 'sub!'})
-    obtained = apply_coupling_policy(original, CouplingPolicy.GROUNDED, 'VSUBS', substrate_net_name='sub!')
-    expected = {pair('A', 'VSUBS'): 9, pair('A', 'sub!'): 2, pair('A', 'sub!.$1'): 4,
-                pair('B', 'VSUBS'): 8}
+    obtained = apply_coupling_policy(original, CouplingPolicy.GROUNDED, 'sub!')
+    expected = {pair('A', 'sub!'): 10, pair('A', 'sub!.$1'): 4, pair('B', 'sub!'): 8}
     assert obtained.capacitances == expected
     assert obtained.resistances == original.resistances
 
@@ -195,10 +194,9 @@ def test_declared_ports_override_float_classification(field: str):
     assert grounded.capacitances == {pair('A', 'G'): 2, pair('P', 'G'): 5}
 
 
-def test_internal_reference_alias_cannot_be_eliminated_as_float():
+def test_distributed_reference_node_cannot_be_eliminated_as_float():
     original = ExtractionSummary({pair('A', 'sub!.$1'): 2}, {}, net_by_node={'sub!.$1': 'sub!'})
-    grounded = apply_coupling_policy(original, CouplingPolicy.GROUNDED, 'VSUBS',
-                                     substrate_net_name='sub!', floating_net_names={'sub!'})
+    grounded = apply_coupling_policy(original, CouplingPolicy.GROUNDED, 'sub!', floating_net_names={'sub!'})
     assert grounded.capacitances == original.capacitances
 
 
