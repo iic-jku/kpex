@@ -30,7 +30,7 @@ its total capacitance, its pins (*|P), the pins of the device instances on it (*
 and its internal nodes (*|S), followed by the resistors and capacitors of the net.
 The instance section after the nets has the devices, connected to the nodes of their pins.
 A simulator can run it as a SPICE netlist, or back-annotate the parasitics of the nets
-onto the schematic netlist, by the names of the instances and their pins.
+onto the schematic netlist, by the names of the nets and instances (see dspf_annotation.py).
 
 What the writer settles:
     - names: see dspf_name, the model has them as written
