@@ -37,8 +37,9 @@ from kpex.netlist.dspf_writer import (
     DSPFNetlist,
     DSPFPin,
     dspf_lines,
+    instance_pin_name,
 )
-from tests.common.dspf import inverter_netlist
+from tests.common.dspf import STACK_DSPF, inverter_netlist
 
 parent_suite = "Unit Tests"
 tags = ("Netlist", "DSPF")
@@ -57,7 +58,7 @@ def test_joins_the_continuation_lines():
     # NOTE: a *| statement continues with *+, a SPICE line with +, beyond the maximum length of a line
     netlist = inverter_netlist()
     long_instance = 'M' + 'x' * MAX_LINE_LENGTH
-    netlist.nets[0].instance_pins.append(DSPFInstancePin(long_instance, 'G'))
+    netlist.nets[0].instance_pins.append(DSPFInstancePin(instance_pin_name(long_instance, 'G'), long_instance, 'G'))
     netlist.instance_lines = ['XM1 M1:D M1:G M1:S M1:B nmos ' + ' '.join(f"p{i}=1e-06" for i in range(40)),
                               f"X{long_instance} {long_instance}:G nmos"]
     lines = dspf_lines(netlist)
@@ -93,10 +94,25 @@ XM1 M1:G M1:G VSS VSS nmos w=1u
         ground_nets=['VSS'],
         nets=[DSPFNet(name='A', total_capacitance=1.5e-15,
                       pins=[DSPFPin('A')],
-                      instance_pins=[DSPFInstancePin('M1', 'G', DSPFLocation(1.0, 2.0))],
+                      instance_pins=[DSPFInstancePin('M1:G', 'M1', 'G', DSPFLocation(1.0, 2.0))],
                       capacitors=[DSPFElement('C1', 'A', 'VSS', 1.5e-15)],
                       resistors=[DSPFElement('R1', 'A', 'M1:G', 12.5)])],
         instance_lines=['XM1 M1:G M1:G VSS VSS nmos w=1u'])
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('delimiter', ['.', '/'])
+def test_reads_the_instance_pins_with_the_declared_delimiter(delimiter: str):
+    # NOTE: other extractors may declare another delimiter than KPEX's : (also the hierarchy divider /),
+    #       the names of the nodes stay as written
+    text = STACK_DSPF.replace(':', delimiter).replace('*|DSPF 1.5\n', f"*|DSPF 1.5\n*|DELIMITER {delimiter}\n")
+    netlist = parse_dspf(text)
+    default = parse_dspf(STACK_DSPF)
+    assert [(p.node_name, p.instance_name, p.pin_name) for net in netlist.nets for p in net.instance_pins] == \
+           [(p.node_name.replace(':', delimiter), p.instance_name, p.pin_name)
+            for net in default.nets for p in net.instance_pins]
+    assert netlist.instance_lines == [line.replace(':', delimiter) for line in default.instance_lines]
 
 
 @allure.parent_suite(parent_suite)
@@ -110,6 +126,12 @@ XM1 M1:G M1:G VSS VSS nmos w=1u
     ('.SUBCKT inv A\n*|NET A 1e-15\nR1 A B 1k 2\n.ENDS\n', 3, 'no resistor or capacitor of the net A'),
     ('.SUBCKT inv A\n*|NET A many\n.ENDS\n', 2, 'the total capacitance many is no number'),
     ('.SUBCKT inv A\n*|NET A 1e-15\n*|I (M1.G M1 G X 0)\n.ENDS\n', 3, 'the instance pin M1.G is not M1:G'),
+    ('*|DELIMITER .\n.SUBCKT inv A\n*|NET A 1e-15\n*|I (M1:G M1 G X 0)\n.ENDS\n', 4,
+     'the instance pin M1:G is not M1.G'),
+    ('*|DELIMITER\n.SUBCKT inv A\n.ENDS\n', 1, '*|DELIMITER of no single character'),
+    ('*|DELIMITER ::\n.SUBCKT inv A\n.ENDS\n', 1, '*|DELIMITER of no single character'),
+    ('*|DELIMITER :\n*|DELIMITER .\n.SUBCKT inv A\n.ENDS\n', 2, '*|DELIMITER after .SUBCKT or a second one'),
+    ('.SUBCKT inv A\n*|DELIMITER .\n.ENDS\n', 2, '*|DELIMITER after .SUBCKT or a second one'),
     ('.SUBCKT inv A\n+ B\n* comment\n+ C\n*|NET A 1e-15\n*|P (A X\n*+ 0 1)\n.ENDS\n', 6,
      'a location of 1 coordinates'),
     ('.SUBCKT inv A\n*|NET A 1e-15\n', 2, 'no subcircuit'),

@@ -26,6 +26,8 @@
 Reads a DSPF netlist (see dspf_writer.py) into its model, with the names as written:
     - the *| statements, continued on lines starting with *+, and the SPICE lines, continued with +
     - the nets: their pins (*|P), instance pins (*|I), internal nodes (*|S), resistors and capacitors
+    - the instance pins: named <instance><delimiter><pin>, with the delimiter of *|DELIMITER in the header,
+      by default :
     - the instance section: the SPICE lines after the comment '* Instance Section', up to .ENDS
     - other *| statements (e.g. *|DATE) and comments are left out
 
@@ -38,6 +40,7 @@ import re
 from typing import *
 
 from .dspf_writer import (
+    PIN_DELIMITER,
     DSPFElement,
     DSPFInstancePin,
     DSPFLocation,
@@ -168,6 +171,7 @@ def parse_dspf(text: str) -> DSPFNetlist:
     nets: List[DSPFNet] = []
     instance_lines: List[str] = []
     net: Optional[DSPFNet] = None
+    pin_delimiter: Optional[str] = None  # NOTE: as declared, PIN_DELIMITER without
     in_instance_section = False
     ended = False
 
@@ -189,6 +193,12 @@ def parse_dspf(text: str) -> DSPFNetlist:
             net = None
         elif keyword in ('*|DESIGN', '*|PROGRAM', '*|VERSION') and subcircuit_name is None:
             header[keyword] = _header_value(statement)
+        elif keyword == '*|DELIMITER':
+            if subcircuit_name is not None or pin_delimiter is not None:
+                raise DSPFReadError(number, f"*|DELIMITER after .SUBCKT or a second one: {statement}")
+            if len(tokens) != 2 or len(tokens[1]) != 1:
+                raise DSPFReadError(number, f"*|DELIMITER of no single character: {statement}")
+            pin_delimiter = tokens[1]
         elif keyword == '.SUBCKT':
             if subcircuit_name is not None or len(tokens) < 2:
                 raise DSPFReadError(number, f"a second or empty .SUBCKT: {statement}")
@@ -210,11 +220,12 @@ def parse_dspf(text: str) -> DSPFNetlist:
                                                                location=_location(number, coordinates)))
         elif keyword == '*|I':
             node, instance, pin, _pin_type, _capacitance, *coordinates = _parenthesized(number, statement, 5, 7)
-            instance_pin = DSPFInstancePin(instance_name=instance, pin_name=pin,
-                                           location=_location(number, coordinates))
-            if instance_pin.node_name != node:
-                raise DSPFReadError(number, f"the instance pin {node} is not {instance_pin.node_name}")
-            current_net(number, statement).instance_pins.append(instance_pin)
+            expected_node = f"{instance}{pin_delimiter or PIN_DELIMITER}{pin}"
+            if node != expected_node:
+                raise DSPFReadError(number, f"the instance pin {node} is not {expected_node}")
+            current_net(number, statement).instance_pins.append(
+                DSPFInstancePin(node_name=node, instance_name=instance, pin_name=pin,
+                                location=_location(number, coordinates)))
         elif keyword == '*|S':
             name, *coordinates = _parenthesized(number, statement, 1, 3)
             current_net(number, statement).subnodes.append(DSPFSubnode(name=name,

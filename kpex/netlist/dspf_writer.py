@@ -102,6 +102,14 @@ def subnode_name(net_name: str, index: int) -> str:
     return f"{net_name}{PIN_DELIMITER}{index}"
 
 
+def instance_pin_name(instance_name: str, pin_name: str) -> str:
+    """
+    :param instance_name: the device instance, as a DSPF identifier (see dspf_name)
+    :param pin_name: the pin of the instance, as a DSPF identifier
+    """
+    return f"{instance_name}{PIN_DELIMITER}{pin_name}"
+
+
 def dspf_number(value: float) -> str:
     """
     In exponential notation, with 12 significant digits, as a *| statement reads a plain number
@@ -135,15 +143,13 @@ class DSPFPin:
 @dataclass(frozen=True)
 class DSPFInstancePin:
     """
-    A pin of a device instance, a node of the net it is on, named <instance>:<pin>
+    A pin of a device instance, a node of the net it is on, named <instance>:<pin> (see instance_pin_name),
+    or with the delimiter another DSPF netlist declares (*|DELIMITER)
     """
+    node_name: str
     instance_name: str
     pin_name: str
     location: Optional[DSPFLocation] = None
-
-    @property
-    def node_name(self) -> str:
-        return f"{self.instance_name}{PIN_DELIMITER}{self.pin_name}"
 
 
 @dataclass(frozen=True)

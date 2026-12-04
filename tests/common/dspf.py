@@ -124,7 +124,7 @@ def inverter_netlist() -> DSPFNetlist:
         nets=[
             DSPFNet(name='A', total_capacitance=1.5e-15,
                     pins=[DSPFPin('A', DSPFLocation(0.5, -1.25))],
-                    instance_pins=[DSPFInstancePin('M1', 'G', DSPFLocation(1.0, 2.0))],
+                    instance_pins=[DSPFInstancePin('M1:G', 'M1', 'G', DSPFLocation(1.0, 2.0))],
                     subnodes=[DSPFSubnode('A:1')],
                     capacitors=[DSPFElement('Cext_1', 'A:1', 'VSS', 1e-15),
                                 DSPFElement('Cext_2', 'A:1', 'Y', 5e-16)],
@@ -132,12 +132,12 @@ def inverter_netlist() -> DSPFNetlist:
                                DSPFElement('Rext_2', 'A:1', 'M1:G', 3.0)]),
             DSPFNet(name='VSS', total_capacitance=1e-15,
                     pins=[DSPFPin('VSS')],
-                    instance_pins=[DSPFInstancePin('M1', 'S'), DSPFInstancePin('M1', 'B')],
+                    instance_pins=[DSPFInstancePin('M1:S', 'M1', 'S'), DSPFInstancePin('M1:B', 'M1', 'B')],
                     resistors=[DSPFElement('Rtie_1', 'VSS', 'M1:S', tie),
                                DSPFElement('Rtie_2', 'VSS', 'M1:B', tie)]),
             DSPFNet(name='Y', total_capacitance=5e-16,
                     pins=[DSPFPin('Y')],
-                    instance_pins=[DSPFInstancePin('M1', 'D')],
+                    instance_pins=[DSPFInstancePin('M1:D', 'M1', 'D')],
                     resistors=[DSPFElement('Rtie_3', 'Y', 'M1:D', tie)]),
         ],
         instance_lines=['XM1 M1:D M1:G M1:S M1:B nmos w=1e-06 l=1.3e-07'])
