@@ -31,4 +31,6 @@ runs:
       shell: bash
       env:
         SETUP_APT_ACTION_PATH: ${{ github.action_path }}
-      run: sudo python3 "$SETUP_APT_ACTION_PATH/configure_apt.py"
+      run: |
+        sudo python3 "$SETUP_APT_ACTION_PATH/configure_apt.py"
+        apt-config dump | grep -E 'Acquire::(Retries|http::Timeout|https::Timeout)|APT::Update::Error-Mode'
