@@ -29,12 +29,13 @@ its resistor network, with its capacitors, and each instance of the DSPF netlist
 
 What the annotation settles:
     - names: the nets and instances of the DSPF netlist (as dspf_name escapes them) are those of the schematic,
-      regardless of case, as SPICE reads names
+      all names regardless of case, as SPICE reads them, also those of the nodes within the DSPF netlist
     - the node of a net that keeps the schematic's name: the one named after the net (e.g. a pin),
       else its first internal node (*|S), else its first instance pin (*|I)
-    - a ground net (*|GROUND_NET) the schematic has no node of is ground (0)
-    - terminals: a terminal of an instance takes a pin of the instance on its net, in their order,
-      as LVS may exchange the terminals of symmetric devices (e.g. D and S of a MOS)
+    - a ground net (*|GROUND_NET) the schematic has no node of is ground (0), as is a node 0 or gnd
+    - terminals: the terminals of an element take the pins of its instance in the order of the instance line,
+      of the same device, but the pins of equivalent terminals (see EQUIVALENT_TERMINAL_NAMES) exchanged
+      where only that matches the schematic's nets, as LVS matches them either way (e.g. D and S of a MOS)
     - other nodes of the DSPF netlist keep their names (e.g. N0:D, net1:3)
     - the other lines of the schematic stay as written, the elements of the subcircuit that the DSPF netlist
       has no instance of stay on their nodes (e.g. a voltage source to measure a current)
@@ -44,7 +45,6 @@ NOTE: imports neither KLayout nor generated protobuf code, so that format-only p
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 import os
 from typing import *
@@ -52,6 +52,13 @@ from typing import *
 from .dspf_reader import unescaped_name
 from .dspf_writer import DSPFElement, DSPFNet, DSPFNetlist, dspf_number
 from .spice_syntax import GROUND_NODE_NAMES, SpiceLine, element_terminals, spice_lines, subcircuit_ports
+
+
+# NOTE: the terminals that KLayout's LVS matches either way (see DeviceClass.equivalent_terminal_id),
+#       by the names of the terminals of its device classes, which the instance pins of KPEX's DSPF netlists have:
+#       drain and source of a MOS, the two terminals of a resistor, capacitor or inductor,
+#       not those of a diode or bipolar transistor. The pins of other terminal names stay in their order
+EQUIVALENT_TERMINAL_NAMES: Tuple[Tuple[str, str], ...] = (('D', 'S'), ('A', 'B'))
 
 
 class AnnotationError(Exception):
@@ -76,11 +83,14 @@ def annotated_netlist_path(schematic_path: str) -> str:
     return f"{base}_annotated{extension or '.spice'}"
 
 
+_GROUND_KEY = '0'
+
+
 def _key(node: str) -> str:
     """
     The node regardless of case, ground as 0, as ngspice reads gnd
     """
-    return '0' if node.casefold() in GROUND_NODE_NAMES else node.casefold()
+    return _GROUND_KEY if node.casefold() in GROUND_NODE_NAMES else node.casefold()
 
 
 def _statement_keyword(line: SpiceLine) -> str:
@@ -145,14 +155,17 @@ class _Annotation:
             for node in terminals:
                 self.schematic_nodes.setdefault(_key(node), node)
 
-        # NOTE: the nodes of the DSPF netlist as written, by net
+        # NOTE: the dictionaries of the DSPF netlist's nodes and nets are by key (see _key)
         self.net_by_node: Dict[str, str] = {}
+        self.pin_name_by_node: Dict[str, str] = {}  # NOTE: of the instance pins, unescaped, regardless of case
         for net in dspf.nets:
             for node in (net.name, *(p.name for p in net.pins), *(p.node_name for p in net.instance_pins),
                          *(s.name for s in net.subnodes)):
-                self.net_by_node.setdefault(node, net.name)
+                self.net_by_node.setdefault(_key(node), _key(net.name))
+            for pin in net.instance_pins:
+                self.pin_name_by_node[_key(pin.node_name)] = unescaped_name(pin.pin_name).casefold()
         for ground_net in dspf.ground_nets:
-            self.net_by_node.setdefault(ground_net, ground_net)
+            self.net_by_node.setdefault(_key(ground_net), _key(ground_net))
 
         self.node_by_dspf_node: Dict[str, str] = {}  # NOTE: the nodes that get the names of the schematic
         self.schematic_node_by_net: Dict[str, str] = {}
@@ -173,10 +186,12 @@ class _Annotation:
 
     def _net_node(self, net: DSPFNet, element_nodes: Set[str]) -> str:
         """
+        :param element_nodes: the nodes of the resistors and capacitors, by key
         :return: the node of the net that keeps the schematic's name (see the module docs)
         """
-        if net.name in element_nodes or any(p.name == net.name for p in net.pins) \
-                or any(s.name == net.name for s in net.subnodes):
+        net_key = _key(net.name)
+        if net_key in element_nodes or any(_key(p.name) == net_key for p in net.pins) \
+                or any(_key(s.name) == net_key for s in net.subnodes):
             return net.name
         if net.subnodes:
             return net.subnodes[0].name
@@ -185,7 +200,7 @@ class _Annotation:
         return net.name
 
     def _match_nets(self):
-        element_nodes = {node for net in self.dspf.nets for e in (*net.resistors, *net.capacitors)
+        element_nodes = {_key(node) for net in self.dspf.nets for e in (*net.resistors, *net.capacitors)
                          for node in (e.node_a, e.node_b)}
         unmatched: List[str] = []
         for net in self.dspf.nets:
@@ -193,13 +208,13 @@ class _Annotation:
             if node is None:
                 unmatched.append(unescaped_name(net.name))
                 continue
-            self.schematic_node_by_net[net.name] = node
-            self.node_by_dspf_node[self._net_node(net, element_nodes)] = node
+            self.schematic_node_by_net[_key(net.name)] = node
+            self.node_by_dspf_node[_key(self._net_node(net, element_nodes))] = node
         for ground_net in self.dspf.ground_nets:
-            if ground_net not in self.schematic_node_by_net:
+            if _key(ground_net) not in self.schematic_node_by_net:
                 node = self._schematic_node_of_net(ground_net)
-                self.schematic_node_by_net[ground_net] = node
-                self.node_by_dspf_node[ground_net] = node
+                self.schematic_node_by_net[_key(ground_net)] = node
+                self.node_by_dspf_node[_key(ground_net)] = node
         if unmatched:
             self.problems.append(f"nets the subcircuit {self.subcircuit.name} has no node of: "
                                  f"{', '.join(sorted(unmatched))}")
@@ -212,7 +227,7 @@ class _Annotation:
             name = unescaped_name(instance_line.split()[0])
             index = elements_by_key.get(name.casefold(), None)
             dspf_terminals = element_terminals(instance_line)
-            pins_of_instances.update(dspf_terminals)
+            pins_of_instances.update(_key(node) for node in dspf_terminals)
             if index is None:
                 unmatched.append(name)
                 continue
@@ -223,41 +238,56 @@ class _Annotation:
             self.problems.append(f"instances the subcircuit {self.subcircuit.name} has no element of: "
                                  f"{', '.join(sorted(unmatched))}")
         unconnected = sorted(p.node_name for net in self.dspf.nets for p in net.instance_pins
-                             if p.node_name not in pins_of_instances)
+                             if _key(p.node_name) not in pins_of_instances)
         if unconnected:
             self.problems.append(f"instance pins of no line of the instance section: {', '.join(unconnected)}")
 
     def _terminal_nodes(self, element_name: str, schematic_terminals: Sequence[str],
                         dspf_terminals: Sequence[str]) -> Optional[List[str]]:
         """
-        :return: the nodes of the DSPF netlist the terminals of the element connect to,
-                 each one of a pin on its net (see the module docs), None if their nets differ (see problems)
+        :return: the pins of the instance in the DSPF netlist the terminals of the element connect to
+                 (see the module docs), None if their nets differ (see problems)
         """
         # NOTE: the schematic's node of the net of each pin, ? for a pin of no net the schematic has
-        dspf_nets = [self.schematic_node_by_net.get(self.net_by_node.get(node, ''), '?') for node in dspf_terminals]
-        schematic_nets = [_key(node) for node in schematic_terminals]
-        if sorted(schematic_nets) != sorted(_key(net) for net in dspf_nets):
-            self.problems.append(f"{element_name} is on {' '.join(schematic_terminals)} in the schematic, "
-                                 f"on {' '.join(dspf_nets)} in the DSPF netlist")
-            return None
+        dspf_nets = [self.schematic_node_by_net.get(self.net_by_node.get(_key(node), ''), '?')
+                     for node in dspf_terminals]
+        if len(schematic_terminals) == len(dspf_terminals):
+            def on_net(terminal: int, pin: int) -> bool:
+                return _key(schematic_terminals[terminal]) == _key(dspf_nets[pin])
 
-        pins_by_net: Dict[str, List[str]] = defaultdict(list)
-        for node, net in zip(dspf_terminals, dspf_nets):
-            pins_by_net[_key(net)].append(node)
-        return [pins_by_net[net].pop(0) for net in schematic_nets]
+            pin_by_terminal = list(range(len(dspf_terminals)))  # NOTE: the positions in the instance line
+            position_by_pin_name = {self.pin_name_by_node.get(_key(node), None): position
+                                    for position, node in enumerate(dspf_terminals)}
+            for name_a, name_b in EQUIVALENT_TERMINAL_NAMES:
+                a = position_by_pin_name.get(name_a.casefold(), None)
+                b = position_by_pin_name.get(name_b.casefold(), None)
+                # NOTE: kept where both ways match, as the terminals are then on the same net
+                if a is not None and b is not None and not (on_net(a, a) and on_net(b, b)) \
+                        and on_net(a, b) and on_net(b, a):
+                    pin_by_terminal[a], pin_by_terminal[b] = b, a
+            if all(on_net(terminal, pin) for terminal, pin in enumerate(pin_by_terminal)):
+                return [dspf_terminals[pin] for pin in pin_by_terminal]
+        self.problems.append(f"{element_name} is on {' '.join(schematic_terminals)} in the schematic, "
+                             f"on {' '.join(dspf_nets)} in the DSPF netlist")
+        return None
 
     def _check_names(self):
         """
         The nodes and elements of the DSPF netlist that keep their names must not be those of the schematic
         """
         taken_nodes = {_key(node) for node in (*self.schematic_nodes.values(), *_global_nodes(self.lines))}
-        nodes = {node for net in self.dspf.nets for e in (*net.resistors, *net.capacitors)
-                 for node in (e.node_a, e.node_b)}
-        nodes.update(node for nodes in self.terminal_nodes_by_element.values() for node in nodes)
-        clashing_nodes = sorted(node for node in nodes
-                                if node not in self.node_by_dspf_node and _key(node) in taken_nodes)
+        nodes = [node for net in self.dspf.nets for e in (*net.resistors, *net.capacitors)
+                 for node in (e.node_a, e.node_b)]
+        nodes.extend(node for nodes in self.terminal_nodes_by_element.values() for node in nodes)
+        # NOTE: as first written, ground is the schematic's
+        clashing_nodes: Dict[str, str] = {}
+        for node in nodes:
+            key = _key(node)
+            if key not in self.node_by_dspf_node and key != _GROUND_KEY and key in taken_nodes:
+                clashing_nodes.setdefault(key, node)
         if clashing_nodes:
-            self.problems.append(f"nodes of the DSPF netlist the schematic has as well: {', '.join(clashing_nodes)}")
+            self.problems.append(f"nodes of the DSPF netlist the schematic has as well: "
+                                 f"{', '.join(sorted(clashing_nodes.values()))}")
         taken_elements = {self.lines[index].text.split()[0].casefold() for index in self.subcircuit.elements}
         clashing_elements = sorted(e.name for e in self.elements() if e.name.casefold() in taken_elements)
         if clashing_elements:
@@ -265,7 +295,7 @@ class _Annotation:
                                  f"{', '.join(clashing_elements)}")
 
     def node(self, dspf_node: str) -> str:
-        return self.node_by_dspf_node.get(dspf_node, dspf_node)
+        return self.node_by_dspf_node.get(_key(dspf_node), dspf_node)
 
     def elements(self) -> Iterator[DSPFElement]:
         for net in self.dspf.nets:

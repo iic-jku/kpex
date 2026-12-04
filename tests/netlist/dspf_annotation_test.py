@@ -41,11 +41,31 @@ def annotated(schematic: str = STACK_SCHEMATIC, dspf: str = STACK_DSPF) -> str:
     return annotated_text(schematic, parse_dspf(dspf), 'stack.dspf')[0]
 
 
+def one_device_netlists(element: str, terminals: str, model: str, pin_nets: str) -> Tuple[str, str]:
+    """
+    :param element: the element of the cell, e.g. M1, or XM1 of the instance M1
+    :param terminals: the schematic's nets of its terminals, e.g. A A B B
+    :param pin_nets: the nets of the pins of the instance in the order of the instance line, e.g. D=B G=A S=A B=B
+    :return: the schematic and the DSPF netlist of the cell, each pin of the DSPF netlist with a resistor to its net
+    """
+    instance = element[1:] if element.startswith('X') else element
+    pins = [tuple(pin_net.split('=')) for pin_net in pin_nets.split()]
+    nets = sorted({net for _, net in pins})
+    schematic = f".subckt cell {' '.join(nets)}\n{element} {terminals} {model}\n.ends\n"
+    dspf = [f".SUBCKT cell {' '.join(nets)}"]
+    for net in nets:
+        dspf += [f"*|NET {net} 0", f"*|P ({net} X 0)"]
+        dspf += [f"*|I ({instance}:{pin} {instance} {pin} X 0)" for pin, pin_net in pins if pin_net == net]
+        dspf += [f"Rpar_{pin} {net} {instance}:{pin} 1" for pin, pin_net in pins if pin_net == net]
+    dspf += ['* Instance Section', f"{element} {' '.join(f'{instance}:{pin}' for pin, _ in pins)} {model}", '.ENDS']
+    return schematic, '\n'.join(dspf) + '\n'
+
+
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_annotates_the_subcircuit_of_the_dspf_netlist():
     # NOTE: the drain of XN1 is on Y, its pin N1:S, as LVS exchanged D and S, its source on mid (N1:D).
-    #       XN2 has the source and the bulk on VSS, which take its pins of VSS in their order.
+    #       XN2 keeps the order of its pins, its source and bulk on VSS.
     #       mid, which has no node of its name in the DSPF netlist, is its first internal node.
     #       Vprobe, which the DSPF netlist has no instance of, stays on Y, as the subcircuit other does
     text, summary = annotated_text(STACK_SCHEMATIC, parse_dspf(STACK_DSPF), 'stack.dspf')
@@ -76,6 +96,83 @@ X1 a b y 0 stack
 """
     assert summary == AnnotationSummary(subcircuit_name='stack', net_count=5, instance_count=2,
                                         resistor_count=8, capacitor_count=2)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('element', ['M1', 'XM1'], ids=['M', 'X'])
+@pytest.mark.parametrize('terminals, pin_nets, pins', [
+    ('A A B B', 'D=A G=A S=B B=B', 'D G S B'),
+    ('A A B B', 'D=B G=A S=A B=B', 'S G D B'),
+    ('A G B B', 'D=B G=G S=A B=B', 'S G D B'),
+    ('A G A B', 'D=A G=G S=A B=B', 'D G S B'),
+], ids=['diode', 'diode, D and S exchanged', 'S tied to B, D and S exchanged', 'D and S on one net'])
+def test_the_terminals_take_the_pins_in_their_order_but_drain_and_source_exchanged(element: str, terminals: str,
+                                                                                   pin_nets: str, pins: str):
+    # NOTE: LVS may exchange D and S of a MOS, but not G (or B): a terminal of a MOS whose gate is on the net
+    #       of its drain (diode) or source must not take the pin of another terminal on that net.
+    #       D and S on one net keep their order, the model of the schematic being that of the layout's
+    #       (e.g. an asymmetric MOS, which LVS doesn't exchange)
+    schematic, dspf = one_device_netlists(element, terminals, 'nmos', pin_nets)
+    text = annotated_text(schematic, parse_dspf(dspf), 'cell.dspf')[0]
+    assert f"{element} {' '.join(f'M1:{pin}' for pin in pins.split())} nmos\n" in text
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_the_terminals_of_a_resistor_may_be_exchanged():
+    # NOTE: LVS matches the terminals A and B of a resistor, capacitor or inductor either way
+    schematic, dspf = one_device_netlists('XR1', 'P N', 'rsil', 'A=N B=P')
+    assert 'XR1 R1:B R1:A rsil\n' in annotated_text(schematic, parse_dspf(dspf), 'cell.dspf')[0]
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('element, terminals, model, pin_nets, message', [
+    ('M1', 'A G B B', 'nmos', 'D=G G=A S=B B=B', 'M1 is on A G B B in the schematic, on G A B B'),
+    ('XM1', 'A G B B', 'nmos', 'D=A G=G S=B B=A', 'XM1 is on A G B B in the schematic, on A G B A'),
+    ('XD1', 'A C', 'dantenna', 'A=C C=A', 'XD1 is on A C in the schematic, on C A'),
+], ids=['MOS, G and D exchanged', 'MOS, S and B exchanged', 'diode, A and C exchanged'])
+def test_terminals_of_no_equivalent_pins_must_not_be_exchanged(element: str, terminals: str, model: str,
+                                                               pin_nets: str, message: str):
+    # NOTE: the nets match in another order, but the pins are no terminals LVS exchanges
+    schematic, dspf = one_device_netlists(element, terminals, model, pin_nets)
+    with pytest.raises(AnnotationError) as info:
+        annotated_text(schematic, parse_dspf(dspf), 'cell.dspf')
+    assert message in str(info.value)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('change, expected_line', [
+    (('R1 A N1:G 10', 'R1 a N1:G 10'), 'R1 A N1:G 1e1'),
+    (('R1 A N1:G 10', 'R1 A n1:g 10'), 'R1 A n1:g 1e1'),
+    (('XN1 N1:D N1:G', 'XN1 n1:d N1:G'), 'XN1 N1:S N1:G n1:d N1:B nmos w=w ad=1p as=2p'),
+    (('C2 mid:1 VSS', 'C2 MID:1 vss'), 'C2 mid VSS 2e-15'),
+], ids=['net node', 'instance pin of a resistor', 'instance pin of an instance', 'internal node'])
+def test_the_nodes_of_the_dspf_netlist_are_the_same_in_any_case(change: Tuple[str, str], expected_line: str):
+    # NOTE: SPICE reads the nodes regardless of case: the nodes of the schematic's nets take its names,
+    #       the others stay as written, which is the same netlist
+    text = annotated(dspf=STACK_DSPF.replace(*change))
+    assert text.casefold() == annotated().casefold()
+    assert f"\n{expected_line}\n" in text
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('ground', ['0', 'GND'])
+def test_a_ground_node_of_the_dspf_netlist_is_ground(ground: str):
+    # NOTE: no node of the schematic, though its subcircuit has ground (Cload)
+    schematic = STACK_SCHEMATIC.replace('Vprobe Y Yp 0\n', 'Vprobe Y Yp 0\nCload Yp 0 1f\n')
+    text = annotated(schematic, STACK_DSPF.replace('C1 A VSS', f"C1 A {ground}"))
+    assert f"\nC1 A {ground} 1e-15\n" in text
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_annotates_with_the_declared_delimiter_of_the_instance_pins():
+    dspf = STACK_DSPF.replace(':', '.').replace('*|DSPF 1.5\n', '*|DSPF 1.5\n*|DELIMITER .\n')
+    assert annotated(dspf=dspf) == annotated().replace('N1:', 'N1.').replace('N2:', 'N2.')
 
 
 @allure.parent_suite(parent_suite)
@@ -138,6 +235,8 @@ def test_a_ground_net_the_schematic_has_no_node_of_is_ground(ground_net: str):
      "instance pins of no line of the instance section: N2:B, N2:D, N2:G, N2:S"),
     (('Vprobe Y Yp 0', 'Vprobe Y N1:G 0'), ('', ''),
      "nodes of the DSPF netlist the schematic has as well: N1:G"),
+    (('Vprobe Y Yp 0', 'Vprobe Y n1:g 0'), ('R1 A N1:G', 'R1 A N1:g'),
+     "nodes of the DSPF netlist the schematic has as well: N1:g"),
     (('Vprobe Y Yp 0', 'r1 Y Yp 0'), ('', ''),
      "elements of the DSPF netlist the schematic has as well: R1"),
 ])

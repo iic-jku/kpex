@@ -312,8 +312,9 @@ e.g. of `kpex extract --schematic … --netlist-format dspf`. Names that don't m
 as are instances whose terminals are on other nets than in the schematic.
 
 - Each net of the DSPF netlist becomes its resistor network, with its capacitors
-- Each instance is reconnected to its pins: a terminal takes a pin of its instance on its net,
-  as LVS may exchange symmetric terminals (e.g. `D` and `S` of a MOS)
+- Each instance is reconnected to its pins, in the order of its line in the instance section
+- Pins of terminals that LVS matches either way are exchanged where the schematic's nets need it:
+  `D` and `S` of a MOS, `A` and `B` of a resistor, capacitor or inductor
 - The schematic's node of a net is its node named after the net (e.g. a port), else its first
   internal node (`*|S`), else its first instance pin (`*|I`)
 - A ground net the schematic has no node of is ground (`0`), e.g. a substrate port without label
