@@ -1,0 +1,25 @@
+UTC 2026-12-04T22:57:25.977632+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; export PYTHONPATH=; kpex calibrate solve --manifest prepared-8/manifest.json --solver kqcircuits --solver-options inputs/kqcircuits/domain-small.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir kqcircuits-domain-small-standalone'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 1
+Elapsed 305.586s
+Peak sampled process-tree RSS 952.1 MiB
+Peak sampled cgroup memory 4198.0 MiB
+Peak sampled cgroup working set 2505.1 MiB
+Guard none
+Before:
+low 0
+high 0
+max 5542
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 5542
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0

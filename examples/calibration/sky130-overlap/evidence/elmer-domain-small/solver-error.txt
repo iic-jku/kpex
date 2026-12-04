@@ -1,0 +1,20 @@
+IterSolver: Using iterative method: cg
+Prec-ilu0: Elapsed REAL time:     0.0000 (s)
+IterSolve: Linear iteration did not converge to tolerance
+MGSmooth: Applying post-smoother: sgs
+PMGSolve: MG Residual at level: 2 iter: 1 is: 0.104174598813E+001 0.859092950424E-005 0.824666435209E-005
+PMGSolve: MG iter time:     0.58
+   gcr:   499  0.8245E-05  0.1443E-06
+MultiGridSolve: *********************************
+MultiGridSolve: Performing multigrid solution: p
+MGSmooth: Applying pre-smoother: sgs
+PMGSolve: Starting lowest linear solver using: iterative
+IterSolver: Using iterative method: cg
+Prec-ilu0: Elapsed REAL time:     0.0000 (s)
+IterSolve: Linear iteration did not converge to tolerance
+MGSmooth: Applying post-smoother: sgs
+PMGSolve: MG Residual at level: 2 iter: 1 is: 0.113954083044E+001 0.939597215074E-005 0.824540191956E-005
+PMGSolve: MG iter time:     0.59
+   gcr:   500  0.8244E-05  0.1268E-06
+ERROR:: IterSolve: Numerical Error: Too many iterations were needed.
+STOP 1
