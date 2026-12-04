@@ -97,6 +97,7 @@ from .netlist.dspf_writer import write_dspf
 from .netlist.netlist_convert import convert_to_vacask
 from .netlist.netlist_format import NetlistFormat
 from .netlist.spice_hierarchy import SpiceEvaluationError
+from .netlist.spice_netlist import SpiceNetlist
 from .netlist.spice_reader import SpiceReader, SpiceReaderError
 from .netlist.spice_syntax import read_subcircuit_ports
 from .netlist.vacask_writer import VacaskWriterError
@@ -155,9 +156,9 @@ from .rcx25.c.device_capacitance_checks import (
 from .rcx25.c.device_capacitance_references import (
     DeviceCapacitanceCheckError, read_device_capacitance_references, tech_device_capacitance_references,
 )
-from .rcx25.schematic_device_names import SchematicDeviceNameError, use_schematic_device_names
 from .run_result import DeviceCounts, FileKind, RESULT_FILE_NAME, RunResult, Stage
 from .schematic_devices import schematic_devices
+from .schematic_names import use_schematic_device_names
 from .device_models import DeviceModelError, DeviceModels
 from .tech_info import TechDefError, TechInfo
 from .types import NetName
@@ -343,10 +344,12 @@ class KpexCLI:
                                      help="GDS path (for LVS)")
         if include_schematic:
             group_pex_input.add_argument("--schematic", "-s", dest="schematic_path",
-                                         help="Schematic SPICE netlist path. 2.5D output follows its top port order "
-                                              "and uses unambiguously matched device names. Parallel MOS "
-                                              "fingers get _0, _1, ... suffixes. --check checks device classes, "
-                                              "totals and top pins. Use regular LVS for full verification")
+                                         help="Schematic SPICE netlist path. Unambiguously matched nets without "
+                                              "a label get their schematic names, except in MAGIC output. "
+                                              "2.5D output also follows its top port order and uses the matched "
+                                              "device names. Parallel MOS fingers get _0, _1, ... suffixes. "
+                                              "--check checks device classes, totals and top pins. "
+                                              "Use regular LVS for full verification")
         else:
             # NOTE: a schematic is checked against the extracted netlist, which this command doesn't write
             parser.set_defaults(schematic_path=None)
@@ -1010,8 +1013,9 @@ class KpexCLI:
                 error(f"Can't read schematic at path {args.schematic_path}")
                 found_errors = True
             else:
-                warning("--schematic supplies matched device names and port order for 2.5D output. --check checks device "
-                        "classes, totals and top pins. Use regular LVS for full verification")
+                warning("--schematic supplies matched names of nets without a label, and device names and port order "
+                        "for 2.5D output. --check checks device classes, totals and top pins. "
+                        "Use regular LVS for full verification")
 
         # input mode: LVS or existing LVSDB?
         if args.gds_path:
@@ -1628,7 +1632,11 @@ class KpexCLI:
                              report_path: str,
                              netlist_csv_path: Optional[str],
                              expanded_netlist_path: Optional[str],
-                             exclusions: Optional[Exclusions]):
+                             exclusions: Optional[Exclusions],
+                             schematic: Optional[SpiceNetlist] = None):
+        """
+        :param schematic: of --schematic, read (see read_schematic), for the port order and the device names
+        """
         # White-boxing removes intentional capacitor models. Their extracted plate
         # coupling cannot be separated from the remaining parasitics afterward.
         if args.coupling_policy != CouplingPolicy.COUPLED and not args.blackbox_devices:
@@ -1740,12 +1748,6 @@ class KpexCLI:
         if expanded_netlist_path is not None:
             reduction_problems: List[str] = []
             rule('kpex/2.5D extracted netlist (SPICE format)')
-            schematic = None
-            if args.schematic_path:
-                try:
-                    schematic = SpiceReader().read(args.schematic_path)
-                except SpiceReaderError as exc:
-                    warning(f"Can't read schematic for port order and device names: {exc}")
             netlist_expander = RCX25NetlistExpander()
             expanded_netlist = netlist_expander.expand(
                 extracted_netlist=pex_context.lvsdb.netlist(),
@@ -1760,17 +1762,11 @@ class KpexCLI:
             )
 
             if schematic is not None:
-                try:
-                    naming_warnings = use_schematic_device_names(
-                        lvs_netlist=pex_context.lvsdb.netlist(),
-                        rc_netlist=expanded_netlist,
-                        schematic=schematic,
-                        device_models=tech_info.device_models,
-                        top_cell_name=pex_context.annotated_top_cell.name,
-                        label_ports=summary.label_ports)
-                except SchematicDeviceNameError as exc:
-                    naming_warnings = [f'Schematic device names retained from layout: {exc}']
-                for message in naming_warnings:
+                for message in use_schematic_device_names(lvs_netlist=pex_context.lvsdb.netlist(),
+                                                          rc_netlist=expanded_netlist,
+                                                          names=pex_context.schematic_names,
+                                                          device_models=tech_info.device_models,
+                                                          top_cell_name=pex_context.annotated_top_cell.name):
                     warning(message)
 
             netlist_printer = self.create_netlist_printer(args, ExtractionEngine.K25D, tech_info)
@@ -2288,6 +2284,19 @@ class KpexCLI:
         if report.exit_code != ExitCode.OK:
             sys.exit(report.exit_code)
 
+    @staticmethod
+    def read_schematic(args: argparse.Namespace) -> Optional[SpiceNetlist]:
+        """
+        :return: the schematic of --schematic, read, for its net and device names and its port order, if any
+        """
+        if not args.schematic_path:
+            return None
+        try:
+            return SpiceReader().read(args.schematic_path)
+        except SpiceReaderError as exc:
+            warning(f"Can't read schematic for names and port order: {exc}")
+            return None
+
     def run_extraction(self,
                        args: argparse.Namespace,
                        tech_info: TechInfo):
@@ -2316,6 +2325,7 @@ class KpexCLI:
         rule('Prepare LVSDB')
         self.run_result.enter(Stage.LVS)
         lvsdb = self.create_lvsdb(args)
+        schematic = self.read_schematic(args)
 
         pex_context = KLayoutExtractionContext.prepare_extraction(top_cell=args.effective_cell_name,
                                                                   lvsdb=lvsdb,
@@ -2323,7 +2333,8 @@ class KpexCLI:
                                                                   blackbox_devices=args.blackbox_devices,
                                                                   source_top_cell=args.layout.cell(args.effective_cell_name)
                                                                       if args.gds_path else None,
-                                                                  port_labels=args.port_labels)
+                                                                  port_labels=args.port_labels,
+                                                                  schematic=schematic)
         log_peak_memory('preparing the LVSDB')
         rule('Non-empty layers in LVS database')
         for gds_pair, layer_info in pex_context.extracted_layers.items():
@@ -2416,7 +2427,8 @@ class KpexCLI:
                 report_path=report_path,
                 netlist_csv_path=netlist_csv_path,
                 expanded_netlist_path=netlist_spice_path,
-                exclusions=exclusions
+                exclusions=exclusions,
+                schematic=schematic
             )
 
             self._rcx25_extracted_csv_path = netlist_csv_path

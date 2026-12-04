@@ -22,10 +22,14 @@
 # --------------------------------------------------------------------------------
 #
 
+from pathlib import Path
+from unittest import mock
+
 import allure
 import pytest
 
 from kpex.rcx25.pex_mode import PEXMode
+from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 
@@ -207,3 +211,25 @@ C3;A;VSUBS;0.261;
 C4;A;W;2.25;
 C5;VSUBS;W;0.012;"""
     )
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_schematic_net_named_like_the_substrate_keeps_its_layout_name(tmp_path: Path):
+    # The extraction names the substrate VSUBS: the internal net net1, named so in the schematic,
+    # would join it, losing their coupling, and its other capacitances would go to the substrate net (VSS),
+    # apart from the terminals of its devices. The extraction must be that of the layout's names.
+    gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+    schematic_path = tmp_path / 'sg13g2_a21o_1.spice'
+    schematic_path.write_text(Path(gds_path.replace('.gds.gz', '.spice')).read_text(encoding='utf-8')
+                              .replace('net1', 'VSUBS'), encoding='utf-8')
+    capacitances = []
+    for name, extra_args in (('layout', []), ('schematic', ['--schematic', str(schematic_path)])):
+        with mock.patch('kpex.klayout.lvsdb_extractor.warning') as warning:
+            cli = pex_blackboxed.run_kpex('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz',
+                                          extra_args=[*extra_args, '--out-dir', str(tmp_path / name)])
+        capacitances.append(cli.rcx25_extraction_results.summarize().capacitances)
+    layout_capacitances, schematic_capacitances = capacitances
+    assert schematic_capacitances == approx(layout_capacitances)
+    assert mock.call("Schematic net names retained from layout: VSUBS would collide with the substrate, "
+                     "which the extraction names VSUBS") in warning.call_args_list

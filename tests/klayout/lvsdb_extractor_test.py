@@ -40,6 +40,7 @@ from kpex.klayout.lvsdb_extractor import (
     LVSDBError,
     subcell_label_name
 )
+from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.types import LVSLayerName, NetName
 from kpex.tech_info import TechInfo
@@ -363,6 +364,109 @@ class SubcellLabelNameTest(unittest.TestCase):
         self.assertEqual(['$1.D', 'G', 'S', 'd'], sorted(net.name for net in pex_context.top_circuit.each_net()))
         self.assertIn("Ports named after labels in subcells: G, S "
                       "(label them in the top cell to name ports explicitly)", warnings)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "LVSDB", "Net Names", "Schematic")
+class SchematicNetNamesTest(unittest.TestCase):
+    INTERNAL_SUBSTRATE_NAME = 'VSUBS'  # see TechInfo.internal_substrate_layer_name
+
+    @staticmethod
+    def netlist(net_names: Sequence[str], pin_net_names: Collection[str] = ()) -> kdb.Netlist:
+        """
+        :return: a netlist of a circuit TOP of the nets, of cluster IDs 1, 2, ..., with pins of those of pin_net_names
+        """
+        netlist = kdb.Netlist()
+        circuit = kdb.Circuit()
+        circuit.name = 'TOP'
+        netlist.add(circuit)
+        for cluster_id, name in enumerate(net_names, start=1):
+            net = circuit.create_net(name)
+            net.cluster_id = cluster_id
+            if name in pin_net_names:
+                circuit.connect_pin(circuit.create_pin(name), net)
+        return netlist
+
+    def test_only_nets_named_by_klayout_get_schematic_names(self):
+        # NOTE: a decision table of what names a net: a label (also a text that is no pin), a pin,
+        #       the LVS script (e.g. a global substrate net), or nothing, so that KLayout names it
+        netlist = self.netlist(['$4', '$5', '$6', 'sub!', 'A,B'], pin_net_names={'$5', 'A,B'})
+        circuit = netlist.circuit_by_name('TOP')
+        labels_by_net_name = {'$6': {'note'}, 'A,B': {'A', 'B'}}
+        schematic_net_names = dict(enumerate(['net1', 'net2', 'net3', 'sub', 'x'], start=1))
+        warnings = KLayoutExtractionContext.name_nets_after_schematic(circuit, schematic_net_names, labels_by_net_name,
+                                                                      self.INTERNAL_SUBSTRATE_NAME)
+        self.assertEqual([], warnings)
+        self.assertEqual(['net1', '$5', '$6', 'sub!', 'A,B'], [net.name for net in circuit.each_net()])
+
+    def test_a_collision_regardless_of_case_keeps_all_layout_names(self):
+        # NOTE: with another net, with a label of another net, which is a port of its own (e.g. A of A,B),
+        #       or with another renamed net, as SPICE reads names regardless of case
+        for new_names, collision in ((['NET', 'Vdd'], 'vdd'),
+                                     (['net', 'b'], 'b'),
+                                     (['q', 'Q'], 'q')):
+            with self.subTest(new_names=new_names):
+                netlist = self.netlist(['$1', '$2', 'VDD', 'A,B'], pin_net_names={'VDD', 'A,B'})
+                circuit = netlist.circuit_by_name('TOP')
+                warnings = KLayoutExtractionContext.name_nets_after_schematic(
+                    circuit, dict(enumerate(new_names, start=1)), {'VDD': {'VDD'}, 'A,B': {'A', 'B'}},
+                    self.INTERNAL_SUBSTRATE_NAME)
+                self.assertEqual([f"Schematic net names retained from layout: names would collide: {collision}"],
+                                 warnings)
+                self.assertEqual(['$1', '$2', 'VDD', 'A,B'], [net.name for net in circuit.each_net()])
+
+    def test_the_name_of_the_substrate_regardless_of_case_keeps_all_layout_names(self):
+        # NOTE: a net named like the substrate in the extraction would join it, losing their coupling,
+        #       and its other capacitances would go to the substrate net, apart from its devices.
+        #       SPICE reads names regardless of case. The other renamed net keeps its layout name too,
+        #       also if it collides with a label at the same time
+        substrate_warning = "Schematic net names retained from layout: {} would collide with the substrate, " \
+                            "which the extraction names VSUBS"
+        for new_names, expected_warnings in (
+                (['VSUBS', 'net2'], [substrate_warning.format('VSUBS')]),
+                (['Vsubs', 'net2'], [substrate_warning.format('Vsubs')]),
+                (['vsubs', 'b'], ["Schematic net names retained from layout: names would collide: b",
+                                  substrate_warning.format('vsubs')])):
+            with self.subTest(new_names=new_names):
+                netlist = self.netlist(['$1', '$2', 'VDD', 'A,B'], pin_net_names={'VDD', 'A,B'})
+                circuit = netlist.circuit_by_name('TOP')
+                warnings = KLayoutExtractionContext.name_nets_after_schematic(
+                    circuit, dict(enumerate(new_names, start=1)), {'VDD': {'VDD'}, 'A,B': {'A', 'B'}},
+                    self.INTERNAL_SUBSTRATE_NAME)
+                self.assertEqual(expected_warnings, warnings)
+                self.assertEqual(['$1', '$2', 'VDD', 'A,B'], [net.name for net in circuit.each_net()])
+
+    def test_names_only_beginning_like_the_substrate_are_no_collision(self):
+        # NOTE: just shorter and longer than the name of the substrate in the extraction
+        netlist = self.netlist(['$1', '$2'])
+        circuit = netlist.circuit_by_name('TOP')
+        warnings = KLayoutExtractionContext.name_nets_after_schematic(
+            circuit, {1: 'VSUB', 2: 'VSUBS_signal'}, {}, self.INTERNAL_SUBSTRATE_NAME)
+        self.assertEqual([], warnings)
+        self.assertEqual(['VSUB', 'VSUBS_signal'], [net.name for net in circuit.each_net()])
+
+    def test_the_extraction_has_the_schematic_names_of_unlabeled_nets(self):
+        # NOTE: the annotated layout has the names, which the engines identify the nets by (#211 §10)
+        gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+        lvsdb = kdb.LayoutVsSchematic()
+        lvsdb.read(lvsdb_fixture_path(str(PDKName.IHP_SG13G2), gds_path))
+        tech = TechInfo.from_json(PDK.IHP_SG13G2.config.tech_pb_json_path, dielectric_filter=None)
+        schematic = SpiceReader().read(gds_path.replace('.gds.gz', '.spice'))
+        with mock.patch('kpex.klayout.lvsdb_extractor.warning') as warning:
+            context = KLayoutExtractionContext.prepare_extraction(top_cell='sg13g2_a21o_1', lvsdb=lvsdb, tech=tech,
+                                                                  blackbox_devices=True, schematic=schematic)
+        self.assertEqual([], warning.call_args_list)
+        self.assertEqual(8, len(context.schematic_names.device_names))
+        expected = {'A1', 'A2', 'B1', 'VDD', 'VSS', 'X', 'net1', 'net2', 'net3'}
+        self.assertEqual(expected, {net.name for net in context.top_circuit.each_net()})
+        self.assertEqual({'A1', 'A2', 'B1', 'VDD', 'VSS', 'X'}, {pin.name() for pin in context.top_circuit.each_pin()})
+        shape_net_names: Set[str] = set()
+        for layer_index in context.annotated_layout.layer_indexes():
+            shapes = context.annotated_top_cell.begin_shapes_rec(layer_index)
+            while not shapes.at_end():
+                shape_net_names.add(shapes.shape().property('net'))
+                shapes.next()
+        self.assertEqual(expected, shape_net_names - {None})
 
 
 @allure.parent_suite("Unit Tests")

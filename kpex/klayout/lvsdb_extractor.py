@@ -45,6 +45,8 @@ from ..log import (
 
 from .shapes_pb2_converter import ShapesConverter
 
+from ..netlist.spice_netlist import SpiceNetlist
+from ..schematic_names import SchematicNameError, SchematicNames, match_schematic_names
 from ..tech_info import TechInfo
 from ..types import GDSPair, Label, LayerName, LVSLayerName, NetName
 import kpex_protobuf.kpex.geometry.shapes_pb2 as shapes_pb2
@@ -178,6 +180,9 @@ class KLayoutExtractionContext:
     labels_by_net_name: Dict[NetName, Set[Label]] = field(default_factory=dict)
     # None allows labels of the whole hierarchy, otherwise only these top-level labels can be ports
     port_label_keys: Optional[Set[PortLabelKey]] = None
+    # the schematic names of the nets and devices of the top circuit (see match_schematic_names),
+    # the nets without a label have them (see name_nets_after_schematic)
+    schematic_names: SchematicNames = field(default_factory=SchematicNames)
     # (device abstract cell index, terminal ID) -> shapes by LVS layer index, see shapes_of_terminal
     terminal_shapes_by_abstract: Dict[Tuple[int, int], Dict[int, kdb.Region]] = field(default_factory=dict,
                                                                                        init=False, repr=False)
@@ -189,7 +194,12 @@ class KLayoutExtractionContext:
                            tech: TechInfo,
                            blackbox_devices: bool,
                            source_top_cell: Optional[kdb.Cell] = None,
-                           port_labels: str = 'auto') -> KLayoutExtractionContext:
+                           port_labels: str = 'auto',
+                           schematic: Optional[SpiceNetlist] = None) -> KLayoutExtractionContext:
+        """
+        :param schematic: whose names the nets without a label and the devices of the top circuit get,
+                          where they match it unambiguously (see match_schematic_names)
+        """
         if port_labels not in PORT_LABEL_MODES:
             raise LVSDBError(f"Unknown port-label policy {port_labels!r}, choose from: {', '.join(PORT_LABEL_MODES)}")
         if port_labels == 'top' and source_top_cell is None:
@@ -208,6 +218,18 @@ class KLayoutExtractionContext:
         klayout_net_names = cls.name_nets_after_subcell_labels(lvsdb, labels_by_net_name)
         new_net_names = {klayout_name: name for name, klayout_name in klayout_net_names.items()}
         labels_by_net_name = {new_net_names.get(name, name): labels for name, labels in labels_by_net_name.items()}
+        # NOTE: after naming the nets after labels in subcells, as the comparison is anchored at the pins of the ports
+        schematic_names = SchematicNames()
+        if schematic is not None:
+            try:
+                schematic_names = match_schematic_names(lvs_netlist=lvsdb.netlist(), schematic=schematic,
+                                                        device_models=tech.device_models, top_cell_name=top_cell)
+            except SchematicNameError as exc:
+                warning(f"Schematic net and device names retained from layout: {exc}")
+            for message in cls.name_nets_after_schematic(lvsdb.netlist().circuit_by_name(top_cell),
+                                                         schematic_names.net_names, labels_by_net_name,
+                                                         tech.internal_substrate_layer_name):
+                warning(message)
 
         dbu = lvsdb.internal_layout().dbu
         annotated_layout = kdb.Layout()
@@ -271,7 +293,8 @@ class KLayoutExtractionContext:
             unmodeled_layers=nonempty_layers.unmodeled_layers,
             blackbox_devices=blackbox_devices,
             klayout_net_names=klayout_net_names,
-            labels_by_net_name=labels_by_net_name
+            labels_by_net_name=labels_by_net_name,
+            schematic_names=schematic_names
         )
         context.select_port_labels(source_top_cell, port_labels)
         context.make_pins_of_pin_labels()
@@ -445,6 +468,49 @@ class KLayoutExtractionContext:
             if net.pin_count() == 0 and net.terminal_count() + net.subcircuit_pin_count() > 0:
                 circuit.connect_pin(circuit.create_pin(new_name), net)
         return klayout_net_names
+
+    @staticmethod
+    def name_nets_after_schematic(circuit: kdb.Circuit,
+                                  schematic_net_names: Mapping[int, NetName],
+                                  labels_by_net_name: Mapping[NetName, Set[Label]],
+                                  internal_substrate_name: NetName) -> List[str]:
+        """
+        Names each net that KLayout named (e.g. $4), as it has no label, and that has no pin, after its schematic net
+        (#704), so that the output of every engine has it, and the nodes of its RC network (e.g. net1.P0.nSD)
+
+        NOTE: before the extraction takes the names (e.g. the annotated layout, see build_all_nets).
+              The labeled nets, the ports and the nets the LVS script names (e.g. a global substrate net)
+              keep their names, as do the names of their ports (e.g. A and B of the net A,B, see label_port_names)
+
+        :param circuit: the top circuit, with unique names (see make_net_names_unique)
+        :param schematic_net_names: by cluster ID (see match_schematic_names)
+        :param labels_by_net_name: the labels on each net (see labels_of_nets)
+        :param internal_substrate_name: of the substrate in the extraction (see TechInfo.internal_substrate_layer_name),
+                                        which a net of that name would join
+        :return: why the nets keep their layout names: a name that collides, regardless of case, as SPICE reads names,
+                 with another net, a label or the substrate rejects the whole assignment
+        """
+        new_names = [(net, schematic_net_names[net.cluster_id]) for net in circuit.each_net()
+                     if net.cluster_id in schematic_net_names and net.name.startswith('$')
+                     and net.pin_count() == 0 and not labels_by_net_name.get(net.name)]
+        renamed = {net.cluster_id for net, _ in new_names}
+        taken_names = {net.name.casefold() for net in circuit.each_net() if net.cluster_id not in renamed} | \
+                      {label.casefold() for labels in labels_by_net_name.values() for label in labels}
+        counts = Counter(new_name.casefold() for _, new_name in new_names)
+        collisions = sorted(name for name, count in counts.items() if count > 1 or name in taken_names)
+        substrate_names = sorted({new_name for _, new_name in new_names
+                                  if new_name.casefold() == internal_substrate_name.casefold()})
+        messages = []
+        if collisions:
+            messages.append(f"Schematic net names retained from layout: names would collide: {', '.join(collisions)}")
+        if substrate_names:
+            messages.append(f"Schematic net names retained from layout: {', '.join(substrate_names)} would collide "
+                            f"with the substrate, which the extraction names {internal_substrate_name}")
+        if messages:
+            return messages
+        for net, new_name in new_names:
+            net.name = new_name
+        return []
 
     @staticmethod
     def build_LVS_layer_map(annotated_layout: kdb.Layout,

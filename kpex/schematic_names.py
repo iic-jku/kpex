@@ -22,10 +22,11 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Schematic names for devices whose correspondence is unambiguous (#243).
+"""Schematic names of the nets and devices whose correspondence is unambiguous (#243, #704).
 
-Comparison uses temporary circuits before RC splitting. Only device names in the
-exported circuit change: IDs, terminals, parameters and the port order stay intact.
+Comparison uses temporary circuits of the flat LVS circuit, before the extraction takes its net names.
+Nets without a label take the names of their schematic nets in the output of every engine using the LVS
+database. The 2.5D netlist takes the device names: IDs, terminals, parameters and the port order stay intact.
 Parallel MOS fingers are compared by their total width, then named in device-ID
 order. That order is repeatable for an LVS database, not a cross-version identity.
 """
@@ -39,23 +40,33 @@ from typing import Dict, List, Mapping, Optional, Set, Tuple
 
 import klayout.db as kdb
 
-from ..device_models import DeviceModels
-from ..klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME, PARASITIC_RESISTOR_CLASS_NAME
-from ..netlist.spice_hierarchy import SpiceEvaluationError, SpiceHierarchy
-from ..netlist.spice_netlist import SpiceNetlist
-from ..schematic_devices import schematic_devices
-from .netlist_checks import DEVICE_TOTAL_TOLERANCE
+from .device_models import DeviceModels
+from .device_totals import DEVICE_TOTAL_TOLERANCE
+from .klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME, PARASITIC_RESISTOR_CLASS_NAME
+from .netlist.spice_hierarchy import SpiceEvaluationError, SpiceHierarchy
+from .netlist.spice_netlist import SpiceNetlist
+from .schematic_devices import schematic_devices
 
 
 _COUNT = '__kpex_naming_count'
 
 
-class SchematicDeviceNameError(Exception):
-    """A failure of the comparison used to transfer device names."""
+class SchematicNameError(Exception):
+    """A failure or an ambiguity of the comparison, so that all nets and devices keep their layout names."""
 
 
-class _CannotName(Exception):
-    pass
+@dataclass
+class SchematicNames:
+    """The schematic names of the nets and devices of the LVS circuit that correspond unambiguously"""
+
+    # by the cluster ID of the LVS net, e.g. {3: 'net1'}
+    net_names: Dict[int, str] = field(default_factory=dict)
+
+    # by the LVS device ID, without SPICE designator, e.g. {1: 'N0'} for XN0
+    device_names: Dict[int, str] = field(default_factory=dict)
+
+    # why some devices keep their layout names
+    device_warnings: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -105,7 +116,7 @@ def _groups(devices: List[_Group], classes: Mapping[str, kdb.DeviceClass]) -> Li
             if mos:
                 group.parameters['W'] += device.parameters['W']
                 if not math.isfinite(group.parameters['W']):
-                    raise _CannotName('the combined width of parallel MOS devices is not finite')
+                    raise SchematicNameError('the combined width of parallel MOS devices is not finite')
     return list(grouped.values())
 
 
@@ -130,7 +141,7 @@ def _proxy(groups: List[_Group], classes: Mapping[str, kdb.DeviceClass],
         device_class.equal_parameters = tolerance
         if not isinstance(device_class, kdb.DeviceClassMOS3Transistor):
             if device_class.has_parameter(_COUNT):
-                raise _CannotName(f'the device class {class_name} already uses the comparison parameter {_COUNT}')
+                raise SchematicNameError(f'the device class {class_name} already uses the comparison parameter {_COUNT}')
             device_class.add_parameter(kdb.DeviceParameterDefinition(_COUNT))
         netlist.add(device_class)
     for index, group in enumerate(groups):
@@ -197,59 +208,63 @@ def _indistinguishable_devices(left_groups: List[_Group], right_groups: List[_Gr
 
 
 def _matched_names(lvs_netlist: kdb.Netlist, schematic: SpiceNetlist,
-                   device_models: DeviceModels, top_cell_name: str,
-                   label_ports: Mapping[str, List[str]]) -> Tuple[Dict[int, str], List[str]]:
-    top = SpiceHierarchy(schematic).subcircuit(top_cell_name)
+                   device_models: DeviceModels, top_cell_name: str) -> SchematicNames:
+    hierarchy = SpiceHierarchy(schematic)
+    top = hierarchy.subcircuit(top_cell_name)
     if top is None:
-        raise _CannotName(f'the schematic has no subcircuit {top_cell_name}')
+        raise SchematicNameError(f'the schematic has no subcircuit {top_cell_name}')
     circuit = lvs_netlist.circuit_by_name(top_cell_name)
     if circuit is None:
-        raise _CannotName(f'the LVS netlist has no circuit {top_cell_name}')
+        raise SchematicNameError(f'the LVS netlist has no circuit {top_cell_name}')
     if any(circuit.each_subcircuit()):
-        raise _CannotName('the LVS circuit is not flat')
+        raise SchematicNameError('the LVS circuit is not flat')
     nets = list(circuit.each_net())
     if any(net.cluster_id == 0 for net in nets) or len({net.cluster_id for net in nets}) != len(nets):
-        raise _CannotName('the LVS nets have no unique cluster IDs')
+        raise SchematicNameError('the LVS nets have no unique cluster IDs')
     reference = schematic_devices(schematic, device_models, top_cell_name, resolve_nodes=True)
     if reference.device_names_by_unknown_model:
-        raise _CannotName('the schematic has models without a device mapping: ' +
+        raise SchematicNameError('the schematic has models without a device mapping: ' +
                           ', '.join(sorted(reference.device_names_by_unknown_model)))
     if reference.device_names_without_model:
-        raise _CannotName('the schematic has devices without a model mapping: ' +
+        raise SchematicNameError('the schematic has devices without a model mapping: ' +
                           ', '.join(reference.device_names_without_model))
     classes = {device_class.name: device_class for device_class in lvs_netlist.each_device_class()}
     parameter_names: Dict[str, List[str]] = {}
     reference_devices: List[_Group] = []
+    # NOTE: the comparison uses case-folded nodes, the SPICE reader gives each node one spelling
+    node_spellings: Dict[str, str] = {}
     for class_name, devices in reference.devices_by_class_name.items():
         if class_name not in classes:
-            raise _CannotName(f'the LVS netlist has no device class {class_name}')
+            raise SchematicNameError(f'the LVS netlist has no device class {class_name}')
         device_class = classes[class_name]
         mapping = device_models.mapping_by_lvs_device_class_name[class_name]
         multiplier = device_models.multiplier_lvs_parameter_name(mapping)
         mos = isinstance(device_class, kdb.DeviceClassMOS3Transistor)
         for device in devices:
             if len(device.nodes) != len(mapping.terminal_names):
-                raise _CannotName(f'{device.name} has {len(device.nodes)} terminals, expected {len(mapping.terminal_names)}')
+                raise SchematicNameError(f'{device.name} has {len(device.nodes)} terminals, expected {len(mapping.terminal_names)}')
             if not math.isfinite(device.m) or device.m <= 0:
-                raise _CannotName(f'{device.name} has a non-positive or non-finite multiplier')
+                raise SchematicNameError(f'{device.name} has a non-positive or non-finite multiplier')
             if multiplier:
                 device.lvs_parameters.setdefault(multiplier, device.m)
             if mos:
                 if not {'W', 'L'} <= device.lvs_parameters.keys():
-                    raise _CannotName(f'{device.name} needs width and length for finger matching')
+                    raise SchematicNameError(f'{device.name} needs width and length for finger matching')
                 if device.lvs_parameters['W'] <= 0 or device.lvs_parameters['L'] <= 0:
-                    raise _CannotName(f'{device.name} has non-positive MOS geometry')
+                    raise SchematicNameError(f'{device.name} has non-positive MOS geometry')
                 device.lvs_parameters['W'] *= device.lvs_parameters.get(multiplier, device.m)
                 if multiplier:
                     device.lvs_parameters[multiplier] = 1.0
             elif device.m != 1.0 and not multiplier:
-                raise _CannotName(f'{device.name} has a multiplier without an LVS parameter mapping')
+                raise SchematicNameError(f'{device.name} has a multiplier without an LVS parameter mapping')
         common = set.intersection(*(set(device.lvs_parameters) for device in devices))
         parameter_names[class_name] = sorted(common)
         for device in devices:
             values = {name: device.lvs_parameters[name] for name in common}
             if not all(math.isfinite(value) for value in values.values()):
-                raise _CannotName(f'{device.name} has non-finite geometry')
+                raise SchematicNameError(f'{device.name} has non-finite geometry')
+            for name in device.nodes:
+                node_spellings.setdefault(name.casefold(), name)
             nodes = dict(zip(mapping.terminal_names, (name.casefold() for name in device.nodes)))
             reference_devices.append(_Group(class_name, _canonical_nodes(device_class, nodes), values,
                                             names=[device.name]))
@@ -259,23 +274,23 @@ def _matched_names(lvs_netlist: kdb.Netlist, schematic: SpiceNetlist,
         class_name = device_class.name
         mapping = device_models.mapping_by_lvs_device_class_name.get(class_name)
         if mapping is None:
-            raise _CannotName(f'the device class {class_name} has no model mapping')
+            raise SchematicNameError(f'the device class {class_name} has no model mapping')
         nodes: Dict[str, str] = {}
         for terminal in mapping.terminal_names:
             net = device.net_for_terminal(terminal)
             if net is None:
-                raise _CannotName(f'{device.expanded_name()} has an unconnected terminal {terminal}')
+                raise SchematicNameError(f'{device.expanded_name()} has an unconnected terminal {terminal}')
             nodes[terminal] = str(net.cluster_id)
         values = {name: device.parameter(name) for name in parameter_names.get(class_name, [])}
         if isinstance(device_class, kdb.DeviceClassMOS3Transistor):
             if not {'W', 'L'} <= values.keys():
-                raise _CannotName(f'the schematic has no geometry for {class_name}')
+                raise SchematicNameError(f'the schematic has no geometry for {class_name}')
             multiplier = device_models.multiplier_lvs_parameter_name(mapping)
             if multiplier:
                 values['W'] *= values[multiplier]
                 values[multiplier] = 1.0
         if not all(math.isfinite(value) for value in values.values()):
-            raise _CannotName(f'{device.expanded_name()} has non-finite geometry')
+            raise SchematicNameError(f'{device.expanded_name()} has non-finite geometry')
         layout_devices.append(_Group(class_name, _canonical_nodes(device_class, nodes), values, ids=[device.id()]))
     left_groups = _groups(layout_devices, classes)
     right_groups = _groups(reference_devices, classes)
@@ -289,71 +304,89 @@ def _matched_names(lvs_netlist: kdb.Netlist, schematic: SpiceNetlist,
     for pin in circuit.each_pin():
         net = circuit.net_for_pin(pin.id())
         if net is not None:
-            for name in {pin.name(), *label_ports.get(net.expanded_name(), [])}:
+            # NOTE: KLayout names a net of several labels, and its pin, after all of them (e.g. "A,B"),
+            #       each of which is a port of its own (#211 §11)
+            for name in {pin.name(), *pin.name().split(',')}:
                 pins.setdefault(name.casefold(), []).append(str(net.cluster_id))
     for port in top.ports:
         key = port.casefold()
         if key not in pins:
             continue  # e.g. a substrate terminal without a named layout pin
         if len(set(pins[key])) != 1:
-            raise _CannotName(f'the schematic port {port} has no unique layout pin')
+            raise SchematicNameError(f'the schematic port {port} has no unique layout pin')
         if key in right_nodes and pins[key][0] in left_nodes:
             comparer.same_nets(left_nodes[pins[key][0]], right_nodes[key])
     if not comparer.compare(left, right):
-        raise _CannotName('topology or known device parameters do not match')
+        raise SchematicNameError('topology or known device parameters do not match')
     if matches.ambiguous:
-        raise _CannotName('the circuit has ambiguous net correspondence')
+        raise SchematicNameError('the circuit has ambiguous net correspondence')
     ambiguous_devices = _indistinguishable_devices(left_groups, right_groups, matches, classes, parameter_names)
-    names: Dict[int, str] = {}
-    warnings: List[str] = []
+    names = SchematicNames()
+    # NOTE: ground and global nodes name no net, as they would connect it outside the extracted circuit
+    names.net_names = {int(left_name): node_spellings[right_name] for left_name, right_name in matches.nodes.items()
+                       if not hierarchy.is_global_node(right_name)}
     for left_index, right_index in matches.pairs:
         layout_group, reference_group = left_groups[left_index], right_groups[right_index]
         if len(reference_group.names) != 1 or left_index in ambiguous_devices:
-            warnings.append('indistinguishable parallel schematic instances: ' + ', '.join(reference_group.names))
+            names.device_warnings.append('indistinguishable parallel schematic instances: ' +
+                                         ', '.join(reference_group.names))
             continue
         stem = reference_group.names[0][1:]
         if not stem:
-            warnings.append('the schematic instance has no name after its SPICE designator')
+            names.device_warnings.append('the schematic instance has no name after its SPICE designator')
             continue
         ids = sorted(layout_group.ids)
-        names.update({device_id: stem if len(ids) == 1 else f'{stem}_{index}'
-                      for index, device_id in enumerate(ids)})
-    return names, warnings
+        names.device_names.update({device_id: stem if len(ids) == 1 else f'{stem}_{index}'
+                                   for index, device_id in enumerate(ids)})
+    return names
+
+
+def match_schematic_names(lvs_netlist: kdb.Netlist, schematic: SpiceNetlist, device_models: DeviceModels,
+                          top_cell_name: str) -> SchematicNames:
+    """
+    The schematic names of the nets and devices of the flat LVS circuit that correspond unambiguously
+
+    :raises SchematicNameError: if the circuits can't be compared, don't match or are ambiguous,
+                                so that all nets and devices keep their layout names
+    """
+    try:
+        return _matched_names(lvs_netlist, schematic, device_models, top_cell_name)
+    except SpiceEvaluationError as exc:
+        raise SchematicNameError(f'the schematic can\'t be evaluated: {exc}') from exc
+    except RuntimeError as exc:
+        raise SchematicNameError(f'KLayout could not compare the circuits: {exc}') from exc
 
 
 def use_schematic_device_names(lvs_netlist: kdb.Netlist, rc_netlist: kdb.Netlist,
-                               schematic: SpiceNetlist, device_models: DeviceModels,
-                               top_cell_name: str,
-                               label_ports: Optional[Mapping[str, List[str]]] = None) -> List[str]:
+                               names: SchematicNames, device_models: DeviceModels,
+                               top_cell_name: str) -> List[str]:
     """Rename uniquely matched exported devices and return reasons for retained layout names.
 
-    A failed or ambiguous comparison leaves extraction usable. The model mapping
-    still supplies the required SPICE designator, including for native devices
-    represented by model wrappers. Name collisions reject the whole assignment.
+    The model mapping still supplies the required SPICE designator, including for native
+    devices represented by model wrappers. Name collisions reject the whole assignment.
     """
-    try:
-        names, warnings = _matched_names(lvs_netlist, schematic, device_models, top_cell_name, label_ports or {})
-    except (_CannotName, SpiceEvaluationError) as exc:
-        return [f'Schematic device names retained from layout: {exc}']
-    except RuntimeError as exc:
-        raise SchematicDeviceNameError(f'KLayout could not compare devices for schematic naming: {exc}') from exc
+    warnings = [f'Schematic device names retained from layout: {message}' for message in names.device_warnings]
+    if not names.device_names:
+        return warnings
     devices = list(rc_netlist.circuit_by_name(top_cell_name).each_device())
     original_classes = {device.id(): device.device_class().name
                         for device in lvs_netlist.circuit_by_name(top_cell_name).each_device()}
     # Removed white-box devices may leave IDs subsequently reused by parasitics.
-    names = {device.id(): names[device.id()] for device in devices
-             if device.id() in names and device.device_class().name == original_classes[device.id()]}
+    device_names = {device.id(): names.device_names[device.id()] for device in devices
+                    if device.id() in names.device_names
+                    and device.device_class().name == original_classes[device.id()]}
     output_names: List[str] = []
     for device in devices:
         class_name = device.device_class().name
         prefix = {PARASITIC_CAPACITOR_CLASS_NAME: 'C', PARASITIC_RESISTOR_CLASS_NAME: 'R'}.get(class_name)
         if prefix is None:
             prefix = device_models.mapping_by_lvs_device_class_name[class_name].spice_prefix
-        output_names.append((prefix + names.get(device.id(), device.expanded_name())).casefold())
+        output_names.append((prefix + device_names.get(device.id(), device.expanded_name())).casefold())
     duplicates = [name for name, count in Counter(output_names).items() if count > 1]
     if duplicates:
-        return ['Schematic device names retained from layout: output names would collide: ' + ', '.join(sorted(duplicates))]
+        return ['Schematic device names retained from layout: output names would collide: ' +
+                ', '.join(sorted(duplicates))]
     for device in devices:
-        if device.id() in names:
-            device.name = names[device.id()]
-    return [f'Schematic device names retained from layout: {message}' for message in warnings]
+        if device.id() in device_names:
+            device.name = device_names[device.id()]
+    return warnings

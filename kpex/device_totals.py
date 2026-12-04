@@ -49,6 +49,10 @@ from .device_models import DeviceModels
 import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
 
 
+# NOTE: relative, the device totals of a schematic and its layout differ by rounding only (e.g. of µm in m and back)
+DEVICE_TOTAL_TOLERANCE = 1e-6
+
+
 @dataclass(frozen=True)
 class DeviceTotalParameters:
     """

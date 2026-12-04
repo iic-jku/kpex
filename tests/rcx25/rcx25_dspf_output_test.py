@@ -30,6 +30,7 @@ import numpy as np
 import pytest
 
 from kpex.netlist.netlist_format import NetlistFormat
+from kpex.netlist.spice_reader import SpiceReader
 from kpex.rcx25.exclusion import ExclusionMarkerMode
 from kpex.rcx25.pex_mode import PEXMode
 from tests.common.dspf import DSPFFile, assert_dspf_is_the_spice_netlist, assert_dspf_structure, read_dspf
@@ -108,6 +109,26 @@ def test_dspf_of_standard_cell_ihp_sg13g2():
     dspf, _, _ = assert_dspf_is_consistent(extraction, 'sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
     assert len(dspf.instances) == 8
     assert any(c.node_a not in dspf.ground_nets and c.node_b not in dspf.ground_nets for c in dspf.capacitors)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_dspf_of_standard_cell_with_schematic_names_ihp_sg13g2():
+    # NOTE: the nets without a label (net1 to net3, not $4, $7 and $9) and the devices have the names
+    #       of the schematic (#243, #704), which a back-annotation matches the nets and instances by
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+    schematic_path = IHP_SG13G2.gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz').replace('.gds.gz', '.spice')
+    dspf, _, spice_path = assert_dspf_is_consistent(extraction, 'sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz',
+                                                    extra_args=['--schematic', schematic_path])
+    assert set(dspf.nets) == {'A1', 'A2', 'B1', 'VDD', 'VSS', 'X', 'net1', 'net2', 'net3'}
+    assert sorted(line[0] for line in dspf.instances) == [f"X{name}" for name in
+                                                          ('N0', 'N1', 'N2', 'N3', 'P0', 'P1', 'P2', 'P3')]
+    assert {pin.instance for pin in dspf.nets['net2'].instance_pins} == {'N0', 'N1'}
+    # NOTE: the nodes of the resistor networks of the SPICE netlist are named after their nets (e.g. net1.P0.nSD)
+    spice = SpiceReader().read(spice_path)
+    nodes = {node for element in spice.subcircuits[0].elements for node in element.nodes}
+    assert not [node for node in nodes if node.startswith('$')], nodes
+    assert any(node.startswith('net1.') for node in nodes), nodes
 
 
 @allure.parent_suite(parent_suite)

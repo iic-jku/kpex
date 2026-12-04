@@ -40,7 +40,7 @@ from typing import *
 import klayout.db as kdb
 
 from ..device_models import DeviceModels
-from ..device_totals import DeviceTotalParameters
+from ..device_totals import DEVICE_TOTAL_TOLERANCE, DeviceTotalParameters
 from ..log import info, warning
 from ..netlist.spice_hierarchy import SpiceHierarchy
 from ..netlist.spice_netlist import SpiceElement, SpiceNetlist, SpiceSubcircuit
@@ -68,9 +68,6 @@ class RCNetlistCheckError(Exception):
 
 # NOTE: relative, the capacitances of the summary and the netlist differ by rounding only
 CAPACITANCE_TOLERANCE = 1e-9
-
-# NOTE: relative, the device totals of a schematic and its layout differ by rounding only (e.g. of µm in m and back)
-DEVICE_TOTAL_TOLERANCE = 1e-6
 
 # NOTE: the device classes of KLayout with a bulk terminal, by its ID: the bulk of a MOS4, the substrate of a BJT4,
 #       the well of a resistor or capacitor with bulk
