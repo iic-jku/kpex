@@ -34,7 +34,7 @@ import klayout.db as kdb
 from kpex.klayout.netlist_printer import NetlistHeader, NetlistPrinter
 from kpex.klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME
 from kpex.netlist.spice_reader import SpiceReader
-from kpex.rcx25.schematic_device_names import use_schematic_device_names
+from kpex.schematic_names import SchematicNameError, match_schematic_names, use_schematic_device_names
 from tests.common.device_model_mappings import NMOS, RPPD, device_models
 
 
@@ -75,9 +75,24 @@ def names(netlist: kdb.Netlist) -> List[str]:
 
 
 def rename(netlist: kdb.Netlist, schematic: str) -> Tuple[kdb.Netlist, List[str]]:
+    """
+    :return: the netlist with the schematic device names, and why devices keep their layout names
+    """
     exported = netlist.dup()
-    messages = use_schematic_device_names(netlist, exported, SpiceReader().parse(schematic), MODELS, 'TOP')
-    return exported, messages
+    try:
+        names = match_schematic_names(netlist, SpiceReader().parse(schematic), MODELS, 'TOP')
+    except SchematicNameError as exc:
+        return exported, [str(exc)]
+    return exported, use_schematic_device_names(netlist, exported, names, MODELS, 'TOP')
+
+
+def net_names(netlist: kdb.Netlist, schematic: str) -> Dict[str, str]:
+    """
+    :return: the schematic names of the nets, by their layout names
+    """
+    names = match_schematic_names(netlist, SpiceReader().parse(schematic), MODELS, 'TOP').net_names
+    return {net.name: names[net.cluster_id] for net in netlist.circuit_by_name('TOP').each_net()
+            if net.cluster_id in names}
 
 
 def device_lines(netlist: kdb.Netlist) -> List[str]:
@@ -183,7 +198,8 @@ Xbias a b rppd w=1u l=2u
         exported = netlist.dup()
         circuit = exported.circuit_by_name('TOP')
         circuit.remove_device(list(circuit.each_device())[0])
-        self.assertEqual([], use_schematic_device_names(netlist, exported, source, MODELS, 'TOP'))
+        self.assertEqual([], use_schematic_device_names(netlist, exported, match_schematic_names(netlist, source, MODELS, 'TOP'),
+                                                                MODELS, 'TOP'))
         self.assertEqual(['tail_1'], names(exported))
 
         # A white-boxed device can disappear before parasitic creation. IDs alone
@@ -194,7 +210,8 @@ Xbias a b rppd w=1u l=2u
         exported.add(parasitic_class)
         capacitor = exported.circuit_by_name('TOP').create_device(parasitic_class, 'ext_1')
         self.assertEqual(list(netlist.circuit_by_name('TOP').each_device())[0].id(), capacitor.id())
-        self.assertEqual([], use_schematic_device_names(netlist, exported, source, MODELS, 'TOP'))
+        self.assertEqual([], use_schematic_device_names(netlist, exported, match_schematic_names(netlist, source, MODELS, 'TOP'),
+                                                                MODELS, 'TOP'))
         self.assertEqual(['ext_1'], names(exported))
 
     def test_indistinguishable_parallel_instances_retain_layout_names(self):
@@ -279,3 +296,57 @@ XTAIL_0 q g s s nmos w=1u l=0.5u
                 self.assertEqual(names(netlist), names(exported))
                 self.assertTrue(messages)
                 self.assertTrue(device_lines(exported)[0].startswith('Xold '))
+
+
+@allure.parent_suite('Unit Tests')
+@allure.tag('Netlist', 'Schematic')
+class SchematicNetNamesTest(unittest.TestCase):
+    def test_nets_get_the_spelling_of_their_schematic_nets(self):
+        # NOTE: the gates anchor the series devices, the internal net has no port to anchor it,
+        #       and SPICE reads its two spellings as one node
+        netlist = layout([('old1', 'nmos', ['d', 'g1', '$3', 's'], 1.0, 0.5),
+                          ('old2', 'nmos', ['$3', 'g2', 's', 's'], 1.0, 0.5)],
+                         {'D': 'd', 'G1': 'g1', 'G2': 'g2', 'S': 's'})
+        self.assertEqual({'d': 'D', 'g1': 'G1', 'g2': 'G2', 's': 'S', '$3': 'Mid'}, net_names(netlist, """\
+.subckt TOP D G1 G2 S
+Xtop D G1 Mid S nmos w=1u l=0.5u
+Xbottom MID G2 S S nmos w=1u l=0.5u
+.ends
+"""))
+
+    def test_internal_nets_of_subcircuits_get_their_instance_paths(self):
+        netlist = layout([('old1', 'nmos', ['d', 'g', '$3', 's'], 1.0, 0.5),
+                          ('old2', 'nmos', ['$3', 'g', 's', 's'], 2.0, 0.5)],
+                         {'d': 'd', 'g': 'g', 's': 's'})
+        names = net_names(netlist, """\
+.subckt stack D G S
+Mtop D G mid S nmos w=1u l=0.5u
+Mbottom mid G S S nmos w=2u l=0.5u
+.ends
+.subckt TOP d g s
+Xleft d g s stack
+.ends
+""")
+        self.assertEqual('Xleft.mid', names['$3'])
+
+    def test_ground_and_global_nodes_name_no_net(self):
+        # NOTE: a net named after them would connect to them outside the extracted circuit
+        netlist = layout([('old', 'nmos', ['d', 'g', 's', '$4'], 1.0, 0.5)],
+                         {'d': 'd', 'g': 'g', 's': 's'})
+        for declaration, bulk in (('', '0'), ('.global VSUB\n', 'vsub'), ('', 'local')):
+            with self.subTest(bulk=bulk):
+                names = net_names(netlist, f'{declaration}.subckt TOP d g s\n'
+                                           f'Xtail d g s {bulk} nmos w=1u l=0.5u\n.ends\n')
+                self.assertEqual({'d', 'g', 's'} | ({'$4'} if bulk == 'local' else set()), set(names))
+
+    def test_ambiguous_nets_reject_all_names(self):
+        netlist = layout([('old1', 'nmos', ['$1', 'g', 's', 's'], 1.0, 0.5),
+                          ('old2', 'nmos', ['$2', 'g', 's', 's'], 1.0, 0.5)],
+                         {'g': 'g', 's': 's'})
+        with self.assertRaisesRegex(SchematicNameError, 'ambiguous'):
+            match_schematic_names(netlist, SpiceReader().parse("""\
+.subckt TOP g s
+Xleft a g s s nmos w=1u l=0.5u
+Xright b g s s nmos w=1u l=0.5u
+.ends
+"""), MODELS, 'TOP')

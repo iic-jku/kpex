@@ -65,8 +65,9 @@ from tests.rcx25.rcx25_test_helpers import spice_netlist_ports
 NFET_GDS_PATH = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', 'nfet_li1.gds.gz')
 NFET_IN_SUBCELL_GDS_PATH = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', 'nfet_li1_in_subcell.gds.gz')
 
-SCHEMATIC_WARNING = "--schematic supplies matched device names and port order for 2.5D output. --check checks device " \
-                    "classes, totals and top pins. Use regular LVS for full verification"
+SCHEMATIC_WARNING = "--schematic supplies matched names of nets without a label, and device names and port order " \
+                    "for 2.5D output. --check checks device classes, totals and top pins. " \
+                    "Use regular LVS for full verification"
 
 PEAK_MEMORY_LINE = re.compile(r"Peak memory \(resident set size\) after (.+): \d+(\.\d)? (B|KiB|MiB|GiB)"
                               r"(, largest subprocess \d+(\.\d)? (B|KiB|MiB|GiB))?")
@@ -672,7 +673,7 @@ def test_schematic_names_reach_the_extracted_netlist(mode: str, hierarchical: bo
             args += ['--schematic', schematic_path]
         code, output = rc_run_from_lvsdb(gds_path, tmp_path / str(with_schematic), *args)
         assert code == 0, output
-        assert 'Schematic device names retained from layout' not in output, output
+        assert 'retained from layout' not in output, output
         outputs.append(SpiceReader().read(str(destination)))
     before, after = outputs
     old_device = next(device for device in before.subcircuits[0].elements if device.kind == 'X')
@@ -998,7 +999,7 @@ def test_unreadable_schematic_retains_sorted_output_and_existing_check_problem(t
     code, output = rc_run_from_lvsdb(
         NFET_GDS_PATH, tmp_path, '--schematic', str(schematic), '--check', 'n', '--out-netlist', str(destination))
     assert code == 0, output
-    assert "Can't read schematic for port order and device names" in output
+    assert "Can't read schematic for names and port order" in output
     assert spice_netlist_ports(str(destination)) == ['D', 'G', 'S', 'sky130_gnd']
     assert any("can't read the schematic" in problem
                for problem in run_result(tmp_path / 'nfet_li1__nfet_li1')['check_problems'])

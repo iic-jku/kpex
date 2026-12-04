@@ -279,6 +279,9 @@ of the SPICE netlist, grouped by net:
 - a capacitor between two nets in the block of one of them, a capacitor to the ground net in the block
   of the other net
 
+With `--schematic`, the nets without a label and the devices that match the schematic unambiguously
+have its names (e.g. `net1` rather than `$4`), in the other netlists as well.
+
 A device terminal is a node of its own. Where it shares its node with a port or with other terminals,
 a 1 mΩ resistor ties it to that node. The file has no `*|DATE`, so that the same extraction gives the
 same file.

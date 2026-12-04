@@ -88,6 +88,12 @@ class SpiceHierarchy:
         """
         return self._subcircuit_by_key.get(name.casefold())
 
+    def is_global_node(self, name: str) -> bool:
+        """
+        Whether the node, in any case, is ground (0) or declared global (.global), which all subcircuits share
+        """
+        return name.casefold() in self._global_nodes
+
     def uncalled_subcircuits(self) -> List[SpiceSubcircuit]:
         """
         The subcircuits no element calls, e.g. the cells of a schematic
