@@ -1,0 +1,171 @@
+SUBPROCESS __kpex__:kpex_cli.py:2146 main extract --pdk sky130A --mode RC --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\sky130_fd_sc_hd__inv_1\sky130_fd_sc_hd__inv_1.lvsdb.gz' --out-dir 'C:\Users\RUNNER~1\AppData\Local\Temp\tmpcridab9x' --2.5D --check n
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: C:\Users\RUNNER~1\AppData\Local\Temp\tmpcridab9x\sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2331 Peak memory (resident set size) after preparing the LVSDB: 731.4 MiB
+INFO     __kpex__:kpex_cli.py:2335 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:2335 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:2335 (94, 20) -> (psd)
+INFO     __kpex__:kpex_cli.py:2335 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:2335 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:2335 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:2335 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:2335 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2335 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:2335 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:2335 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:2335 (66, 4402) -> (licon_psd_con)
+INFO     __kpex__:kpex_cli.py:1654 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:493 LVSDB: found 6pins
+INFO     __kpex__:extractor.py:550 Peak memory (resident set size) after the resistance extraction: 731.6 MiB
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 731.6 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1737 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1737 C1;A;sky130_gnd;0.008;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C2;A;VGND.$3.li1;0.007;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C3;A;VPB;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C4;A;VPWR.$2.li1;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C5;A.$0.li1;VGND.$3.li1;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C6;A.$0.li1;VGND.$4.li1;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C7;A.$0.li1;Y;0.022;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C8;A.$1.poly;sky130_gnd;0.069;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C9;A.$1.poly;VGND.$2.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C10;A.$1.poly;VGND.$3.li1;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C11;A.$1.poly;VGND.$4.li1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C12;A.$1.poly;VGND.$7.met1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C13;A.$1.poly;VPB;0.019;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C14;A.$1.poly;VPWR.$3.li1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C15;A.$1.poly;VPWR.$5.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C16;A.$1.poly;VPWR.$8.met1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C17;A.$1.poly;Y;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C18;A.$1.poly;Y.$1.li1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C19;A.P0.poly;sky130_gnd;0.008;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C20;A.P0.poly;VPB;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C21;A.P0.poly;VPWR.$1.li1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C22;A.P0.poly;VPWR.$2.li1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C23;A.P0.poly;VPWR.$3.li1;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C24;A.P0.poly;VPWR.$4.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C25;A.P0.poly;VPWR.$5.li1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C26;A.P0.poly;VPWR.$8.met1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C27;A.P0.poly;Y.$2.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C28;A.P0.poly;Y.$3.li1;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C29;A.P0.poly;Y.$4.li1;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C30;A.P1.poly;sky130_gnd;0.023;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C31;A.P1.poly;VGND.$1.li1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C32;A.P1.poly;VGND.$2.li1;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C33;A.P1.poly;VGND.$3.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C34;A.P1.poly;VGND.$4.li1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C35;A.P1.poly;VGND.$7.met1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C36;A.P1.poly;Y.$0.li1;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C37;A.P1.poly;Y.$1.li1;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C38;VGND;sky130_gnd;0.042;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C39;VGND;VPB;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C40;VGND;VPWR;0.01;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C41;VGND.$0.li1;sky130_gnd;0.027;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C42;VGND.$0.li1;VPB;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C43;VGND.$0.li1;VPWR.$0.li1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C44;VGND.$1.li1;sky130_gnd;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C45;VGND.$2.li1;sky130_gnd;0.012;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C46;VGND.$2.li1;Y.$0.li1;0.028;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C47;VGND.$3.li1;sky130_gnd;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C48;VGND.$3.li1;Y.$1.li1;0.029;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C49;VGND.$4.li1;sky130_gnd;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C50;VGND.$4.li1;Y.$0.li1;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C51;VGND.$5.li1;sky130_gnd;0.031;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C52;VGND.$5.li1;VPB;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C53;VGND.$5.li1;VPWR.$6.li1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C54;VGND.$5.li1;Y.$0.li1;0.011;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C55;VGND.$7.met1;sky130_gnd;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C56;VGND.$7.met1;VPWR.$8.met1;0.01;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C57;VGND.$7.met1;Y;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C58;VGND.$7.met1;Y.$0.li1;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C59;VGND.$8.met1;sky130_gnd;0.042;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C60;VGND.$8.met1;VPB;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C61;VGND.$8.met1;VPWR.$9.met1;0.008;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C62;VGND.$8.met1;Y;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C63;VGND.$8.met1;Y.$0.li1;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C64;VPB;VPWR;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C65;VPB;VPWR.$0.li1;0.01;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C66;VPB;VPWR.$1.li1;0.007;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C67;VPB;VPWR.$2.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C68;VPB;VPWR.$3.li1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C69;VPB;VPWR.$4.li1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C70;VPB;VPWR.$5.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C71;VPB;VPWR.$6.li1;0.011;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C72;VPB;VPWR.$8.met1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C73;VPB;VPWR.$9.met1;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C74;VPB;Y;0.007;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C75;VPB;Y.$2.li1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C76;VPB;Y.$3.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C77;VPB;Y.$4.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C78;VPWR;sky130_gnd;0.036;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C79;VPWR.$0.li1;sky130_gnd;0.021;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C80;VPWR.$1.li1;sky130_gnd;0.011;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C81;VPWR.$2.li1;sky130_gnd;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C82;VPWR.$2.li1;Y;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C83;VPWR.$2.li1;Y.$2.li1;0.023;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C84;VPWR.$3.li1;sky130_gnd;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C85;VPWR.$3.li1;Y.$3.li1;0.03;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C86;VPWR.$4.li1;sky130_gnd;0.008;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C87;VPWR.$4.li1;Y.$4.li1;0.026;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C88;VPWR.$5.li1;sky130_gnd;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C89;VPWR.$5.li1;Y.$4.li1;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C90;VPWR.$6.li1;sky130_gnd;0.023;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C91;VPWR.$6.li1;Y.$4.li1;0.011;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C92;VPWR.$8.met1;sky130_gnd;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C93;VPWR.$8.met1;Y;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C94;VPWR.$8.met1;Y.$3.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C95;VPWR.$8.met1;Y.$4.li1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C96;VPWR.$9.met1;sky130_gnd;0.036;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C97;VPWR.$9.met1;Y;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C98;VPWR.$9.met1;Y.$4.li1;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C99;Y;sky130_gnd;0.03;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C100;Y.$0.li1;sky130_gnd;0.012;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C101;Y.$1.li1;sky130_gnd;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C102;Y.$2.li1;sky130_gnd;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C103;Y.$3.li1;sky130_gnd;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C104;Y.$4.li1;sky130_gnd;0.008;
+SUBPROCESS __kpex__:kpex_cli.py:1737 R1;A;A.$0.li1;;2.133
+SUBPROCESS __kpex__:kpex_cli.py:1737 R2;A.$0.li1;A.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R3;A.$1.poly;A.P0.poly;;265.1
+SUBPROCESS __kpex__:kpex_cli.py:1737 R4;A.$1.poly;A.P1.poly;;192.8
+SUBPROCESS __kpex__:kpex_cli.py:1737 R5;VGND;VGND.$0.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:1737 R6;VGND;VGND.$7.met1;;0.12
+SUBPROCESS __kpex__:kpex_cli.py:1737 R7;VGND.$0.li1;VGND.$1.li1;;15.435
+SUBPROCESS __kpex__:kpex_cli.py:1737 R8;VGND.$1.li1;VGND.$2.li1;;17.53
+SUBPROCESS __kpex__:kpex_cli.py:1737 R9;VGND.$1.li1;VGND.$4.li1;;19.2
+SUBPROCESS __kpex__:kpex_cli.py:1737 R10;VGND.$2.li1;VGND.$3.li1;;18.922
+SUBPROCESS __kpex__:kpex_cli.py:1737 R11;VGND.$2.li1;VGND.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R12;VGND.$3.li1;VGND.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R13;VGND.$4.li1;VGND.$5.li1;;34.635
+SUBPROCESS __kpex__:kpex_cli.py:1737 R14;VGND.$4.li1;VGND.$7.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:1737 R15;VGND.$5.li1;VGND.$8.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:1737 R16;VGND.$7.met1;VGND.$8.met1;;0.12
+SUBPROCESS __kpex__:kpex_cli.py:1737 R17;VPWR;VPWR.$0.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:1737 R18;VPWR;VPWR.$8.met1;;0.12
+SUBPROCESS __kpex__:kpex_cli.py:1737 R19;VPWR.$0.li1;VPWR.$1.li1;;16.188
+SUBPROCESS __kpex__:kpex_cli.py:1737 R20;VPWR.$1.li1;VPWR.$4.li1;;17.981
+SUBPROCESS __kpex__:kpex_cli.py:1737 R21;VPWR.$1.li1;VPWR.$5.li1;;18.447
+SUBPROCESS __kpex__:kpex_cli.py:1737 R22;VPWR.$2.li1;VPWR.$3.li1;;20.724
+SUBPROCESS __kpex__:kpex_cli.py:1737 R23;VPWR.$2.li1;VPWR.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R24;VPWR.$3.li1;VPWR.$4.li1;;20.724
+SUBPROCESS __kpex__:kpex_cli.py:1737 R25;VPWR.$3.li1;VPWR.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R26;VPWR.$4.li1;VPWR.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R27;VPWR.$5.li1;VPWR.$6.li1;;34.635
+SUBPROCESS __kpex__:kpex_cli.py:1737 R28;VPWR.$5.li1;VPWR.$8.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:1737 R29;VPWR.$6.li1;VPWR.$9.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:1737 R30;VPWR.$8.met1;VPWR.$9.met1;;0.12
+SUBPROCESS __kpex__:kpex_cli.py:1737 R31;Y;Y.$1.li1;;26.145
+SUBPROCESS __kpex__:kpex_cli.py:1737 R32;Y;Y.$2.li1;;8.165
+SUBPROCESS __kpex__:kpex_cli.py:1737 R33;Y.$0.li1;Y.$1.li1;;24.023
+SUBPROCESS __kpex__:kpex_cli.py:1737 R34;Y.$0.li1;Y.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R35;Y.$1.li1;Y.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R36;Y.$2.li1;Y.$3.li1;;28.544
+SUBPROCESS __kpex__:kpex_cli.py:1737 R37;Y.$2.li1;Y.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R38;Y.$3.li1;Y.$4.li1;;16.821
+SUBPROCESS __kpex__:kpex_cli.py:1737 R39;Y.$3.li1;Y.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R40;Y.$4.li1;Y.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:1740 C:\Users\RUNNER~1\AppData\Local\Temp\tmpcridab9x\sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1\sky130_fd_sc_hd__inv_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1768 Wrote expanded netlist to: C:\Users\RUNNER~1\AppData\Local\Temp\tmpcridab9x\sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1\sky130_fd_sc_hd__inv_1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1802 Peak memory (resident set size) after the netlist: 731.9 MiB
+INFO     __kpex__:kpex_cli.py:2185 Peak memory (resident set size) after the run: 731.9 MiB
