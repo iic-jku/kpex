@@ -83,6 +83,28 @@ def assert_dspf_is_consistent(extraction: RCX25Extraction,
     return dspf, dspf_path, spice_path
 
 
+def assert_nets_are_single_nodes(dspf: DSPFFile):
+    """
+    Checks the DSPF netlist of a mode without resistor networks (--mode C, CC): each net is one node,
+    its port, otherwise <net>:1, or the node of its instance pin if it has only one,
+    with its other instance pins tied to it, and the capacitors are between these nodes
+    """
+    net_nodes: Set[str] = set(dspf.ground_nets)
+    for net in dspf.nets.values():
+        nodes = [*net.pins, *net.subnodes] or [pin.node for pin in net.instance_pins]
+        assert len(nodes) == 1, f"the nodes of {net.name}: {nodes}"
+        node = nodes[0]
+        if net.pins:
+            assert node == net.name, f"the port {node} of {net.name}"
+        net_nodes.add(node)
+        assert sorted(tuple(sorted((r.node_a, r.node_b))) for r in net.resistors) == \
+               sorted(tuple(sorted((node, pin.node))) for pin in net.instance_pins if pin.node != node), \
+               f"the instance pins of {net.name} are tied to its node {node}"
+        assert all(r.name.startswith('Rtie_') and r.value == 1e-3 for r in net.resistors), net.resistors
+    for c in dspf.capacitors:
+        assert {c.node_a, c.node_b} <= net_nodes, f"the capacitor {c.name} is not between the nodes of nets"
+
+
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_dspf_of_nmos_ihp_sg13g2():
@@ -287,6 +309,40 @@ def test_dspf_of_ports_at_exclusion_markers_ihp_sg13g2():
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
+@pytest.mark.parametrize('pex_mode', [PEXMode.C, PEXMode.CC])
+def test_dspf_of_standard_cell_without_resistor_networks_ihp_sg13g2(pex_mode: PEXMode):
+    # NOTE: the modes without resistor networks, whose nets are single nodes (#700):
+    #       the ports, and the internal nets of several device terminals as <net>:1,
+    #       the capacitances of --mode C all to the ground net, of CC also between the other nets
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=pex_mode, blackbox=True)
+    dspf, _, _ = assert_dspf_is_consistent(extraction, 'sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+    assert_nets_are_single_nodes(dspf)
+    assert len(dspf.instances) == 8
+    assert dspf.ground_nets == ['VSS']
+    assert sorted(node for net in dspf.nets.values() for node in net.subnodes) == ['\\$4:1', '\\$7:1', '\\$9:1']
+    coupling_capacitors = [c for c in dspf.capacitors if 'VSS' not in (c.node_a, c.node_b)]
+    assert bool(coupling_capacitors) == (pex_mode == PEXMode.CC), coupling_capacitors
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_dspf_of_nfet_without_resistor_networks_sky130A():
+    # NOTE: the drain and source nets $3 and $2, without port, are each the node of their only device terminal,
+    #       as a node of a resistor network that one terminal is on, coupled to each other (#700),
+    #       the gate and bulk terminals are tied to the ports G and sky130_gnd
+    extraction = RCX25Extraction(pdk=SKY130A, pex_mode=PEXMode.CC, blackbox=True)
+    dspf, _, _ = assert_dspf_is_consistent(extraction, 'test_patterns', 'nfet_li1_redux.gds.gz')
+    assert_nets_are_single_nodes(dspf)
+    assert dspf.ports == ['G', 'sky130_gnd']
+    for net_name, node in (('\\$3', '\\$1:D'), ('\\$2', '\\$1:S')):
+        net = dspf.nets[net_name]
+        assert ([pin.node for pin in net.instance_pins], net.pins, net.subnodes) == ([node], {}, {}), net
+    assert any({c.node_a, c.node_b} == {'\\$1:D', '\\$1:S'} for c in dspf.capacitors)
+    assert sorted((r.node_a, r.node_b) for r in dspf.resistors) == [('G', '\\$1:G'), ('sky130_gnd', '\\$1:B')]
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
 @requires_ngspice
 def test_ngspice_reads_the_dspf_as_the_spice_netlist_sky130A(tmp_path):
     # NOTE: the T junction of the net A,B,C of three labels, without devices, so without models:
@@ -308,10 +364,12 @@ def test_ngspice_reads_the_dspf_as_the_spice_netlist_sky130A(tmp_path):
 @pytest.mark.slow
 @requires_ngspice
 @IHP_SG13G2.requires_simulator_models('ngspice')
-def test_ngspice_simulates_the_dspf_of_an_nmos_as_the_spice_netlist_ihp_sg13g2():
+@pytest.mark.parametrize('pex_mode', [PEXMode.RC, PEXMode.CC])
+def test_ngspice_simulates_the_dspf_of_an_nmos_as_the_spice_netlist_ihp_sg13g2(pex_mode: PEXMode):
     # NOTE: the diode-connected NMOS between VDD and VSS, with the parasitic resistances and capacitances,
+    #       or the capacitances only, whose nets are single nodes (#700),
     #       the DSPF netlist with the instance pins tied to their nodes
-    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=pex_mode, blackbox=True)
     dspf, dspf_path, spice_path = assert_dspf_is_consistent(extraction, 'nmos_diode2', 'nmos_diode2.gds.gz')
     run_dir = os.path.join(os.path.dirname(dspf_path), 'simulation')
     os.makedirs(run_dir, exist_ok=True)
