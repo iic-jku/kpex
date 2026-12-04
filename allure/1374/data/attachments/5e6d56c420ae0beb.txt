@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:2148 kpex calibrate solve --manifest missing.json --out-dir /tmp/pytest-of-runner/pytest-0/test_cli_invalid_controls_fail8/out --solver unavailable
+ERROR    __kpex__:solve_cli.py:155 No calibration backend for 'unavailable'. Available calibration backends: kpex:fastercap

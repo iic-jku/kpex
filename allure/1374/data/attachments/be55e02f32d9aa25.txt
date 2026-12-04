@@ -1,0 +1,48 @@
+SUBPROCESS __kpex__:kpex_cli.py:2148 main extract --pdk gf180mcuD --mode RC --blackbox n --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/gf180mcuD/test_patterns/r_schottky_diode_pair.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_gf180mcuD --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: /Users/runner/work/kpex/kpex/output_gf180mcuD/r_schottky_diode_pair__r_schottky_diode_pair/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2333 Peak memory (resident set size) after preparing the LVSDB: 1.2 GiB
+INFO     __kpex__:kpex_cli.py:2337 (12, 0) -> (dnwell)
+INFO     __kpex__:kpex_cli.py:2337 (22, 344) -> (ntap_dw)
+INFO     __kpex__:kpex_cli.py:2337 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:1654 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:491 LVSDB: found 4pins
+INFO     __kpex__:extractor.py:548 Peak memory (resident set size) after the resistance extraction: 1.2 GiB
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 1.2 GiB
+SUBPROCESS __kpex__:kpex_cli.py:1738 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1738 C1;A;VSUBS;0.489;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C2;A.P0.Metal1;C;0.118;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C3;A.P0.Metal1;C.$0.Metal1;0.049;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C4;A.P0.Metal1;C.P0.Metal1;0.108;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C5;A.P0.Metal1;C.P2.Metal1;0.119;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C6;A.P0.Metal1;C2.P2.Metal1;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C7;A.P0.Metal1;VSUBS;0.33;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C8;A2;VSUBS;0.489;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C9;A2.P0.Metal1;C2;0.118;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C10;A2.P0.Metal1;C2.$0.Metal1;0.049;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C11;A2.P0.Metal1;C2.P0.Metal1;0.108;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C12;A2.P0.Metal1;C2.P2.Metal1;0.119;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C13;A2.P0.Metal1;VSUBS;0.331;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C14;C;VSUBS;0.454;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C15;C.$0.Metal1;VSUBS;0.409;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C16;C.P0.Metal1;VSUBS;0.035;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C17;C.P2.Metal1;C2;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C18;C.P2.Metal1;VSUBS;0.064;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C19;C2;VSUBS;0.453;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C20;C2.$0.Metal1;VSUBS;0.408;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C21;C2.P0.Metal1;VSUBS;0.035;
+SUBPROCESS __kpex__:kpex_cli.py:1738 C22;C2.P2.Metal1;VSUBS;0.065;
+SUBPROCESS __kpex__:kpex_cli.py:1738 R1;A;A.P0.Metal1;;1.314
+SUBPROCESS __kpex__:kpex_cli.py:1738 R2;A2;A2.P0.Metal1;;1.314
+SUBPROCESS __kpex__:kpex_cli.py:1738 R3;C;C.$0.Metal1;;2.325
+SUBPROCESS __kpex__:kpex_cli.py:1738 R4;C.$0.Metal1;C.P0.Metal1;;0.188
+SUBPROCESS __kpex__:kpex_cli.py:1738 R5;C.$0.Metal1;C.P2.Metal1;;0.562
+SUBPROCESS __kpex__:kpex_cli.py:1738 R6;C2;C2.$0.Metal1;;2.325
+SUBPROCESS __kpex__:kpex_cli.py:1738 R7;C2.$0.Metal1;C2.P0.Metal1;;0.188
+SUBPROCESS __kpex__:kpex_cli.py:1738 R8;C2.$0.Metal1;C2.P2.Metal1;;0.562
+SUBPROCESS __kpex__:kpex_cli.py:1741 /Users/runner/work/kpex/kpex/output_gf180mcuD/r_schottky_diode_pair__r_schottky_diode_pair/r_schottky_diode_pair_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1769 Wrote expanded netlist to: /Users/runner/work/kpex/kpex/output_gf180mcuD/r_schottky_diode_pair__r_schottky_diode_pair/r_schottky_diode_pair_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1804 Peak memory (resident set size) after the netlist: 1.2 GiB
+INFO     __kpex__:kpex_cli.py:2187 Peak memory (resident set size) after the run: 1.2 GiB
