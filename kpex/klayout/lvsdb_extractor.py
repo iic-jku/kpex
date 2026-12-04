@@ -227,7 +227,8 @@ class KLayoutExtractionContext:
             except SchematicNameError as exc:
                 warning(f"Schematic net and device names retained from layout: {exc}")
             for message in cls.name_nets_after_schematic(lvsdb.netlist().circuit_by_name(top_cell),
-                                                         schematic_names.net_names, labels_by_net_name):
+                                                         schematic_names.net_names, labels_by_net_name,
+                                                         tech.internal_substrate_layer_name):
                 warning(message)
 
         dbu = lvsdb.internal_layout().dbu
@@ -471,7 +472,8 @@ class KLayoutExtractionContext:
     @staticmethod
     def name_nets_after_schematic(circuit: kdb.Circuit,
                                   schematic_net_names: Mapping[int, NetName],
-                                  labels_by_net_name: Mapping[NetName, Set[Label]]) -> List[str]:
+                                  labels_by_net_name: Mapping[NetName, Set[Label]],
+                                  internal_substrate_name: NetName) -> List[str]:
         """
         Names each net that KLayout named (e.g. $4), as it has no label, and that has no pin, after its schematic net
         (#704), so that the output of every engine has it, and the nodes of its RC network (e.g. net1.P0.nSD)
@@ -483,8 +485,10 @@ class KLayoutExtractionContext:
         :param circuit: the top circuit, with unique names (see make_net_names_unique)
         :param schematic_net_names: by cluster ID (see match_schematic_names)
         :param labels_by_net_name: the labels on each net (see labels_of_nets)
+        :param internal_substrate_name: of the substrate in the extraction (see TechInfo.internal_substrate_layer_name),
+                                        which a net of that name would join
         :return: why the nets keep their layout names: a name that collides, regardless of case, as SPICE reads names,
-                 with another net or a label rejects the whole assignment
+                 with another net, a label or the substrate rejects the whole assignment
         """
         new_names = [(net, schematic_net_names[net.cluster_id]) for net in circuit.each_net()
                      if net.cluster_id in schematic_net_names and net.name.startswith('$')
@@ -494,8 +498,16 @@ class KLayoutExtractionContext:
                       {label.casefold() for labels in labels_by_net_name.values() for label in labels}
         counts = Counter(new_name.casefold() for _, new_name in new_names)
         collisions = sorted(name for name, count in counts.items() if count > 1 or name in taken_names)
+        substrate_names = sorted({new_name for _, new_name in new_names
+                                  if new_name.casefold() == internal_substrate_name.casefold()})
+        messages = []
         if collisions:
-            return [f"Schematic net names retained from layout: names would collide: {', '.join(collisions)}"]
+            messages.append(f"Schematic net names retained from layout: names would collide: {', '.join(collisions)}")
+        if substrate_names:
+            messages.append(f"Schematic net names retained from layout: {', '.join(substrate_names)} would collide "
+                            f"with the substrate, which the extraction names {internal_substrate_name}")
+        if messages:
+            return messages
         for net, new_name in new_names:
             net.name = new_name
         return []

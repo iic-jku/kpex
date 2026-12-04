@@ -369,6 +369,8 @@ class SubcellLabelNameTest(unittest.TestCase):
 @allure.parent_suite("Unit Tests")
 @allure.tag("LVS", "LVSDB", "Net Names", "Schematic")
 class SchematicNetNamesTest(unittest.TestCase):
+    INTERNAL_SUBSTRATE_NAME = 'VSUBS'  # see TechInfo.internal_substrate_layer_name
+
     @staticmethod
     def netlist(net_names: Sequence[str], pin_net_names: Collection[str] = ()) -> kdb.Netlist:
         """
@@ -392,7 +394,8 @@ class SchematicNetNamesTest(unittest.TestCase):
         circuit = netlist.circuit_by_name('TOP')
         labels_by_net_name = {'$6': {'note'}, 'A,B': {'A', 'B'}}
         schematic_net_names = dict(enumerate(['net1', 'net2', 'net3', 'sub', 'x'], start=1))
-        warnings = KLayoutExtractionContext.name_nets_after_schematic(circuit, schematic_net_names, labels_by_net_name)
+        warnings = KLayoutExtractionContext.name_nets_after_schematic(circuit, schematic_net_names, labels_by_net_name,
+                                                                      self.INTERNAL_SUBSTRATE_NAME)
         self.assertEqual([], warnings)
         self.assertEqual(['net1', '$5', '$6', 'sub!', 'A,B'], [net.name for net in circuit.each_net()])
 
@@ -406,10 +409,41 @@ class SchematicNetNamesTest(unittest.TestCase):
                 netlist = self.netlist(['$1', '$2', 'VDD', 'A,B'], pin_net_names={'VDD', 'A,B'})
                 circuit = netlist.circuit_by_name('TOP')
                 warnings = KLayoutExtractionContext.name_nets_after_schematic(
-                    circuit, dict(enumerate(new_names, start=1)), {'VDD': {'VDD'}, 'A,B': {'A', 'B'}})
+                    circuit, dict(enumerate(new_names, start=1)), {'VDD': {'VDD'}, 'A,B': {'A', 'B'}},
+                    self.INTERNAL_SUBSTRATE_NAME)
                 self.assertEqual([f"Schematic net names retained from layout: names would collide: {collision}"],
                                  warnings)
                 self.assertEqual(['$1', '$2', 'VDD', 'A,B'], [net.name for net in circuit.each_net()])
+
+    def test_the_name_of_the_substrate_regardless_of_case_keeps_all_layout_names(self):
+        # NOTE: a net named like the substrate in the extraction would join it, losing their coupling,
+        #       and its other capacitances would go to the substrate net, apart from its devices.
+        #       SPICE reads names regardless of case. The other renamed net keeps its layout name too,
+        #       also if it collides with a label at the same time
+        substrate_warning = "Schematic net names retained from layout: {} would collide with the substrate, " \
+                            "which the extraction names VSUBS"
+        for new_names, expected_warnings in (
+                (['VSUBS', 'net2'], [substrate_warning.format('VSUBS')]),
+                (['Vsubs', 'net2'], [substrate_warning.format('Vsubs')]),
+                (['vsubs', 'b'], ["Schematic net names retained from layout: names would collide: b",
+                                  substrate_warning.format('vsubs')])):
+            with self.subTest(new_names=new_names):
+                netlist = self.netlist(['$1', '$2', 'VDD', 'A,B'], pin_net_names={'VDD', 'A,B'})
+                circuit = netlist.circuit_by_name('TOP')
+                warnings = KLayoutExtractionContext.name_nets_after_schematic(
+                    circuit, dict(enumerate(new_names, start=1)), {'VDD': {'VDD'}, 'A,B': {'A', 'B'}},
+                    self.INTERNAL_SUBSTRATE_NAME)
+                self.assertEqual(expected_warnings, warnings)
+                self.assertEqual(['$1', '$2', 'VDD', 'A,B'], [net.name for net in circuit.each_net()])
+
+    def test_names_only_beginning_like_the_substrate_are_no_collision(self):
+        # NOTE: just shorter and longer than the name of the substrate in the extraction
+        netlist = self.netlist(['$1', '$2'])
+        circuit = netlist.circuit_by_name('TOP')
+        warnings = KLayoutExtractionContext.name_nets_after_schematic(
+            circuit, {1: 'VSUB', 2: 'VSUBS_signal'}, {}, self.INTERNAL_SUBSTRATE_NAME)
+        self.assertEqual([], warnings)
+        self.assertEqual(['VSUB', 'VSUBS_signal'], [net.name for net in circuit.each_net()])
 
     def test_the_extraction_has_the_schematic_names_of_unlabeled_nets(self):
         # NOTE: the annotated layout has the names, which the engines identify the nets by (#211 §10)
