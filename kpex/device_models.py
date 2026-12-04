@@ -42,6 +42,11 @@ class DeviceModelError(Exception):
     pass
 
 
+# The SPICE prefixes of the elements that take a value without model (ngspice manual, Elementary Devices):
+# a resistor, a capacitor and an inductor, e.g. R1 a b 1k
+SPICE_PREFIXES_WITHOUT_MODEL: FrozenSet[str] = frozenset({'R', 'C', 'L'})
+
+
 def rectangle_sides(area: float, perimeter: float) -> Tuple[float, float]:
     """
     :return: the long and the short side of the rectangle with this area and perimeter,
@@ -277,4 +282,40 @@ class DeviceModels:
                     pass
                 case _:
                     problems.append(f"parameter '{p.name}': no value")
+
+        match mapping.element:
+            case device_models_pb2.DeviceModelMapping.ELEMENT_UNSPECIFIED:
+                if mapping.value_lvs_parameter_name:
+                    problems.append(f"value LVS parameter '{mapping.value_lvs_parameter_name}', "
+                                    f"which only an element without model takes")
+            case device_models_pb2.DeviceModelMapping.ELEMENT_WITHOUT_MODEL:
+                problems += DeviceModels.element_without_model_problems(mapping, lvs_parameter_names)
+            case _:
+                problems.append(f"unknown element {mapping.element} (elements are "
+                                f"{', '.join(device_models_pb2.DeviceModelMapping.Element.keys())})")
+        return problems
+
+    @staticmethod
+    def element_without_model_problems(mapping: device_models_pb2.DeviceModelMapping,
+                                       lvs_parameter_names: List[str]) -> List[str]:
+        """
+        The problems of a mapping of ELEMENT_WITHOUT_MODEL, besides those of every mapping (see mapping_problems)
+        """
+        problems: List[str] = []
+        if mapping.spice_prefix and mapping.spice_prefix.upper() not in SPICE_PREFIXES_WITHOUT_MODEL:
+            problems.append(f"SPICE prefix '{mapping.spice_prefix}' of an element without model "
+                            f"(prefixes are {', '.join(sorted(SPICE_PREFIXES_WITHOUT_MODEL))})")
+        # NOTE: these would silently be left out of the netlist
+        if mapping.model_name:
+            problems.append(f"model '{mapping.model_name}' of an element without model")
+        if mapping.parameters:
+            problems.append(f"parameters of an element without model, which takes its value only: "
+                            f"{', '.join(p.name for p in mapping.parameters)}")
+        if len(mapping.terminal_names) != 2:
+            problems.append(f"{len(mapping.terminal_names)} terminals of an element without model, which has 2")
+        if not mapping.value_lvs_parameter_name:
+            problems.append("no value LVS parameter of an element without model")
+        elif mapping.value_lvs_parameter_name not in lvs_parameter_names:
+            problems.append(f"value: no LVS parameter '{mapping.value_lvs_parameter_name}' "
+                            f"(parameters are {', '.join(lvs_parameter_names)})")
         return problems

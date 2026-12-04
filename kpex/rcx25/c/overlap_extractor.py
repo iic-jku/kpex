@@ -106,7 +106,7 @@ class OverlapExtractor:
 
             bottom_region = kdb.Region(polygon)
             bot_layer_name = self.layer_names[self.inside_layer_index]
-            net_bot = polygon.property('net')  # NOTE: the substrate's is the one of its well or VSUBS
+            net_bot = polygon.property('net')  # NOTE: the substrate's is the one of its well or the substrate net
 
             # NOTE: each polygon above shields the bottom polygon from the polygons above after it
             #       (e.g. on the layers above) where they overlap, whatever its net, as a conductor shields
@@ -133,8 +133,8 @@ class OverlapExtractor:
                     shields_before = shield_count
                     shield_count += 1
 
-                    # NOTE: but for the parts of a net that are apart in the netlist
-                    if net_top == net_bot and not self.results.has_net_pieces(net_top):
+                    # NOTE: but for those that count (e.g. of the parts of a net that are apart in the netlist)
+                    if net_top == net_bot and not self.results.has_capacitances_within_net(net_top, bot_layer_name):
                         continue
 
                     top_layer_name = self.layer_names[other_layer_index]

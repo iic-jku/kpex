@@ -61,6 +61,7 @@ METAL4_PIN:   GDSPair = (50, 2)
 METAL5:       GDSPair = (67, 0)
 METAL5_PIN:   GDSPair = (67, 2)
 MIM:          GDSPair = (36, 0)
+PWELLBLOCK:   GDSPair = (46, 21)
 VMIM:         GDSPair = (129, 0)
 TOPMETAL1:    GDSPair = (126, 0)
 TOPMETAL1_PIN: GDSPair = (126, 2)
@@ -83,6 +84,17 @@ LABEL_BY_LAYER: Dict[GDSPair, GDSPair] = {
     METAL5: (67, 25),
     TOPMETAL1: (126, 25),
     TOPMETAL2: (134, 25),
+}
+
+# the marker of a metal resistor (lvsres) on each metal: LVS extracts the piece of a wire under it as a resistor
+LVSRES_BY_LAYER: Dict[GDSPair, GDSPair] = {
+    METAL1: (8, 29),
+    METAL2: (10, 29),
+    METAL3: (30, 29),
+    METAL4: (50, 29),
+    METAL5: (67, 29),
+    TOPMETAL1: (126, 29),
+    TOPMETAL2: (134, 29),
 }
 
 
@@ -1143,6 +1155,72 @@ def res_rppd_x2_one_marker() -> Pattern:
     return p
 
 
+def res_lvsres_wires(name: str, wires: List[Tuple[GDSPair, GDSPair, str, int, int]]) -> Pattern:
+    """
+    A wire of 10 µm on each metal, 10 µm apart, with a metal resistor (lvsres) in its middle:
+    its marker (see LVSRES_BY_LAYER) across the wire, which splits it into the nets <label>_A (left)
+    and <label>_B (right)
+
+    :param wires: the metal, its pin layer, the label of its wire, its width W and the length L
+                  of its resistor along it (in nm)
+    """
+    p = pattern(name)
+    for index, (metal, metal_pin, label, width, length) in enumerate(wires):
+        y = index * 10000
+        p.box(metal, 0, y, 10000, y + width)
+        p.box(LVSRES_BY_LAYER[metal], 5000 - length // 2, y - 500, 5000 + length // 2, y + width + 500)
+        for suffix, x in (('A', 0), ('B', 9500)):
+            p.box(metal_pin, x, y, x + 500, y + width)
+            p.label(metal, f"{label}_{suffix}", x + 250, y + width // 2)
+    return p
+
+
+# the wires of the metal resistors of res_lvsres_wires, each of another length L and width W,
+# TopMetal1 and TopMetal2 those of #689 (1.64 µm x 4 µm, 2 µm x 4 µm)
+LVSRES_WIRES: List[Tuple[GDSPair, GDSPair, str, int, int]] = [
+    (METAL1, METAL1_PIN, 'M1', 1000, 500),
+    (METAL2, METAL2_PIN, 'M2', 1000, 2000),
+    (METAL3, METAL3_PIN, 'M3', 2000, 1000),
+    (METAL4, METAL4_PIN, 'M4', 500, 1500),
+    (METAL5, METAL5_PIN, 'M5', 4000, 1000),
+    (TOPMETAL1, TOPMETAL1_PIN, 'TM1', 4000, 1640),
+    (TOPMETAL2, TOPMETAL2_PIN, 'TM2', 4000, 2000),
+]
+
+
+def res_lvsres_metal1_to_topmetal2() -> Pattern:
+    """
+    The metal resistors res_metal1 to res_topmetal2 (see res_lvsres_wires, LVSRES_WIRES)
+    """
+    return res_lvsres_wires('res_lvsres_metal1_to_topmetal2', LVSRES_WIRES)
+
+
+def res_lvsres_metal5_x3_mim_rfcmim() -> Pattern:
+    """
+    Three Metal5 wires of 4 µm width with a metal resistor (res_metal5) of 1 µm length (see res_lvsres_wires),
+    each resistor entirely in another of the layers that the deck splits Metal5 into for PEX
+    (the one of res_lvsres_metal1_to_topmetal2 is in metal5_n_cap):
+
+    - MIM: under a MIM of 4 µm x 6 µm across the wire (metal5_cap)
+    - RFCAP: under that MIM within a PWellBlock of 7 µm x 8 µm around it, an RF MIM area (metal5_rfcap)
+    - FEED: within such an area, beside its MIM of 1.5 µm x 6 µm (metal5_rfcap_feed)
+
+    The MIMs have no TopMetal1 over them, so they are no capacitors
+    """
+    labels = ('MIM', 'RFCAP', 'FEED')
+    p = res_lvsres_wires('res_lvsres_metal5_x3_mim_rfcmim',
+                         [(METAL5, METAL5_PIN, label, 4000, 1000) for label in labels])
+    for index, label in enumerate(labels):
+        y = index * 10000
+        if label in ('MIM', 'RFCAP'):
+            p.box(MIM, 3000, y - 1000, 7000, y + 5000)
+        else:
+            p.box(MIM, 2000, y - 1000, 3500, y + 5000)
+        if label in ('RFCAP', 'FEED'):
+            p.box(PWELLBLOCK, 1500, y - 2000, 8500, y + 6000)
+    return p
+
+
 def inductor2_x2_markers_touching() -> Pattern:
     """
     Two inductors (inductor2 pcells of the PDK, 1 turn), whose markers touch
@@ -1517,6 +1595,8 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'cap_svaricap_nwell_guard_ring': cap_svaricap_nwell_guard_ring,
     'cap_svaricap_nwell_guard_ring_digisub': cap_svaricap_nwell_guard_ring_digisub,
     'res_rppd_x2_one_marker': res_rppd_x2_one_marker,
+    'res_lvsres_metal1_to_topmetal2': res_lvsres_metal1_to_topmetal2,
+    'res_lvsres_metal5_x3_mim_rfcmim': res_lvsres_metal5_x3_mim_rfcmim,
     'inductor2_x2_markers_touching': inductor2_x2_markers_touching,
     'cap_rfcmim_w7u_l7u_over_m4_wire': cap_rfcmim_w7u_l7u_over_m4_wire,
     'cap_rfcmim_w7u_l7u_metal5_routes_in_cells': cap_rfcmim_w7u_l7u_metal5_routes_in_cells,

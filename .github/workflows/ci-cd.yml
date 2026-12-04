@@ -234,6 +234,10 @@ jobs:
             # Matching backend API until Palace 0.4.0 is merged and released.
             git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 18afbe8f0f96692fbae758e7c601c43fdc184ef6
             git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
+          elif [ "$plugin" = kqcircuits ]; then
+            # Matching backend API until KQCircuits 0.4.0 is merged and released.
+            git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 0dd492881c15602b4488226c153ecc3cc7220f96
+            git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
           fi
         done
 
@@ -275,9 +279,17 @@ jobs:
         -rA
 
     - name: Install ngspice for calibration result checks
-      if: matrix.plugin == 'palace'
+      if: matrix.plugin == 'palace' || matrix.plugin == 'kqcircuits'
       timeout-minutes: 5
       run: sudo apt-get install --yes ngspice
+
+    - name: Check KQCircuits matrix conversion against independent circuit
+      if: matrix.plugin == 'kqcircuits'
+      run: >
+        poetry run coverage run --append --data-file=${{ env.COVERAGE_DATA_PATH }}
+        -m pytest tests/calibration/kqcircuits_simulation_test.py::test_kqcircuits_units_and_grounding_match_independent_circuit
+        --alluredir ${{ env.ALLURE_RESULTS_PATH }}
+        --color no
 
     - name: Check core CLI and Makefiles with Palace backend
       if: matrix.plugin == 'palace'

@@ -45,7 +45,7 @@ from tests.common.capacitance_evaluation import evaluation
 
 
 @pytest.mark.parametrize('boundary', [Boundary.OPEN_DOMAIN, Boundary.GROUND, Boundary.ZERO_NORMAL_FLUX])
-@pytest.mark.parametrize('method', [Derivation.SURFACE_CHARGE, Derivation.FIELD_ENERGY])
+@pytest.mark.parametrize('method', [Derivation.SURFACE_CHARGE, Derivation.FIELD_ENERGY, Derivation.DISCRETE_REACTION])
 def test_boundaries_and_derivations_are_separate_from_grounded_selection(boundary: int, method: int):
     result = evaluation(method, boundary)
     validate_evaluation(result)
@@ -53,8 +53,8 @@ def test_boundaries_and_derivations_are_separate_from_grounded_selection(boundar
         report = _diagnose(matrix, Tolerance(absolute_floor_f=1e-20), method)
         assert not report.violations
         assert report.boundary_conditions.outer_boundary == boundary
-        assert report.HasField('maximum_reciprocity_error_f') == (method == Derivation.SURFACE_CHARGE)
-        expected = Diagnostics.DIRECTED_ENTRIES if method == Derivation.SURFACE_CHARGE else Diagnostics.SYMMETRIC_BY_CONSTRUCTION
+        assert report.HasField('maximum_reciprocity_error_f') == (method != Derivation.FIELD_ENERGY)
+        expected = Diagnostics.SYMMETRIC_BY_CONSTRUCTION if method == Derivation.FIELD_ENERGY else Diagnostics.DIRECTED_ENTRIES
         assert report.reciprocity_assessment == expected
 
 
@@ -103,8 +103,9 @@ def test_zero_flux_checks_full_row_sums_not_grounded_diagonal():
 
 
 @pytest.mark.parametrize('kind', ['agree', 'energy-only', 'disagree', 'charge-asymmetry', 'different-boundary'])
-def test_energy_symmetry_does_not_replace_independent_charge_evidence(kind: str):
-    charge, energy = evaluation(), evaluation(Derivation.FIELD_ENERGY)
+@pytest.mark.parametrize('method', [Derivation.FIELD_ENERGY, Derivation.DISCRETE_REACTION])
+def test_energy_symmetry_does_not_replace_independent_charge_evidence(kind: str, method: int):
+    charge, energy = evaluation(), evaluation(method)
     if kind == 'disagree':
         energy.native_matrix.rows[0].values[0] += 2e-18
         energy.measured_matrix.rows[0].values[0] += 2e-18
@@ -114,7 +115,7 @@ def test_energy_symmetry_does_not_replace_independent_charge_evidence(kind: str)
     elif kind == 'different-boundary':
         energy.native_matrix.boundary_conditions.outer_boundary = Boundary.GROUND
         energy.measured_matrix.boundary_conditions.outer_boundary = Boundary.GROUND
-    record = CalibrationCaseResult(status=CalibrationCaseResult.COLLECTED, primary_derivation=Derivation.FIELD_ENERGY,
+    record = CalibrationCaseResult(status=CalibrationCaseResult.COLLECTED, primary_derivation=method,
                                    evaluations=[energy] if kind == 'energy-only' else [energy, charge])
     diagnostics, errors = _physical(SimpleNamespace(record=record), Tolerance(absolute_floor_f=1e-18))
     assert bool(errors) == (kind != 'agree')
@@ -124,6 +125,20 @@ def test_energy_symmetry_does_not_replace_independent_charge_evidence(kind: str)
         assert any('disagree beyond' in error for error in errors)
     elif kind == 'charge-asymmetry':
         assert any('Reciprocity defect' in error for error in errors)
+
+
+def test_reactions_and_energy_are_not_independent_charge_evidence():
+    # Both arise from the same discrete operator. Exact agreement and symmetry
+    # cannot replace an independent integration of the surface electric field.
+    reaction, energy = evaluation(Derivation.DISCRETE_REACTION), evaluation(Derivation.FIELD_ENERGY)
+    record = CalibrationCaseResult(status=CalibrationCaseResult.COLLECTED,
+                                   primary_derivation=Derivation.DISCRETE_REACTION,
+                                   evaluations=[reaction, energy])
+    diagnostics, errors = _physical(SimpleNamespace(record=record), Tolerance(absolute_floor_f=1e-18))
+    assert select_evaluation(record.evaluations, Derivation.DISCRETE_REACTION) == reaction
+    assert len(diagnostics) == 4
+    assert len(errors) == 2
+    assert all('requires independent surface-charge evidence' in error for error in errors)
 
 
 def test_refinement_refit_selects_primary_derivation_not_first_matching_pair():

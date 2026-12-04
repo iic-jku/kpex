@@ -22,10 +22,14 @@
 # --------------------------------------------------------------------------------
 #
 
+from pathlib import Path
+from unittest import mock
+
 import allure
 import pytest
 
 from kpex.rcx25.pex_mode import PEXMode
+from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 
@@ -48,7 +52,7 @@ def test_mim_cap__whiteboxed():
     # plus CJSW 40 aF/µm * 27.96 µm = 1.12 fF, the fringe to the bottom plate (Metal5) around the top plate (MIM)
     # NOTE: the plates' nets have no labels, so their names ($1, $2, ...) depend on the LVS run
     rows = pex_whiteboxed.written_netlist_rows('sg13g2_pr__cmim', 'cmim.gds.gz')
-    caps = [(('VSUBS' in (row['Net1'], row['Net2'])), float(row['Capacitance [fF]'])) for row in rows]
+    caps = [(('sub!' in (row['Net1'], row['Net2'])), float(row['Capacitance [fF]'])) for row in rows]
     assert sorted(cap for to_substrate, cap in caps if not to_substrate) == [74.786]  # between the plates
     assert sorted(cap for to_substrate, cap in caps if to_substrate) == [0.894, 1.389]  # top and bottom plate
 
@@ -61,7 +65,7 @@ def test_rf_mim_cap__whiteboxed():
     # and the plates had 2.7 fF between them
     rows = pex_whiteboxed.written_netlist_rows('sg13g2_pr__rfcmim', 'rfcmim.gds.gz')
     assert [float(row['Capacitance [fF]']) for row in rows
-            if not {'VSUBS', 'sub!'} & {row['Net1'], row['Net2']}] == [75.266]  # between the plates
+            if 'sub!' not in (row['Net1'], row['Net2'])] == [75.266]  # between the plates
 
 
 @allure.parent_suite(parent_suite)
@@ -74,14 +78,10 @@ def test_rf_mim_cap_over_m4_wire__whiteboxed():
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;D;MINUS;1.255;
 C2;D;PLUS;0.078;
-C3;D;sub!;0.347;
-C4;D;VSUBS;1.367;
-C5;MINUS;PLUS;75.266;
-C6;MINUS;sub!;0.347;
-C7;MINUS;VSUBS;1.508;
-C8;PLUS;sub!;0.26;
-C9;PLUS;VSUBS;1.154;
-C10;VSUBS;sub!;4.878;"""
+C3;D;sub!;1.715;
+C4;MINUS;PLUS;75.266;
+C5;MINUS;sub!;1.855;
+C6;PLUS;sub!;1.414;"""
     )
 
 
@@ -91,22 +91,18 @@ def test_rf_mim_cap_over_m4_wire__blackboxed():
     # The plates of the rfcmim are conductors, so the capacitances to the wire D are the white-box ones.
     # Its model has the capacitance between the plates, and the one of its Metal5 (MINUS) to the substrate
     # (Cox, 2.39 fF here), its terminal bn, so these are left out: MINUS–PLUS is the TopMetal1 over the Metal5
-    # around the MIM, MINUS–VSUBS the feed outside the PWellBlock, MINUS–sub! the Metal1 of the ptap ring.
+    # around the MIM, MINUS–sub! the feed outside the PWellBlock, to the substrate and the Metal1 of the ptap ring.
     # Without the plates, D coupled to PLUS through the hole (0.366 fF), MINUS–PLUS had 0.758 fF more
-    # from the cut edges of the Metal5, and MINUS–VSUBS was 1.529 fF
+    # from the cut edges of the Metal5, and MINUS had 1.529 fF to the substrate
     pex_blackboxed.assert_expected_matches_obtained(
         'test_patterns', 'cap_rfcmim_w7u_l7u_over_m4_wire.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;D;MINUS;1.255;
 C2;D;PLUS;0.078;
-C3;D;sub!;0.347;
-C4;D;VSUBS;1.367;
-C5;MINUS;PLUS;0.588;
-C6;MINUS;sub!;0.204;
-C7;MINUS;VSUBS;0.222;
-C8;PLUS;sub!;0.26;
-C9;PLUS;VSUBS;1.154;
-C10;VSUBS;sub!;4.878;"""
+C3;D;sub!;1.715;
+C4;MINUS;PLUS;0.588;
+C5;MINUS;sub!;0.425;
+C6;PLUS;sub!;1.414;"""
     )
 
 
@@ -121,10 +117,10 @@ def test_mim_cap_over_m4_wire__whiteboxed():
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;A;B;605.842;
 C2;A;D;5.35;
-C3;A;VSUBS;6.366;
+C3;A;sub!;6.366;
 C4;B;D;0.085;
-C5;B;VSUBS;2.386;
-C6;D;VSUBS;3.481;"""
+C5;B;sub!;2.386;
+C6;D;sub!;3.481;"""
     )
 
 
@@ -140,10 +136,10 @@ def test_mim_cap_over_m4_wire__blackboxed():
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;A;B;2.675;
 C2;A;D;5.35;
-C3;A;VSUBS;6.366;
+C3;A;sub!;6.366;
 C4;B;D;0.085;
-C5;B;VSUBS;2.386;
-C6;D;VSUBS;3.481;"""
+C5;B;sub!;2.386;
+C6;D;sub!;3.481;"""
     )
 
 
@@ -156,11 +152,11 @@ def test_mom_cap__whiteboxed():
         'test_patterns', 'cap_cmomf_w10u_l25u_m2_m4_m5_wire.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;MINUS;PLUS;235.99;
-C2;MINUS;VSUBS;6.772;
+C2;MINUS;sub!;6.772;
 C3;MINUS;X;1.719;
-C4;PLUS;VSUBS;6.844;
+C4;PLUS;sub!;6.844;
 C5;PLUS;X;1.79;
-C6;VSUBS;X;1.303;"""
+C6;X;sub!;1.303;"""
     )
 
 
@@ -175,11 +171,11 @@ def test_mom_cap__blackboxed():
     pex_blackboxed.assert_expected_matches_obtained(
         'test_patterns', 'cap_cmomf_w10u_l25u_m2_m4_m5_wire.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;MINUS;VSUBS;6.772;
+C1;MINUS;sub!;6.772;
 C2;MINUS;X;1.719;
-C3;PLUS;VSUBS;6.844;
+C3;PLUS;sub!;6.844;
 C4;PLUS;X;1.79;
-C5;VSUBS;X;1.303;"""
+C5;X;sub!;1.303;"""
     )
 
 
@@ -196,14 +192,48 @@ def test_rf_mim_cap__blackboxed():
 @allure.tag(*tags)
 def test_single_plate_over_isolated_pwell():
     # The isolated p-well (the hole of the NWell ring $3 over nBuLay) is a net of its own, W by its p-tap:
-    # the plate couples to it, only its fringe beyond the ring to the substrate (VSUBS).
-    # It was the substrate: A–VSUBS 2.496 fF, A–W 0.013 fF (#337)
+    # the plate couples to it, only its fringe beyond the ring to the substrate (sub!).
+    # It was the substrate: 2.496 fF of A to it, A–W 0.013 fF (#337)
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'single_plate_6um_x_8um_m1_over_isolated_pwell.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;$3;A;0.274;
 C2;$3;W;0.008;
-C3;A;VSUBS;0.261;
+C3;A;sub!;0.261;
 C4;A;W;2.25;
-C5;VSUBS;W;0.012;"""
+C5;W;sub!;0.012;"""
     )
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_metal_of_the_substrate_net_has_no_capacitance_to_the_substrate():
+    # Only the substrate joins A and B, by their p-taps, so their metal is the substrate net A,B, one node with it
+    # (see test_metal_of_the_substrate_net_keeps_its_capacitances_to_the_substrate in RC mode)
+    assert [row for row in pex_whiteboxed.written_netlist_rows('test_patterns', 'r_ptap_pair_m1_m2_pins_A_B.gds.gz')
+            if row['Capacitance [fF]']] == []
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_schematic_net_named_like_the_substrate_layer_is_a_net_of_its_own(tmp_path: Path):
+    # The extraction names its substrate layer VSUBS, but the capacitances to the substrate are on the substrate net
+    # (VSS, by its p-taps), so the internal net net1, named VSUBS in the schematic, keeps its capacitances (#707)
+    gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+    schematic_path = Path(gds_path.replace('.gds.gz', '.spice'))
+    renamed_schematic_path = tmp_path / 'sg13g2_a21o_1.spice'
+    renamed_schematic_path.write_text(schematic_path.read_text(encoding='utf-8').replace('net1', 'VSUBS'),
+                                      encoding='utf-8')
+    capacitances = []
+    for name, path in (('schematic', schematic_path), ('renamed', renamed_schematic_path)):
+        with mock.patch('kpex.klayout.lvsdb_extractor.warning') as warning:
+            cli = pex_blackboxed.run_kpex('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz',
+                                          extra_args=['--schematic', str(path), '--out-dir', str(tmp_path / name)])
+        assert not [call for call in warning.call_args_list if 'Schematic net names retained' in call.args[0]]
+        capacitances.append({frozenset((key.net1, key.net2)): capacitance
+                             for key, capacitance in cli.rcx25_extraction_results.summarize().capacitances.items()})
+    schematic_capacitances, renamed_capacitances = capacitances
+    assert [r.substrate_net_name for r in cli.rcx25_extraction_results.cell_extraction_results.values()] == ['VSS']
+    assert frozenset(('net1', 'VSS')) in schematic_capacitances
+    assert renamed_capacitances == approx({frozenset('VSUBS' if net == 'net1' else net for net in key): capacitance
+                                           for key, capacitance in schematic_capacitances.items()})

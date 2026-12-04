@@ -56,13 +56,11 @@ def netlist() -> kdb.Netlist:
 
 def plates_of(*device_class_names: str) -> DeviceCapacitorPlates:
     """
-    The plates of the devices of these classes, with the substrate shapes on the net VSUBS
+    The plates of the devices of these classes
     """
     chip = netlist()
     return DeviceCapacitorPlates.from_circuit(chip.circuit_by_name('chip'),
-                                              device_class_names=set(device_class_names),
-                                              substrate_net_name='SUB',
-                                              substrate_shapes_net_name='VSUBS')
+                                              device_class_names=set(device_class_names))
 
 
 def properties(net: str, plate: bool) -> Dict[str, Any]:
@@ -83,10 +81,8 @@ class Test(unittest.TestCase):
     def test_terminal_nets_of_the_capacitor_devices(self):
         self.assertEqual({frozenset(('A', 'B'))}, plates_of('mom').terminal_net_pairs)
 
-    def test_substrate_terminal_pairs_the_nets_with_the_substrate_shapes_too(self):
-        self.assertEqual({frozenset(('D', 'E')),
-                          frozenset(('D', 'SUB')), frozenset(('E', 'SUB')),
-                          frozenset(('D', 'VSUBS')), frozenset(('E', 'VSUBS'))},
+    def test_substrate_terminal_pairs_the_nets_with_the_substrate(self):
+        self.assertEqual({frozenset(('D', 'E')), frozenset(('D', 'SUB')), frozenset(('E', 'SUB'))},
                          plates_of('vpp').terminal_net_pairs)
 
     def test_plates_of_a_device(self):
@@ -97,10 +93,10 @@ class Test(unittest.TestCase):
         # e.g. a wire of the net C across the device, on its plate layers too
         self.assertFalse(plates.are_plates_of_a_device(shape('A', plate=True), 'A', shape('C', plate=True), 'C'))
         # the substrate below a device with a terminal on it, e.g. a VPP cap, whose model has their capacitance
-        self.assertTrue(plates.are_plates_of_a_device(shape('VSUBS', plate=True), 'VSUBS',
+        self.assertTrue(plates.are_plates_of_a_device(shape('SUB', plate=True), 'SUB',
                                                       shape('D', plate=True), 'D'))
         # but not below a device without one, e.g. a MOM cap
-        self.assertFalse(plates.are_plates_of_a_device(shape('VSUBS', plate=True), 'VSUBS',
+        self.assertFalse(plates.are_plates_of_a_device(shape('SUB', plate=True), 'SUB',
                                                        shape('A', plate=True), 'A'))
 
     def test_plate_edge_of_a_device(self):

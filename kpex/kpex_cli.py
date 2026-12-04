@@ -93,9 +93,11 @@ from .magic.magic_runner import (
     validate_prune_fraction,
 )
 from .magic.magic_log_analyzer import MagicLogAnalyzer
+from .netlist.dspf_writer import write_dspf
 from .netlist.netlist_convert import convert_to_vacask
 from .netlist.netlist_format import NetlistFormat
 from .netlist.spice_hierarchy import SpiceEvaluationError
+from .netlist.spice_netlist import SpiceNetlist
 from .netlist.spice_reader import SpiceReader, SpiceReaderError
 from .netlist.spice_syntax import read_subcircuit_ports
 from .netlist.vacask_writer import VacaskWriterError
@@ -126,6 +128,7 @@ from .rcx25.exclusion import (
     parsed_cut_requests,
     selected_marker_layers,
 )
+from .rcx25.dspf_netlist import DSPFNetlistError, NodeLocations, dspf_netlist
 from .rcx25.extractor import (
     CExtractionTechError,
     ExtractionResults,
@@ -153,9 +156,9 @@ from .rcx25.c.device_capacitance_checks import (
 from .rcx25.c.device_capacitance_references import (
     DeviceCapacitanceCheckError, read_device_capacitance_references, tech_device_capacitance_references,
 )
-from .rcx25.schematic_device_names import SchematicDeviceNameError, use_schematic_device_names
 from .run_result import DeviceCounts, FileKind, RESULT_FILE_NAME, RunResult, Stage
 from .schematic_devices import schematic_devices
+from .schematic_names import use_schematic_device_names
 from .device_models import DeviceModelError, DeviceModels
 from .tech_info import TechDefError, TechInfo
 from .types import NetName
@@ -324,9 +327,12 @@ class KpexCLI:
             add_argument_with_former_name(group_pex, "--netlist-format", "--netlist_format", dest="netlist_format",
                                           default=NetlistFormat.SPICE.value, choices=[f.value for f in NetlistFormat],
                                           help="Format of the netlist the 2.5D engine writes to --out-netlist: "
-                                               "'spice' or 'vacask' (for the VACASK simulator, converted from the "
-                                               "SPICE netlist, as 'netlist convert' does, both are written into "
-                                               "the run directory) (default is %(default)s)")
+                                               "'spice', 'vacask' (for the VACASK simulator, converted from the "
+                                               "SPICE netlist, as 'netlist convert' does) or 'dspf' (Detailed "
+                                               "Standard Parasitic Format 1.5, the SPICE netlist with the nodes of "
+                                               "each net, without --reduce). The SPICE netlist "
+                                               "and the one of the format are written into the run directory "
+                                               "(default is %(default)s)")
 
 
     @staticmethod
@@ -338,10 +344,12 @@ class KpexCLI:
                                      help="GDS path (for LVS)")
         if include_schematic:
             group_pex_input.add_argument("--schematic", "-s", dest="schematic_path",
-                                         help="Schematic SPICE netlist path. 2.5D output follows its top port order "
-                                              "and uses unambiguously matched device names. Parallel MOS "
-                                              "fingers get _0, _1, ... suffixes. --check checks device classes, "
-                                              "totals and top pins. Use regular LVS for full verification")
+                                         help="Schematic SPICE netlist path. Unambiguously matched nets without "
+                                              "a label get their schematic names, except in MAGIC output. "
+                                              "2.5D output also follows its top port order and uses the matched "
+                                              "device names. Parallel MOS fingers get _0, _1, ... suffixes. "
+                                              "--check checks device classes, totals and top pins. "
+                                              "Use regular LVS for full verification")
         else:
             # NOTE: a schematic is checked against the extracted netlist, which this command doesn't write
             parser.set_defaults(schematic_path=None)
@@ -944,6 +952,16 @@ class KpexCLI:
                     error(f"Only the 2.5D engine writes {args.netlist_format} netlists "
                           f"(--netlist-format {args.netlist_format}), not {', '.join(other_engines)}")
                     found_errors = True
+            if args.netlist_format == NetlistFormat.DSPF and args.run_2_5D:
+                if args.reduce_mode != ReductionMode.NONE:
+                    error(f"--netlist-format dspf writes the netlist as extracted, use --reduce none, "
+                          f"not --reduce {args.reduce_mode}")
+                    found_errors = True
+                # NOTE: the instance section has the devices as their models, whose terminals name the pins
+                if args.unmapped_devices != UnmappedDevicePolicy.ERROR:
+                    error(f"--netlist-format dspf needs a device model mapping of every device, "
+                          f"use --unmapped-devices error, not --unmapped-devices {args.unmapped_devices}")
+                    found_errors = True
 
             if args.output_spice_path is not None:
                 if args.output_netlist_path is not None:
@@ -990,8 +1008,9 @@ class KpexCLI:
                 error(f"Can't read schematic at path {args.schematic_path}")
                 found_errors = True
             else:
-                warning("--schematic supplies matched device names and port order for 2.5D output. --check checks device "
-                        "classes, totals and top pins. Use regular LVS for full verification")
+                warning("--schematic supplies matched names of nets without a label, and device names and port order "
+                        "for 2.5D output. --check checks device classes, totals and top pins. "
+                        "Use regular LVS for full verification")
 
         # input mode: LVS or existing LVSDB?
         if args.gds_path:
@@ -1196,10 +1215,11 @@ class KpexCLI:
                     netlist_format: NetlistFormat = NetlistFormat.SPICE,
                     reduced: bool = False):
         """
-        Notes a netlist the run wrote in the result file, a SPICE netlist with the ports of the cell as written
-        (a VACASK netlist has them in VACASK names)
+        Notes a netlist the run wrote in the result file, a SPICE or DSPF netlist with the ports of the cell
+        as written (a VACASK netlist has them in VACASK names)
         """
-        ports = read_subcircuit_ports(path, cell_name) if netlist_format == NetlistFormat.SPICE else None
+        ports = read_subcircuit_ports(path, cell_name) \
+            if netlist_format in (NetlistFormat.SPICE, NetlistFormat.DSPF) else None
         self.run_result.add_file(kind, path, engine=engine, netlist_format=netlist_format, reduced=reduced,
                                  ports=ports)
 
@@ -1607,7 +1627,11 @@ class KpexCLI:
                              report_path: str,
                              netlist_csv_path: Optional[str],
                              expanded_netlist_path: Optional[str],
-                             exclusions: Optional[Exclusions]):
+                             exclusions: Optional[Exclusions],
+                             schematic: Optional[SpiceNetlist] = None):
+        """
+        :param schematic: of --schematic, read (see read_schematic), for the port order and the device names
+        """
         # White-boxing removes intentional capacitor models. Their extracted plate
         # coupling cannot be separated from the remaining parasitics afterward.
         if args.coupling_policy != CouplingPolicy.COUPLED and not args.blackbox_devices:
@@ -1683,15 +1707,14 @@ class KpexCLI:
         ) if summary is not None else {}
         if summary is not None and args.coupling_policy != CouplingPolicy.COUPLED:
             summary = apply_coupling_policy(summary, args.coupling_policy,
-                                            reference_net_name=tech_info.internal_substrate_layer_name,
-                                            substrate_net_name=pex_context.substrate_net_name,
+                                            reference_net_name=pex_context.substrate_net_name,
                                             floating_net_names=capacitance_by_undriven_net)
             if capacitance_by_undriven_net:
                 warning(f'Eliminated {len(capacitance_by_undriven_net)} floating capacitance nets before grounding: '
                         f'{first_names(sorted(capacitance_by_undriven_net))}. '
                         'Check that these nets intentionally have no port or retained device terminal')
             info(f'Capacitance output policy: {args.coupling_policy}, '
-                 f'reference: {pex_context.substrate_net_name or tech_info.internal_substrate_layer_name}')
+                 f'reference: {pex_context.substrate_net_name}')
             warning('Grounded capacitance output removes inter-net transfer admittance after exact '
                     'floating-capacitance elimination. It preserves diagonal capacitance at retained nodes, '
                     'not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance '
@@ -1719,12 +1742,6 @@ class KpexCLI:
         if expanded_netlist_path is not None:
             reduction_problems: List[str] = []
             rule('kpex/2.5D extracted netlist (SPICE format)')
-            schematic = None
-            if args.schematic_path:
-                try:
-                    schematic = SpiceReader().read(args.schematic_path)
-                except SpiceReaderError as exc:
-                    warning(f"Can't read schematic for port order and device names: {exc}")
             netlist_expander = RCX25NetlistExpander()
             expanded_netlist = netlist_expander.expand(
                 extracted_netlist=pex_context.lvsdb.netlist(),
@@ -1739,17 +1756,11 @@ class KpexCLI:
             )
 
             if schematic is not None:
-                try:
-                    naming_warnings = use_schematic_device_names(
-                        lvs_netlist=pex_context.lvsdb.netlist(),
-                        rc_netlist=expanded_netlist,
-                        schematic=schematic,
-                        device_models=tech_info.device_models,
-                        top_cell_name=pex_context.annotated_top_cell.name,
-                        label_ports=summary.label_ports)
-                except SchematicDeviceNameError as exc:
-                    naming_warnings = [f'Schematic device names retained from layout: {exc}']
-                for message in naming_warnings:
+                for message in use_schematic_device_names(lvs_netlist=pex_context.lvsdb.netlist(),
+                                                          rc_netlist=expanded_netlist,
+                                                          names=pex_context.schematic_names,
+                                                          device_models=tech_info.device_models,
+                                                          top_cell_name=pex_context.annotated_top_cell.name):
                     warning(message)
 
             netlist_printer = self.create_netlist_printer(args, ExtractionEngine.K25D, tech_info)
@@ -1767,7 +1778,6 @@ class KpexCLI:
                 summary=summary,
                 blackbox_devices=args.blackbox_devices,
                 device_models=tech_info.device_models,
-                substrate_net_name=pex_context.substrate_net_name,
                 removed_device_ids=removed_device_ids
             )
             if args.schematic_path:
@@ -1821,35 +1831,65 @@ class KpexCLI:
                                                   reduction_problems)
                 log_peak_memory('the netlist reduction')
 
-            # NOTE: --out-netlist gets the reduced netlist with --reduce, in the --netlist-format,
-            #       which is converted from the SPICE netlist (as 'netlist convert' does)
+            # NOTE: --out-netlist gets the reduced netlist with --reduce, in the --netlist-format:
+            #       VACASK converted from the SPICE netlist (as 'netlist convert' does),
+            #       DSPF of the expanded netlist and the locations of the nodes of the resistor networks
             netlist_kind = 'reduced' if self._rcx25_reduced_netlist_path is not None else 'expanded'
             netlist_path = self._rcx25_reduced_netlist_path or expanded_netlist_path
-            if args.netlist_format == NetlistFormat.VACASK:
-                destinations = [(FileKind.NETLIST,
-                                 os.path.splitext(netlist_path)[0] + NetlistFormat.VACASK.file_extension)]
-                if args.output_netlist_path:
-                    destinations.append((FileKind.OUT_NETLIST, args.output_netlist_path))
-                for kind, destination in destinations:
-                    circuit_path, options_path = convert_to_vacask(
-                        input_path=netlist_path, output_path=destination,
-                        subcircuits_with_m=tech_info.device_models.vacask_subcircuits_with_m)
-                    info(f"Wrote {netlist_kind} VACASK netlist to: {circuit_path}")
-                    info(f"Wrote {options_path}: include inside the testbench's existing control block before analyses")
-                    if kind == FileKind.NETLIST:
-                        self._rcx25_netlist_paths[NetlistFormat.VACASK] = circuit_path
-                    self.add_netlist(kind, circuit_path, ExtractionEngine.K25D,
-                                     pex_context.annotated_top_cell.name, netlist_format=NetlistFormat.VACASK,
-                                     reduced=self._rcx25_reduced_netlist_path is not None)
-                    self.run_result.add_file(FileKind.NETLIST_OPTIONS, options_path, engine=ExtractionEngine.K25D)
-
-            elif args.output_netlist_path:
-                shutil.copyfile(netlist_path, args.output_netlist_path)
-                info(f"Copied {netlist_kind} {args.netlist_format.name} netlist to: "
-                     f"{args.output_netlist_path}")
-                self.add_netlist(FileKind.OUT_NETLIST, args.output_netlist_path, ExtractionEngine.K25D,
-                                 pex_context.annotated_top_cell.name, netlist_format=args.netlist_format,
-                                 reduced=self._rcx25_reduced_netlist_path is not None)
+            match args.netlist_format:
+                case NetlistFormat.SPICE:
+                    if args.output_netlist_path:
+                        shutil.copyfile(netlist_path, args.output_netlist_path)
+                        info(f"Copied {netlist_kind} {args.netlist_format.name} netlist to: "
+                             f"{args.output_netlist_path}")
+                        self.add_netlist(FileKind.OUT_NETLIST, args.output_netlist_path, ExtractionEngine.K25D,
+                                         pex_context.annotated_top_cell.name, netlist_format=args.netlist_format,
+                                         reduced=self._rcx25_reduced_netlist_path is not None)
+                case NetlistFormat.VACASK:
+                    destinations = [(FileKind.NETLIST,
+                                     os.path.splitext(netlist_path)[0] + NetlistFormat.VACASK.file_extension)]
+                    if args.output_netlist_path:
+                        destinations.append((FileKind.OUT_NETLIST, args.output_netlist_path))
+                    for kind, destination in destinations:
+                        circuit_path, options_path = convert_to_vacask(
+                            input_path=netlist_path, output_path=destination,
+                            subcircuits_with_m=tech_info.device_models.vacask_subcircuits_with_m)
+                        info(f"Wrote {netlist_kind} VACASK netlist to: {circuit_path}")
+                        info(f"Wrote {options_path}: include inside the testbench's existing control block "
+                             f"before analyses")
+                        if kind == FileKind.NETLIST:
+                            self._rcx25_netlist_paths[NetlistFormat.VACASK] = circuit_path
+                        self.add_netlist(kind, circuit_path, ExtractionEngine.K25D,
+                                         pex_context.annotated_top_cell.name, netlist_format=NetlistFormat.VACASK,
+                                         reduced=self._rcx25_reduced_netlist_path is not None)
+                        self.run_result.add_file(FileKind.NETLIST_OPTIONS, options_path,
+                                                 engine=ExtractionEngine.K25D)
+                case NetlistFormat.DSPF:
+                    # NOTE: of the expanded netlist, as validate_args rejects --reduce
+                    netlist = dspf_netlist(
+                        rc_netlist=expanded_netlist,
+                        top_cell_name=pex_context.annotated_top_cell.name,
+                        summary=summary,
+                        node_locations=NodeLocations.from_extraction_results(extraction_results, pex_context.dbu),
+                        device_models=tech_info.device_models,
+                        ground_net_name=pex_context.substrate_net_name,
+                        program='KPEX',
+                        program_version=__version__
+                    )
+                    destinations = [(FileKind.NETLIST,
+                                     os.path.splitext(expanded_netlist_path)[0] + NetlistFormat.DSPF.file_extension)]
+                    if args.output_netlist_path:
+                        destinations.append((FileKind.OUT_NETLIST, args.output_netlist_path))
+                    for kind, destination in destinations:
+                        write_dspf(netlist, destination)
+                        info(f"Wrote {netlist_kind} DSPF netlist to: {destination}")
+                        if kind == FileKind.NETLIST:
+                            self._rcx25_netlist_paths[NetlistFormat.DSPF] = destination
+                        self.add_netlist(kind, destination, ExtractionEngine.K25D,
+                                         pex_context.annotated_top_cell.name, netlist_format=NetlistFormat.DSPF)
+                case _:
+                    raise NotImplementedError(f"2.5D netlist output: unsupported netlist format "
+                                              f"{args.netlist_format!r}")
 
         # NOTE: there was a KLayout bug that some of the categories were lost,
         #       so that the marker browser could not load the report file
@@ -2136,8 +2176,8 @@ class KpexCLI:
                             error('For floating resistive islands, --mode C extracts ideal-conductor capacitance')
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                         except (LVSDBError, RExtractionTechError, CExtractionTechError, DeviceModelError,
-                                RCNetlistCheckError, SpiceReaderError, VacaskWriterError, FasterCapError,
-                                ExclusionError, DeviceCapacitanceCheckError) as e:
+                                RCNetlistCheckError, SpiceReaderError, VacaskWriterError, DSPFNetlistError,
+                                FasterCapError, ExclusionError, DeviceCapacitanceCheckError) as e:
                             error(str(e))
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
             finally:
@@ -2237,6 +2277,19 @@ class KpexCLI:
         if report.exit_code != ExitCode.OK:
             sys.exit(report.exit_code)
 
+    @staticmethod
+    def read_schematic(args: argparse.Namespace) -> Optional[SpiceNetlist]:
+        """
+        :return: the schematic of --schematic, read, for its net and device names and its port order, if any
+        """
+        if not args.schematic_path:
+            return None
+        try:
+            return SpiceReader().read(args.schematic_path)
+        except SpiceReaderError as exc:
+            warning(f"Can't read schematic for names and port order: {exc}")
+            return None
+
     def run_extraction(self,
                        args: argparse.Namespace,
                        tech_info: TechInfo):
@@ -2265,6 +2318,7 @@ class KpexCLI:
         rule('Prepare LVSDB')
         self.run_result.enter(Stage.LVS)
         lvsdb = self.create_lvsdb(args)
+        schematic = self.read_schematic(args)
 
         pex_context = KLayoutExtractionContext.prepare_extraction(top_cell=args.effective_cell_name,
                                                                   lvsdb=lvsdb,
@@ -2272,7 +2326,8 @@ class KpexCLI:
                                                                   blackbox_devices=args.blackbox_devices,
                                                                   source_top_cell=args.layout.cell(args.effective_cell_name)
                                                                       if args.gds_path else None,
-                                                                  port_labels=args.port_labels)
+                                                                  port_labels=args.port_labels,
+                                                                  schematic=schematic)
         log_peak_memory('preparing the LVSDB')
         rule('Non-empty layers in LVS database')
         for gds_pair, layer_info in pex_context.extracted_layers.items():
@@ -2365,7 +2420,8 @@ class KpexCLI:
                 report_path=report_path,
                 netlist_csv_path=netlist_csv_path,
                 expanded_netlist_path=netlist_spice_path,
-                exclusions=exclusions
+                exclusions=exclusions,
+                schematic=schematic
             )
 
             self._rcx25_extracted_csv_path = netlist_csv_path

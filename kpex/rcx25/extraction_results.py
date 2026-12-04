@@ -177,14 +177,15 @@ def add_resistance(resistance_table: Dict[NetCoupleKey, float],
         resistance_table[key] = resistance
 
 
-def add_distributed_capacitance(capacitance_table: Dict[NetCoupleKey, float],
-                                cap_value: float,
-                                fractions: Dict[NodePair, float]):
-    # NOTE: capacitances between the same pair of nodes are in parallel,
-    #       and the ones between parts of a net with ports at exclusion markers can end on one node (e.g. at a cut)
-    for (node_a, node_b), fraction in fractions.items():
-        if node_a != node_b:
-            capacitance_table[NetCoupleKey(node_a, node_b).normed()] += cap_value * fraction
+def add_capacitance(capacitance_table: Dict[NetCoupleKey, float],
+                    node_a: NetName,
+                    node_b: NetName,
+                    cap_value: float):
+    # NOTE: capacitances between the same pair of nodes are in parallel, and one on a single node is shorted:
+    #       e.g. between parts of a net with ports at exclusion markers, at a cut,
+    #       or from the substrate net to the substrate (see CellExtractionResults.has_capacitances_within_net)
+    if node_a != node_b:
+        capacitance_table[NetCoupleKey(node_a, node_b).normed()] += cap_value
 
 
 # NOTE: a capacitance between nodes of resistor networks below this goes to a larger one between the same nets,
@@ -439,8 +440,9 @@ class CellExtractionResults:
     keep_capacitance_geometry: bool = False
 
     # NOTE: the substrate has no nodes of its own, so its side of a capacitance goes to the nodes of its wells
-    #       (see CapacitanceDistributor.sites)
+    #       (see CapacitanceDistributor.sites), the rest of it, on the substrate net, to the node of the net
     substrate_layer_name: Optional[LayerName] = None
+    substrate_net_name: Optional[NetName] = None
     substrate_well_layer_names: Set[LayerName] = field(default_factory=set)
 
     # NOTE: the capacitances that a model of what they mark has are left out (see exclusion.py)
@@ -453,7 +455,24 @@ class CellExtractionResults:
     r_extraction_result: pex_result_pb2.RExtractionResult = field(default_factory=lambda: pex_result_pb2.RExtractionResult())
 
     def net_of_capacitance(self, net_name: NetName) -> NetName:
-        return self.exclusions.net_of_capacitance(net_name, self.substrate_layer_name)
+        """
+        :return: the net a capacitance of a plate of the net goes to (see Exclusions.net_of_capacitance)
+        """
+        if self.exclusions is None:
+            return net_name
+        return self.exclusions.net_of_capacitance(net_name, self.substrate_net_name)
+
+    def goes_to_substrate(self, net_name: NetName, layer_name: LayerName) -> bool:
+        """
+        :param net_name: the net of a plate
+        :param layer_name: the layer of the plate
+        :return: whether the capacitances of the plate go to the substrate, which is ideal, on the node of the
+                 substrate net, apart from the nodes of its resistor network: those of the rest of the substrate,
+                 outside its wells, and those of a conductor within exclusion markers that nothing connects to
+                 the netlist (see net_of_capacitance)
+        """
+        return (layer_name == self.substrate_layer_name and net_name == self.substrate_net_name) or \
+            (self.exclusions is not None and net_name in self.exclusions.floating_net_names)
 
     def has_net_pieces(self, net_name: NetName) -> bool:
         """
@@ -461,27 +480,47 @@ class CellExtractionResults:
         """
         return self.exclusions is not None and self.exclusions.has_pieces(net_name)
 
-    @staticmethod
-    def are_apart(net_a: NetName, part_a: NetName, net_b: NetName, part_b: NetName) -> bool:
+    def has_capacitances_within_net(self, net_name: NetName, other_layer_name: LayerName) -> bool:
+        """
+        :param other_layer_name: the layer of the other plate, of the same net
+        :return: whether the capacitances between plates of the net count: between its parts that are apart
+                 in the netlist (see has_net_pieces), and from the substrate net to the rest of the substrate,
+                 which is ideal, on the node of the net, apart from the other nodes of its resistor network.
+                 Those on a single node are left out (see summarize)
+        """
+        return self.has_net_pieces(net_name) or \
+            (other_layer_name == self.substrate_layer_name and net_name == self.substrate_net_name)
+
+    def are_apart(self,
+                  net_a: NetName, part_a: NetName, layer_a: LayerName,
+                  net_b: NetName, part_b: NetName, layer_b: LayerName) -> bool:
         """
         :param net_a: the net of a plate
         :param part_a: its part of the net, a piece or the net itself
+        :param layer_a: its layer
         :param net_b: the net of the other plate
         :param part_b: its part of the net, a piece or the net itself
-        :return: whether the netlist has the plates apart
+        :param layer_b: its layer
+        :return: whether the netlist can have the plates apart: the substrate and a plate that doesn't go to it
+                 (see goes_to_substrate), plates of different nets, or of different pieces of a net.
+                 Those that end on a single node are left out (see summarize)
         """
+        substrate_a, substrate_b = self.goes_to_substrate(net_a, layer_a), self.goes_to_substrate(net_b, layer_b)
+        if substrate_a or substrate_b:
+            return substrate_a != substrate_b
         return net_a != net_b or (part_a != net_a and part_b != net_b and part_a != part_b)
 
     def kept_overlap_caps(self, cap: OverlapCap) -> List[OverlapCap]:
         """
-        :return: the parts of the overlap capacitance that the exclusion markers don't leave out, by their nets
+        :return: the parts of the overlap capacitance that the exclusion markers don't leave out,
+                 by their parts of the nets (see Exclusions.area_parts)
         """
         exclusions = self.exclusions
         if exclusions is None:
             return [cap]
 
         key = cap.key
-        if exclusions.leaves_out_capacitance_of_net(key.net_top, key.net_bot):
+        if exclusions.leaves_out_capacitance_of_net(key.net_top, key.net_bot, key.layer_bot, self.substrate_net_name):
             cap.cap_value = 0.0
             return []
 
@@ -492,10 +531,9 @@ class CellExtractionResults:
         top_areas = [] if kept_area.is_empty() else exclusions.area_parts(kept_area, key.net_top, key.layer_top)
         for top_area, part_top in top_areas:
             for area, part_bot in exclusions.area_parts(top_area, key.net_bot, key.layer_bot):
-                net_top, net_bot = self.net_of_capacitance(part_top), self.net_of_capacitance(part_bot)
-                if net_top != net_bot and self.are_apart(key.net_top, part_top, key.net_bot, part_bot):
+                if self.are_apart(key.net_top, part_top, key.layer_top, key.net_bot, part_bot, key.layer_bot):
                     parts.append(replace(cap,
-                                         key=replace(key, net_top=net_top, net_bot=net_bot),
+                                         key=replace(key, net_top=part_top, net_bot=part_bot),
                                          cap_value=capacitance_per_area * area.area(),
                                          area=area))
         cap.cap_value = sum(part.cap_value for part in parts)  # NOTE: also for the report, which has the capacitance
@@ -517,13 +555,14 @@ class CellExtractionResults:
         """
         :param facing_edge: of the outside net, facing the inside edge (same direction), which tells its part
         :return: the parts of the capacitance between two edges that the exclusion markers don't leave out,
-                 with their nets at the inside edge and at the outside edge
+                 with their parts of the nets at the inside edge and at the outside edge (see Exclusions.edge_parts)
         """
         exclusions = self.exclusions
         if exclusions is None:
             return [(cap, inside_net_name, outside_net_name)]
 
-        if exclusions.leaves_out_capacitance_of_net(inside_net_name, outside_net_name):
+        if exclusions.leaves_out_capacitance_of_net(inside_net_name, outside_net_name, outside_layer_name,
+                                                    self.substrate_net_name):
             cap.cap_value = 0.0
             return []
 
@@ -535,37 +574,36 @@ class CellExtractionResults:
             for inside, part_inside in inside_parts:
                 for outside, part_outside in outside_parts:
                     interval = max(kept[0], inside[0], outside[0]), min(kept[1], inside[1], outside[1])
-                    net_inside = self.net_of_capacitance(part_inside)
-                    net_outside = self.net_of_capacitance(part_outside)
-                    if interval[0] < interval[1] and net_inside != net_outside and \
-                            self.are_apart(inside_net_name, part_inside, outside_net_name, part_outside):
+                    if interval[0] < interval[1] and \
+                            self.are_apart(inside_net_name, part_inside, inside_layer_name,
+                                           outside_net_name, part_outside, outside_layer_name):
                         parts.append((replace(cap,
                                               cap_value=cap.profile.between(*interval) if cap.profile is not None else
                                               cap.cap_value * (interval[1] - interval[0]),
                                               profile=cap.profile.part(*interval) if cap.profile is not None else None,
                                               inside_edge=edge_part(cap.inside_edge, interval),
                                               outside_edge=edge_part(cap.outside_edge, interval)),
-                                      net_inside, net_outside))
+                                      part_inside, part_outside))
         cap.cap_value = sum(part[0].cap_value for part in parts)  # NOTE: also for the report, which has the capacitance
         return parts
 
     def add_sidewall_cap(self, cap: SidewallCap):
-        for part, net1, net2 in self.kept_edge_caps(cap, cap.key.net1, cap.key.layer, cap.key.net2, cap.key.layer,
-                                                    cap.outside_edge):
+        for part, part1, part2 in self.kept_edge_caps(cap, cap.key.net1, cap.key.layer, cap.key.net2, cap.key.layer,
+                                                      cap.outside_edge):
             if self.exclusions is not None:
-                part.key = replace(part.key, net1=net1, net2=net2)
+                part.key = replace(part.key, net1=part1, net2=part2)
             if not self.keep_capacitance_geometry:
                 part.inside_edge = part.outside_edge = None
                 part.profile = None
             self.sidewall_table[part.key].append(part)
 
     def add_sideoverlap_cap(self, cap: SideOverlapCap):
-        for part, net_inside, net_outside in self.kept_edge_caps(cap,
-                                                                 cap.key.net_inside, cap.key.layer_inside,
-                                                                 cap.key.net_outside, cap.key.layer_outside,
-                                                                 cap.near_edge):
+        for part, part_inside, part_outside in self.kept_edge_caps(cap,
+                                                                   cap.key.net_inside, cap.key.layer_inside,
+                                                                   cap.key.net_outside, cap.key.layer_outside,
+                                                                   cap.near_edge):
             if self.exclusions is not None:
-                part.key = replace(part.key, net_inside=net_inside, net_outside=net_outside)
+                part.key = replace(part.key, net_inside=part_inside, net_outside=part_outside)
             part.near_edge = None
             if not self.keep_capacitance_geometry:
                 part.inside_edge = part.outside_edge = None
@@ -611,6 +649,20 @@ class CellExtractionResults:
                       and NetworkNodeNames.from_network(network,
                                                         port_names_by_net.get(network.net_name, {})).joined_by_substrate)
 
+    def add_distributed_capacitance(self,
+                                    capacitance_table: Dict[NetCoupleKey, float],
+                                    cap_value: float,
+                                    fractions: Dict[NodePair, float]):
+        """
+        :param fractions: of the capacitance, by the pair of nodes they go to (see CapacitanceDistributor)
+
+        NOTE: a conductor that nothing connects to the netlist has no nodes, its side goes to the substrate,
+              on the node of the substrate net (see net_of_capacitance), not on the nodes of its resistor network
+        """
+        for (node_a, node_b), fraction in fractions.items():
+            add_capacitance(capacitance_table, self.net_of_capacitance(node_a), self.net_of_capacitance(node_b),
+                            cap_value * fraction)
+
     def summarize(self) -> ExtractionSummary:
         port_names_by_net = self.label_port_names()
         node_names_by_net: Dict[NetName, NetworkNodeNames] = {
@@ -624,6 +676,7 @@ class CellExtractionResults:
             ((network, node_names_by_net[network.net_name].by_node_id)
              for network in self.r_extraction_result.networks),
             substrate_layer_name=self.substrate_layer_name,
+            substrate_net_name=self.substrate_net_name,
             substrate_well_layer_names=self.substrate_well_layer_names
         )
 
@@ -631,13 +684,13 @@ class CellExtractionResults:
         for key, entries in self.overlap_table.items():
             if distributor.has_nodes(key.net_bot) or distributor.has_nodes(key.net_top):
                 for e in entries:
-                    add_distributed_capacitance(normalized_overlap_table, e.cap_value,
-                                                distributor.area_fractions(key.net_bot, key.layer_bot,
-                                                                           key.net_top, key.layer_top,
-                                                                           e.area))
+                    self.add_distributed_capacitance(normalized_overlap_table, e.cap_value,
+                                                     distributor.area_fractions(key.net_bot, key.layer_bot,
+                                                                                key.net_top, key.layer_top,
+                                                                                e.area))
                 continue
-            normalized_key = NetCoupleKey(key.net_bot, key.net_top).normed()
-            normalized_overlap_table[normalized_key] += sum((e.cap_value for e in entries))
+            self.add_distributed_capacitance(normalized_overlap_table, sum((e.cap_value for e in entries)),
+                                             {(key.net_bot, key.net_top): 1.0})
         overlap_summary = ExtractionSummary(capacitances=normalized_overlap_table,
                                             resistances={})
 
@@ -645,13 +698,13 @@ class CellExtractionResults:
         for key, entries in self.sidewall_table.items():
             if distributor.has_nodes(key.net1) or distributor.has_nodes(key.net2):
                 for e in entries:
-                    add_distributed_capacitance(normalized_sidewall_table, e.cap_value,
-                                                distributor.edge_fractions(key.net1, key.layer, e.inside_edge,
-                                                                           key.net2, key.layer, e.outside_edge,
-                                                                           e.profile))
+                    self.add_distributed_capacitance(normalized_sidewall_table, e.cap_value,
+                                                     distributor.edge_fractions(key.net1, key.layer, e.inside_edge,
+                                                                                key.net2, key.layer, e.outside_edge,
+                                                                                e.profile))
                 continue
-            normalized_key = NetCoupleKey(key.net1, key.net2).normed()
-            normalized_sidewall_table[normalized_key] += sum((e.cap_value for e in entries))
+            self.add_distributed_capacitance(normalized_sidewall_table, sum((e.cap_value for e in entries)),
+                                             {(key.net1, key.net2): 1.0})
         sidewall_summary = ExtractionSummary(capacitances=normalized_sidewall_table,
                                              resistances={})
 
@@ -659,14 +712,14 @@ class CellExtractionResults:
         for key, entries in self.sideoverlap_table.items():
             if distributor.has_nodes(key.net_inside) or distributor.has_nodes(key.net_outside):
                 for e in entries:
-                    add_distributed_capacitance(normalized_sideoverlap_table, e.cap_value,
-                                                distributor.edge_fractions(key.net_inside, key.layer_inside,
-                                                                           e.inside_edge,
-                                                                           key.net_outside, key.layer_outside,
-                                                                           e.outside_edge, e.profile))
+                    self.add_distributed_capacitance(normalized_sideoverlap_table, e.cap_value,
+                                                     distributor.edge_fractions(key.net_inside, key.layer_inside,
+                                                                                e.inside_edge,
+                                                                                key.net_outside, key.layer_outside,
+                                                                                e.outside_edge, e.profile))
                 continue
-            normalized_key = NetCoupleKey(key.net_inside, key.net_outside).normed()
-            normalized_sideoverlap_table[normalized_key] += sum((e.cap_value for e in entries))
+            self.add_distributed_capacitance(normalized_sideoverlap_table, sum((e.cap_value for e in entries)),
+                                             {(key.net_inside, key.net_outside): 1.0})
         sideoverlap_summary = ExtractionSummary(capacitances=normalized_sideoverlap_table,
                                                 resistances={})
 

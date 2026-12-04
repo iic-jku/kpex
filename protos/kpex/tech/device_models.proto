@@ -32,6 +32,8 @@ package kpex.tech;
 //   - other parameter names (e.g. gf180mcuD resistors r_width, r_length)
 //   - other units (e.g. sky130A µm, as its models set .option scale=1.0u)
 //   - a device class only LVS knows (e.g. IHP rfnmos is sg13_lv_nmos with rfmode=1)
+//   - no model at all (e.g. the IHP metal resistors res_metal1 to res_topmetal2, a resistor of their resistance,
+//     where KLayout's writer adds the device class name as a model that no PDK has)
 //
 // A device of the extracted netlist whose LVS device class has no DeviceModelMapping is an error.
 message DeviceModelsInfo {
@@ -50,24 +52,46 @@ message DeviceModelMapping {
         KIND_METAL_CAPACITOR = 1;
     }
 
+    // The SPICE element that the extracted netlist has for a device of the class
+    enum Element {
+        // an instance of the model or subcircuit model_name of the PDK:
+        // the spice_prefix, the nets of the terminal_names, the model_name, then the parameters,
+        // e.g. X1 d g s b sg13_lv_nmos w=1e-06 l=1.3e-07 rfmode=1 of an IHP rfnmos
+        ELEMENT_UNSPECIFIED = 0;
+
+        // an element without model, of a value: a resistor, capacitor or inductor (spice_prefix R, C or L),
+        // the nets of its two terminal_names, then the value_lvs_parameter_name,
+        // without model_name and parameters (ngspice manual, Elementary Devices),
+        // e.g. R1 a b 0.0055 of an IHP res_topmetal2 (lvsres), 2 µm long and 4 µm wide,
+        // a piece of a TopMetal2 wire that splits a net for LVS (e.g. the leads of an inductor),
+        // of R = sheet resistance × L / W
+        ELEMENT_WITHOUT_MODEL = 1;
+    }
+
     // name of the LVS device class, e.g. "rfnmos"
     string lvs_device_class_name = 1;
 
     Kind kind = 2;
 
-    // SPICE instance prefix, e.g. "X" for a subcircuit, "M" for a MOS model
+    // SPICE instance prefix, e.g. "X" for a subcircuit, "M" for a MOS model, "R" for a resistor without model
     string spice_prefix = 10;
 
+    Element element = 11;
+
     // name of the model or subcircuit, e.g. "sg13_lv_nmos",
-    // the LVS device class name if empty
+    // the LVS device class name if empty (ELEMENT_UNSPECIFIED only)
     string model_name = 20;
 
     // LVS terminal names, in the order of the model's ports, e.g. ["D", "G", "S", "B"]
     repeated string terminal_names = 30;
 
     // parameters of the model, in the written order
-    // (LVS parameters that aren't listed are not written)
+    // (LVS parameters that aren't listed are not written; ELEMENT_UNSPECIFIED only)
     repeated DeviceModelParameter parameters = 40;
+
+    // the LVS parameter whose value is the value of an ELEMENT_WITHOUT_MODEL, in the unit of SPICE (Ω, F or H),
+    // written as it is, e.g. "R" (Ω) of KLayout's resistor device class
+    string value_lvs_parameter_name = 41;
 
     // whether the subcircuit of the model in the PDK's VACASK models declares the multiplier m
     // (e.g. the IHP MOS, whose VACASK models VACASK's ng2vc converted from the ngspice models).

@@ -684,7 +684,7 @@ Keys (`format_version` 1, which goes up when a key is removed or changes its mea
   `--check-device-caps`, as described below
 - `peak_memory`: `process_bytes` and `largest_subprocess_bytes` (`null` on Windows), as logged
 - `files`: the outputs, in the order written, each with `kind`, `path` and `engine` (`null` for those
-  of the run, e.g. its log), the netlists also with `format` (`spice` or `vacask`), `reduced` and
+  of the run, e.g. its log), the netlists also with `format` (`spice`, `vacask` or `dspf`), `reduced` and
   `ports`, as the `.SUBCKT` line of the cell has them (`null` for VACASK, which names them differently)
   - kinds: `netlist`, `out_netlist` (`--out-netlist`), `netlist_csv`, `capacitance_matrix`, `report`,
     `lvsdb`, `log`, `pex25d_file` and `pex25d_scene`

@@ -141,11 +141,12 @@ switching-dependent Miller effects or preserve arbitrary distributed-RC terminal
 Capacitance between distributed nodes of the same net stays between those nodes, including
 capacitance created by eliminating a floating conductor, so the internal RC dynamics are retained.
 
-The reference is the layout's substrate net, including its distributed nodes, or `VSUBS` when no
-substrate net is available. It is not implicitly SPICE node `0`. Existing capacitance to reference
-nodes stays on those nodes. New grounded loads use the substrate's ideal net.
+The reference is the layout's substrate net, including its distributed nodes, or the substrate net
+the tech info names when the layout has none (e.g. `sky130_gnd`). It is not implicitly SPICE node `0`.
+Existing capacitance to reference nodes stays on those nodes. New grounded loads use the substrate's
+ideal net.
 
-The policy changes CSV, SPICE and VACASK netlists after spatial distribution and before reduction.
+The policy changes CSV, SPICE, VACASK and DSPF netlists after spatial distribution and before reduction.
 Reduction checks compare the approximated network with its reduced version. Geometry reports and
 `--check-device-caps` continue to describe the coupled extraction.
 
@@ -259,6 +260,74 @@ scales without first normalizing their model interfaces. The companion is rewrit
 also writes and reports both files. Numeric SPICE suffixes are converted to plain numbers because the
 simulators interpret some suffixes differently. Parameter expressions and model libraries remain outside
 the converter's supported input.
+
+## DSPF output
+
+`kpex --2.5D --netlist-format dspf` also writes the extracted netlist in the
+Detailed Standard Parasitic Format (DSPF) 1.5, into the run directory and to `--out-netlist`.
+A simulator can include it as a SPICE subcircuit, or back-annotate the parasitics of each net onto the
+schematic netlist (see [DSPF back-annotation](#dspf-back-annotation)). It has the resistors and capacitors
+of the SPICE netlist, grouped by net:
+
+- `*|GROUND_NET`: the substrate net, which the capacitances to the substrate are on
+- `*|NET`: a block per net, with its total capacitance to the ground net and to the other nets, in farads
+- `*|P`: the ports on the net, of type `X`, as the extraction doesn't know their direction
+- `*|I`: the device terminals on the net, as `<instance>:<terminal>`, named after the LVS terminals
+  (e.g. `D`, `G`, `S`, `B`) and the device in the instance section, without the `X` of a subcircuit call
+  (e.g. `M1` of `XM1`)
+- `*|S`: the other nodes of the net, as `<net>:<index>`
+- the locations of the nodes, in µm, where the resistor network has them
+- a capacitor between two nets in the block of one of them, a capacitor to the ground net in the block
+  of the other net
+
+With `--schematic`, the nets without a label and the devices that match the schematic unambiguously
+have its names (e.g. `net1` rather than `$4`), in the other netlists as well.
+
+A device terminal is a node of its own. Where it shares its node with a port or with other terminals,
+a 1 mΩ resistor ties it to that node. The file has no `*|DATE`, so that the same extraction gives the
+same file.
+
+Names keep letters, digits and `_$!#&+.<>`. As in the SPICE netlists, `,` becomes `|` (e.g. the net `A,B`
+of two labels) and other characters `\xHH`. The divider `/`, the delimiter `:`, `\` and brackets other
+than those of a bus bit (e.g. `D[3]`) are escaped with `\`, and so is the first character of a name
+that starts with neither a letter, a digit nor `_` (e.g. `\$1`).
+
+With `--mode R` and `RC`, the nodes of a net are those of its resistor network. `--mode C` and `CC`
+extract no resistor networks, so each net is a single node, without location: the port on the net,
+otherwise `<net>:1`, or the device terminal if it is the only one on the net. The other terminals are tied
+to it.
+
+The DSPF netlist is not reduced (`--reduce none`) and needs the device model mappings of all devices
+(`--unmapped-devices error`).
+
+## DSPF back-annotation
+
+`netlist annotate` adds the parasitics of a DSPF netlist to its subcircuit in a schematic netlist,
+e.g. a testbench, which keeps its node and device names, and so its `.meas` statements and saved signals:
+
+```bash
+netlist annotate tb.spice --dspf inv.dspf --out-netlist tb_annotated.spice
+```
+
+The output is a SPICE netlist for ngspice and Xyce, which `netlist convert --to vacask` converts.
+Every instance of the subcircuit has the parasitics.
+
+The DSPF netlist needs the names of the schematic: its subcircuit, nets and instances, regardless of case,
+e.g. of `kpex extract --schematic … --netlist-format dspf`. Names that don't match are an error that lists them,
+as are instances whose terminals are on other nets than in the schematic.
+
+- Each net of the DSPF netlist becomes its resistor network, with its capacitors
+- Each instance is reconnected to its pins, in the order of its line in the instance section
+- Pins of terminals that LVS matches either way are exchanged where the schematic's nets need it:
+  `D` and `S` of a MOS, `A` and `B` of a resistor, capacitor or inductor
+- The schematic's node of a net is its node named after the net (e.g. a port), else its first
+  internal node (`*|S`), else its first instance pin (`*|I`)
+- A ground net the schematic has no node of is ground (`0`), e.g. a substrate port without label
+- The other nodes keep their names of the DSPF netlist, e.g. `N0:D`
+- The elements of the subcircuit that the DSPF netlist has no instance of stay on their nodes,
+  e.g. a voltage source that measures a current
+
+The devices keep the parameters of the schematic, without those of the layout (e.g. `AS`, `AD`, `PS`, `PD`).
 
 ## Acknowledgements
 

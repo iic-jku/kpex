@@ -40,14 +40,14 @@ from typing import *
 import klayout.db as kdb
 
 from ..device_models import DeviceModels
-from ..device_totals import DeviceTotalParameters
+from ..device_totals import DEVICE_TOTAL_TOLERANCE, DeviceTotalParameters
 from ..log import info, warning
 from ..netlist.spice_hierarchy import SpiceHierarchy
 from ..netlist.spice_netlist import SpiceElement, SpiceNetlist, SpiceSubcircuit
 from ..schematic_devices import SchematicDevices
 from .exclusion import listed_names
 from .extraction_results import ExtractionSummary
-from .netlist_expander import RCX25NetlistExpander, SUBSTRATE
+from .netlist_expander import RCX25NetlistExpander
 from ..types import NetName
 from ..util.disjoint_sets import DisjointSets
 from ..klayout.parasitic_device_classes import (
@@ -68,9 +68,6 @@ class RCNetlistCheckError(Exception):
 
 # NOTE: relative, the capacitances of the summary and the netlist differ by rounding only
 CAPACITANCE_TOLERANCE = 1e-9
-
-# NOTE: relative, the device totals of a schematic and its layout differ by rounding only (e.g. of µm in m and back)
-DEVICE_TOTAL_TOLERANCE = 1e-6
 
 # NOTE: the device classes of KLayout with a bulk terminal, by its ID: the bulk of a MOS4, the substrate of a BJT4,
 #       the well of a resistor or capacitor with bulk
@@ -98,13 +95,11 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
                      summary: ExtractionSummary,
                      blackbox_devices: bool,
                      device_models: DeviceModels,
-                     substrate_net_name: Optional[str] = None,
                      removed_device_ids: Collection[int] = ()) -> List[str]:
     """
     :param blackbox_devices: whether the RC netlist keeps the devices, rather than the whiteboxed ones
                              removed (see RCX25NetlistExpander)
     :param device_models: the device models of the tech info, which tell the whiteboxed devices
-    :param substrate_net_name: the net of the capacitances to the substrate (see RCX25NetlistExpander)
     :param removed_device_ids: the devices the RC netlist leaves out, as a model has them (of cut cells)
     :return: the problems of the RC netlist, e.g. a device terminal that is not on
              the resistor network of its net, so that the resistances don't reach it
@@ -278,19 +273,12 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
         pair = net_pair(lvs_net_name(device.net_for_terminal('A')), lvs_net_name(device.net_for_terminal('B')))
         netlist_capacitances[pair] += device.parameter('C') * 1e15  # fF
 
-    def rc_net(node_name: NetName) -> Optional[kdb.Net]:
-        if node_name == SUBSTRATE:
-            node_name = substrate_net_name or SUBSTRATE
-        return rc_net_by_name.get(node_name)
-
     summary_capacitances: Dict[Tuple[NetName, NetName], float] = defaultdict(float)
     for key, capacitance in summary.capacitances.items():
-        net1, net2 = rc_net(key.net1), rc_net(key.net2)
+        net1, net2 = rc_net_by_name.get(key.net1), rc_net_by_name.get(key.net2)
         if net1 is None or net2 is None:
             problems.append(f"the capacitance between {key.net1} and {key.net2} has no nodes")
             continue
-        if id_of(net1) == id_of(net2) and SUBSTRATE in (key.net1, key.net2):
-            continue  # e.g. the metal of the substrate net itself (VSS), shorted
         summary_capacitances[net_pair(lvs_net_name(net1), lvs_net_name(net2))] += capacitance
 
     for pair in sorted(set(netlist_capacitances) | set(summary_capacitances)):

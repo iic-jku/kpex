@@ -25,7 +25,7 @@
 """Validate portable matrix evaluations without modifying numerical evidence."""
 
 import math
-from typing import Iterable
+from typing import Final, FrozenSet, Iterable
 
 import numpy as np
 
@@ -33,6 +33,11 @@ from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
     CapacitanceDerivation as Derivation, CapacitanceEvaluation,
     ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix as Matrix,
 )
+
+
+SUPPORTED_CAPACITANCE_DERIVATIONS: Final[FrozenSet[int]] = frozenset({
+    Derivation.SURFACE_CHARGE, Derivation.FIELD_ENERGY, Derivation.DISCRETE_REACTION,
+})
 
 
 def charge_rows(matrix: Matrix) -> np.ndarray:
@@ -72,7 +77,7 @@ def validate_matrix_metadata(matrix: Matrix):
 
 
 def validate_evaluation(evaluation: CapacitanceEvaluation):
-    if evaluation.derivation not in (Derivation.SURFACE_CHARGE, Derivation.FIELD_ENERGY):
+    if evaluation.derivation not in SUPPORTED_CAPACITANCE_DERIVATIONS:
         raise ValueError('Unsupported capacitance derivation')
     native, measured = evaluation.native_matrix, evaluation.measured_matrix
     for matrix in (native, measured):
@@ -94,7 +99,7 @@ def select_evaluation(evaluations: Iterable[CapacitanceEvaluation], derivation: 
     methods = [value.derivation for value in values]
     if len(set(methods)) != len(methods):
         raise ValueError('Capacitance derivations must be unique')
-    if derivation not in (Derivation.SURFACE_CHARGE, Derivation.FIELD_ENERGY) or derivation not in methods:
+    if derivation not in SUPPORTED_CAPACITANCE_DERIVATIONS or derivation not in methods:
         raise ValueError('Primary capacitance derivation is absent or unsupported')
     for value in values:
         validate_evaluation(value)

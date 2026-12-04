@@ -40,10 +40,6 @@ from ..klayout.netlist_expander import remove_devices
 from ..klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME, PARASITIC_RESISTOR_CLASS_NAME
 
 
-# the net of the capacitances to the substrate in the extraction results (TechInfo.internal_substrate_layer_name)
-SUBSTRATE = 'VSUBS'
-
-
 class RCX25NetlistExpander:
     @staticmethod
     def is_whiteboxed(device_class: kdb.DeviceClass, device_models: DeviceModels) -> bool:
@@ -70,7 +66,8 @@ class RCX25NetlistExpander:
                schematic: Optional[SpiceNetlist] = None) -> kdb.Netlist:
         """
         :param device_models: the device models of the tech info, which tell the whiteboxed devices
-        :param substrate_net_name: the net the capacitances to the substrate go to (VSUBS if not given),
+        :param substrate_net_name: the net the capacitances to the substrate are on
+                                   (see KLayoutExtractionContext.substrate_net_name),
                                    created if the netlist has none, and a port if it has no pin
         :param removed_device_ids: the devices to leave out, as a model has them (of cut cells)
         :param schematic: preferred top-level port order, with unmatched ports sorted afterward
@@ -119,19 +116,16 @@ class RCX25NetlistExpander:
                 return
             name2net[net_name] = top_circuit.create_net(net_name)
 
-        # NOTE: the capacitances to the substrate are on VSUBS (TechInfo.internal_substrate_layer_name),
-        #       they go to the substrate net, rather than to a net that connects to nothing,
-        #       and the substrate net is a port, also if the LVS netlist has it without pin
+        # NOTE: the substrate net is a port, which the capacitances to the substrate need,
+        #       also if the LVS netlist has it without pin or not at all
         #       (e.g. IHP's global net sub! in a metal test pattern without taps)
-        if any(SUBSTRATE in (key.net1, key.net2) for key, _ in cap_items):
-            substrate_net_name = substrate_net_name or SUBSTRATE
+        if substrate_net_name is not None and any(substrate_net_name in (key.net1, key.net2) for key, _ in cap_items):
             substrate_net = name2net.get(substrate_net_name)
             if substrate_net is None:
                 substrate_net = top_circuit.create_net(substrate_net_name)
                 name2net[substrate_net_name] = substrate_net
             if substrate_net.pin_count() == 0:
                 top_circuit.connect_pin(top_circuit.create_pin(substrate_net_name), substrate_net)
-            name2net[SUBSTRATE] = substrate_net
 
         # add additional nets for new nodes (e.g. created during R extraction of vias)
         for key, _ in cap_items:
@@ -210,8 +204,6 @@ class RCX25NetlistExpander:
         for idx, (key, cap_value_femto) in enumerate(cap_items):
             net1 = name2net[key.net1]
             net2 = name2net[key.net2]
-            if net1 == net2 and SUBSTRATE in (key.net1, key.net2):
-                continue  # e.g. the metal of the substrate net itself (VSS), shorted
 
             cap_value_farad = cap_value_femto / 1e15
 

@@ -128,6 +128,20 @@ def overlap_shield_same_net(name: str, met1_width: int) -> Pattern:
     return p
 
 
+def overlap_plates_li1_m1(name: str, lower_label: str) -> Pattern:
+    """
+    The plates of overlap_plates_100um_x_100um_li1_m1, with the label of the li1 plate (LOWER there)
+    """
+    p = pattern(name)
+    p.box(LI1, 0, 0, 100000, 100000)
+    p.box(LI1_PIN, 0, 0, 20000, 20000)
+    p.label(LI1, lower_label, 200, 200)
+    p.box(MET1, 50000, 50000, 150000, 150000)
+    p.box(MET1_PIN, 50000, 50000, 70000, 70000)
+    p.label(MET1, 'UPPER', 50200, 50200)
+    return p
+
+
 def plate_li1_over_tap(name: str, ntap: bool) -> Pattern:
     """
     A li1 plate of 20 µm x 20 µm of net A over the middle of a tap of 40 µm x 40 µm,
@@ -823,6 +837,9 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
         lambda: overlap_shield_same_net('overlap_shield_same_net_100um_x_100um_li1_m1_m2', 100000),
     'overlap_shield_same_net_half_100um_x_100um_li1_m1_m2':
         lambda: overlap_shield_same_net('overlap_shield_same_net_half_100um_x_100um_li1_m1_m2', 50000),
+    # NOTE: VSUBS names the substrate layer of KPEX/2.5D, which a net of that name must not join (#707)
+    'overlap_plates_100um_x_100um_li1_m1_label_VSUBS':
+        lambda: overlap_plates_li1_m1('overlap_plates_100um_x_100um_li1_m1_label_VSUBS', lower_label='VSUBS'),
     'plate_20um_x_20um_li1_over_ptap':
         lambda: plate_li1_over_tap('plate_20um_x_20um_li1_over_ptap', ntap=False),
     'plate_20um_x_20um_li1_over_ntap':
