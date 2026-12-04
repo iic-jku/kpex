@@ -236,19 +236,26 @@ def pattern_lvsdb(pdk_name: PDKName, cell_name: str) -> kdb.LayoutVsSchematic:
     return lvsdb
 
 
+def pdk_tech_info(pdk_name: PDKName) -> TechInfo:
+    return TechInfo.from_json(PDK.from_string(str(pdk_name)).config.tech_pb_json_path, dielectric_filter=None)
+
+
 def pattern_context(pdk_name: PDKName,
                     cell_name: str,
                     net_names: Mapping[NetName, NetName] = {},
                     port_labels: Optional[str] = None,
-                    source_dbu: Optional[float] = None) -> Tuple[KLayoutExtractionContext, List[str]]:
+                    source_dbu: Optional[float] = None,
+                    tech: Optional[TechInfo] = None) -> Tuple[KLayoutExtractionContext, List[str]]:
     """
     :param net_names: new names of nets of the LVS netlist, given before the extraction
+    :param tech: the tech info, by default the one of the PDK
     :return: the extraction context of the test pattern, from its committed LVS database, and the warnings
     """
     lvsdb = pattern_lvsdb(pdk_name, cell_name)
     for old_name, new_name in net_names.items():
         lvsdb.netlist().circuit_by_name(cell_name).net_by_name(old_name).name = new_name
-    tech = TechInfo.from_json(PDK.from_string(str(pdk_name)).config.tech_pb_json_path, dielectric_filter=None)
+    if tech is None:
+        tech = pdk_tech_info(pdk_name)
     source_top_cell = None
     if port_labels is not None:
         layout = kdb.Layout()
@@ -265,6 +272,38 @@ def pattern_context(pdk_name: PDKName,
                                                                   source_top_cell=source_top_cell,
                                                                   port_labels=port_labels or 'auto')
     return pex_context, [call.args[0] for call in warning.call_args_list]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "LVSDB", "Net Names", "Substrate")
+class SubstrateNetNameTest(unittest.TestCase):
+    # NOTE: the capacitances to the substrate are on this net, so a layout label must not join another net to it
+    #       or move them apart from it (#707). sky130A names the substrate net sky130_gnd, its substrate layers
+    #       are the bulk terminals of the transistors (sub) and the substrate under the VPP caps (vpp_sub)
+
+    def test_net_of_the_name_of_the_tech_info(self):
+        pex_context, _ = pattern_context(PDKName.SKY130A, 'nfet_li1_in_subcell')
+        self.assertEqual('sky130_gnd', pex_context.substrate_net_name)
+
+    def test_net_on_a_substrate_layer_named_otherwise(self):
+        # NOTE: e.g. by a label on a tap, also one named like the substrate layer of the extraction (VSUBS)
+        for name in ('VNB', 'VSUBS'):
+            with self.subTest(name=name):
+                pex_context, _ = pattern_context(PDKName.SKY130A, 'nfet_li1_in_subcell', net_names={'sky130_gnd': name})
+                self.assertEqual(name, pex_context.substrate_net_name)
+
+    def test_layout_without_substrate_net_has_the_first_name_of_the_tech_info(self):
+        # NOTE: e.g. a metal test pattern, without taps or transistors, whose substrate becomes a port of its own
+        pex_context, _ = pattern_context(PDKName.SKY130A, 'overlap_plates_100um_x_100um_li1_m1')
+        self.assertEqual(['LOWER', 'UPPER'], sorted(net.name for net in pex_context.top_circuit.each_net()))
+        self.assertEqual('sky130_gnd', pex_context.substrate_net_name)
+
+    def test_layout_without_substrate_net_needs_a_name_of_the_tech_info(self):
+        tech = pdk_tech_info(PDKName.SKY130A)
+        del tech.tech.substrate.net_names[:]
+        with self.assertRaisesRegex(LVSDBError, r'substrate\.net_names'):
+            pex_context, _ = pattern_context(PDKName.SKY130A, 'overlap_plates_100um_x_100um_li1_m1', tech=tech)
+            _ = pex_context.substrate_net_name
 
 
 @allure.parent_suite("Unit Tests")
@@ -369,8 +408,6 @@ class SubcellLabelNameTest(unittest.TestCase):
 @allure.parent_suite("Unit Tests")
 @allure.tag("LVS", "LVSDB", "Net Names", "Schematic")
 class SchematicNetNamesTest(unittest.TestCase):
-    INTERNAL_SUBSTRATE_NAME = 'VSUBS'  # see TechInfo.internal_substrate_layer_name
-
     @staticmethod
     def netlist(net_names: Sequence[str], pin_net_names: Collection[str] = ()) -> kdb.Netlist:
         """
@@ -394,8 +431,7 @@ class SchematicNetNamesTest(unittest.TestCase):
         circuit = netlist.circuit_by_name('TOP')
         labels_by_net_name = {'$6': {'note'}, 'A,B': {'A', 'B'}}
         schematic_net_names = dict(enumerate(['net1', 'net2', 'net3', 'sub', 'x'], start=1))
-        warnings = KLayoutExtractionContext.name_nets_after_schematic(circuit, schematic_net_names, labels_by_net_name,
-                                                                      self.INTERNAL_SUBSTRATE_NAME)
+        warnings = KLayoutExtractionContext.name_nets_after_schematic(circuit, schematic_net_names, labels_by_net_name)
         self.assertEqual([], warnings)
         self.assertEqual(['net1', '$5', '$6', 'sub!', 'A,B'], [net.name for net in circuit.each_net()])
 
@@ -409,41 +445,10 @@ class SchematicNetNamesTest(unittest.TestCase):
                 netlist = self.netlist(['$1', '$2', 'VDD', 'A,B'], pin_net_names={'VDD', 'A,B'})
                 circuit = netlist.circuit_by_name('TOP')
                 warnings = KLayoutExtractionContext.name_nets_after_schematic(
-                    circuit, dict(enumerate(new_names, start=1)), {'VDD': {'VDD'}, 'A,B': {'A', 'B'}},
-                    self.INTERNAL_SUBSTRATE_NAME)
+                    circuit, dict(enumerate(new_names, start=1)), {'VDD': {'VDD'}, 'A,B': {'A', 'B'}})
                 self.assertEqual([f"Schematic net names retained from layout: names would collide: {collision}"],
                                  warnings)
                 self.assertEqual(['$1', '$2', 'VDD', 'A,B'], [net.name for net in circuit.each_net()])
-
-    def test_the_name_of_the_substrate_regardless_of_case_keeps_all_layout_names(self):
-        # NOTE: a net named like the substrate in the extraction would join it, losing their coupling,
-        #       and its other capacitances would go to the substrate net, apart from its devices.
-        #       SPICE reads names regardless of case. The other renamed net keeps its layout name too,
-        #       also if it collides with a label at the same time
-        substrate_warning = "Schematic net names retained from layout: {} would collide with the substrate, " \
-                            "which the extraction names VSUBS"
-        for new_names, expected_warnings in (
-                (['VSUBS', 'net2'], [substrate_warning.format('VSUBS')]),
-                (['Vsubs', 'net2'], [substrate_warning.format('Vsubs')]),
-                (['vsubs', 'b'], ["Schematic net names retained from layout: names would collide: b",
-                                  substrate_warning.format('vsubs')])):
-            with self.subTest(new_names=new_names):
-                netlist = self.netlist(['$1', '$2', 'VDD', 'A,B'], pin_net_names={'VDD', 'A,B'})
-                circuit = netlist.circuit_by_name('TOP')
-                warnings = KLayoutExtractionContext.name_nets_after_schematic(
-                    circuit, dict(enumerate(new_names, start=1)), {'VDD': {'VDD'}, 'A,B': {'A', 'B'}},
-                    self.INTERNAL_SUBSTRATE_NAME)
-                self.assertEqual(expected_warnings, warnings)
-                self.assertEqual(['$1', '$2', 'VDD', 'A,B'], [net.name for net in circuit.each_net()])
-
-    def test_names_only_beginning_like_the_substrate_are_no_collision(self):
-        # NOTE: just shorter and longer than the name of the substrate in the extraction
-        netlist = self.netlist(['$1', '$2'])
-        circuit = netlist.circuit_by_name('TOP')
-        warnings = KLayoutExtractionContext.name_nets_after_schematic(
-            circuit, {1: 'VSUB', 2: 'VSUBS_signal'}, {}, self.INTERNAL_SUBSTRATE_NAME)
-        self.assertEqual([], warnings)
-        self.assertEqual(['VSUB', 'VSUBS_signal'], [net.name for net in circuit.each_net()])
 
     def test_the_extraction_has_the_schematic_names_of_unlabeled_nets(self):
         # NOTE: the annotated layout has the names, which the engines identify the nets by (#211 §10)

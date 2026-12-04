@@ -57,14 +57,10 @@ class DeviceCapacitorPlates:
     def from_circuit(cls,
                      circuit: kdb.Circuit,
                      device_class_names: Set[str],
-                     substrate_net_name: NetName,
-                     substrate_shapes_net_name: NetName,
                      checks: Optional[DeviceCapacitanceChecks] = None) -> DeviceCapacitorPlates:
         """
-        :param device_class_names: the device classes of the capacitors (e.g. the metal capacitors)
-        :param substrate_net_name: the substrate net of the LVS netlist (e.g. sky130_gnd)
-        :param substrate_shapes_net_name: the net of the substrate shapes of the extraction (e.g. VSUBS),
-                                          which are a plate of the devices with a terminal on the substrate net
+        :param device_class_names: the device classes of the capacitors (e.g. the metal capacitors),
+                                   whose terminal on the substrate net has the substrate shapes as a plate
         """
         terminal_net_pairs: Set[FrozenSet[NetName]] = set()
         for d in circuit.each_device():
@@ -75,9 +71,6 @@ class DeviceCapacitorPlates:
                                 if (net := d.net_for_terminal(td.id())) is not None})
             net_pairs = {frozenset((n1, n2)) for idx, n1 in enumerate(net_names) for n2 in net_names[idx + 1:]}
             terminal_net_pairs.update(net_pairs)
-            terminal_net_pairs.update(frozenset(substrate_shapes_net_name if n == substrate_net_name else n
-                                                for n in net_pair)
-                                      for net_pair in net_pairs if substrate_net_name in net_pair)
         return DeviceCapacitorPlates(terminal_net_pairs=terminal_net_pairs, checks=checks)
 
     def are_plates_of_a_device(self, shape1: Shape, net1: NetName, shape2: Shape, net2: NetName) -> bool:

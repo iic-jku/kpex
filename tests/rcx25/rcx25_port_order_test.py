@@ -143,7 +143,7 @@ def test_all_added_ports_are_ordered_after_label_expansion(tmp_path: Path):
     # Exclusion ports and the new substrate must not retain the order in which
     # extraction discovered them. Split labels still reach their own RC nodes.
     summary = ExtractionSummary(
-        {NetCoupleKey('D', 'VSUBS'): 1.0},
+        {NetCoupleKey('D', 'bulk'): 1.0},
         {NetCoupleKey('D', 'X'): 10.0, NetCoupleKey('G', 'cut.z'): 20.0, NetCoupleKey('G', 'cut.a'): 30.0},
         label_ports={'D,X': ['X', 'D'], 'G': ['G', 'cut.z', 'cut.a']},
         exclusion_ports={'G': ['cut.z', 'cut.a']})

@@ -26,11 +26,13 @@ import allure
 import pytest
 from unittest import mock
 
+from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.tech_info import TechInfo
 from kpex.rcx25.pex_mode import PEXMode
+from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
-from tests.rcx25.rcx25_test_helpers import RCX25Extraction
+from tests.rcx25.rcx25_test_helpers import RCX25Extraction, netlist_path_of
 
 parent_suite = "kpex/2.5D Extraction Tests [PDK sky130A | mode CC]"
 tags = ("PEX", "2.5D", "MAGIC")
@@ -53,7 +55,7 @@ def test_single_plate_100um_x_100um_li1_over_substrate():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'single_plate_100um_x_100um_li1_over_substrate.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;PLATE;VSUBS;382.938;"""
+C1;PLATE;sky130_gnd;382.938;"""
         )
 
 
@@ -63,10 +65,31 @@ def test_overlap_plates_100um_x_100um_li1_m1():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'overlap_plates_100um_x_100um_li1_m1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;LOWER;UPPER;301.287;
-C2;LOWER;VSUBS;382.938;
-C3;UPPER;VSUBS;206.03;"""
+C1;LOWER;sky130_gnd;382.938;
+C2;LOWER;UPPER;301.287;
+C3;UPPER;sky130_gnd;206.03;"""
     )
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_net_labeled_like_the_substrate_layer_keeps_its_capacitances():
+    # The li1 plate of test_overlap_plates_100um_x_100um_li1_m1, labeled VSUBS rather than LOWER.
+    # The capacitances to the substrate were on a net named after its layer, VSUBS, which the plate joined:
+    # it lost its capacitance to the substrate, and the substrate got its coupling to UPPER (#707)
+    ports_by_label = {}
+    capacitances_by_label = {}
+    for gds_name, label in (('overlap_plates_100um_x_100um_li1_m1.gds.gz', 'LOWER'),
+                            ('overlap_plates_100um_x_100um_li1_m1_label_VSUBS.gds.gz', 'VSUBS')):
+        cli = pex_whiteboxed.run_kpex('test_patterns', gds_name)
+        subcircuit = SpiceReader().read(netlist_path_of(cli)).subcircuits[0]
+        ports_by_label[label] = sorted('LOWER' if port == label else port for port in subcircuit.ports)
+        capacitances_by_label[label] = {frozenset('LOWER' if node == label else node for node in element.nodes):
+                                            element.value
+                                        for element in subcircuit.elements if element.name.startswith('C')}
+    assert ports_by_label['VSUBS'] == ports_by_label['LOWER'] == ['LOWER', 'UPPER', 'sky130_gnd']
+    assert len(capacitances_by_label['LOWER']) == 3
+    assert capacitances_by_label['VSUBS'] == approx(capacitances_by_label['LOWER'])
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
@@ -78,13 +101,13 @@ def test_overlap_plates_100um_x_100um_li1_m1_m2_m3():
 C1;li1;met1;301.287;
 C2;li1;met2;107.601;
 C3;li1;met3;5.425;
-C4;met1;met2;748.257;
-C5;met1;met3;0.015;
-C6;met2;met3;0.049;
-C7;VSUBS;li1;382.938;
-C8;VSUBS;met1;206.03;
-C9;VSUBS;met2;52.885;
-C10;VSUBS;met3;143.916;"""
+C4;li1;sky130_gnd;382.938;
+C5;met1;met2;748.257;
+C6;met1;met3;0.015;
+C7;met1;sky130_gnd;206.03;
+C8;met2;met3;0.049;
+C9;met2;sky130_gnd;52.885;
+C10;met3;sky130_gnd;143.916;"""
     )
 
 
@@ -98,8 +121,8 @@ def test_overlap_shield_same_net_100um_x_100um_li1_m1_m2():
         'test_patterns', 'overlap_shield_same_net_100um_x_100um_li1_m1_m2.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;A;B;1475.7;
-C2;A;VSUBS;397.438;
-C3;B;VSUBS;13.168;"""
+C2;A;sky130_gnd;397.438;
+C3;B;sky130_gnd;13.168;"""
     )
 
 
@@ -113,8 +136,8 @@ def test_overlap_shield_same_net_half_100um_x_100um_li1_m1_m2():
         'test_patterns', 'overlap_shield_same_net_half_100um_x_100um_li1_m1_m2.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;A;B;947.789;
-C2;A;VSUBS;390.276;
-C3;B;VSUBS;13.168;"""
+C2;A;sky130_gnd;390.276;
+C3;B;sky130_gnd;13.168;"""
     )
 
 
@@ -128,7 +151,7 @@ def test_plate_20um_x_20um_li1_over_ntap():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'plate_20um_x_20um_li1_over_ntap.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;A;VSUBS;0.201;
+C1;A;sky130_gnd;0.201;
 C2;A;W;25.532;"""
     )
 
@@ -142,9 +165,9 @@ def test_plate_20um_x_20um_li1_over_ptap():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'plate_20um_x_20um_li1_over_ptap.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;A;VSS;25.492;
-C2;A;VSUBS;0.241;
-C3;VSS;VSUBS;0.112;"""
+C1;A;sky130_gnd;0.241;
+C2;A;VSS;25.492;
+C3;VSS;sky130_gnd;0.112;"""
     )
 
 
@@ -157,8 +180,8 @@ def test_sidewall_100um_x_100um_distance_200nm_li1():
         'test_patterns', 'sidewall_100um_x_100um_distance_200nm_li1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;A;B;7.645;
-C2;A;VSUBS;7.601;
-C3;B;VSUBS;7.601;"""
+C2;A;sky130_gnd;7.601;
+C3;B;sky130_gnd;7.601;"""
         )
 
 
@@ -170,8 +193,8 @@ def test_sidewall_net_uturn_l1_redux():
         'test_patterns', 'sidewall_net_uturn_l1_redux.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;C0;C1;1.391;
-C2;C0;VSUBS;36.034;
-C3;C1;VSUBS;11.815;"""
+C2;C0;sky130_gnd;36.034;
+C3;C1;sky130_gnd;11.815;"""
         )
 
 
@@ -183,8 +206,8 @@ def test_sidewall_cap_vpp_04p4x04p6_l1_redux():
         'test_patterns', 'sidewall_cap_vpp_04p4x04p6_l1_redux.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;C0;C1;0.3;
-C2;C0;VSUBS;0.266;
-C3;C1;VSUBS;0.077;"""
+C2;C0;sky130_gnd;0.266;
+C3;C1;sky130_gnd;0.077;"""
         )
 
 
@@ -195,12 +218,12 @@ def test_near_body_shield_li1_m1():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'near_body_shield_li1_m1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;BOTTOM;TOPA;220.071;
-C2;BOTTOM;TOPB;220.071;
-C3;BOTTOM;VSUBS;401.734;
-C4;TOPA;TOPB;0.519;
-C5;TOPA;VSUBS;0.265;
-C6;TOPB;VSUBS;0.265;"""
+C1;BOTTOM;sky130_gnd;401.734;
+C2;BOTTOM;TOPA;220.071;
+C3;BOTTOM;TOPB;220.071;
+C4;TOPA;sky130_gnd;0.265;
+C5;TOPA;TOPB;0.519;
+C6;TOPB;sky130_gnd;0.265;"""
     )
 
 
@@ -210,7 +233,7 @@ def test_lateral_fringe_shield_by_same_polygon_li1():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'lateral_fringe_shield_by_same_polygon_li1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;C0;VSUBS;5.973;"""
+C1;C0;sky130_gnd;5.973;"""
     )
 
 
@@ -222,8 +245,8 @@ def test_sideoverlap_simple_plates_li1_m1():
         'test_patterns', 'sideoverlap_simple_plates_li1_m1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;li1;met1;0.149;
-C2;VSUBS;li1;7.344;
-C3;VSUBS;met1;249.165;"""
+C2;li1;sky130_gnd;7.344;
+C3;met1;sky130_gnd;249.165;"""
         )
 
 
@@ -243,8 +266,8 @@ def test_sideoverlap_needs_no_substrate_capacitance_beyond_its_overlap_and_side_
             'test_patterns', 'sideoverlap_simple_plates_li1_m1.gds.gz',
             expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;li1;met1;0.149;
-C2;VSUBS;li1;7.344;
-C3;VSUBS;met1;249.165;"""
+C2;li1;sky130_gnd;7.344;
+C3;met1;sky130_gnd;249.165;"""
             )
 
 @allure.parent_suite(parent_suite)
@@ -256,10 +279,10 @@ def test_sideoverlap_shielding_simple_plates_li1_m1_m2():
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;li1;met1;15.797;
 C2;li1;met2;0.123;
-C3;met1;met2;283.093;
-C4;VSUBS;li1;11.173;
-C5;VSUBS;met1;57.759;
-C6;VSUBS;met2;4.593;"""
+C3;li1;sky130_gnd;11.173;
+C4;met1;met2;283.093;
+C5;met1;sky130_gnd;57.759;
+C6;met2;sky130_gnd;4.593;"""
         )
 
 
@@ -274,21 +297,21 @@ C1;LOWER_FullHaloOverlap;LOWER_NoHaloOverlap_InsideTop;0.091;
 C2;LOWER_FullHaloOverlap;LOWER_OutsideHalo;0.073;
 C3;LOWER_FullHaloOverlap;LOWER_PartialSideHaloOverlap_BothSides_separated;0.0;
 C4;LOWER_FullHaloOverlap;LOWER_PartialSideHaloOverlap_Separated;0.181;
-C5;LOWER_FullHaloOverlap;UPPER;268.816;
-C6;LOWER_FullHaloOverlap;VSUBS;175.62;
+C5;LOWER_FullHaloOverlap;sky130_gnd;175.62;
+C6;LOWER_FullHaloOverlap;UPPER;268.816;
 C7;LOWER_NoHaloOverlap_InsideTop;LOWER_OutsideHalo;0.045;
 C8;LOWER_NoHaloOverlap_InsideTop;LOWER_PartialSideHaloOverlap_Touching;0.045;
-C9;LOWER_NoHaloOverlap_InsideTop;UPPER;150.468;
-C10;LOWER_NoHaloOverlap_InsideTop;VSUBS;51.08;
-C11;LOWER_OutsideHalo;UPPER;0.07;
-C12;LOWER_OutsideHalo;VSUBS;72.177;
-C13;LOWER_PartialSideHaloOverlap_BothSides_separated;UPPER;0.248;
-C14;LOWER_PartialSideHaloOverlap_BothSides_separated;VSUBS;7.343;
-C15;LOWER_PartialSideHaloOverlap_Separated;UPPER;0.133;
-C16;LOWER_PartialSideHaloOverlap_Separated;VSUBS;89.38;
-C17;LOWER_PartialSideHaloOverlap_Touching;UPPER;32.879;
-C18;LOWER_PartialSideHaloOverlap_Touching;VSUBS;13.012;
-C19;UPPER;VSUBS;214.731;"""
+C9;LOWER_NoHaloOverlap_InsideTop;sky130_gnd;51.08;
+C10;LOWER_NoHaloOverlap_InsideTop;UPPER;150.468;
+C11;LOWER_OutsideHalo;sky130_gnd;72.177;
+C12;LOWER_OutsideHalo;UPPER;0.07;
+C13;LOWER_PartialSideHaloOverlap_BothSides_separated;sky130_gnd;7.343;
+C14;LOWER_PartialSideHaloOverlap_BothSides_separated;UPPER;0.248;
+C15;LOWER_PartialSideHaloOverlap_Separated;sky130_gnd;89.38;
+C16;LOWER_PartialSideHaloOverlap_Separated;UPPER;0.133;
+C17;LOWER_PartialSideHaloOverlap_Touching;sky130_gnd;13.012;
+C18;LOWER_PartialSideHaloOverlap_Touching;UPPER;32.879;
+C19;UPPER;sky130_gnd;214.731;"""
         )
 
 
@@ -299,9 +322,9 @@ def test_sideoverlap_fingered_li1_m1_patternA():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'sideoverlap_fingered_li1_m1_patternA.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;LOWER;UPPER;0.338;
-C2;LOWER;VSUBS;5.395;
-C3;UPPER;VSUBS;72.061;"""
+C1;LOWER;sky130_gnd;5.395;
+C2;LOWER;UPPER;0.338;
+C3;UPPER;sky130_gnd;72.061;"""
         )
 
 
@@ -314,16 +337,16 @@ def test_sideoverlap_fingered_li1_m1():
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;LOWER_PartialSideHaloOverlap_Fingered1;LOWER_PartialSideHaloOverlap_Fingered2;0.002;
 C2;LOWER_PartialSideHaloOverlap_Fingered1;LOWER_PartialSideHaloOverlap_Fingered4;0.011;
-C3;LOWER_PartialSideHaloOverlap_Fingered1;UPPER;0.231;
-C4;LOWER_PartialSideHaloOverlap_Fingered1;VSUBS;5.382;
+C3;LOWER_PartialSideHaloOverlap_Fingered1;sky130_gnd;5.382;
+C4;LOWER_PartialSideHaloOverlap_Fingered1;UPPER;0.231;
 C5;LOWER_PartialSideHaloOverlap_Fingered2;LOWER_PartialSideHaloOverlap_Fingered3;0.001;
-C6;LOWER_PartialSideHaloOverlap_Fingered2;UPPER;2.364;
-C7;LOWER_PartialSideHaloOverlap_Fingered2;VSUBS;7.498;
-C8;LOWER_PartialSideHaloOverlap_Fingered3;UPPER;0.15;
-C9;LOWER_PartialSideHaloOverlap_Fingered3;VSUBS;7.502;
-C10;LOWER_PartialSideHaloOverlap_Fingered4;UPPER;0.338;
-C11;LOWER_PartialSideHaloOverlap_Fingered4;VSUBS;5.385;
-C12;UPPER;VSUBS;215.556;"""
+C6;LOWER_PartialSideHaloOverlap_Fingered2;sky130_gnd;7.498;
+C7;LOWER_PartialSideHaloOverlap_Fingered2;UPPER;2.364;
+C8;LOWER_PartialSideHaloOverlap_Fingered3;sky130_gnd;7.502;
+C9;LOWER_PartialSideHaloOverlap_Fingered3;UPPER;0.15;
+C10;LOWER_PartialSideHaloOverlap_Fingered4;sky130_gnd;5.385;
+C11;LOWER_PartialSideHaloOverlap_Fingered4;UPPER;0.338;
+C12;UPPER;sky130_gnd;215.556;"""
         )
 
 
@@ -334,15 +357,15 @@ def test_sideoverlap_complex_li1_m1():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'sideoverlap_complex_li1_m1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;Complex_Shape_B;UPPER;1.333;
-C2;Complex_Shape_B;VSUBS;2.922;
-C3;Complex_Shape_L;UPPER;0.237;
-C4;Complex_Shape_L;VSUBS;2.922;
-C5;Complex_Shape_R;UPPER;0.085;
-C6;Complex_Shape_R;VSUBS;2.922;
-C7;Complex_Shape_T;UPPER;0.061;
-C8;Complex_Shape_T;VSUBS;2.922;
-C9;UPPER;VSUBS;12.807;"""
+C1;Complex_Shape_B;sky130_gnd;2.922;
+C2;Complex_Shape_B;UPPER;1.333;
+C3;Complex_Shape_L;sky130_gnd;2.922;
+C4;Complex_Shape_L;UPPER;0.237;
+C5;Complex_Shape_R;sky130_gnd;2.922;
+C6;Complex_Shape_R;UPPER;0.085;
+C7;Complex_Shape_T;sky130_gnd;2.922;
+C8;Complex_Shape_T;UPPER;0.061;
+C9;UPPER;sky130_gnd;12.807;"""
         )
 
 
@@ -353,21 +376,21 @@ def test_met1_over_drain_li1():
     # 34.371 aF/µm² * 8 µm² = 274.968 aF to `D`, plus fringe to the drain beyond the plate
     # Omitting diffusion incorrectly assigns that area capacitance to the substrate instead
     # The gate poly has no capacitance to the substrate over its channel, nor from its edges along it,
-    # as the transistor model has these, like with MAGIC (G-VSUBS 0.235 fF before, #290)
+    # as the transistor model has these, like with MAGIC (G had 0.235 fF to the substrate before, #290)
 
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'nfet_li1_met1_over_drain.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;D;G;0.002;
 C2;D;S;0.006;
-C3;D;VSUBS;0.025;
+C3;D;sky130_gnd;0.025;
 C4;D;W;0.374;
 C5;G;S;0.004;
-C6;G;VSUBS;0.155;
+C6;G;sky130_gnd;0.155;
 C7;G;W;0.007;
-C8;S;VSUBS;0.025;
+C8;S;sky130_gnd;0.025;
 C9;S;W;0.009;
-C10;VSUBS;W;0.346;"""
+C10;W;sky130_gnd;0.346;"""
         )
 
 
@@ -377,26 +400,27 @@ def test_inverter_over_nwell():
     # The capacitances of the shapes over the nwell go to its net VPB, the others to the substrate.
     # Assigning the well area to the substrate instead loses its coupling to `VPB`
     # The gate poly has no capacitance to the substrate or well over its channel, nor from its edges along it,
-    # as the transistor model has these, like with MAGIC (A-VSUBS 0.222 and A-VPB 0.091 fF before, #290).
-    # VPB-VNB (VSUBS) is the capacitance of the nwell itself, which MAGIC has, but the tech info doesn't
+    # as the transistor model has these, like with MAGIC
+    # (A had 0.222 fF to the substrate and 0.091 fF to VPB before, #290).
+    # VPB-VNB (VSUBS in MAGIC) is the capacitance of the nwell itself, which MAGIC has, but the tech info doesn't
 
     pex_whiteboxed.assert_expected_matches_obtained(
         'sky130_fd_sc_hd__inv_1', 'sky130_fd_sc_hd__inv_1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;A;VGND;0.049;
-C2;A;VPB;0.032;
-C3;A;VPWR;0.048;
-C4;A;VSUBS;0.11;
+C1;A;sky130_gnd;0.11;
+C2;A;VGND;0.049;
+C3;A;VPB;0.032;
+C4;A;VPWR;0.048;
 C5;A;Y;0.059;
-C6;VGND;VPB;0.011;
-C7;VGND;VPWR;0.032;
-C8;VGND;VSUBS;0.22;
+C6;VGND;sky130_gnd;0.22;
+C7;VGND;VPB;0.011;
+C8;VGND;VPWR;0.032;
 C9;VGND;Y;0.104;
 C10;VPB;VPWR;0.057;
 C11;VPB;Y;0.016;
-C12;VPWR;VSUBS;0.185;
+C12;VPWR;sky130_gnd;0.185;
 C13;VPWR;Y;0.133;
-C14;VSUBS;Y;0.083;"""
+C14;Y;sky130_gnd;0.083;"""
         )
 
 
@@ -406,15 +430,15 @@ def test_met2_over_met1_over_nwell_of_its_net():
     # The nwell is VDD (by an ntap), and so is the met1 plate (8 µm x 8 µm) over it, which has no capacitance
     # to it, and shields it from the met2 plate X (4 µm x 4 µm) above.
     # The fringe of X beyond the met1 plate ends at the nwell (VDD), and beyond that, at the substrate.
-    # The nwell used to be the substrate (VDD-VSUBS 3.003 fF, VDD-X 3.088 fF, VSUBS-X 0.369 fF).
+    # The nwell used to be the substrate (VDD had 3.003 fF to it, X 0.369 fF, and VDD-X was 3.088 fF).
     # MAGIC has the capacitance of the nwell itself too (100 µm² * 120 aF/µm² = 12 fF), which the tech info hasn't
 
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'nwell_met1_met2_plates.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;VDD;VSUBS;0.821;
+C1;VDD;sky130_gnd;0.821;
 C2;VDD;X;3.247;
-C3;VSUBS;X;0.246;"""
+C3;X;sky130_gnd;0.246;"""
         )
 
 
@@ -426,8 +450,8 @@ def test_mom_cap__whiteboxed():
         'cap_vpp_04p4x04p6_l1m1m2_noshield', 'cap_vpp_04p4x04p6_l1m1m2_noshield.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;C0;C1;13.852;
-C2;C0;VSUBS;2.516;
-C3;C1;VSUBS;0.696;"""
+C2;C0;SUB;2.516;
+C3;C1;SUB;0.696;"""
         )
 
 @allure.parent_suite(parent_suite)
@@ -437,13 +461,13 @@ def test_mom_cap__blackboxed():
     # The fingers of the VPP cap (the metal within its marker) are plates, and its model has their capacitances
     # to each other and to the substrate (c0_sub 1.528 fF, c1_sub 0.44 fF), its terminal B, so these are left out.
     # What's left is the metal around the marker (0.17 µm wide), whose inner edges fringed to the substrate
-    # where the fingers were left out (C0–VSUBS 3.562 fF, C1–VSUBS 0.117 fF)
+    # where the fingers were left out (C0 3.562 fF, C1 0.117 fF)
     pex_blackboxed.assert_expected_matches_obtained(
         'cap_vpp_04p4x04p6_l1m1m2_noshield', 'cap_vpp_04p4x04p6_l1m1m2_noshield.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;C0;C1;0.21;
-C2;C0;VSUBS;1.945;
-C3;C1;VSUBS;0.08;"""
+C2;C0;SUB;1.945;
+C3;C1;SUB;0.08;"""
         )
 
 
@@ -454,11 +478,11 @@ def test_mom_cap_beside_m2_wire__whiteboxed():
         'test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;C0;C1;13.852;
-C2;C0;VSUBS;2.392;
+C2;C0;SUB;2.392;
 C3;C0;X;0.452;
-C4;C1;VSUBS;0.671;
+C4;C1;SUB;0.671;
 C5;C1;X;0.041;
-C6;VSUBS;X;0.352;"""
+C6;SUB;X;0.352;"""
     )
 
 
@@ -471,11 +495,11 @@ def test_mom_cap_beside_m2_wire__blackboxed():
         'test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;C0;C1;0.21;
-C2;C0;VSUBS;1.821;
+C2;C0;SUB;1.821;
 C3;C0;X;0.452;
-C4;C1;VSUBS;0.061;
+C4;C1;SUB;0.061;
 C5;C1;X;0.041;
-C6;VSUBS;X;0.352;"""
+C6;SUB;X;0.352;"""
     )
 
 
@@ -529,8 +553,8 @@ def test_mim_cap__whiteboxed():
         'cap_mim_m3_w18p9_l5p1', 'cap_mim_m3_w18p9_l5p1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;mimcap_bot;mimcap_top;207.336;
-C2;VSUBS;mimcap_bot;4.184;
-C3;VSUBS;mimcap_top;2.694;"""
+C2;mimcap_bot;sky130_gnd;4.184;
+C3;mimcap_top;sky130_gnd;2.694;"""
         )
 
 
@@ -600,10 +624,10 @@ def test_mim_cap_over_m2_wire__whiteboxed():
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;A;B;819.221;
 C2;A;D;6.343;
-C3;A;VSUBS;10.406;
+C3;A;sky130_gnd;10.406;
 C4;B;D;0.07;
-C5;B;VSUBS;1.959;
-C6;D;VSUBS;4.651;"""
+C5;B;sky130_gnd;1.959;
+C6;D;sky130_gnd;4.651;"""
     )
 
 
@@ -619,10 +643,10 @@ def test_mim_cap_over_m2_wire__blackboxed():
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;A;B;4.142;
 C2;A;D;6.343;
-C3;A;VSUBS;10.406;
+C3;A;sky130_gnd;10.406;
 C4;B;D;0.07;
-C5;B;VSUBS;1.959;
-C6;D;VSUBS;4.651;"""
+C5;B;sky130_gnd;1.959;
+C6;D;sky130_gnd;4.651;"""
     )
 
 

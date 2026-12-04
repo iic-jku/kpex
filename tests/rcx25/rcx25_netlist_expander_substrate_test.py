@@ -21,9 +21,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # --------------------------------------------------------------------------------
 #
-import allure
+from typing import *
 import unittest
 
+import allure
 import klayout.db as kdb
 
 from kpex.device_models import DeviceModels
@@ -62,28 +63,38 @@ def capacitances(expanded: kdb.Netlist) -> dict:
             for d in circuit.each_device() if d.device_class().name == 'PEX_CAP'}
 
 
+def expand(lvs_netlist: kdb.Netlist, substrate_net_name: str,
+           summary: Optional[ExtractionSummary] = None) -> kdb.Netlist:
+    """
+    :param summary: the capacitances, by default those of D and B to the substrate net
+    :return: the expanded netlist
+    """
+    if summary is None:
+        summary = ExtractionSummary(capacitances={NetCoupleKey('D', substrate_net_name): 1.0,
+                                                  NetCoupleKey('B', substrate_net_name): 2.0},
+                                    resistances={})
+    return RCX25NetlistExpander.expand(lvs_netlist, 'chip', Results(summary), blackbox_devices=True,
+                                       device_models=DeviceModels(device_models_pb2.DeviceModelsInfo()),
+                                       substrate_net_name=substrate_net_name)
+
+
 @allure.parent_suite("Unit Tests")
 @allure.tag("RCX25", "Netlist Expansion")
 class Test(unittest.TestCase):
-    # the capacitances to the substrate are on VSUBS in the summary
-    SUMMARY = ExtractionSummary(capacitances={NetCoupleKey('D', 'VSUBS'): 1.0, NetCoupleKey('B', 'VSUBS'): 2.0},
-                                resistances={})
-
-    def test_capacitances_to_the_substrate_are_on_its_net(self):
-        expanded = RCX25NetlistExpander.expand(netlist(), 'chip', Results(self.SUMMARY), blackbox_devices=True,
-                                               device_models=DeviceModels(device_models_pb2.DeviceModelsInfo()),
-                                               substrate_net_name='B')
+    def test_substrate_net_of_the_layout_keeps_its_pin(self):
+        lvs_netlist = netlist()
+        lvs_circuit = lvs_netlist.circuit_by_name('chip')
+        lvs_circuit.connect_pin(lvs_circuit.create_pin('VSS'), lvs_circuit.create_net('VSS'))
+        expanded = expand(lvs_netlist, 'VSS')
         circuit = expanded.circuit_by_name('chip')
-        # NOTE: the capacitance of B to the substrate is shorted, as B is the substrate net
-        self.assertEqual({frozenset(('D', 'B')): 1.0}, capacitances(expanded))
-        self.assertIsNone(circuit.net_by_name('VSUBS'))
-        self.assertEqual(['B', 'D'], [p.name() for p in circuit.each_pin()])
+        self.assertEqual({frozenset(('D', 'VSS')): 1.0, frozenset(('B', 'VSS')): 2.0},
+                         capacitances(expanded))
+        self.assertEqual(['B', 'D', 'VSS'], [p.name() for p in circuit.each_pin()])
+        self.assertEqual(1, len([n for n in circuit.each_net() if n.name == 'VSS']))
 
     def test_substrate_without_net_is_a_port(self):
         # e.g. a metal test pattern, without taps or transistors
-        expanded = RCX25NetlistExpander.expand(netlist(), 'chip', Results(self.SUMMARY), blackbox_devices=True,
-                                               device_models=DeviceModels(device_models_pb2.DeviceModelsInfo()),
-                                               substrate_net_name='sky130_gnd')
+        expanded = expand(netlist(), 'sky130_gnd')
         circuit = expanded.circuit_by_name('chip')
         self.assertEqual({frozenset(('D', 'sky130_gnd')): 1.0, frozenset(('B', 'sky130_gnd')): 2.0},
                          capacitances(expanded))
@@ -94,12 +105,19 @@ class Test(unittest.TestCase):
         # e.g. IHP's global net sub!, which the LVS creates without shapes in a metal test pattern
         lvs_netlist = netlist()
         lvs_netlist.circuit_by_name('chip').create_net('sub!')
-        expanded = RCX25NetlistExpander.expand(lvs_netlist, 'chip', Results(self.SUMMARY), blackbox_devices=True,
-                                               device_models=DeviceModels(device_models_pb2.DeviceModelsInfo()),
-                                               substrate_net_name='sub!')
+        expanded = expand(lvs_netlist, 'sub!')
         circuit = expanded.circuit_by_name('chip')
         self.assertEqual({frozenset(('D', 'sub!')): 1.0, frozenset(('B', 'sub!')): 2.0},
                          capacitances(expanded))
         self.assertEqual(['B', 'D', 'sub!'], [p.name() for p in circuit.each_pin()])
         self.assertEqual('sub!', circuit.net_for_pin(circuit.pin_by_name('sub!').id()).name)
         self.assertEqual(1, len([n for n in circuit.each_net() if n.name == 'sub!']))
+
+    def test_substrate_without_capacitances_is_no_port(self):
+        # e.g. what an exclusion marker leaves out of the capacitances to the substrate
+        expanded = expand(netlist(), 'sub!', ExtractionSummary(capacitances={NetCoupleKey('B', 'D'): 1.0},
+                                                               resistances={}))
+        circuit = expanded.circuit_by_name('chip')
+        self.assertEqual({frozenset(('B', 'D')): 1.0}, capacitances(expanded))
+        self.assertEqual(['B', 'D'], [p.name() for p in circuit.each_pin()])
+        self.assertIsNone(circuit.net_by_name('sub!'))

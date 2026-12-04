@@ -146,7 +146,7 @@ from .rcx25.netlist_checks import (
     undriven_nets,
     undriven_nets_warning,
 )
-from .rcx25.netlist_expander import SUBSTRATE, RCX25NetlistExpander
+from .rcx25.netlist_expander import RCX25NetlistExpander
 from .rcx25.pex_mode import PEXMode
 from .rcx25.coupling import CouplingPolicy, CouplingPolicyError, apply_coupling_policy
 from .rcx25.r.r_extractor import RExtractionTechError
@@ -1707,15 +1707,14 @@ class KpexCLI:
         ) if summary is not None else {}
         if summary is not None and args.coupling_policy != CouplingPolicy.COUPLED:
             summary = apply_coupling_policy(summary, args.coupling_policy,
-                                            reference_net_name=tech_info.internal_substrate_layer_name,
-                                            substrate_net_name=pex_context.substrate_net_name,
+                                            reference_net_name=pex_context.substrate_net_name,
                                             floating_net_names=capacitance_by_undriven_net)
             if capacitance_by_undriven_net:
                 warning(f'Eliminated {len(capacitance_by_undriven_net)} floating capacitance nets before grounding: '
                         f'{first_names(sorted(capacitance_by_undriven_net))}. '
                         'Check that these nets intentionally have no port or retained device terminal')
             info(f'Capacitance output policy: {args.coupling_policy}, '
-                 f'reference: {pex_context.substrate_net_name or tech_info.internal_substrate_layer_name}')
+                 f'reference: {pex_context.substrate_net_name}')
             warning('Grounded capacitance output removes inter-net transfer admittance after exact '
                     'floating-capacitance elimination. It preserves diagonal capacitance at retained nodes, '
                     'not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance '
@@ -1779,7 +1778,6 @@ class KpexCLI:
                 summary=summary,
                 blackbox_devices=args.blackbox_devices,
                 device_models=tech_info.device_models,
-                substrate_net_name=pex_context.substrate_net_name,
                 removed_device_ids=removed_device_ids
             )
             if args.schematic_path:
@@ -1874,7 +1872,7 @@ class KpexCLI:
                         summary=summary,
                         node_locations=NodeLocations.from_extraction_results(extraction_results, pex_context.dbu),
                         device_models=tech_info.device_models,
-                        ground_net_name=pex_context.substrate_net_name or SUBSTRATE,
+                        ground_net_name=pex_context.substrate_net_name,
                         program='KPEX',
                         program_version=__version__
                     )

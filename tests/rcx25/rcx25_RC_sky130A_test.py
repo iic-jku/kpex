@@ -53,10 +53,10 @@ def test_wire_voltage_divider_li1():
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'r_wire_voltage_divider_li1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;A;VSUBS;0.195;
-C2;A,B,C;VSUBS;0.401;
-C3;B;VSUBS;0.201;
-C4;C;VSUBS;0.049;
+C1;A;sky130_gnd;0.195;
+C2;A,B,C;sky130_gnd;0.401;
+C3;B;sky130_gnd;0.201;
+C4;C;sky130_gnd;0.049;
 R1;A;A,B,C;;426.667
 R2;A,B,C;B;;413.867
 R3;A,B,C;C;;72.533"""

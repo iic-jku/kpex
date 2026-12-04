@@ -291,10 +291,13 @@ class CapacitanceDistributor:
     def from_networks(cls,
                       networks: Iterable[Tuple[r_network_pb2.RNetwork, Dict[int, NetName]]],
                       substrate_layer_name: Optional[LayerName] = None,
+                      substrate_net_name: Optional[NetName] = None,
                       substrate_well_layer_names: Collection[LayerName] = ()) -> CapacitanceDistributor:
         """
         :param networks: each resistor network, with the netlist node names by node ID
         :param substrate_layer_name: the layer of the substrate, which has no nodes of its own
+        :param substrate_net_name: the net of the rest of the substrate, outside its wells, which is ideal,
+                                   so that its capacitances go to the node of the net, also those of a well on it
         :param substrate_well_layer_names: the wells the substrate is split into, whose nodes are the ones
                                            of the substrate (see sites)
         """
@@ -307,7 +310,8 @@ class CapacitanceDistributor:
                 if site is None:
                     continue
                 sites_by_net_and_layer[(network.net_name, node.layer_name)].append(site)
-                if substrate_layer_name is not None and node.layer_name in substrate_well_layer_names:
+                if substrate_layer_name is not None and node.layer_name in substrate_well_layer_names \
+                        and network.net_name != substrate_net_name:
                     sites_by_net_and_layer[(network.net_name, substrate_layer_name)].append(site)
                 sites_by_net[network.net_name].append(site)
                 # NOTE: the capacitances of a piece of a net go to its own nodes, not to a nearer one of another piece

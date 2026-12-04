@@ -126,7 +126,6 @@ class Test(unittest.TestCase):
     def check(rc: RCNetlist,
               capacitances: Dict[Tuple[str, str], float],
               device_terminal_nodes: Optional[Dict[str, str]] = None,
-              substrate_net_name: Optional[str] = None,
               blackbox_devices: bool = False) -> List[str]:
         """
         :param device_terminal_nodes: the node of the port of each terminal of M1 (e.g. D),
@@ -148,8 +147,7 @@ class Test(unittest.TestCase):
         device_models.device_model_mappings.add(lvs_device_class_name='mim',
                                                 kind=device_models_pb2.DeviceModelMapping.KIND_METAL_CAPACITOR)
         return check_rc_netlist(lvs_netlist=rc.lvs, rc_netlist=rc.netlist, top_cell_name='chip', summary=summary,
-                                blackbox_devices=blackbox_devices, device_models=DeviceModels(device_models),
-                                substrate_net_name=substrate_net_name)
+                                blackbox_devices=blackbox_devices, device_models=DeviceModels(device_models))
 
     def rc_netlist(self, mim_cap: bool = False, wire: bool = False) -> RCNetlist:
         lvs = lvs_netlist(mim_cap, wire)
@@ -257,12 +255,6 @@ class Test(unittest.TestCase):
         rc.circuit.create_net('d')
         self.assertEqual(['nets have the same name: D, d'], self.check(rc, {}))
 
-    def test_capacitances_to_the_substrate_are_on_its_net(self):
-        # the summary has them on VSUBS, the netlist on the substrate net B, but the one of B itself, shorted
-        rc = self.rc_netlist()
-        rc.add_capacitor('D', 'B', 1.0)
-        self.assertEqual([], self.check(rc, {('D', 'VSUBS'): 1.0, ('B', 'VSUBS'): 2.0}, substrate_net_name='B'))
-
 
 UNDRIVEN = "Nothing drives these nets, as they have no device terminal and no port " \
            "(e.g. a rail under a wrong net name, or fill)"
@@ -282,10 +274,10 @@ class UndrivenNetsTest(unittest.TestCase):
             circuit.create_net(name)
         c1 = circuit.device_by_name('C1')
         c1.connect_terminal('B', circuit.create_net('CUT'))
-        summary = ExtractionSummary(capacitances={NetCoupleKey('F', 'VSUBS'): 2.0, NetCoupleKey('F', 'G'): 0.5,
-                                                  NetCoupleKey('N', 'VSUBS'): 0.25, NetCoupleKey('N.$1.met1', 'G'): 0.5,
+        summary = ExtractionSummary(capacitances={NetCoupleKey('F', 'sub!'): 2.0, NetCoupleKey('F', 'G'): 0.5,
+                                                  NetCoupleKey('N', 'sub!'): 0.25, NetCoupleKey('N.$1.met1', 'G'): 0.5,
                                                   NetCoupleKey('N', 'N.$1.met1'): 1.0,
-                                                  NetCoupleKey('CUT', 'VSUBS'): 1.0, NetCoupleKey('X', 'VSUBS'): 1.0,
+                                                  NetCoupleKey('CUT', 'sub!'): 1.0, NetCoupleKey('X', 'sub!'): 1.0,
                                                   NetCoupleKey('G', 'sub!'): 1.0},
                                     resistances={},
                                     exclusion_ports={'X': ['X__m0_1']},

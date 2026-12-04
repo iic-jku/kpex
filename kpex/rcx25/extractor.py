@@ -339,7 +339,8 @@ class RCX25Extractor:
     def substrate_region(self) -> kdb.Region:
         """
         The substrate below the layout (and its halo), the bottom plate of the capacitances to the substrate,
-        split into its wells, of the nets of the wells (e.g. VDD), and the rest, of the substrate (VSUBS)
+        split into its wells, of the nets of the wells (e.g. VDD), and the rest, of the substrate net
+        (e.g. VSS or sky130_gnd, see KLayoutExtractionContext.substrate_net_name)
 
         NOTE: with --blackbox, its shapes are plates of the capacitor devices with a terminal on the substrate
               (e.g. a VPP cap), see DeviceCapacitorPlates
@@ -376,7 +377,7 @@ class RCX25Extractor:
                 rest -= well_region
                 insert(well_region, well.property('net'))
 
-        insert(rest, self.tech_info.internal_substrate_layer_name)
+        insert(rest, self.pex_context.substrate_net_name)
         return substrate_region
 
     def extract(self) -> ExtractionResults:
@@ -392,6 +393,7 @@ class RCX25Extractor:
             cell_name=cell_name,
             keep_capacitance_geometry=self.pex_mode == PEXMode.RC,
             substrate_layer_name=self.tech_info.internal_substrate_layer_name,
+            substrate_net_name=self.pex_context.substrate_net_name,
             substrate_well_layer_names=self.tech_info.substrate_well_layer_names,
             exclusions=self.exclusions
         )
@@ -589,8 +591,6 @@ class RCX25Extractor:
             device_capacitor_plates = DeviceCapacitorPlates.from_circuit(
                 circuit=self.pex_context.top_circuit,
                 device_class_names=self.tech_info.device_models.metal_capacitor_class_names,
-                substrate_net_name=self.pex_context.substrate_net_name,
-                substrate_shapes_net_name=self.tech_info.internal_substrate_layer_name,
                 checks=self.device_capacitance_checks
             ) if self.pex_context.blackbox_devices else DeviceCapacitorPlates()
 

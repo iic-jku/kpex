@@ -462,18 +462,20 @@ class SidewallAndFringeExtractor:
             inside_net_name = edge.property('net')
 
             # NOTE: each polygon in outside_polygons
-            #          - could have a different net (e.g. the wells of the substrate and the rest, VSUBS)
+            #          - could have a different net (e.g. the wells of the substrate and the rest, the substrate net)
             #          - could be segmented by a shield into multiple polygons
             #            each with different near/far regions
 
             # NOTE: the model of a device has the capacitance between its plates, so they are like one net,
             #       with the fringe from the edge of a plate to the other plate beyond it
-            # NOTE: and the parts of a net that are apart in the netlist are like nets of their own
+            # NOTE: and the parts of a net that are apart in the netlist are like nets of their own,
+            #       and so is the rest of the substrate on the substrate net (see has_capacitances_within_net)
             candidates: List[Tuple[NetName, kdb.PolygonWithProperties]] = []
             checks = self.device_capacitor_plates.checks
             for polygon in outside_polygons:
                 outside_net = polygon.property('net')
-                if inside_net_name == outside_net and not self.results.has_net_pieces(inside_net_name):
+                if inside_net_name == outside_net and \
+                        not self.results.has_capacitances_within_net(inside_net_name, outside_layer_name):
                     continue
                 if self.device_capacitor_plates.is_plate_edge_of_a_device(edge, inside_net_name, outside_net) and \
                         (checks is None or not checks.indexes_for(edge, inside_net_name, polygon, outside_net)):
