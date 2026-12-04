@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_bb6af165f63cc0ba_polygon_utils_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-04 20:03 +0000
+            created at 2026-12-04 21:39 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -188,7 +188,7 @@
     <p class="pln"><span class="n"><a id="t106" href="#t106">106</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t107" href="#t107">107</a></span><span class="t">            <span class="nam">bottom_region</span> <span class="op">=</span> <span class="nam">kdb</span><span class="op">.</span><span class="nam">Region</span><span class="op">(</span><span class="nam">polygon</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t108" href="#t108">108</a></span><span class="t">            <span class="nam">bot_layer_name</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">layer_names</span><span class="op">[</span><span class="nam">self</span><span class="op">.</span><span class="nam">inside_layer_index</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">            <span class="nam">net_bot</span> <span class="op">=</span> <span class="nam">polygon</span><span class="op">.</span><span class="nam">property</span><span class="op">(</span><span class="str">&#x27;net&#x27;</span><span class="op">)</span>  <span class="com"># NOTE: the substrate&#x27;s is the one of its well or VSUBS</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">            <span class="nam">net_bot</span> <span class="op">=</span> <span class="nam">polygon</span><span class="op">.</span><span class="nam">property</span><span class="op">(</span><span class="str">&#x27;net&#x27;</span><span class="op">)</span>  <span class="com"># NOTE: the substrate&#x27;s is the one of its well or the substrate net</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">            <span class="com"># NOTE: each polygon above shields the bottom polygon from the polygons above after it</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">            <span class="com">#       (e.g. on the layers above) where they overlap, whatever its net, as a conductor shields</span>&nbsp;</span><span class="r"></span></p>
@@ -215,8 +215,8 @@
     <p class="run"><span class="n"><a id="t133" href="#t133">133</a></span><span class="t">                    <span class="nam">shields_before</span> <span class="op">=</span> <span class="nam">shield_count</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t134" href="#t134">134</a></span><span class="t">                    <span class="nam">shield_count</span> <span class="op">+=</span> <span class="num">1</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t135" href="#t135">135</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t136" href="#t136">136</a></span><span class="t">                    <span class="com"># NOTE: but for the parts of a net that are apart in the netlist</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">                    <span class="key">if</span> <span class="nam">net_top</span> <span class="op">==</span> <span class="nam">net_bot</span> <span class="key">and</span> <span class="key">not</span> <span class="nam">self</span><span class="op">.</span><span class="nam">results</span><span class="op">.</span><span class="nam">has_net_pieces</span><span class="op">(</span><span class="nam">net_top</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t136" href="#t136">136</a></span><span class="t">                    <span class="com"># NOTE: but for those that count (e.g. of the parts of a net that are apart in the netlist)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">                    <span class="key">if</span> <span class="nam">net_top</span> <span class="op">==</span> <span class="nam">net_bot</span> <span class="key">and</span> <span class="key">not</span> <span class="nam">self</span><span class="op">.</span><span class="nam">results</span><span class="op">.</span><span class="nam">has_capacitances_within_net</span><span class="op">(</span><span class="nam">net_top</span><span class="op">,</span> <span class="nam">bot_layer_name</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t138" href="#t138">138</a></span><span class="t">                        <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t139" href="#t139">139</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t140" href="#t140">140</a></span><span class="t">                    <span class="nam">top_layer_name</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">layer_names</span><span class="op">[</span><span class="nam">other_layer_index</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
@@ -280,7 +280,7 @@
             <a class="nav" href="z_bb6af165f63cc0ba_polygon_utils_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-04 20:03 +0000
+            created at 2026-12-04 21:39 +0000
         </p>
     </div>
 </footer>

@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:netlist_cli.py:286 'D:\a\kpex\kpex\.venv\Lib\site-packages\pytest\__main__.py' -m 'not slow and not smoke' --alluredir build/allure-results --color no
+ERROR    __kpex__:annotate_subcommand.py:103 Can't read the schematic C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_unreadable_or_mismatching1\tb.spice: line 2: continuation line without a line to continue
