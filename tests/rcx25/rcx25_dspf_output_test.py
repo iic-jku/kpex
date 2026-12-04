@@ -312,11 +312,16 @@ def test_ngspice_simulates_the_dspf_of_an_nmos_as_the_spice_netlist_ihp_sg13g2()
     # NOTE: the diode-connected NMOS between VDD and VSS, with the parasitic resistances and capacitances,
     #       the DSPF netlist with the instance pins tied to their nodes
     extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
-    _, dspf_path, spice_path = assert_dspf_is_consistent(extraction, 'nmos_diode2', 'nmos_diode2.gds.gz')
+    dspf, dspf_path, spice_path = assert_dspf_is_consistent(extraction, 'nmos_diode2', 'nmos_diode2.gds.gz')
     run_dir = os.path.join(os.path.dirname(dspf_path), 'simulation')
     os.makedirs(run_dir, exist_ok=True)
     models = IHP_SG13G2.simulator_models_dir('ngspice')
     write_spiceinit(run_dir, models)
+
+    # NOTE: by the names of the ports, which both netlists have in the same order (sub! VDD VSS),
+    #       the bulk on VSS, as by position it would be on VDD, forward-biasing its junctions
+    node_by_port = {'VDD': 'vdd', 'VSS': '0', 'sub!': '0'}
+    subcircuit_nodes = ' '.join(node_by_port[port] for port in dspf.ports)
 
     results = {}
     for name, path in (('dspf', dspf_path), ('spice', spice_path)):
@@ -325,7 +330,7 @@ def test_ngspice_simulates_the_dspf_of_an_nmos_as_the_spice_netlist_ihp_sg13g2()
 .lib {models}/models/cornerMOSlv.lib mos_tt
 .include {path}
 Vdd vdd 0 dc 1.2 ac 1
-X1 vdd 0 0 nmos_diode2
+X1 {subcircuit_nodes} nmos_diode2
 .control
 set wr_singlescale
 set wr_vecnames
