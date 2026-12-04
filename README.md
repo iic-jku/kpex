@@ -265,7 +265,7 @@ the converter's supported input.
 `kpex --2.5D --mode RC --netlist-format dspf` also writes the extracted netlist in the
 Detailed Standard Parasitic Format (DSPF) 1.5, into the run directory and to `--out-netlist`.
 A simulator can include it as a SPICE subcircuit, or back-annotate the parasitics of each net onto the
-schematic netlist, by the names of the instances and their pins. It has the resistors and capacitors
+schematic netlist (see [DSPF back-annotation](#dspf-back-annotation)). It has the resistors and capacitors
 of the SPICE netlist, grouped by net:
 
 - `*|GROUND_NET`: the substrate net, which the capacitances to the substrate are on
@@ -294,6 +294,35 @@ that starts with neither a letter, a digit nor `_` (e.g. `\$1`).
 The nodes of the nets are those of their resistor networks, so the DSPF netlist needs `--mode R` or `RC`.
 It is not reduced (`--reduce none`) and needs the device model mappings of all devices
 (`--unmapped-devices error`).
+
+## DSPF back-annotation
+
+`netlist annotate` adds the parasitics of a DSPF netlist to its subcircuit in a schematic netlist,
+e.g. a testbench, which keeps its node and device names, and so its `.meas` statements and saved signals:
+
+```bash
+netlist annotate tb.spice --dspf inv.dspf --out-netlist tb_annotated.spice
+```
+
+The output is a SPICE netlist for ngspice and Xyce, which `netlist convert --to vacask` converts.
+Every instance of the subcircuit has the parasitics.
+
+The DSPF netlist needs the names of the schematic: its subcircuit, nets and instances, regardless of case,
+e.g. of `kpex extract --schematic … --netlist-format dspf`. Names that don't match are an error that lists them,
+as are instances whose terminals are on other nets than in the schematic.
+
+- Each net of the DSPF netlist becomes its resistor network, with its capacitors
+- Each instance is reconnected to its pins, in the order of its line in the instance section
+- Pins of terminals that LVS matches either way are exchanged where the schematic's nets need it:
+  `D` and `S` of a MOS, `A` and `B` of a resistor, capacitor or inductor
+- The schematic's node of a net is its node named after the net (e.g. a port), else its first
+  internal node (`*|S`), else its first instance pin (`*|I`)
+- A ground net the schematic has no node of is ground (`0`), e.g. a substrate port without label
+- The other nodes keep their names of the DSPF netlist, e.g. `N0:D`
+- The elements of the subcircuit that the DSPF netlist has no instance of stay on their nodes,
+  e.g. a voltage source that measures a current
+
+The devices keep the parameters of the schematic, without those of the layout (e.g. `AS`, `AD`, `PS`, `PD`).
 
 ## Acknowledgements
 

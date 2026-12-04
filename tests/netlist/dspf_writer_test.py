@@ -29,13 +29,6 @@ import allure
 
 from kpex.netlist.dspf_writer import (
     MAX_LINE_LENGTH,
-    DSPFElement,
-    DSPFInstancePin,
-    DSPFLocation,
-    DSPFNet,
-    DSPFNetlist,
-    DSPFPin,
-    DSPFSubnode,
     dspf_lines,
     dspf_name,
     dspf_number,
@@ -43,41 +36,8 @@ from kpex.netlist.dspf_writer import (
     spice_lines,
     write_dspf,
 )
-from tests.common.dspf import assert_dspf_structure, read_dspf
-
-
-def inverter() -> DSPFNetlist:
-    """
-    An inverter whose input A has a resistor and a capacitor to the output Y
-    """
-    tie = 1e-3
-    return DSPFNetlist(
-        design='inv',
-        program='KPEX',
-        program_version='1.2.3',
-        subcircuit_name='inv',
-        ports=['A', 'Y', 'VSS'],
-        ground_nets=['VSS'],
-        nets=[
-            DSPFNet(name='A', total_capacitance=1.5e-15,
-                    pins=[DSPFPin('A', DSPFLocation(0.5, -1.25))],
-                    instance_pins=[DSPFInstancePin('M1', 'G', DSPFLocation(1.0, 2.0))],
-                    subnodes=[DSPFSubnode('A:1')],
-                    capacitors=[DSPFElement('Cext_1', 'A:1', 'VSS', 1e-15),
-                                DSPFElement('Cext_2', 'A:1', 'Y', 5e-16)],
-                    resistors=[DSPFElement('Rext_1', 'A', 'A:1', 12.5),
-                               DSPFElement('Rext_2', 'A:1', 'M1:G', 3.0)]),
-            DSPFNet(name='VSS', total_capacitance=1e-15,
-                    pins=[DSPFPin('VSS')],
-                    instance_pins=[DSPFInstancePin('M1', 'S'), DSPFInstancePin('M1', 'B')],
-                    resistors=[DSPFElement('Rtie_1', 'VSS', 'M1:S', tie),
-                               DSPFElement('Rtie_2', 'VSS', 'M1:B', tie)]),
-            DSPFNet(name='Y', total_capacitance=5e-16,
-                    pins=[DSPFPin('Y')],
-                    instance_pins=[DSPFInstancePin('M1', 'D')],
-                    resistors=[DSPFElement('Rtie_3', 'Y', 'M1:D', tie)]),
-        ],
-        instance_lines=['XM1 M1:D M1:G M1:S M1:B nmos w=1e-06 l=1.3e-07'])
+from kpex.netlist.dspf_reader import unescaped_name
+from tests.common.dspf import assert_dspf_structure, inverter_netlist, read_dspf
 
 
 @allure.parent_suite("Unit Tests")
@@ -125,7 +85,7 @@ XM1 M1:D M1:G M1:S M1:B nmos w=1e-06 l=1.3e-07
 """
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = os.path.join(tmp_dir, 'inv.dspf')
-            write_dspf(inverter(), path)
+            write_dspf(inverter_netlist(), path)
             with open(path, encoding='utf-8') as f:
                 text = f.read()
         self.assertEqual(expected, text)
@@ -157,6 +117,7 @@ XM1 M1:D M1:G M1:S M1:B nmos w=1e-06 l=1.3e-07
         for name, expected in cases.items():
             with self.subTest(name=name):
                 self.assertEqual(expected, dspf_name(name))
+                self.assertEqual(name, unescaped_name(expected))  # NOTE: as netlist annotate matches names
 
     def test_bus_bits(self):
         # NOTE: the brackets of a bus bit are the bus-bit delimiters, other brackets are characters of the name
@@ -174,6 +135,7 @@ XM1 M1:D M1:G M1:S M1:B nmos w=1e-06 l=1.3e-07
         for name, expected in cases.items():
             with self.subTest(name=name):
                 self.assertEqual(expected, dspf_name(name))
+                self.assertEqual(name, unescaped_name(expected))  # NOTE: as netlist annotate matches names
 
     def test_numbers(self):
         # NOTE: exponential, as a *| statement reads 1.5F as femtofarads, with 12 significant digits,
@@ -212,7 +174,7 @@ XM1 M1:D M1:G M1:S M1:B nmos w=1e-06 l=1.3e-07
 
     def test_wrapped_instance_line(self):
         # NOTE: an instance line, written as rendered, is wrapped like the other SPICE lines
-        netlist = inverter()
+        netlist = inverter_netlist()
         parameters = ' '.join(f"p{i}=1" for i in range(60))
         netlist.instance_lines = [f"XM1 M1:D M1:G M1:S M1:B nmos {parameters}"]
         lines = dspf_lines(netlist)

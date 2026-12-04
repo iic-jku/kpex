@@ -34,6 +34,15 @@ import math
 import re
 from typing import *
 
+from kpex.netlist.dspf_writer import (
+    DSPFElement,
+    DSPFInstancePin,
+    DSPFLocation,
+    DSPFNet,
+    DSPFNetlist,
+    DSPFPin,
+    DSPFSubnode,
+)
 from kpex.netlist.spice_netlist import SpiceElement, SpiceSubcircuit
 from kpex.netlist.spice_reader import SpiceReader
 
@@ -98,6 +107,105 @@ class DSPFFile:
         :return: the netlist without the *| statements and their continuation lines, as SPICE reads it
         """
         return '\n'.join(line for line in self.physical_lines if not line.startswith(('*|', '*+'))) + '\n'
+
+
+def inverter_netlist() -> DSPFNetlist:
+    """
+    An inverter whose input A has a resistor and a capacitor to the output Y
+    """
+    tie = 1e-3
+    return DSPFNetlist(
+        design='inv',
+        program='KPEX',
+        program_version='1.2.3',
+        subcircuit_name='inv',
+        ports=['A', 'Y', 'VSS'],
+        ground_nets=['VSS'],
+        nets=[
+            DSPFNet(name='A', total_capacitance=1.5e-15,
+                    pins=[DSPFPin('A', DSPFLocation(0.5, -1.25))],
+                    instance_pins=[DSPFInstancePin('M1:G', 'M1', 'G', DSPFLocation(1.0, 2.0))],
+                    subnodes=[DSPFSubnode('A:1')],
+                    capacitors=[DSPFElement('Cext_1', 'A:1', 'VSS', 1e-15),
+                                DSPFElement('Cext_2', 'A:1', 'Y', 5e-16)],
+                    resistors=[DSPFElement('Rext_1', 'A', 'A:1', 12.5),
+                               DSPFElement('Rext_2', 'A:1', 'M1:G', 3.0)]),
+            DSPFNet(name='VSS', total_capacitance=1e-15,
+                    pins=[DSPFPin('VSS')],
+                    instance_pins=[DSPFInstancePin('M1:S', 'M1', 'S'), DSPFInstancePin('M1:B', 'M1', 'B')],
+                    resistors=[DSPFElement('Rtie_1', 'VSS', 'M1:S', tie),
+                               DSPFElement('Rtie_2', 'VSS', 'M1:B', tie)]),
+            DSPFNet(name='Y', total_capacitance=5e-16,
+                    pins=[DSPFPin('Y')],
+                    instance_pins=[DSPFInstancePin('M1:D', 'M1', 'D')],
+                    resistors=[DSPFElement('Rtie_3', 'Y', 'M1:D', tie)]),
+        ],
+        instance_lines=['XM1 M1:D M1:G M1:S M1:B nmos w=1e-06 l=1.3e-07'])
+
+
+# NOTE: a testbench of two NMOS in series between Y and VSS, A and B their gates, mid between them,
+#       with the subcircuit other, which has an element of the same name
+STACK_SCHEMATIC = """\
+* testbench
+.param w=1u
+.subckt stack A B Y VSS
+XN1 Y A mid VSS nmos w=w ad=1p as=2p
+XN2 mid B VSS VSS nmos w=w
+Vprobe Y Yp 0
+.ends
+.subckt other A
+XN1 A A A A nmos
+.ends
+X1 a b y 0 stack
+.end
+"""
+
+# NOTE: the DSPF netlist of the layout of stack, where LVS exchanged the drain and the source of N1
+#       (its D is on mid, its S on Y), and the bulk pins are tied to VSS, as KPEX writes them
+STACK_DSPF = """\
+*|DSPF 1.5
+*|DESIGN "stack"
+.SUBCKT stack A B Y VSS
+*|GROUND_NET VSS
+
+*|NET A 1e-15
+*|P (A X 0)
+*|I (N1:G N1 G X 0)
+C1 A VSS 1e-15
+R1 A N1:G 10
+
+*|NET B 0
+*|P (B X 0)
+*|I (N2:G N2 G X 0)
+R2 B N2:G 20
+
+*|NET mid 2e-15
+*|I (N1:D N1 D X 0)
+*|I (N2:D N2 D X 0)
+*|S (mid:1)
+C2 mid:1 VSS 2e-15
+R3 mid:1 N1:D 1
+R4 mid:1 N2:D 2
+
+*|NET VSS 3e-15
+*|P (VSS X 0)
+*|I (N2:S N2 S X 0)
+*|I (N2:B N2 B X 0)
+*|I (N1:B N1 B X 0)
+R5 VSS N2:S 3
+Rtie_1 VSS N2:B 1e-3
+Rtie_2 VSS N1:B 1e-3
+
+*|NET Y 1e-15
+*|P (Y X 0)
+*|I (N1:S N1 S X 0)
+R6 Y N1:S 4
+
+* Instance Section
+XN1 N1:D N1:G N1:S N1:B nmos w=1e-06
+XN2 N2:D N2:G N2:S N2:B nmos w=1e-06
+.ENDS
+"""
 
 
 def logical_lines(text: str) -> List[str]:

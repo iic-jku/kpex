@@ -29,10 +29,12 @@ import allure
 import numpy as np
 import pytest
 
+from kpex.netlist.netlist_cli import NetlistCLI
 from kpex.netlist.netlist_format import NetlistFormat
 from kpex.netlist.spice_reader import SpiceReader
 from kpex.rcx25.exclusion import ExclusionMarkerMode
 from kpex.rcx25.pex_mode import PEXMode
+from tests.common.cli_runner import run_cli
 from tests.common.dspf import DSPFFile, assert_dspf_is_the_spice_netlist, assert_dspf_structure, read_dspf
 from tests.common.ngspice import (
     ngspice_port_admittance,
@@ -41,6 +43,7 @@ from tests.common.ngspice import (
     run_ngspice,
     write_spiceinit,
 )
+from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 
@@ -50,6 +53,8 @@ tags = ("PEX", "2.5D", "DSPF")
 
 IHP_SG13G2 = PDKTestConfig(PDKName.IHP_SG13G2)
 SKY130A = PDKTestConfig(PDKName.SKY130A)
+
+A21O_SCHEMATIC_PATH = IHP_SG13G2.gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.spice')
 
 
 def dspf_and_spice_netlists(extraction: RCX25Extraction,
@@ -117,9 +122,8 @@ def test_dspf_of_standard_cell_with_schematic_names_ihp_sg13g2():
     # NOTE: the nets without a label (net1 to net3, not $4, $7 and $9) and the devices have the names
     #       of the schematic (#243, #704), which a back-annotation matches the nets and instances by
     extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
-    schematic_path = IHP_SG13G2.gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz').replace('.gds.gz', '.spice')
     dspf, _, spice_path = assert_dspf_is_consistent(extraction, 'sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz',
-                                                    extra_args=['--schematic', schematic_path])
+                                                    extra_args=['--schematic', A21O_SCHEMATIC_PATH])
     assert set(dspf.nets) == {'A1', 'A2', 'B1', 'VDD', 'VSS', 'X', 'net1', 'net2', 'net3'}
     assert sorted(line[0] for line in dspf.instances) == [f"X{name}" for name in
                                                           ('N0', 'N1', 'N2', 'N3', 'P0', 'P1', 'P2', 'P3')]
@@ -129,6 +133,118 @@ def test_dspf_of_standard_cell_with_schematic_names_ihp_sg13g2():
     nodes = {node for element in spice.subcircuits[0].elements for node in element.nodes}
     assert not [node for node in nodes if node.startswith('$')], nodes
     assert any(node.startswith('net1.') for node in nodes), nodes
+
+
+def annotated_standard_cell_schematic(out_dir: str) -> Tuple[DSPFFile, str, str]:
+    """
+    Extracts the DSPF netlist of sg13g2_a21o_1 with the names of its schematic, and annotates the schematic with it
+
+    :return: the DSPF netlist, read, its path and the path of the annotated schematic
+    """
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+    dspf, dspf_path, _ = assert_dspf_is_consistent(extraction, 'sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz',
+                                                   extra_args=['--schematic', A21O_SCHEMATIC_PATH, '--out-dir', out_dir])
+    annotated_path = os.path.join(out_dir, 'sg13g2_a21o_1_annotated.spice')
+    code, output = run_cli(NetlistCLI().main, ['netlist', 'annotate', A21O_SCHEMATIC_PATH, '--dspf', dspf_path,
+                                               '--out-netlist', annotated_path])
+    assert code == 0, output
+    return dspf, dspf_path, annotated_path
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_annotated_schematic_of_standard_cell_ihp_sg13g2(tmp_path):
+    # NOTE: each device of the schematic, with its parameters, is on the pins of its instance on its nets,
+    #       also where LVS exchanged its drain and source (#702), and the parasitics are those of the DSPF netlist,
+    #       between its nodes, but the ones named after the schematic's nets
+    dspf, _, annotated_path = annotated_standard_cell_schematic(str(tmp_path))
+    schematic = SpiceReader().read(A21O_SCHEMATIC_PATH).subcircuits[0]
+    annotated = SpiceReader().read(annotated_path).subcircuits[0]
+    assert annotated.ports == schematic.ports
+
+    devices = {e.name: e for e in annotated.elements if e.kind == 'X'}
+    assert sorted(devices) == sorted(e.name for e in schematic.elements)
+    for element in schematic.elements:
+        device = devices[element.name]
+        assert (device.model, device.parameters) == (element.model, element.parameters)
+        for net, node in zip(element.nodes, device.nodes, strict=True):
+            assert node in {p.node for p in dspf.nets[net].instance_pins if p.instance == element.name[1:]}, \
+                (element.name, net, node)
+    assert sorted(node for d in devices.values() for node in d.nodes) == \
+           sorted(p.node for net in dspf.nets.values() for p in net.instance_pins)
+    assert any(device.nodes[0].endswith(':S') for device in devices.values()), 'no drain on an S pin'
+
+    node_map: Dict[str, str] = {}  # NOTE: DSPF node → node of the annotated schematic
+    dspf_elements = {e.name: e for e in (*dspf.capacitors, *dspf.resistors)}
+    parasitics = [e for e in annotated.elements if e.kind in ('C', 'R')]
+    assert sorted(e.name for e in parasitics) == sorted(dspf_elements)
+    for element in parasitics:
+        other = dspf_elements[element.name]
+        assert element.value == approx(other.value)
+        for dspf_node, node in zip((other.node_a, other.node_b), element.nodes):
+            assert node_map.setdefault(dspf_node, node) == node, dspf_node
+    assert len(set(node_map.values())) == len(node_map), 'the nodes map one to one'
+    assert {dspf_node: node for dspf_node, node in node_map.items() if dspf_node != node} == \
+           {f"{net}:1": net for net in ('net1', 'net2', 'net3')}
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.slow
+@requires_ngspice
+@IHP_SG13G2.requires_simulator_models('ngspice')
+def test_ngspice_simulates_the_annotated_schematic_as_the_dspf_netlist_ihp_sg13g2(tmp_path):
+    # NOTE: the reference is the DSPF netlist, as SPICE, with the parameters of the schematic for its instances,
+    #       which are the same for the drain and the source (AD and AS, PD and PS), so that it is the same circuit,
+    #       also where LVS exchanged them. A2 at half the supply, so that the AND conducts and amplifies.
+    dspf, dspf_path, annotated_path = annotated_standard_cell_schematic(str(tmp_path))
+    parameters = {e.name: e.parameters for e in SpiceReader().read(A21O_SCHEMATIC_PATH).subcircuits[0].elements}
+    assert all(p['ad'] == p['as'] and p['pd'] == p['ps'] for p in parameters.values()), parameters
+    with open(A21O_SCHEMATIC_PATH, encoding='utf-8') as f:
+        schematic_lines = {tokens[0]: tokens for tokens in (line.split() for line in f) if tokens and tokens[0][0] == 'X'}
+    reference = dspf.without_statements()
+    for tokens in dspf.instances:
+        assert ' '.join(tokens) in reference, tokens  # NOTE: the instance lines are short enough for one line
+        reference = reference.replace(' '.join(tokens), ' '.join([*tokens[:6], *schematic_lines[tokens[0]][6:]]))
+    reference_path = str(tmp_path / 'reference.spice')
+    with open(reference_path, 'w', encoding='utf-8') as f:
+        f.write(reference)
+
+    models = IHP_SG13G2.simulator_models_dir('ngspice')
+    write_spiceinit(str(tmp_path), models)
+    results = {}
+    for name, path in (('annotated', annotated_path), ('reference', reference_path)):
+        with open(tmp_path / f"tb_{name}.cir", 'w', encoding='utf-8') as f:
+            f.write(f"""sg13g2_a21o_1 ({name})
+.lib {models}/models/cornerMOSlv.lib mos_tt
+.include {path}
+Vdd vdd 0 dc 1.2
+Va1 a1 0 dc 1.2
+Va2 a2 0 dc 0.6 ac 1
+Vb1 b1 0 dc 0
+X1 x a1 a2 b1 vdd 0 sg13g2_a21o_1
+.control
+set wr_singlescale
+set wr_vecnames
+op
+wrdata op_{name}.txt i(vdd) v(x)
+ac dec 1 1e3 1e10
+wrdata ac_{name}.txt v(x)
+.endc
+.end
+""")
+        run_ngspice(str(tmp_path / f"tb_{name}.cir"))
+        results[name] = (read_wrdata(str(tmp_path / f"op_{name}.txt")), read_wrdata(str(tmp_path / f"ac_{name}.txt")))
+
+    # NOTE: the same circuit, up to the names of its nodes and the order of its elements, which change the iterations
+    #       by far less than the tolerance of the simulator (reltol 1e-3), and than the parasitics change V(X)
+    #       (by 1.6 % at the operating point, against the schematic)
+    (annotated_op, annotated_ac), (reference_op, reference_ac) = results['annotated'], results['reference']
+    assert annotated_op[0] == pytest.approx(reference_op[0], rel=1e-4)
+    assert len(annotated_ac) == len(reference_ac) == 8
+    for (frequency, real, imag), (_, reference_real, reference_imag) in zip(annotated_ac, reference_ac):
+        assert cmath.isclose(complex(real, imag), complex(reference_real, reference_imag), rel_tol=1e-4), \
+            f"{frequency:g} Hz"
 
 
 @allure.parent_suite(parent_suite)

@@ -48,6 +48,7 @@ from ..netlist.dspf_writer import (
     DSPFPin,
     DSPFSubnode,
     dspf_name,
+    instance_pin_name,
     subnode_name,
 )
 from ..types import NetName
@@ -152,8 +153,10 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
             if net is None:
                 raise DSPFNetlistError(f"The terminal {terminal_name} of the device {device.expanded_name()} "
                                        f"is on no net")
-            pin = DSPFInstancePin(instance_name=instance_name,
-                                  pin_name=dspf_name(terminal_name),
+            pin_name = dspf_name(terminal_name)
+            pin = DSPFInstancePin(node_name=instance_pin_name(instance_name, pin_name),
+                                  instance_name=instance_name,
+                                  pin_name=pin_name,
                                   location=node_locations.by_device_terminal.get(
                                       DeviceTerminalKey(device.id(), terminal_id), None))
             pin_by_terminal[terminal_name] = pin
