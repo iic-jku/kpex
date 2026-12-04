@@ -330,7 +330,7 @@ class KpexCLI:
                                                "'spice', 'vacask' (for the VACASK simulator, converted from the "
                                                "SPICE netlist, as 'netlist convert' does) or 'dspf' (Detailed "
                                                "Standard Parasitic Format 1.5, the SPICE netlist with the nodes of "
-                                               "each net, for --mode R or RC, without --reduce). The SPICE netlist "
+                                               "each net, without --reduce). The SPICE netlist "
                                                "and the one of the format are written into the run directory "
                                                "(default is %(default)s)")
 
@@ -953,11 +953,6 @@ class KpexCLI:
                           f"(--netlist-format {args.netlist_format}), not {', '.join(other_engines)}")
                     found_errors = True
             if args.netlist_format == NetlistFormat.DSPF and args.run_2_5D:
-                # NOTE: the nodes of the nets are those of their resistor networks
-                if not args.pex_mode.need_resistance():
-                    error(f"--netlist-format dspf needs --mode R or RC, "
-                          f"a {args.pex_mode} netlist has no resistor networks for the nodes of its nets")
-                    found_errors = True
                 if args.reduce_mode != ReductionMode.NONE:
                     error(f"--netlist-format dspf writes the netlist as extracted, use --reduce none, "
                           f"not --reduce {args.reduce_mode}")
