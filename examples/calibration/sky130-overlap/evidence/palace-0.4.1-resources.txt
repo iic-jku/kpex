@@ -1,0 +1,269 @@
+Run: mesh-coarse
+UTC 2026-12-05T14:14:05.004074+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate prepare --pdk sky130A --patterns inputs/patterns-24.pb.json --out-dir prepared-24; kpex calibrate solve --manifest prepared-24/manifest.json --solver palace --solver-options ../../options/mesh-coarse.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir mesh-coarse'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 57.511s
+Peak sampled process-tree RSS 1700.7 MiB
+Peak sampled cgroup memory 3714.3 MiB
+Peak sampled cgroup working set 2445.5 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: mesh-medium
+UTC 2026-12-05T14:15:02.548163+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate solve --manifest prepared-24/manifest.json --solver palace --solver-options ../../options/mesh-medium.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir mesh-medium'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 65.662s
+Peak sampled process-tree RSS 2092.2 MiB
+Peak sampled cgroup memory 4113.5 MiB
+Peak sampled cgroup working set 2838.2 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: reference
+UTC 2026-12-05T14:16:08.237439+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate solve --manifest prepared-24/manifest.json --solver palace --solver-options ../../options/reference.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir reference'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 87.906s
+Peak sampled process-tree RSS 3070.3 MiB
+Peak sampled cgroup memory 5103.8 MiB
+Peak sampled cgroup working set 3819.2 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: solver-coarse
+UTC 2026-12-05T14:20:05.299301+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate solve --manifest prepared-24/manifest.json --solver palace --solver-options ../../options/solver-coarse.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir solver-coarse'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 63.177s
+Peak sampled process-tree RSS 3070.5 MiB
+Peak sampled cgroup memory 5119.0 MiB
+Peak sampled cgroup working set 3812.3 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9688
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: solver-medium
+UTC 2026-12-05T14:21:08.496426+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate solve --manifest prepared-24/manifest.json --solver palace --solver-options ../../options/solver-medium.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir solver-medium'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 75.828s
+Peak sampled process-tree RSS 3070.8 MiB
+Peak sampled cgroup memory 5118.9 MiB
+Peak sampled cgroup working set 3813.3 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9688
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9714
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: domain-small
+UTC 2026-12-05T14:17:36.162540+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate prepare --pdk sky130A --patterns inputs/patterns-8.pb.json --out-dir prepared-8; kpex calibrate solve --manifest prepared-8/manifest.json --solver palace --solver-options ../../options/domain-small.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir domain-small'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 39.129s
+Peak sampled process-tree RSS 1538.3 MiB
+Peak sampled cgroup memory 3577.6 MiB
+Peak sampled cgroup working set 2284.7 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: domain-medium
+UTC 2026-12-05T14:18:15.330847+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate prepare --pdk sky130A --patterns inputs/patterns-12.pb.json --out-dir prepared-12; kpex calibrate solve --manifest prepared-12/manifest.json --solver palace --solver-options ../../options/domain-medium.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir domain-medium'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 48.913s
+Peak sampled process-tree RSS 1845.8 MiB
+Peak sampled cgroup memory 3891.9 MiB
+Peak sampled cgroup working set 2593.1 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: domain-16
+UTC 2026-12-05T14:19:04.264701+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate prepare --pdk sky130A --patterns inputs/patterns-16.pb.json --out-dir prepared-16; kpex calibrate solve --manifest prepared-16/manifest.json --solver palace --solver-options ../../options/domain-16.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir domain-16'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 60.994s
+Peak sampled process-tree RSS 2186.2 MiB
+Peak sampled cgroup memory 4241.6 MiB
+Peak sampled cgroup working set 2935.5 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9669
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: surface-nearer
+UTC 2026-12-05T14:22:24.356477+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate solve --manifest prepared-24/manifest.json --solver palace --solver-options ../../options/surface-nearer.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir surface-nearer'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 103.526s
+Peak sampled process-tree RSS 3041.7 MiB
+Peak sampled cgroup memory 5098.4 MiB
+Peak sampled cgroup working set 3785.0 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9714
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9714
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+
+Run: surface-farther
+UTC 2026-12-05T14:24:07.922738+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'set -e; source /tmp/kpex-pilot-release-20261204/environment.sh; cd /tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8; kpex calibrate solve --manifest prepared-24/manifest.json --solver palace --solver-options ../../options/surface-farther.pb.json --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --out-dir surface-farther'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 114.064s
+Peak sampled process-tree RSS 3043.7 MiB
+Peak sampled cgroup memory 5110.9 MiB
+Peak sampled cgroup working set 3786.4 MiB
+Guard none
+Before:
+low 0
+high 0
+max 9714
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+After:
+low 0
+high 0
+max 9714
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0

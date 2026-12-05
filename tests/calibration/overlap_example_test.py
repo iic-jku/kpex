@@ -121,6 +121,11 @@ def test_fem_comparison_uses_identical_physical_patterns(
         for collection_id in refinement.collection_ids:
             controls = backend_options.CalibrationControls()
             assert runs[collection_id].options.solver_controls.Unpack(controls)
+            if solver == 'palace':
+                # Omission delegates to Palace's slower native default. Keep the
+                # tested fixed-mesh estimator explicit in every generated run.
+                assert controls.HasField('error_estimator_tolerance')
+                assert controls.error_estimator_tolerance == 1e-2
             if refinement.axis == Axis.INITIAL_MESH_SIZE:
                 controls.ClearField('mesh_scale')
             elif refinement.axis == Axis.LINEAR_SOLVER_TOLERANCE:

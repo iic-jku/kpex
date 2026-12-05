@@ -330,8 +330,8 @@
                   "signed_delta_f": -5.801948911573761e-21
                 }
               ],
-              "next_collection_id": "solver-medium",
-              "previous_collection_id": "solver-coarse",
+              "next_collection_id": "plate_6x8--solver-medium",
+              "previous_collection_id": "plate_6x8--solver-coarse",
               "within_budget": true
             },
             {
@@ -481,15 +481,15 @@
                   "signed_delta_f": 4.28139958204797e-24
                 }
               ],
-              "next_collection_id": "reference",
-              "previous_collection_id": "solver-medium",
+              "next_collection_id": "plate_6x8--reference",
+              "previous_collection_id": "plate_6x8--solver-medium",
               "within_budget": true
             }
           ],
           "diagnostics": [],
           "levels": [
             {
-              "collection_id": "solver-coarse",
+              "collection_id": "plate_6x8--solver-coarse",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -561,7 +561,7 @@
               }
             },
             {
-              "collection_id": "solver-medium",
+              "collection_id": "plate_6x8--solver-medium",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -633,7 +633,7 @@
               }
             },
             {
-              "collection_id": "reference",
+              "collection_id": "plate_6x8--reference",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -857,8 +857,8 @@
                   "signed_delta_f": 3.296197767807794e-19
                 }
               ],
-              "next_collection_id": "mesh-medium",
-              "previous_collection_id": "mesh-coarse",
+              "next_collection_id": "plate_6x8--mesh-medium",
+              "previous_collection_id": "plate_6x8--mesh-coarse",
               "within_budget": true
             },
             {
@@ -1008,15 +1008,15 @@
                   "signed_delta_f": 1.9932691390494963e-19
                 }
               ],
-              "next_collection_id": "reference",
-              "previous_collection_id": "mesh-medium",
+              "next_collection_id": "plate_6x8--reference",
+              "previous_collection_id": "plate_6x8--mesh-medium",
               "within_budget": true
             }
           ],
           "diagnostics": [],
           "levels": [
             {
-              "collection_id": "mesh-coarse",
+              "collection_id": "plate_6x8--mesh-coarse",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -1088,7 +1088,7 @@
               }
             },
             {
-              "collection_id": "mesh-medium",
+              "collection_id": "plate_6x8--mesh-medium",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -1160,7 +1160,7 @@
               }
             },
             {
-              "collection_id": "reference",
+              "collection_id": "plate_6x8--reference",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -1384,8 +1384,8 @@
                   "signed_delta_f": -4.402335878240469e-17
                 }
               ],
-              "next_collection_id": "domain-medium",
-              "previous_collection_id": "domain-small",
+              "next_collection_id": "plate_6x8--domain-medium",
+              "previous_collection_id": "plate_6x8--domain-small",
               "within_budget": false
             },
             {
@@ -1535,8 +1535,8 @@
                   "signed_delta_f": -1.426604939003229e-17
                 }
               ],
-              "next_collection_id": "domain-16",
-              "previous_collection_id": "domain-medium",
+              "next_collection_id": "plate_6x8--domain-16",
+              "previous_collection_id": "plate_6x8--domain-medium",
               "within_budget": true
             },
             {
@@ -1686,15 +1686,15 @@
                   "signed_delta_f": -8.904210404871261e-18
                 }
               ],
-              "next_collection_id": "reference",
-              "previous_collection_id": "domain-16",
+              "next_collection_id": "plate_6x8--reference",
+              "previous_collection_id": "plate_6x8--domain-16",
               "within_budget": true
             }
           ],
           "diagnostics": [],
           "levels": [
             {
-              "collection_id": "domain-small",
+              "collection_id": "plate_6x8--domain-small",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -1766,7 +1766,7 @@
               }
             },
             {
-              "collection_id": "domain-medium",
+              "collection_id": "plate_6x8--domain-medium",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -1838,7 +1838,7 @@
               }
             },
             {
-              "collection_id": "domain-16",
+              "collection_id": "plate_6x8--domain-16",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -1910,7 +1910,7 @@
               }
             },
             {
-              "collection_id": "reference",
+              "collection_id": "plate_6x8--reference",
               "matrix_diagnostics": [
                 {
                   "boundary_conditions": {
@@ -2498,31 +2498,31 @@
             "second_conductor_id": "subs"
           }
         ],
-        "reference_collection_id": "reference",
+        "reference_collection_id": "plate_6x8--reference",
         "refinements": [
           {
             "axis": "LINEAR_SOLVER_TOLERANCE",
             "collection_ids": [
-              "solver-coarse",
-              "solver-medium",
-              "reference"
+              "plate_6x8--solver-coarse",
+              "plate_6x8--solver-medium",
+              "plate_6x8--reference"
             ]
           },
           {
             "axis": "INITIAL_MESH_SIZE",
             "collection_ids": [
-              "mesh-coarse",
-              "mesh-medium",
-              "reference"
+              "plate_6x8--mesh-coarse",
+              "plate_6x8--mesh-medium",
+              "plate_6x8--reference"
             ]
           },
           {
             "axis": "DOMAIN_MARGIN",
             "collection_ids": [
-              "domain-small",
-              "domain-medium",
-              "domain-16",
-              "reference"
+              "plate_6x8--domain-small",
+              "plate_6x8--domain-medium",
+              "plate_6x8--domain-16",
+              "plate_6x8--reference"
             ]
           }
         ]
@@ -2531,59 +2531,59 @@
     "collections": [
       {
         "collection": {
-          "path": "kpex-palace-domain-20261205/mesh-coarse/collection/collection.pb.json",
-          "sha256": "70ff4f50200e68460bd82363a7f1516a7ae0cd913480bd786757cbb23cf368af"
+          "path": "kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/mesh-coarse/collection/collection.pb.json",
+          "sha256": "dc2113d463f6d9aa31f8f5fbc5c7f6fa46e671aedd756e462ece4e862fcded6a"
         },
-        "id": "mesh-coarse"
+        "id": "plate_6x8--mesh-coarse"
       },
       {
         "collection": {
-          "path": "kpex-palace-domain-20261205/mesh-medium/collection/collection.pb.json",
-          "sha256": "1eedbfc281462620ff138239500525fa16d619fdce8f31194eb1f37e6eac09cd"
+          "path": "kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/mesh-medium/collection/collection.pb.json",
+          "sha256": "68646686f5ecd49b1831161491b06b9e11271827dcc1d4d7e9cf6e456167d5b7"
         },
-        "id": "mesh-medium"
+        "id": "plate_6x8--mesh-medium"
       },
       {
         "collection": {
-          "path": "kpex-palace-domain-20261205/reference/collection/collection.pb.json",
-          "sha256": "b09a7e9ea5ef233fded98e1f190f17c91554c25dd33c8f66d45cf1afa673de8a"
+          "path": "kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/reference/collection/collection.pb.json",
+          "sha256": "4cf029441877f06fa9f42a3515a7c0139c146bc4b07f9173217527a12c63360d"
         },
-        "id": "reference"
+        "id": "plate_6x8--reference"
       },
       {
         "collection": {
-          "path": "kpex-palace-domain-20261205/solver-coarse/collection/collection.pb.json",
-          "sha256": "219a45f01d783f57858b2e59aab84627cef94cfc2995075523e17c33438bd9ad"
+          "path": "kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/solver-coarse/collection/collection.pb.json",
+          "sha256": "81f4fd3f6355d0228d783dd1e2802c10bc62164aac9c2695c0b15f3a4ee06f1a"
         },
-        "id": "solver-coarse"
+        "id": "plate_6x8--solver-coarse"
       },
       {
         "collection": {
-          "path": "kpex-palace-domain-20261205/solver-medium/collection/collection.pb.json",
-          "sha256": "54db0b20cbfdf5812697e7b4946aa238344f22b280705bacce109b51d1ee0362"
+          "path": "kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/solver-medium/collection/collection.pb.json",
+          "sha256": "c9a5593e56e56c7a62bdb9399a02f05d4da4a0e52366ba906a68a165de8c7f18"
         },
-        "id": "solver-medium"
+        "id": "plate_6x8--solver-medium"
       },
       {
         "collection": {
-          "path": "kpex-pilot-release-20261204/palace-domain-small/collection/collection.pb.json",
-          "sha256": "1b7852ddcb4fb4635e1a3490565d7b10cbc5ff38d889f71c294bb3d742f41652"
+          "path": "kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/domain-small/collection/collection.pb.json",
+          "sha256": "caf75b805e2f9d713399a26c069b8f94b4d00f3d4335c1e27a143af1e0986be7"
         },
-        "id": "domain-small"
+        "id": "plate_6x8--domain-small"
       },
       {
         "collection": {
-          "path": "kpex-pilot-release-20261204/palace-domain-medium/collection/collection.pb.json",
-          "sha256": "1343904ec57390939bbd7d13bb1af17efd5fe83e0735a54fa1871f033de395c8"
+          "path": "kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/domain-medium/collection/collection.pb.json",
+          "sha256": "1113b30229d3319f2db7f7aaea875b33eec845bda6862536b3f3370fcd03a3a4"
         },
-        "id": "domain-medium"
+        "id": "plate_6x8--domain-medium"
       },
       {
         "collection": {
-          "path": "kpex-pilot-release-20261204/palace-reference/collection/collection.pb.json",
-          "sha256": "eab9ad69a8301e989f233660621f406833f7753438be242741ac470fc7d7cafb"
+          "path": "kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/domain-16/collection/collection.pb.json",
+          "sha256": "7f744447572134697d9662637481931d4da89a21d9251a90130e057c85233ebf"
         },
-        "id": "domain-16"
+        "id": "plate_6x8--domain-16"
       }
     ],
     "schema_version": 1,
@@ -2592,5 +2592,5 @@
       "relative_tolerance": 0.02
     }
   },
-  "study_sha256": "3acd875f529cb639a8e8bebab698eb01b7902d68761ed34a7d2645bc6ac3848a"
+  "study_sha256": "d95853070e22f749e662833db6efba4329160049112b67a3d30c366743ff92ba"
 }
