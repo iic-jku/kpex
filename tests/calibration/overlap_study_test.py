@@ -25,13 +25,10 @@
 """Check published native study evidence without meshing or invoking a solver."""
 
 from pathlib import Path
-from typing import Dict, Tuple
 
 import pytest
 
 from kpex.calibration.artifacts import read_message, sha256_file
-from kpex.calibration.qualification import charge_rows
-from kpex.calibration.rectangle_fit import RectangleFit, RectangleObservation, fit_rectangles
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
@@ -39,14 +36,14 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationRefinementAxis,
 )
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowSpecification
+from tests.common.calibration_palace_evidence import PalaceRectangleEvidence
 from tests.common.numeric_assertions import approx
 
 
 def test_eight_rectangle_evidence_matches_published_fit():
     # Native postprocessing and typed metadata need the plugin, but never its
     # native executable. This also runs in the Palace plugin CI job.
-    metadata_types = pytest.importorskip('klayout_pex_plugins.palace.protobuf.calibration_pb2')
-    from klayout_pex_plugins.palace.results import read_matrix
+    pytest.importorskip('klayout_pex_plugins.palace.options')
 
     root = Path(__file__).resolve().parents[2] / 'examples/calibration/sky130-overlap/evidence/palace-eight-rectangles'
     for line in (root / 'SHA256SUMS').read_text(encoding='utf-8').splitlines():
@@ -70,39 +67,15 @@ def test_eight_rectangle_evidence_matches_published_fit():
     assert {sample.case_id for sample in report.fit.validation_samples} == {'plate_3x9', 'plate_5x6'}
 
     patterns = {pattern.id: pattern for pattern in workflow.patterns.patterns}
-    stages = [run.id for run in workflow.runs] + ['surface-nearer', 'surface-farther']
-    couplings: Dict[Tuple[str, str, str], float] = {}
-    for case_id in patterns:
-        for stage in stages:
-            path = root / 'cases' / case_id / stage
-            metadata = read_message(path / 'calibration-input.pb.json', metadata_types.CalibrationInput())
-            terminals = {terminal.index: terminal.conductor_id for terminal in metadata.terminals}
-            energy, _ = read_matrix(path / 'terminal-C.csv', terminals, ['A', 'B'], 'subs', metadata.outer_boundary)
-            charge, _ = read_matrix(
-                path / 'surface-F.csv', terminals, ['A', 'B'], 'subs', metadata.outer_boundary,
-                excitation_path=path / 'terminal-V.csv',
-                flux_indices={surface.terminal_index: surface.index for surface in metadata.flux_surfaces},
-                declared_flux_indices={surface.index for surface in
-                                       (*metadata.flux_surfaces, *metadata.direct_flux_surfaces)},
-            )
-            i, j = list(energy.conductor_ids).index('A'), list(energy.conductor_ids).index('B')
-            energy_values, charge_values = charge_rows(energy), charge_rows(charge)
-            couplings[case_id, stage, 'energy'] = -energy_values[i, j]
-            couplings[case_id, stage, 'charge-ab'] = -charge_values[i, j]
-            couplings[case_id, stage, 'charge-ba'] = -charge_values[j, i]
-
-    def fitted(stage: str, measurement: str = 'energy') -> RectangleFit:
-        return fit_rectangles([
-            RectangleObservation(p.id, p.role, float(p.width_um), float(p.length_um),
-                                 couplings[p.id, stage, measurement]) for p in patterns.values()
-        ])
+    native = PalaceRectangleEvidence.read(root, workflow, pair=('A', 'B'), reference_conductor='subs')
+    couplings = native.couplings
 
     def displayed(value: float) -> str:
         # Compare recomputed fits at the six-decimal aF precision published in
         # the report. Least-squares last bits can differ between BLAS builds.
         return f'{value / 1e-18:.6f}'
 
-    reference = fitted('reference')
+    reference = native.fit('reference')
     assert displayed(reference.area_coupling_f_per_um2) == displayed(report.fit.area_coupling_f_per_um2)
     assert displayed(reference.perimeter_coupling_f_per_um) == displayed(report.fit.edge_coupling_f_per_um)
     assert displayed(reference.constant_offset_f) == displayed(report.fit.constant_offset_f)
@@ -122,7 +95,7 @@ def test_eight_rectangle_evidence_matches_published_fit():
                                     if refinement.axis == CalibrationRefinementAxis.DOMAIN_MARGIN else 1)
                                 == level.parameter_value)
             stage = native_level.collection_id.split('--', 1)[1]
-            fit = fitted(stage)
+            fit = native.fit(stage)
             assert displayed(fit.area_coupling_f_per_um2) == displayed(level.area_coupling_f_per_um2)
             residuals = {p.id: fit.predictions_f[p.id] - couplings[p.id, stage, 'energy'] for p in patterns.values()}
             assert displayed(max(abs(residuals[p.id]) for p in patterns.values() if p.role == TRAINING)) == displayed(
@@ -136,8 +109,8 @@ def test_eight_rectangle_evidence_matches_published_fit():
     # the formal numerical-refinement acceptance result above.
     diagnostic_errors = []
     for stage in ('reference', 'surface-nearer', 'surface-farther'):
-        for measurement in ('energy', 'charge-ab', 'charge-ba'):
-            fit = fitted(stage, measurement)
+        for measurement in ('energy', 'charge-forward', 'charge-reverse'):
+            fit = native.fit(stage, measurement)
             diagnostic_errors.extend(abs(fit.predictions_f[p.id] - couplings[p.id, stage, measurement])
                                      for p in patterns.values() if p.role == VALIDATION)
     assert displayed(max(diagnostic_errors)) == '3.469785'

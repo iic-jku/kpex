@@ -1,0 +1,115 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""Reproducible, identifiable single-metal substrate study with serial solver runs."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from kpex.calibration.artifacts import read_message
+from kpex.calibration.makefile import generate_makefile
+from kpex_protobuf.kpex.calibration.coefficients_pb2 import SubstrateTarget
+from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
+from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowFit, CalibrationWorkflowSpecification
+from tests.common.numeric_assertions import approx
+
+ROOT = Path(__file__).resolve().parents[2] / 'examples/calibration/sky130-substrate'
+
+
+def test_substrate_workflow_selects_explicit_pair_and_independent_rectangle_terms(tmp_path: Path):
+    controls_type = pytest.importorskip('klayout_pex_plugins.palace.options').CalibrationControls
+    specification = read_message(ROOT / 'workflow-palace.pb.json', CalibrationWorkflowSpecification())
+    generate_makefile(ROOT / 'workflow-palace.pb.json', tmp_path / 'workflow')
+    assert specification.pdk == 'sky130A'
+    assert specification.solver == 'palace'
+    assert specification.fit.method == CalibrationWorkflowFit.SUBSTRATE
+    assert specification.fit.residual_budget_f == approx(1e-17)
+    assert specification.tolerance.absolute_floor_f == approx(2e-18)
+    assert specification.tolerance.relative_tolerance == approx(0.02)
+    target, = specification.patterns.targets
+    assert target.substrate.layer.canonical_layer == target.substrate.layer.process_profile == 'met1'
+    assert set(target.substrate.parameters) == {SubstrateTarget.AREA, SubstrateTarget.PERIMETER}
+    training = [p for p in specification.patterns.patterns if p.role == TRAINING]
+    holdouts = [p for p in specification.patterns.patterns if p.role == VALIDATION]
+    assert {(p.width_um, p.length_um) for p in training} == {
+        ('2', '4'), ('2', '10'), ('4', '4'), ('4', '10'), ('6', '8'), ('6', '12')}
+    assert {(p.width_um, p.length_um) for p in holdouts} == {('3', '9'), ('5', '6')}
+    for pattern in specification.patterns.patterns:
+        assert pattern.substrate.layer == 'met1'
+        assert list(pattern.target_ids) == [target.id]
+        assert not pattern.fixed_input_ids
+    # Varying both dimensions distinguishes area, perimeter and intercept.
+    # Holdouts must not enter this design or the coefficient fit.
+    design = np.array([[float(p.width_um) * float(p.length_um),
+                        2 * (float(p.width_um) + float(p.length_um)), 1] for p in training])
+    normalized = design / np.linalg.norm(design, axis=0)
+    assert np.linalg.matrix_rank(normalized) == 3
+    assert np.linalg.cond(normalized) < 30
+    assert {c.case_id for c in specification.cases} == {p.id for p in specification.patterns.patterns}
+    for case in specification.cases:
+        pair, = case.coupling_pairs
+        # A diagonal includes exterior coupling; fit-substrate needs the native pair.
+        assert (pair.first_conductor_id, pair.second_conductor_id) == ('A', 'subs')
+        assert case.refinements == specification.cases[0].refinements
+    assert specification.memory_limit_bytes == 5 * 1024 ** 3
+    assert all(r.options.jobs == r.options.threads_per_job == 1 for r in specification.runs)
+    assert all(r.options.solver_timeout_seconds == 900 for r in specification.runs)
+    runs = {run.id: run for run in specification.runs}
+    for refinement in specification.cases[0].refinements:
+        margins = [runs[name].domain_margin_um for name in refinement.collection_ids]
+        assert margins == (['8', '12', '16', '24'] if refinement.axis == Axis.DOMAIN_MARGIN
+                           else ['24'] * len(margins))
+        fixed_controls = []
+        for name in refinement.collection_ids:
+            controls = controls_type()
+            assert runs[name].options.solver_controls.Unpack(controls)
+            assert controls.error_estimator_tolerance == 0.01
+            assert controls.mesh_size_edge_um == 0.3
+            assert controls.mesh_size_max_um == 3
+            assert controls.polynomial_order == 3
+            surface, = controls.enclosing_surfaces
+            assert surface.conductor_id == 'A'
+            assert surface.lateral_clearance_um == surface.below_clearance_um == surface.above_clearance_um == 0.5
+            if refinement.axis == Axis.INITIAL_MESH_SIZE:
+                controls.ClearField('mesh_scale')
+            elif refinement.axis == Axis.LINEAR_SOLVER_TOLERANCE:
+                controls.ClearField('linear_solver_tolerance')
+            else:
+                assert refinement.axis == Axis.DOMAIN_MARGIN
+            fixed_controls.append(controls)
+        assert all(c == fixed_controls[-1] for c in fixed_controls)
+    reference = controls_type()
+    assert runs['reference'].options.solver_controls.Unpack(reference)
+    for name, factor in [('surface-nearer', 0.75), ('surface-farther', 1.25)]:
+        probe = read_message(ROOT / f'{name}.pb.json', controls_type())
+        expected = controls_type()
+        expected.CopyFrom(reference)
+        surface, = expected.enclosing_surfaces
+        surface.lateral_clearance_um *= factor
+        surface.below_clearance_um *= factor
+        surface.above_clearance_um *= factor
+        assert probe == expected
