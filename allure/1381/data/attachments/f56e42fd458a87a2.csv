@@ -1,0 +1,15 @@
+Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+C1;A;sky130_gnd;0.11;
+C2;A;VGND;0.049;
+C3;A;VPB;0.032;
+C4;A;VPWR;0.048;
+C5;A;Y;0.059;
+C6;VGND;sky130_gnd;0.22;
+C7;VGND;VPB;0.011;
+C8;VGND;VPWR;0.032;
+C9;VGND;Y;0.104;
+C10;VPB;VPWR;0.057;
+C11;VPB;Y;0.016;
+C12;VPWR;sky130_gnd;0.185;
+C13;VPWR;Y;0.133;
+C14;Y;sky130_gnd;0.083;
