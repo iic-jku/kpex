@@ -66,33 +66,57 @@ def test_overlap_example_separates_holdouts_and_identifies_three_fit_terms(tmp_p
     assert len(pilot.patterns) == 1
     assert pilot.patterns[0] == next(p for p in training if p.id == 'plate_6x8')
     assert pilot.targets == specification.patterns.targets
-    assert pilot.domain_margin_um == '16'
+    assert pilot.domain_margin_um == '24'
     assert {case.case_id for case in specification.cases} == {p.id for p in specification.patterns.patterns}
 
 
-@pytest.mark.parametrize("solver", ["palace", "kqcircuits"])
-def test_fem_comparison_uses_identical_physical_patterns(tmp_path: Path, solver: str):
+@pytest.mark.parametrize("solver, reference_margin, domain_margins", [
+    ("palace", "24", ("8", "12", "16", "24")),
+    ("kqcircuits", "16", ("8", "12", "16")),
+])
+def test_fem_comparison_uses_identical_physical_patterns(
+        tmp_path: Path, solver: str, reference_margin: str, domain_margins: Tuple[str, ...]):
     backend_options = pytest.importorskip(f'klayout_pex_plugins.{solver}.options')
     fastercap = read_message(ROOT / 'workflow-fastercap.pb.json', CalibrationWorkflowSpecification())
     fem = read_message(ROOT / f'workflow-{solver}.pb.json', CalibrationWorkflowSpecification())
     generate_makefile(ROOT / f'workflow-{solver}.pb.json', tmp_path / solver)
-    assert fem.patterns == fastercap.patterns
+    # Plates, target rows and holdouts remain identical. Each solver's domain
+    # refinement is independent; extending Palace must retain its earlier levels.
+    plate_patterns = PatternSetSpecification()
+    plate_patterns.CopyFrom(fem.patterns)
+    plate_patterns.ClearField('domain_margin_um')
+    expected_patterns = PatternSetSpecification()
+    expected_patterns.CopyFrom(fastercap.patterns)
+    expected_patterns.ClearField('domain_margin_um')
+    assert plate_patterns == expected_patterns
+    assert fem.patterns.domain_margin_um == reference_margin
     assert fem.tolerance == fastercap.tolerance
     assert fem.fit == fastercap.fit
-    assert {r.id: r.domain_margin_um for r in fem.runs} == {
-        r.id: r.domain_margin_um for r in fastercap.runs}
+    expected_margins = {name: reference_margin for name in (
+        'mesh-coarse', 'mesh-medium', 'reference', 'solver-coarse', 'solver-medium')}
+    expected_margins.update({'domain-small': '8', 'domain-medium': '12'})
+    if solver == 'palace':
+        expected_margins['domain-16'] = '16'
+    assert {run.id: run.domain_margin_um for run in fem.runs} == expected_margins
     # These are executable examples: preserve containment and serial execution
     # when adding patterns or editing a numerical refinement series.
     for specification in (fastercap, fem):
         assert specification.memory_limit_bytes == 5 * 1024 ** 3
-        assert len(specification.runs) == 7
         assert all(run.options.jobs == run.options.threads_per_job == 1 for run in specification.runs)
         assert all(run.options.solver_timeout_seconds == 900 for run in specification.runs)
 
     # Refinement must vary the declared control alone. Changing base lengths,
     # even at a constant ratio, changes the fixed controls of these backends.
     runs = {run.id: run for run in fem.runs}
+    assert all(case.refinements == fem.cases[0].refinements for case in fem.cases)
     for refinement in fem.cases[0].refinements:
+        margins = tuple(runs[name].domain_margin_um for name in refinement.collection_ids)
+        if refinement.axis == Axis.DOMAIN_MARGIN:
+            assert margins == domain_margins
+        else:
+            # Mesh and tolerance evidence from the old reference domain cannot
+            # qualify a new larger-domain reference, even if its own values pass.
+            assert all(margin == reference_margin for margin in margins)
         fixed_controls = []
         for collection_id in refinement.collection_ids:
             controls = backend_options.CalibrationControls()

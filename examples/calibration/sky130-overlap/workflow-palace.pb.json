@@ -39,6 +39,7 @@
           "collection_ids": [
             "domain-small",
             "domain-medium",
+            "domain-16",
             "reference"
           ]
         }
@@ -83,6 +84,7 @@
           "collection_ids": [
             "domain-small",
             "domain-medium",
+            "domain-16",
             "reference"
           ]
         }
@@ -127,6 +129,7 @@
           "collection_ids": [
             "domain-small",
             "domain-medium",
+            "domain-16",
             "reference"
           ]
         }
@@ -171,6 +174,7 @@
           "collection_ids": [
             "domain-small",
             "domain-medium",
+            "domain-16",
             "reference"
           ]
         }
@@ -215,6 +219,7 @@
           "collection_ids": [
             "domain-small",
             "domain-medium",
+            "domain-16",
             "reference"
           ]
         }
@@ -259,6 +264,7 @@
           "collection_ids": [
             "domain-small",
             "domain-medium",
+            "domain-16",
             "reference"
           ]
         }
@@ -303,6 +309,7 @@
           "collection_ids": [
             "domain-small",
             "domain-medium",
+            "domain-16",
             "reference"
           ]
         }
@@ -347,6 +354,7 @@
           "collection_ids": [
             "domain-small",
             "domain-medium",
+            "domain-16",
             "reference"
           ]
         }
@@ -361,7 +369,7 @@
   },
   "memory_limit_bytes": "5368709120",
   "patterns": {
-    "domain_margin_um": "16",
+    "domain_margin_um": "24",
     "fixed_inputs": [],
     "fringe_scale_mode": "HALO_NORMALIZED",
     "grid_um": "0.0001",
@@ -499,7 +507,7 @@
   "pdk": "sky130A",
   "runs": [
     {
-      "domain_margin_um": "16",
+      "domain_margin_um": "24",
       "id": "mesh-coarse",
       "options": {
         "jobs": 1,
@@ -532,7 +540,7 @@
       }
     },
     {
-      "domain_margin_um": "16",
+      "domain_margin_um": "24",
       "id": "mesh-medium",
       "options": {
         "jobs": 1,
@@ -565,7 +573,7 @@
       }
     },
     {
-      "domain_margin_um": "16",
+      "domain_margin_um": "24",
       "id": "reference",
       "options": {
         "jobs": 1,
@@ -598,7 +606,7 @@
       }
     },
     {
-      "domain_margin_um": "16",
+      "domain_margin_um": "24",
       "id": "solver-coarse",
       "options": {
         "jobs": 1,
@@ -631,7 +639,7 @@
       }
     },
     {
-      "domain_margin_um": "16",
+      "domain_margin_um": "24",
       "id": "solver-medium",
       "options": {
         "jobs": 1,
@@ -699,6 +707,39 @@
     {
       "domain_margin_um": "12",
       "id": "domain-medium",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.1,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.1,
+              "conductor_id": "B",
+              "lateral_clearance_um": 0.5
+            }
+          ],
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "16",
+      "id": "domain-16",
       "options": {
         "jobs": 1,
         "solver_controls": {
