@@ -1,0 +1,124 @@
+{
+  "case_id": "plate_6x8",
+  "diagnostics": [
+    "Independent surface-charge integration is unavailable; discrete reactions alone cannot qualify a fit"
+  ],
+  "evaluations": [
+    {
+      "derivation": "DISCRETE_REACTION",
+      "measured_matrix": {
+        "boundary_conditions": {
+          "outer_boundary": "ZERO_NORMAL_FLUX"
+        },
+        "conductor_ids": [
+          "A",
+          "B"
+        ],
+        "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+        "grounded_conductor_ids": [
+          "subs"
+        ],
+        "index_convention": "EXCITATION_ROWS",
+        "native_labels": [
+          "excitation_1",
+          "excitation_2"
+        ],
+        "reference_potential_v": 0.0,
+        "rows": [
+          {
+            "values": [
+              9.813769238061022e-15,
+              -7.827336741945599e-15
+            ]
+          },
+          {
+            "values": [
+              -7.827336741951493e-15,
+              8.838580809716075e-15
+            ]
+          }
+        ],
+        "source_value_scale_to_farads": 1.0,
+        "unit": "FARAD"
+      },
+      "native_matrix": {
+        "boundary_conditions": {
+          "outer_boundary": "ZERO_NORMAL_FLUX"
+        },
+        "conductor_ids": [
+          "A",
+          "B",
+          "subs"
+        ],
+        "conductor_selection": "ALL_CONDUCTORS",
+        "grounded_conductor_ids": [],
+        "index_convention": "EXCITATION_ROWS",
+        "native_labels": [
+          "excitation_1",
+          "excitation_2",
+          "excitation_3"
+        ],
+        "reference_potential_v": 0.0,
+        "rows": [
+          {
+            "values": [
+              9.813769238061022e-15,
+              -7.827336741945599e-15,
+              -1.9864324961142902e-15
+            ]
+          },
+          {
+            "values": [
+              -7.827336741951493e-15,
+              8.838580809716075e-15,
+              -1.0112440678695473e-15
+            ]
+          },
+          {
+            "values": [
+              -1.986432496108493e-15,
+              -1.0112440677792231e-15,
+              2.997676563780254e-15
+            ]
+          }
+        ],
+        "source_value_scale_to_farads": 1.0,
+        "unit": "FARAD"
+      },
+      "source_artifacts": [
+        {
+          "path": "cases/plate_6x8/postpro/capacitance.dat",
+          "sha256": "68fa7d1a2756fdf4ffa24571b68bd6202fd94dbcf4f548e2922bdea0b94e5748"
+        },
+        {
+          "path": "cases/plate_6x8/solver.log",
+          "sha256": "86b1bd2fb7592c059dd55bac599d7a935c44577da0efd5a37c438175b71b61ee"
+        }
+      ]
+    }
+  ],
+  "execution": {
+    "arguments": [
+      "/tmp/kpex-kqcircuits-pilot/elmer-native/bin/ElmerSolver",
+      "/tmp/kpex-pilot-release-20261204/kqcircuits-reference-standalone/cases/plate_6x8/inputs/Calibration_elmer/run.sif"
+    ],
+    "controlled_environment": {
+      "MKL_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "diagnostic": "",
+    "duration_seconds": 54.686115315998904,
+    "return_code": 0,
+    "status": "SUCCEEDED"
+  },
+  "primary_derivation": "DISCRETE_REACTION",
+  "solver_statistics": {
+    "@type": "type.googleapis.com/kpex.kqcircuits.CalibrationStatistics",
+    "mesh_nodes": "30847",
+    "mesh_tetrahedra": "172258"
+  },
+  "status": "COLLECTED"
+}

@@ -1,0 +1,26 @@
+{
+  "case_id": "plate_6x8",
+  "diagnostics": [
+    "kpex-plugin-kqcircuits:kqcircuits case 'plate_6x8': kpex-plugin-kqcircuits:kqcircuits failed with exit code 1; see log file: /tmp/kpex-pilot-release-20261204/kqcircuits-domain-small-standalone/cases/plate_6x8/solver.log"
+  ],
+  "evaluations": [],
+  "execution": {
+    "arguments": [
+      "/tmp/kpex-kqcircuits-pilot/elmer-native/bin/ElmerSolver",
+      "/tmp/kpex-pilot-release-20261204/kqcircuits-domain-small-standalone/cases/plate_6x8/inputs/Calibration_elmer/run.sif"
+    ],
+    "controlled_environment": {
+      "MKL_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "diagnostic": "kpex-plugin-kqcircuits:kqcircuits case 'plate_6x8': kpex-plugin-kqcircuits:kqcircuits failed with exit code 1; see log file: /tmp/kpex-pilot-release-20261204/kqcircuits-domain-small-standalone/cases/plate_6x8/solver.log",
+    "duration_seconds": 301.5404668440169,
+    "return_code": 1,
+    "status": "FAILED"
+  },
+  "primary_derivation": "DERIVATION_UNSPECIFIED",
+  "status": "EXECUTION_FAILED"
+}

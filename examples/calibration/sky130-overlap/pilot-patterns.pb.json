@@ -1,0 +1,38 @@
+{
+  "domain_margin_um": "24",
+  "fixed_inputs": [],
+  "fringe_scale_mode": "HALO_NORMALIZED",
+  "grid_um": "0.0001",
+  "patterns": [
+    {
+      "fixed_input_ids": [],
+      "id": "plate_6x8",
+      "length_um": "8",
+      "parallel_plates": {
+        "lower_layer": "met1",
+        "upper_layer": "met2"
+      },
+      "role": "TRAINING",
+      "target_ids": [
+        "met2_met1_overlap"
+      ],
+      "width_um": "6"
+    }
+  ],
+  "schema_version": 1,
+  "targets": [
+    {
+      "id": "met2_met1_overlap",
+      "overlap": {
+        "bottom": {
+          "canonical_layer": "met1",
+          "process_profile": "met1"
+        },
+        "top": {
+          "canonical_layer": "met2",
+          "process_profile": "met2"
+        }
+      }
+    }
+  ]
+}

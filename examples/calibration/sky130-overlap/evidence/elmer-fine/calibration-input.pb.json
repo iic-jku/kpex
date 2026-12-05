@@ -1,0 +1,37 @@
+{
+  "controls": {
+    "linear_solver_max_iterations": 500,
+    "linear_solver_tolerance": 1e-10,
+    "mesh_scale": 1.0,
+    "mesh_size_max_um": 1.5,
+    "mesh_size_sidewall_um": 0.15,
+    "outer_boundary": "ZERO_NORMAL_FLUX",
+    "polynomial_order": 2
+  },
+  "elmer_grid_sha256": "23d57809b4e7fe1e4312eff1786144fad2fcfba911a74d2925cc79db33028ccd",
+  "gmsh_version": "4.12.1",
+  "kqcircuits_version": "4.9.20",
+  "mesh_directory": "pex25d",
+  "mesh_statistics": {
+    "mesh_nodes": "30847",
+    "mesh_tetrahedra": "172258"
+  },
+  "python_executable": "/tmp/kpex-kqcircuits-pilot/venv/bin/python",
+  "terminals": [
+    {
+      "boundary_name": "excitation_1_boundary",
+      "conductor_id": "A",
+      "index": 1
+    },
+    {
+      "boundary_name": "excitation_2_boundary",
+      "conductor_id": "B",
+      "index": 2
+    },
+    {
+      "boundary_name": "excitation_0_boundary",
+      "conductor_id": "subs",
+      "index": 3
+    }
+  ]
+}

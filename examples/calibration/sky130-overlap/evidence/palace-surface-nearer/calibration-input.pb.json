@@ -1,0 +1,159 @@
+{
+  "controls": {
+    "enclosing_surfaces": [
+      {
+        "above_clearance_um": 0.07500000000000001,
+        "below_clearance_um": 0.375,
+        "conductor_id": "A",
+        "lateral_clearance_um": 0.375
+      },
+      {
+        "above_clearance_um": 0.375,
+        "below_clearance_um": 0.07500000000000001,
+        "conductor_id": "B",
+        "lateral_clearance_um": 0.375
+      }
+    ],
+    "linear_solver_max_iterations": 200,
+    "linear_solver_tolerance": 1e-10,
+    "mesh_scale": 1.0,
+    "mesh_size_edge_um": 0.3,
+    "mesh_size_max_um": 3.0,
+    "outer_boundary": "ZERO_NORMAL_FLUX",
+    "polynomial_order": 3
+  },
+  "direct_flux_surfaces": [
+    {
+      "boundary_attribute": 1,
+      "index": 1,
+      "orientation_center": {
+        "x": 3.0,
+        "y": 4.0,
+        "z": -0.265
+      },
+      "terminal_index": 1
+    },
+    {
+      "boundary_attribute": 2,
+      "index": 7,
+      "orientation_center": {
+        "x": 3.0,
+        "y": 4.0,
+        "z": 1.5561
+      },
+      "terminal_index": 2
+    },
+    {
+      "boundary_attribute": 3,
+      "index": 8,
+      "orientation_center": {
+        "x": 3.0,
+        "y": 4.0,
+        "z": 2.1861
+      },
+      "terminal_index": 3
+    }
+  ],
+  "flux_surfaces": [
+    {
+      "boundary_attribute": 1,
+      "index": 1,
+      "orientation_center": {
+        "x": 3.0,
+        "y": 4.0,
+        "z": -0.265
+      },
+      "terminal_index": 1
+    },
+    {
+      "boundary_attribute": 5,
+      "index": 2,
+      "lower_bound": {
+        "x": -0.375,
+        "y": -0.375,
+        "z": 1.0011
+      },
+      "orientation_center": {
+        "x": 3.0,
+        "y": 4.0,
+        "z": 1.5561
+      },
+      "terminal_index": 2,
+      "upper_bound": {
+        "x": 6.375,
+        "y": 8.375,
+        "z": 1.8111
+      }
+    },
+    {
+      "boundary_attribute": 6,
+      "index": 3,
+      "lower_bound": {
+        "x": -0.375,
+        "y": -0.375,
+        "z": 1.9311
+      },
+      "orientation_center": {
+        "x": 3.0,
+        "y": 4.0,
+        "z": 2.1861
+      },
+      "terminal_index": 3,
+      "upper_bound": {
+        "x": 6.375,
+        "y": 8.375,
+        "z": 2.7411000000000003
+      }
+    }
+  ],
+  "mesh_statistics": {
+    "mesh_nodes": "21223",
+    "mesh_tetrahedra": "104476"
+  },
+  "outer_boundary": "ZERO_NORMAL_FLUX",
+  "surface_charge": true,
+  "terminals": [
+    {
+      "conductor_id": "subs",
+      "index": 1,
+      "lower_bound": {
+        "x": -24.03,
+        "y": -24.03,
+        "z": -0.43
+      },
+      "upper_bound": {
+        "x": 30.03,
+        "y": 32.03,
+        "z": -0.1
+      }
+    },
+    {
+      "conductor_id": "A",
+      "index": 2,
+      "lower_bound": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 1.3761
+      },
+      "upper_bound": {
+        "x": 6.0,
+        "y": 8.0,
+        "z": 1.7361
+      }
+    },
+    {
+      "conductor_id": "B",
+      "index": 3,
+      "lower_bound": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 2.0061
+      },
+      "upper_bound": {
+        "x": 6.0,
+        "y": 8.0,
+        "z": 2.3661000000000003
+      }
+    }
+  ]
+}

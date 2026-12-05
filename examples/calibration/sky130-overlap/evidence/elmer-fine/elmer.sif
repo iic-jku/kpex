@@ -1,0 +1,263 @@
+Check Keywords Warn
+INCLUDE pex25d/mesh.names
+Header
+  Mesh DB "." "pex25d"
+  Results Directory "pex25d"
+End
+Run Control
+  Constraint Modes Analysis = True
+End
+Simulation
+  Max Output Level = 10
+  Coordinate System = "Cartesian 3D"
+  Simulation Type = "Steady State"
+  Steady State Max Iterations = 1
+  Steady State Min Iterations = 1
+  Coordinate Scaling = 1e-06
+  Mesh Levels = 1
+  Angular Frequency = 0
+End
+Constants
+  Permittivity Of Vacuum = 8.8541878188e-12
+End
+Solver 1
+  Exec Solver = Always
+  Equation = Electro Statics
+  Procedure = "StatElecSolveVec" "StatElecSolver"
+  Variable = Potential
+  Calculate Capacitance Matrix = True
+  Constraint Modes Matrix Symmetric = False
+  Calculate Electric Field = True
+  Calculate Elemental Fields = True
+  Average Within Materials = False
+  Capacitance Matrix Filename = ../../postpro/capacitance.dat
+  Nonlinear System Max Iterations = 1
+  Nonlinear System Consistent Norm = True
+  $pn=2
+  Element = p:$pn
+  Vector Assembly = True
+  Linear System Solver = Iterative
+  Linear System Max Iterations = Integer 500
+  Linear System Convergence Tolerance = 1e-10
+  Linear System Abort Not Converged = Logical True
+  Linear System Iterative Method = gcr
+  Linear System Residual Output = 1
+  Linear System Preconditioning = multigrid
+  Linear System Refactorize = False
+  MG Method = p
+  MG Levels = $pn
+  MG Smoother = SGS
+  MG Smoother Relaxation Factor = $ 0.28
+  MG Pre Smoothing iterations = 1
+  MG Post Smoothing Iterations = 1
+  MG Lowest Linear Solver = Iterative
+  mglowest: Linear system residual output = 0
+  mglowest: Linear System Abort Not Converged = False
+  mglowest: Linear System Scaling = False
+  mglowest: Linear System Iterative Method = CG
+  mglowest: Linear System Preconditioning = ILU0
+  mglowest: Linear System Max Iterations = 1000
+  mglowest: Linear System Convergence Tolerance = 1.0e-4
+  Steady State Convergence Tolerance = 0.0005
+End
+Solver 2
+  Exec Solver = Never
+  Equation = "ResultOutput"
+  Procedure = "ResultOutputSolve" "ResultOutputSolver"
+  Output File Name = "pex25d"
+  Vtu format = Logical True
+  Discontinuous Bodies = Logical True
+  !Save All Meshes = Logical True
+  Save Geometry Ids = Logical True
+End
+Equation 1
+  Active Solvers(1) = 1
+End
+Material 1
+  Relative Permittivity = 1.0
+End
+Material 2
+  Relative Permittivity = 1.0
+End
+Material 3
+  Relative Permittivity = 1.0
+End
+Material 4
+  Relative Permittivity = 7.3
+End
+Material 5
+  Relative Permittivity = 4.5
+End
+Material 6
+  Relative Permittivity = 3.5
+End
+Material 7
+  Relative Permittivity = 3.5
+End
+Material 8
+  Relative Permittivity = 4.5
+End
+Material 9
+  Relative Permittivity = 4.2
+End
+Material 10
+  Relative Permittivity = 4.05
+End
+Material 11
+  Relative Permittivity = 4.1
+End
+Material 12
+  Relative Permittivity = 4.2
+End
+Material 13
+  Relative Permittivity = 7.5
+End
+Material 14
+  Relative Permittivity = 4.632
+End
+Material 15
+  Relative Permittivity = 4.0
+End
+Material 16
+  Relative Permittivity = 3.9
+End
+Material 17
+  Relative Permittivity = 4.1
+End
+Material 18
+  Relative Permittivity = 4.0
+End
+Material 19
+  Relative Permittivity = 2.94
+End
+Body 1
+  Target Bodies(1) = $ subs_ground
+  Equation = 1
+  Material = 1
+  subs_ground = Logical True
+End
+Body 2
+  Target Bodies(1) = $ met1_signal_1
+  Equation = 1
+  Material = 2
+  met1_signal_1 = Logical True
+End
+Body 3
+  Target Bodies(1) = $ met2_signal_2
+  Equation = 1
+  Material = 3
+  met2_signal_2 = Logical True
+End
+Body 4
+  Target Bodies(1) = $ lint
+  Equation = 1
+  Material = 4
+  lint = Logical True
+End
+Body 5
+  Target Bodies(1) = $ nild3_2
+  Equation = 1
+  Material = 5
+  nild3_2 = Logical True
+End
+Body 6
+  Target Bodies(1) = $ nild3c
+  Equation = 1
+  Material = 6
+  nild3c = Logical True
+End
+Body 7
+  Target Bodies(1) = $ nild4c
+  Equation = 1
+  Material = 7
+  nild4c = Logical True
+End
+Body 8
+  Target Bodies(1) = $ nild3_1
+  Equation = 1
+  Material = 8
+  nild3_1 = Logical True
+End
+Body 9
+  Target Bodies(1) = $ nild4_1
+  Equation = 1
+  Material = 9
+  nild4_1 = Logical True
+End
+Body 10
+  Target Bodies(1) = $ nild2
+  Equation = 1
+  Material = 10
+  nild2 = Logical True
+End
+Body 11
+  Target Bodies(1) = $ nild5b
+  Equation = 1
+  Material = 11
+  nild5b = Logical True
+End
+Body 12
+  Target Bodies(1) = $ nild4_2
+  Equation = 1
+  Material = 12
+  nild4_2 = Logical True
+End
+Body 13
+  Target Bodies(1) = $ topnit
+  Equation = 1
+  Material = 13
+  topnit = Logical True
+End
+Body 14
+  Target Bodies(1) = $ fox
+  Equation = 1
+  Material = 14
+  fox = Logical True
+End
+Body 15
+  Target Bodies(1) = $ nild6b
+  Equation = 1
+  Material = 15
+  nild6b = Logical True
+End
+Body 16
+  Target Bodies(1) = $ psg
+  Equation = 1
+  Material = 16
+  psg = Logical True
+End
+Body 17
+  Target Bodies(1) = $ nild5
+  Equation = 1
+  Material = 17
+  nild5 = Logical True
+End
+Body 18
+  Target Bodies(1) = $ nild6
+  Equation = 1
+  Material = 18
+  nild6 = Logical True
+End
+Body 19
+  Target Bodies(1) = $ air
+  Equation = 1
+  Material = 19
+  air = Logical True
+End
+Boundary Condition 1
+  Target Boundaries(1) = $ excitation_0_boundary
+  Capacitance Body = 3
+End
+Boundary Condition 2
+  Target Boundaries(1) = $ excitation_1_boundary
+  Capacitance Body = 1
+End
+Boundary Condition 3
+  Target Boundaries(1) = $ excitation_2_boundary
+  Capacitance Body = 2
+End
+Boundary Condition 4
+  Target Boundaries(1) = $ domain_boundary
+  ! This BC does not do anything, but
+  ! MMG does not conserve GeometryIDs if there is no BC defined.
+End

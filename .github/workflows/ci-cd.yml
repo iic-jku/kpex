@@ -230,13 +230,9 @@ jobs:
       run: |
         for plugin in gmsh palace elmer kqcircuits; do
           git clone --depth 1 "https://github.com/iic-jku/kpex-plugin-$plugin.git" "plugins/kpex-plugin-$plugin"
-          if [ "$plugin" = palace ]; then
-            # Matching backend API until Palace 0.4.0 is merged and released.
-            git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 18afbe8f0f96692fbae758e7c601c43fdc184ef6
-            git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
-          elif [ "$plugin" = kqcircuits ]; then
+          if [ "$plugin" = kqcircuits ]; then
             # Matching backend API until KQCircuits 0.4.0 is merged and released.
-            git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 0dd492881c15602b4488226c153ecc3cc7220f96
+            git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 506eb3dbb31e5baeaf2fe571d0e50b97425712fd
             git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
           fi
         done
@@ -298,6 +294,7 @@ jobs:
         -m pytest tests/test_calibration_plugin_registry.py
         tests/calibration/plugin_cli_test.py
         tests/calibration/makefile_workflow_test.py::test_plugin_workflow_writes_typed_options_without_running_solver
+        tests/calibration/overlap_example_test.py::test_fem_comparison_uses_identical_physical_patterns
         tests/calibration/palace_simulation_test.py::test_palace_units_and_grounding_match_independent_circuit
         --alluredir ${{ env.ALLURE_RESULTS_PATH }}
         --color no

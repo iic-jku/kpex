@@ -1,0 +1,164 @@
+# Qualify a SKY130 overlap experiment
+
+These inputs compare equally sized, fully aligned `sky130A` `met1` and `met2` plates.
+They exercise the calibration framework for [#684](https://github.com/iic-jku/kpex/issues/684); they do not supply accepted
+replacement coefficients. The installed overlap coefficient remains `147.570 aF/µm²`.
+The [pilot report](pilot-report.md) records numerical qualification with released
+KPEX and Palace packages and a custom build of the pending KQCircuits backend.
+These checks do not establish agreement with silicon.
+
+## Experiment
+
+- Training rectangles: `2 × 4`, `2 × 10`, `4 × 4`, `4 × 10`, `6 × 8` and `6 × 12 µm`
+- Held-out rectangles: `3 × 9` and `5 × 6 µm`, excluded from fitting
+- Fit terms: area, perimeter and a constant offset
+- Fit budget: `10 aF`, distinct from numerical qualification
+- Qualification allowance: the greater of `2 aF` and `2%` of the reference entry
+- Tracked native pairs: `A` ↔ `B`, `A` ↔ `subs` and `B` ↔ `subs`, in both directions
+
+Each workflow is a `CalibrationWorkflowSpecification` encoded as protobuf JSON.
+The three workflows have identical plate patterns, roles, table targets and tolerance settings.
+Each changes one numerical control per refinement series. Palace extends its domain study
+while retaining the earlier levels:
+
+| Workflow | Reference domain margin (µm) | Domain refinement margins (µm) |
+| :--- | ---: | :--- |
+| FasterCap | 16 | 8, 12, 16 |
+| Palace | 24 | 8, 12, 16, 24 |
+| KQCircuits/Elmer | 16 | 8, 12, 16 |
+
+Every mesh and linear-tolerance run uses its workflow's reference domain. Evidence
+from an earlier, smaller reference domain cannot qualify the larger reference.
+
+The exterior boundary conditions differ: FasterCap uses an open exterior with the reference
+potential at infinity, while the Palace and KQCircuits experiments use zero normal flux on a finite
+exterior box. Increasing the domain margin checks the effect of this truncation. Equal
+geometry alone does not establish that the boundary conditions are equivalent.
+
+## Generate repeatable runs
+
+From the repository root, generate the FasterCap workflow without running a solver:
+
+```sh
+kpex calibrate makefile \
+  --specification examples/calibration/sky130-overlap/workflow-fastercap.pb.json \
+  --out-dir overlap-fastercap
+make -C overlap-fastercap help
+```
+
+For Palace, generate a separate output directory:
+
+```sh
+kpex calibrate makefile \
+  --specification examples/calibration/sky130-overlap/workflow-palace.pb.json \
+  --out-dir overlap-palace
+```
+
+This uses released `kpex 0.14.0`, `kpex-plugin-palace 0.4.0` and
+`kpex-plugin-gmsh 0.3.1`. The Palace executable is installed separately.
+
+The Palace refinement keeps polynomial order `3` and the maximum-to-edge mesh-length
+ratio `10` fixed. Base lengths stay `0.3 / 3 µm`; `mesh_scale` values
+`2`, `1.5` and `1` give edge lengths `0.6`, `0.45` and `0.3 µm`. Its independent linear
+solver tolerance series is `1e-6`, `1e-8`, `1e-10`.
+
+The typed controls select closed integration surfaces in the dielectric around both
+plates. Clearances are lateral / below / above: `0.5 / 0.5 / 0.1 µm` for `A` and
+`0.5 / 0.1 / 0.5 µm` for `B`. The substrate retains direct integration. These surfaces
+measure charge without changing the physical conductor geometry. Direct plate-surface
+flux remains in the native CSV for diagnosis; it is not substituted or averaged into
+the selected measurement.
+
+For KQCircuits/Elmer, the pending calibration backend is required. The report uses
+[plugin #11](https://github.com/iic-jku/kpex-plugin-kqcircuits/pull/11) at
+`506eb3dbb31e5baeaf2fe571d0e50b97425712fd`, including the exporter fixes from #8 and #9:
+
+```sh
+python -m pip install \
+  'git+https://github.com/iic-jku/kpex-plugin-kqcircuits.git@506eb3dbb31e5baeaf2fe571d0e50b97425712fd'
+kpex calibrate makefile \
+  --specification examples/calibration/sky130-overlap/workflow-kqcircuits.pb.json \
+  --out-dir overlap-kqcircuits
+```
+
+Install KQCircuits and the native Elmer tools as described in the
+[backend instructions](https://github.com/iic-jku/kpex-plugin-kqcircuits/blob/506eb3dbb31e5baeaf2fe571d0e50b97425712fd/README.md#calibration-runs).
+The KQCircuits workflow keeps polynomial order `2`, uses mesh lengths
+`0.6 / 6`, `0.3 / 3` and `0.15 / 1.5 µm`, using fixed base lengths
+`0.15 / 1.5 µm` and `mesh_scale` values `4`, `2` and `1`. It varies the same linear tolerances.
+It records unsymmetrized, three-terminal discrete-reaction matrices. KPEX rejects
+qualification without independent surface-charge evidence, which this backend does
+not yet supply. Its refinement results remain useful diagnostics; `make all` must
+stop at qualification rather than produce an accepted fit.
+
+The FasterCap experiment uses manual refinement `0.0001953125`, initial maximum triangle
+areas `16`, `8`, `4 µm²` and linear solver tolerances `1e-4`, `1e-6`, `1e-8`.
+The adaptive refinement parameter stays fixed when varying the initial mesh. Inspect
+recorded panel counts; nominal settings alone do not prove a refinement sequence.
+
+## Pilot before the full matrix
+
+`pilot-patterns.pb.json` is a `PatternSetSpecification` containing only the `6 × 8 µm`
+case at the Palace reference margin of `24 µm`. It permits a cheap first check before
+running all eight shapes.
+It is not enough to fit area, perimeter and a constant offset.
+
+After generating the Palace workflow, run the pilot with its typed options:
+
+```sh
+kpex calibrate prepare --pdk sky130A \
+  --patterns examples/calibration/sky130-overlap/pilot-patterns.pb.json \
+  --out-dir overlap-pilot
+kpex calibrate solve --manifest overlap-pilot/manifest.json \
+  --solver palace --solver-options overlap-palace/options/mesh-coarse.pb.json \
+  --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 \
+  --out-dir overlap-pilot-coarse
+```
+
+Replace `mesh-coarse` with `mesh-medium` and `reference`, choosing a new output directory
+for every run. Direct `calibrate solve` does not enforce a memory cap: run these commands
+inside the same verified containment and process-tree guard as the generated workflow.
+
+The two surface-placement probes use `surface-nearer.pb.json` and
+`surface-farther.pb.json` in this directory. They multiply every enclosing clearance
+by `0.75` or `1.25`, with the physical scene and reference solver controls unchanged.
+Use either file as `--solver-options` with `--solver palace` and the same pilot
+manifest, writing a fresh output directory. Their results are separate diagnostics
+and do not replace the required refinement axes.
+
+## Resource and acceptance limits
+
+- Use the existing solver container with a verified `5 GiB` hard cap and disabled swap
+- Run one solve at a time and request one thread per job
+- Retain the process-tree RSS guard and wall-clock deadline, including during mesh export
+- Preserve native output and checkpoints when a run fails or qualification rejects it
+- Do not interpret a symmetric field-energy matrix as independent reciprocity evidence
+- Require surface-charge reciprocity and agreement with field energy before accepting Palace evidence
+- Keep coefficients unchanged if any required qualification or fit-budget check fails
+
+The refreshed Palace pilot is `STABILIZED`: domain, mesh and linear-solver refinement
+pass with a `24 µm` reference margin. This applies only to the `6 × 8 µm` pilot;
+the other shapes still require their own qualification. The KQCircuits pilot has a failed
+domain solve and a qualification-reporting defect, detailed in the [pilot report](pilot-report.md).
+
+The eight-shape Palace workflow has 64 solves. The FasterCap and KQCircuits workflows
+have 56 each. Begin with the pilot and inspect its qualification report before extending
+to the remaining shapes. A converged linear solve alone does not establish matrix accuracy or an acceptable coefficient fit.
+Numerical agreement between solvers would still not validate the technology against silicon.
+
+Once the pilot supports proceeding, individual runs and the complete workflow are available
+inside the verified resource guard:
+
+```sh
+make -C overlap-palace solve-mesh-coarse
+make -C overlap-palace all
+```
+
+The KQCircuits comparison uses `calibrate solve --solver kqcircuits` and the same
+saved-manifest collection path. Successful execution and a symmetric-looking reaction
+matrix do not replace the missing independent surface-charge check.
+
+Palace documents the distinction between field energy and electric surface flux in its
+[postprocessing guide](https://awslabs.github.io/palace/stable/guide/postprocessing/).
+Surface-charge capacitance is obtained from electric flux divided by the recorded terminal
+excitation voltage; the voltage must not be assumed to be `1 V`.
