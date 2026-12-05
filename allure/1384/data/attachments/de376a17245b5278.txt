@@ -1,0 +1,34 @@
+SUBPROCESS __kpex__:kpex_cli.py:2146 main extract --pdk gf180mcuD --mode R --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\r_schottky_diode_contact.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_gf180mcuD' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: D:\a\kpex\kpex\output_gf180mcuD\r_schottky_diode_contact__r_schottky_diode_contact\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2331 Peak memory (resident set size) after preparing the LVSDB: 760.6 MiB
+INFO     __kpex__:kpex_cli.py:2335 (12, 0) -> (dnwell)
+INFO     __kpex__:kpex_cli.py:2335 (22, 344) -> (ntap_dw)
+INFO     __kpex__:kpex_cli.py:2335 (34, 0) -> (metal1_con)
+INFO     __kpex__:extractor.py:493 LVSDB: found 2pins
+INFO     __kpex__:extractor.py:550 Peak memory (resident set size) after the resistance extraction: 760.9 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1737 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1737 R1;C;C.P1.Metal1;;0.955
+SUBPROCESS __kpex__:kpex_cli.py:1740 D:\a\kpex\kpex\output_gf180mcuD\r_schottky_diode_contact__r_schottky_diode_contact\r_schottky_diode_contact_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1768 Wrote expanded netlist to: D:\a\kpex\kpex\output_gf180mcuD\r_schottky_diode_contact__r_schottky_diode_contact\r_schottky_diode_contact_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1802 Peak memory (resident set size) after the netlist: 760.9 MiB
+INFO     __kpex__:kpex_cli.py:2185 Peak memory (resident set size) after the run: 760.9 MiB
+SUBPROCESS __kpex__:kpex_cli.py:2146 main extract --pdk gf180mcuD --mode R --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\r_schottky_diode_contact.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_gf180mcuD' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: D:\a\kpex\kpex\output_gf180mcuD\r_schottky_diode_contact__r_schottky_diode_contact\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2331 Peak memory (resident set size) after preparing the LVSDB: 761.0 MiB
+INFO     __kpex__:kpex_cli.py:2335 (12, 0) -> (dnwell)
+INFO     __kpex__:kpex_cli.py:2335 (22, 344) -> (ntap_dw)
+INFO     __kpex__:kpex_cli.py:2335 (34, 0) -> (metal1_con)
+INFO     __kpex__:extractor.py:493 LVSDB: found 2pins
+INFO     __kpex__:extractor.py:550 Peak memory (resident set size) after the resistance extraction: 761.2 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1737 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1737 R1;C;C.P1.Metal1;;0.955
+SUBPROCESS __kpex__:kpex_cli.py:1740 D:\a\kpex\kpex\output_gf180mcuD\r_schottky_diode_contact__r_schottky_diode_contact\r_schottky_diode_contact_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1768 Wrote expanded netlist to: D:\a\kpex\kpex\output_gf180mcuD\r_schottky_diode_contact__r_schottky_diode_contact\r_schottky_diode_contact_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1802 Peak memory (resident set size) after the netlist: 761.2 MiB
+INFO     __kpex__:kpex_cli.py:2185 Peak memory (resident set size) after the run: 761.2 MiB
