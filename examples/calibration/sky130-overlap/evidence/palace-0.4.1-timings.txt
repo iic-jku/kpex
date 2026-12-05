@@ -1,0 +1,485 @@
+Palace 0.4.0 versus 0.4.1 pilot timing evidence
+Identical native executable, one thread, same mesh bytes per named run.
+0.4.0: native estimator default. 0.4.1: explicit EstimatorTol=1e-2.
+Potential-solver controls and capacitance calculation unchanged.
+Times are individual observations, not repeated benchmark estimates.
+
+Run: mesh-coarse
+Mesh SHA256: 7a41526f87011767f1addf97c7de750a3c6d9ad315e4d9a3f99041a2f09d2729
+Identical terminal-C.csv SHA256: 2706b1e64394be5aeaccd6cf49ee4f1a8be910644b22c552e124f153ac45e9ad
+Identical terminal-Cm.csv SHA256: e35bcf392890d8ee0de46051d10c51d31f678d7bbf171b92960ac9f067ffe5ee
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: f5a7dc5002f8ebc59ae9191f7b0d547ec55bf346266be778de50f3def7ffc633
+
+0.4.0 solver.log SHA256: eb6e85a836fee829db9df27225c15ad5113ce722681e73bbf772642698361288
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.083       0.083       0.083
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.370       0.370       0.370
+Operator Construction            0.649       0.649       0.649
+Linear Solve                     1.523       1.523       1.523
+  Setup                          1.432       1.432       1.432
+  Preconditioner                34.447      34.447      34.447
+  Coarse Solve                   0.079       0.079       0.079
+Estimation                       0.165       0.165       0.165
+  Construction                   0.545       0.545       0.545
+  Solve                        112.130     112.130     112.130
+Postprocessing                   0.272       0.272       0.272
+Disk IO                          0.089       0.089       0.089
+--------------------------------------------------------------
+Total                          151.810     151.810     151.810
+
+
+0.4.1 solver.log SHA256: d0a074113083be73f33b244eb6356a77fa5d4ace37ad61e50abab8ae187f537a
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.076       0.076       0.076
+  MPI Startup                    0.025       0.025       0.025
+  Mesh Preprocessing             0.351       0.351       0.351
+Operator Construction            0.558       0.558       0.558
+Linear Solve                     1.503       1.503       1.503
+  Setup                          1.324       1.324       1.324
+  Preconditioner                34.053      34.053      34.053
+  Coarse Solve                   0.079       0.079       0.079
+Estimation                       0.169       0.169       0.169
+  Construction                   0.520       0.520       0.520
+  Solve                         15.657      15.657      15.657
+Postprocessing                   0.279       0.279       0.279
+Disk IO                          0.084       0.084       0.084
+--------------------------------------------------------------
+Total                           54.678      54.678      54.678
+
+Run: mesh-medium
+Mesh SHA256: 5e2af3ab5af2deb23fd6defce0337f47bc3f86458be4277771bce9e2a6ea5424
+Identical terminal-C.csv SHA256: 9cd82a6ceddace137d791d79390e43903c1d37ae30de0cbbcf22a8c57f7c6d18
+Identical terminal-Cm.csv SHA256: 8b3c1ac5297ca24309984931d8f1e2ba1d7fdf029b9b963e8e0e56652f1f1588
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: df1aba6d32e30913f7089406617c42ed81f1c9fa98c27ca4d15cffb046c5b643
+
+0.4.0 solver.log SHA256: 5e01d2239ef692ffe6d86ccd86052eec93946fe6755cc7beab83438c7ed5ab59
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.103       0.103       0.103
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.476       0.476       0.476
+Operator Construction            0.731       0.731       0.731
+Linear Solve                     1.632       1.632       1.632
+  Setup                          2.369       2.369       2.369
+  Preconditioner                37.190      37.190      37.190
+  Coarse Solve                   0.087       0.087       0.087
+Estimation                       0.292       0.292       0.292
+  Construction                   0.590       0.590       0.590
+  Solve                        118.312     118.312     118.312
+Postprocessing                   0.325       0.325       0.325
+Disk IO                          0.122       0.122       0.122
+--------------------------------------------------------------
+Total                          162.255     162.255     162.255
+
+
+0.4.1 solver.log SHA256: 6b6dc23ca2d1fd9bc91cde7287cd97aaa420763a7ff61d65a0a2d0063c8bc502
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.106       0.106       0.106
+  MPI Startup                    0.025       0.025       0.025
+  Mesh Preprocessing             0.477       0.477       0.477
+Operator Construction            0.716       0.716       0.716
+Linear Solve                     1.634       1.634       1.634
+  Setup                          2.379       2.379       2.379
+  Preconditioner                37.390      37.390      37.390
+  Coarse Solve                   0.088       0.088       0.088
+Estimation                       0.192       0.192       0.192
+  Construction                   0.584       0.584       0.584
+  Solve                         18.551      18.551      18.551
+Postprocessing                   0.320       0.320       0.320
+Disk IO                          0.113       0.113       0.113
+--------------------------------------------------------------
+Total                           62.576      62.576      62.576
+
+Run: reference
+Mesh SHA256: f3fe0216159d959dff538751d919c55fd402fa3cfd6c85731db3df4782804491
+Identical terminal-C.csv SHA256: a1abc31e4f5de0833ee716baef5e0f9f6f9855729b1627c9a6990f0c75601f8b
+Identical terminal-Cm.csv SHA256: 4b960455e5301da6fe2a385d92f7244655b1977a9bf127b49081d32294a293b8
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: cb7fe3c673996b3d43ab5ea6d98444de0b0f87fa66c7ce45bfbe2bca750ee28e
+
+0.4.0 solver.log SHA256: 8084a04b0f70eae47efad4b19f0481408678d399c68f2a914951218cbdbbfdfb
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.158       0.158       0.158
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.753       0.753       0.753
+Operator Construction            1.119       1.119       1.119
+Linear Solve                     2.222       2.222       2.222
+  Setup                          3.191       3.191       3.191
+  Preconditioner                50.545      50.545      50.545
+  Coarse Solve                   0.122       0.122       0.122
+Estimation                       0.356       0.356       0.356
+  Construction                   1.028       1.028       1.028
+  Solve                        133.411     133.411     133.411
+Postprocessing                   0.700       0.700       0.700
+Disk IO                          0.182       0.182       0.182
+--------------------------------------------------------------
+Total                          193.812     193.812     193.812
+
+
+0.4.1 solver.log SHA256: 6a6eaca32bcff691609e4d3b3395288e8328075e9820e17fa16e5ad9b3f14740
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.154       0.154       0.154
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.729       0.729       0.729
+Operator Construction            1.090       1.090       1.090
+Linear Solve                     2.174       2.174       2.174
+  Setup                          3.077       3.077       3.077
+  Preconditioner                49.703      49.703      49.703
+  Coarse Solve                   0.120       0.120       0.120
+Estimation                       0.300       0.300       0.300
+  Construction                   0.911       0.911       0.911
+  Solve                         24.827      24.827      24.827
+Postprocessing                   0.518       0.518       0.518
+Disk IO                          0.175       0.175       0.175
+--------------------------------------------------------------
+Total                           83.806      83.806      83.806
+
+Run: solver-coarse
+Mesh SHA256: f3fe0216159d959dff538751d919c55fd402fa3cfd6c85731db3df4782804491
+Identical terminal-C.csv SHA256: 185a261425f6136c029c38f73ae283de30e35f1ad1c5ac19097ad7116e5084d2
+Identical terminal-Cm.csv SHA256: 4276642d4dae9665460cb48f6b6e60e6a48ec465512177638ff30e44ea8109be
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: ce3807c07f1bb18170e2ffa472055517cb018cb66853a5085c2c93dda212f936
+
+0.4.0 solver.log SHA256: dbd6698ba50161a662780a32ae86ae19fa1837f214f7d6f2577b35337b8499be
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.161       0.161       0.161
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.763       0.763       0.763
+Operator Construction            1.117       1.117       1.117
+Linear Solve                     1.092       1.092       1.092
+  Setup                          3.175       3.175       3.175
+  Preconditioner                26.226      26.226      26.226
+  Coarse Solve                   0.071       0.071       0.071
+Estimation                       0.278       0.278       0.278
+  Construction                   0.908       0.908       0.908
+  Solve                        132.804     132.804     132.804
+Postprocessing                   0.499       0.499       0.499
+Disk IO                          0.183       0.183       0.183
+--------------------------------------------------------------
+Total                          167.303     167.303     167.303
+
+
+0.4.1 solver.log SHA256: c2d94624cb967e55f7c071a3ab2610491980a897dfe890df2aeaaad120c1087f
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.153       0.153       0.153
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.743       0.743       0.743
+Operator Construction            1.083       1.083       1.083
+Linear Solve                     1.086       1.086       1.086
+  Setup                          3.132       3.132       3.132
+  Preconditioner                26.102      26.102      26.102
+  Coarse Solve                   0.071       0.071       0.071
+Estimation                       0.277       0.277       0.277
+  Construction                   0.902       0.902       0.902
+  Solve                         24.788      24.788      24.788
+Postprocessing                   0.486       0.486       0.486
+Disk IO                          0.178       0.178       0.178
+--------------------------------------------------------------
+Total                           59.029      59.029      59.029
+
+Run: solver-medium
+Mesh SHA256: f3fe0216159d959dff538751d919c55fd402fa3cfd6c85731db3df4782804491
+Identical terminal-C.csv SHA256: ca7c7453885729936e87f2bf704774f3a36d086372d01d025482c2a496e50c5b
+Identical terminal-Cm.csv SHA256: 71af7ed3af06b144bdb69eb34e63003b9f8382cbb4b85799f77fc893545556ce
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: cf245e764832e62ac6aabb1e26ec938541b0f249959092bb4b335668ef679d0e
+
+0.4.0 solver.log SHA256: cda9fd6ea003a405a171188c505581e62f1259da4e1b83589b93f5b842d7a936
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.160       0.160       0.160
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.760       0.760       0.760
+Operator Construction            1.117       1.117       1.117
+Linear Solve                     1.638       1.638       1.638
+  Setup                          3.172       3.172       3.172
+  Preconditioner                38.273      38.273      38.273
+  Coarse Solve                   0.097       0.097       0.097
+Estimation                       0.258       0.258       0.258
+  Construction                   0.916       0.916       0.916
+  Solve                        134.154     134.154     134.154
+Postprocessing                   0.496       0.496       0.496
+Disk IO                          0.183       0.183       0.183
+--------------------------------------------------------------
+Total                          181.250     181.250     181.250
+
+
+0.4.1 solver.log SHA256: a5e1eb16f84dfb1822553ceff701a83a0db2d64862fb759f0e16af25c91c2291
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.161       0.161       0.161
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.763       0.763       0.763
+Operator Construction            1.100       1.100       1.100
+Linear Solve                     1.636       1.636       1.636
+  Setup                          3.142       3.142       3.142
+  Preconditioner                38.121      38.121      38.121
+  Coarse Solve                   0.095       0.095       0.095
+Estimation                       0.253       0.253       0.253
+  Construction                   0.907       0.907       0.907
+  Solve                         24.748      24.748      24.748
+Postprocessing                   0.495       0.495       0.495
+Disk IO                          0.180       0.180       0.180
+--------------------------------------------------------------
+Total                           71.628      71.628      71.628
+
+Run: domain-small
+Mesh SHA256: a4868dbd4a4ddc26abd8f08fac9be91bca78e339f37f56f82893b092ba159ff5
+Identical terminal-C.csv SHA256: f4fbd9b28524d598dfc368841b2d30e94e0c69e7b125be07758687547436efb3
+Identical terminal-Cm.csv SHA256: d34081339be96f9f46305bd66752a310016b05035996b8c1f427fc7cc39b3406
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: 0dfad1666517db1ab79b6b0c63eb1d5874965b0f439a5267fa81e3c551dd0154
+
+0.4.0 solver.log SHA256: ac25c8adc619526ca82ce9228f044e32434577f16a310de988bc2e2d1cbcb7fa
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.076       0.076       0.076
+  MPI Startup                    0.028       0.028       0.028
+  Mesh Preprocessing             0.342       0.342       0.342
+Operator Construction            0.527       0.527       0.527
+Linear Solve                     0.922       0.922       0.922
+  Setup                          1.579       1.579       1.579
+  Preconditioner                21.275      21.275      21.275
+  Coarse Solve                   0.053       0.053       0.053
+Estimation                       0.117       0.117       0.117
+  Construction                   0.426       0.426       0.426
+  Solve                         53.143      53.143      53.143
+Postprocessing                   0.276       0.276       0.276
+Disk IO                          0.084       0.084       0.084
+--------------------------------------------------------------
+Total                           78.847      78.847      78.847
+
+
+0.4.1 solver.log SHA256: 8ed5e4e0e98c2212785204337f39496f48c27e5f6b990c0b7f0539c23234da5e
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.076       0.076       0.076
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.336       0.336       0.336
+Operator Construction            0.498       0.498       0.498
+Linear Solve                     0.927       0.927       0.927
+  Setup                          1.548       1.548       1.548
+  Preconditioner                21.587      21.587      21.587
+  Coarse Solve                   0.054       0.054       0.054
+Estimation                       0.115       0.115       0.115
+  Construction                   0.417       0.417       0.417
+  Solve                         10.509      10.509      10.509
+Postprocessing                   0.269       0.269       0.269
+Disk IO                          0.081       0.081       0.081
+--------------------------------------------------------------
+Total                           36.442      36.442      36.442
+
+Run: domain-medium
+Mesh SHA256: 953eded52b59dc2a3d10e174ab7f31913cc8868c7fb44026851f33105f6983f5
+Identical terminal-C.csv SHA256: 1e968e20270fbd765d7b5def4cf557f039fd7cd6096710cb7bcc3a4a8ed39d29
+Identical terminal-Cm.csv SHA256: a30328cd7246b28dd594d97ae06639fe01e2c2d4ef5abeeca7ee8b6853ca13a7
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: 4808a45eaa5dc38df5f16f77810f09c2e366b56c3b8122801e7dd4bd98ad47cd
+
+0.4.0 solver.log SHA256: b1dc3626400d01cec8ea2ae0cb7a0702c5b1a6eceb3cc2fa42c1e2cff9ac2b06
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.090       0.090       0.090
+  MPI Startup                    0.027       0.027       0.027
+  Mesh Preprocessing             0.416       0.416       0.416
+Operator Construction            0.638       0.638       0.638
+Linear Solve                     1.151       1.151       1.151
+  Setup                          1.734       1.734       1.734
+  Preconditioner                26.522      26.522      26.522
+  Coarse Solve                   0.064       0.064       0.064
+Estimation                       0.147       0.147       0.147
+  Construction                   0.521       0.521       0.521
+  Solve                         64.655      64.655      64.655
+Postprocessing                   0.315       0.315       0.315
+Disk IO                          0.101       0.101       0.101
+--------------------------------------------------------------
+Total                           96.381      96.381      96.381
+
+
+0.4.1 solver.log SHA256: e9845f8d95fda8f7f60ca9e06748a0eb5a6ec0f0a150691d2dcbbf2d937c3ef2
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.092       0.092       0.092
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.411       0.411       0.411
+Operator Construction            0.620       0.620       0.620
+Linear Solve                     1.168       1.168       1.168
+  Setup                          1.789       1.789       1.789
+  Preconditioner                26.912      26.912      26.912
+  Coarse Solve                   0.064       0.064       0.064
+Estimation                       0.143       0.143       0.143
+  Construction                   0.517       0.517       0.517
+  Solve                         13.782      13.782      13.782
+Postprocessing                   0.312       0.312       0.312
+Disk IO                          0.101       0.101       0.101
+--------------------------------------------------------------
+Total                           45.937      45.937      45.937
+
+Run: domain-16
+Mesh SHA256: 104fc376b02e36b4c8b831087e00cc5c6db818b4bad9d4d9d8d5cbc9a0695a5d
+Identical terminal-C.csv SHA256: eda4c8614709ef62e635957bf1e1282dfda72d24fb26eb26e78df962e56c0270
+Identical terminal-Cm.csv SHA256: 1d6cf5e70565dbbf483ddc1e3f0a0dc31852cafd236b081b564392f01fc98c57
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: e29d64938a94e8f0578dd4276d61d800d4704aecbb238093d0fc83f23932ad32
+
+0.4.0 solver.log SHA256: ba8f6efb02ac7854f16588378fe8cc1a9c25551fe2f9e2057dd3db7966a00b13
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.114       0.114       0.114
+  MPI Startup                    0.027       0.027       0.027
+  Mesh Preprocessing             0.523       0.523       0.523
+Operator Construction            0.790       0.790       0.790
+Linear Solve                     1.610       1.610       1.610
+  Setup                          2.057       2.057       2.057
+  Preconditioner                36.759      36.759      36.759
+  Coarse Solve                   0.089       0.089       0.089
+Estimation                       0.214       0.214       0.214
+  Construction                   0.637       0.637       0.637
+  Solve                         90.400      90.400      90.400
+Postprocessing                   0.466       0.466       0.466
+Disk IO                          0.127       0.127       0.127
+--------------------------------------------------------------
+Total                          133.814     133.814     133.814
+
+
+0.4.1 solver.log SHA256: e74ac1b0be32158ee1949337baee5b7235fed58843077f1485f8ae38f9c35ebf
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.111       0.111       0.111
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.502       0.502       0.502
+Operator Construction            0.751       0.751       0.751
+Linear Solve                     1.580       1.580       1.580
+  Setup                          2.014       2.014       2.014
+  Preconditioner                36.322      36.322      36.322
+  Coarse Solve                   0.085       0.085       0.085
+Estimation                       0.173       0.173       0.173
+  Construction                   0.617       0.617       0.617
+  Solve                         14.749      14.749      14.749
+Postprocessing                   0.360       0.360       0.360
+Disk IO                          0.121       0.121       0.121
+--------------------------------------------------------------
+Total                           57.412      57.412      57.412
+
+Run: surface-nearer
+Mesh SHA256: 21638ac9f51810a2ce881584ec374b52d320645de6a2c90e4928ac817f779ed5
+Identical terminal-C.csv SHA256: 701411e2dfec818a7481b229e490cf53d82172d9cdd3d3ba0492cff6e7748869
+Identical terminal-Cm.csv SHA256: 6337acf03f9f13ef6095403d6ab0fcd59a1c29f734cac5cd726728e3ab600104
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: 065811414adb9085ad6e6a5f442cb793aac658cf4bc2e3c08587ce7c81da5eb1
+
+0.4.0 solver.log SHA256: c62bafc4b3c40765e884da22b3927b2607c1240635ca7396b189168b627bbcce
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.151       0.151       0.151
+  MPI Startup                    0.027       0.027       0.027
+  Mesh Preprocessing             0.739       0.739       0.739
+Operator Construction            1.101       1.101       1.101
+Linear Solve                     3.018       3.018       3.018
+  Setup                          2.354       2.354       2.354
+  Preconditioner                68.167      68.167      68.167
+  Coarse Solve                   0.159       0.159       0.159
+Estimation                       0.269       0.269       0.269
+  Construction                   0.899       0.899       0.899
+  Solve                        340.894     340.894     340.894
+Postprocessing                   0.488       0.488       0.488
+Disk IO                          0.190       0.190       0.190
+--------------------------------------------------------------
+Total                          418.455     418.455     418.455
+
+
+0.4.1 solver.log SHA256: 8ed4c37bbc93169d048a1b13bf97a873fd4a9e47c4c0f12d8c888ed10b4c0e0a
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.159       0.159       0.159
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.738       0.738       0.738
+Operator Construction            1.079       1.079       1.079
+Linear Solve                     2.999       2.999       2.999
+  Setup                          2.409       2.409       2.409
+  Preconditioner                68.121      68.121      68.121
+  Coarse Solve                   0.160       0.160       0.160
+Estimation                       0.250       0.250       0.250
+  Construction                   0.893       0.893       0.893
+  Solve                         21.809      21.809      21.809
+Postprocessing                   0.485       0.485       0.485
+Disk IO                          0.178       0.178       0.178
+--------------------------------------------------------------
+Total                           99.307      99.307      99.307
+
+Run: surface-farther
+Mesh SHA256: 9ba2bfe7801a76552c848c0eed59b9a42345177322326e2e6df2af6495a8de23
+Identical terminal-C.csv SHA256: 4ae8b62231420e1225a860f5a07cb1407ae28fdcdfdec299977c02085884cc13
+Identical terminal-Cm.csv SHA256: 244334047dfc0ada3192d2f4c66665d58ff680fe05df7414b241321d3fcd7eb2
+Identical terminal-V.csv SHA256: 2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea
+Identical surface-F.csv SHA256: bddb784016b7af3ec2852876ec6ea4fd57296b8bc769ed88fddc0c29a822e439
+
+0.4.0 solver.log SHA256: 7b65436b8b3582933567135e7d4b876b4861b6688f7e349375d407821c36c82a
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.159       0.159       0.159
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.752       0.752       0.752
+Operator Construction            1.140       1.140       1.140
+Linear Solve                     2.534       2.534       2.534
+  Setup                          3.205       3.205       3.205
+  Preconditioner                57.664      57.664      57.664
+  Coarse Solve                   0.136       0.136       0.136
+Estimation                       0.255       0.255       0.255
+  Construction                   0.920       0.920       0.920
+  Solve                        239.366     239.366     239.366
+Postprocessing                   0.584       0.584       0.584
+Disk IO                          0.182       0.182       0.182
+--------------------------------------------------------------
+Total                          306.924     306.924     306.924
+
+
+0.4.1 solver.log SHA256: 3af9d0ff07ff2a25e692cc03006cb6371a2b35aa69880eae4781482456f8dbc7
+Elapsed Time Report (s)
+Min.        Max.        Avg.
+==============================================================
+Initialization                   0.155       0.155       0.155
+  MPI Startup                    0.026       0.026       0.026
+  Mesh Preprocessing             0.750       0.750       0.750
+Operator Construction            1.097       1.097       1.097
+Linear Solve                     2.516       2.516       2.516
+  Setup                          3.153       3.153       3.153
+  Preconditioner                57.604      57.604      57.604
+  Coarse Solve                   0.137       0.137       0.137
+Estimation                       0.256       0.256       0.256
+  Construction                   0.897       0.897       0.897
+  Solve                         42.579      42.579      42.579
+Postprocessing                   0.490       0.490       0.490
+Disk IO                          0.179       0.179       0.179
+--------------------------------------------------------------
+Total                          109.839     109.839     109.839
