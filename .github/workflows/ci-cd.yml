@@ -295,6 +295,7 @@ jobs:
         tests/calibration/plugin_cli_test.py
         tests/calibration/makefile_workflow_test.py::test_plugin_workflow_writes_typed_options_without_running_solver
         tests/calibration/overlap_example_test.py::test_fem_comparison_uses_identical_physical_patterns
+        tests/calibration/overlap_study_test.py
         tests/calibration/palace_simulation_test.py::test_palace_units_and_grounding_match_independent_circuit
         --alluredir ${{ env.ALLURE_RESULTS_PATH }}
         --color no
