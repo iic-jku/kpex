@@ -88,11 +88,11 @@
         },
         {
           "path": "cases/plate_6x8/postpro/palace.json",
-          "sha256": "88acddedf50cd84db357a95640a4c406abdc4657a1e358527253932352ec1c8b"
+          "sha256": "b5cf9c9151282f2f8fba071feec03661ee4d934147f10374a7925b87ecf1f91e"
         },
         {
           "path": "cases/plate_6x8/solver.log",
-          "sha256": "ba8f6efb02ac7854f16588378fe8cc1a9c25551fe2f9e2057dd3db7966a00b13"
+          "sha256": "e74ac1b0be32158ee1949337baee5b7235fed58843077f1485f8ae38f9c35ebf"
         }
       ]
     },
@@ -183,11 +183,11 @@
         },
         {
           "path": "cases/plate_6x8/postpro/palace.json",
-          "sha256": "88acddedf50cd84db357a95640a4c406abdc4657a1e358527253932352ec1c8b"
+          "sha256": "b5cf9c9151282f2f8fba071feec03661ee4d934147f10374a7925b87ecf1f91e"
         },
         {
           "path": "cases/plate_6x8/solver.log",
-          "sha256": "ba8f6efb02ac7854f16588378fe8cc1a9c25551fe2f9e2057dd3db7966a00b13"
+          "sha256": "e74ac1b0be32158ee1949337baee5b7235fed58843077f1485f8ae38f9c35ebf"
         }
       ]
     }
@@ -195,7 +195,7 @@
   "execution": {
     "arguments": [
       "/foss/tools/palace/bin/palace-arm64.bin",
-      "/tmp/kpex-pilot-release-20261204/palace-reference/cases/plate_6x8/inputs/config.json"
+      "/tmp/kpex-palace-0.4.1-pilot-20261205/cases/plate_6x8/domain-16/cases/plate_6x8/inputs/config.json"
     ],
     "controlled_environment": {
       "MKL_NUM_THREADS": "1",
@@ -205,7 +205,7 @@
       "VECLIB_MAXIMUM_THREADS": "1"
     },
     "diagnostic": "",
-    "duration_seconds": 133.90803818701534,
+    "duration_seconds": 57.49546444299631,
     "return_code": 0,
     "status": "SUCCEEDED"
   },

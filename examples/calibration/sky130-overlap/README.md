@@ -54,13 +54,19 @@ kpex calibrate makefile \
   --out-dir overlap-palace
 ```
 
-This uses released `kpex 0.14.0`, `kpex-plugin-palace 0.4.0` and
+This uses released `kpex 0.14.0`, `kpex-plugin-palace 0.4.1` and
 `kpex-plugin-gmsh 0.3.1`. The Palace executable is installed separately.
 
 The Palace refinement keeps polynomial order `3` and the maximum-to-edge mesh-length
 ratio `10` fixed. Base lengths stay `0.3 / 3 µm`; `mesh_scale` values
 `2`, `1.5` and `1` give edge lengths `0.6`, `0.45` and `0.3 µm`. Its independent linear
-solver tolerance series is `1e-6`, `1e-8`, `1e-10`.
+solver tolerance series is `1e-6`, `1e-8`, `1e-10`. All Palace run and placement-probe
+controls explicitly set `error_estimator_tolerance = 1e-2`. This reduces diagnostic
+error-estimation work on the fixed mesh without changing the potential solve.
+The setting stays fixed across every refinement series and is not qualified for
+adaptive mesh refinement. The released `0.4.1` pilot rerun preserved all physical
+CSV outputs exactly and reduced its reference native runtime by `2.31×` in this
+comparison; see the [timing evidence](pilot-report.md#fixed-mesh-performance).
 
 The typed controls select closed integration surfaces in the dielectric around both
 plates. Clearances are lateral / below / above: `0.5 / 0.5 / 0.1 µm` for `A` and
@@ -137,8 +143,9 @@ and do not replace the required refinement axes.
 - Keep coefficients unchanged if any required qualification or fit-budget check fails
 
 The refreshed Palace pilot is `STABILIZED`: domain, mesh and linear-solver refinement
-pass with a `24 µm` reference margin. This applies only to the `6 × 8 µm` pilot;
-the other shapes still require their own qualification. The KQCircuits pilot has a failed
+pass with a `24 µm` reference margin, including the fresh `0.4.1` runs. This applies
+only to the `6 × 8 µm` pilot and does not substitute for each other shape's qualification.
+The retained KQCircuits pilot has a failed
 domain solve and a qualification-reporting defect, detailed in the [pilot report](pilot-report.md).
 
 The eight-shape Palace workflow has 64 solves. The FasterCap and KQCircuits workflows
