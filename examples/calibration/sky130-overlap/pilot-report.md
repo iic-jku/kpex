@@ -16,7 +16,7 @@ from `193.812 s` to `83.806 s` (`2.31×` faster) with the fixed-mesh estimator s
 This qualifies the pilot's numerical evidence, not a coefficient fit.
 
 This release recheck covers one pilot geometry. It reports no new fit or holdout
-error and does not replace the separate eight-rectangle study. A single pilot cannot
+error and does not replace the [separate eight-rectangle study](eight-rectangle-study.md). A single pilot cannot
 identify area, perimeter and constant-offset coefficients, and does not qualify
 another PDK or table row.
 
