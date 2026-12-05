@@ -1,0 +1,819 @@
+{
+  "cases": [
+    {
+      "case_id": "plate_2x4",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "plate_2x4--reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "plate_2x4--solver-coarse",
+            "plate_2x4--solver-medium",
+            "plate_2x4--reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "plate_2x4--mesh-coarse",
+            "plate_2x4--mesh-medium",
+            "plate_2x4--reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "plate_2x4--domain-small",
+            "plate_2x4--domain-medium",
+            "plate_2x4--domain-16",
+            "plate_2x4--reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_2x10",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "plate_2x10--reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "plate_2x10--solver-coarse",
+            "plate_2x10--solver-medium",
+            "plate_2x10--reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "plate_2x10--mesh-coarse",
+            "plate_2x10--mesh-medium",
+            "plate_2x10--reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "plate_2x10--domain-small",
+            "plate_2x10--domain-medium",
+            "plate_2x10--domain-16",
+            "plate_2x10--reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_4x4",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "plate_4x4--reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "plate_4x4--solver-coarse",
+            "plate_4x4--solver-medium",
+            "plate_4x4--reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "plate_4x4--mesh-coarse",
+            "plate_4x4--mesh-medium",
+            "plate_4x4--reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "plate_4x4--domain-small",
+            "plate_4x4--domain-medium",
+            "plate_4x4--domain-16",
+            "plate_4x4--reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_4x10",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "plate_4x10--reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "plate_4x10--solver-coarse",
+            "plate_4x10--solver-medium",
+            "plate_4x10--reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "plate_4x10--mesh-coarse",
+            "plate_4x10--mesh-medium",
+            "plate_4x10--reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "plate_4x10--domain-small",
+            "plate_4x10--domain-medium",
+            "plate_4x10--domain-16",
+            "plate_4x10--reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_6x8",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "plate_6x8--reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "plate_6x8--solver-coarse",
+            "plate_6x8--solver-medium",
+            "plate_6x8--reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "plate_6x8--mesh-coarse",
+            "plate_6x8--mesh-medium",
+            "plate_6x8--reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "plate_6x8--domain-small",
+            "plate_6x8--domain-medium",
+            "plate_6x8--domain-16",
+            "plate_6x8--reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_6x12",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "plate_6x12--reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "plate_6x12--solver-coarse",
+            "plate_6x12--solver-medium",
+            "plate_6x12--reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "plate_6x12--mesh-coarse",
+            "plate_6x12--mesh-medium",
+            "plate_6x12--reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "plate_6x12--domain-small",
+            "plate_6x12--domain-medium",
+            "plate_6x12--domain-16",
+            "plate_6x12--reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_3x9",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "plate_3x9--reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "plate_3x9--solver-coarse",
+            "plate_3x9--solver-medium",
+            "plate_3x9--reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "plate_3x9--mesh-coarse",
+            "plate_3x9--mesh-medium",
+            "plate_3x9--reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "plate_3x9--domain-small",
+            "plate_3x9--domain-medium",
+            "plate_3x9--domain-16",
+            "plate_3x9--reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_5x6",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "plate_5x6--reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "plate_5x6--solver-coarse",
+            "plate_5x6--solver-medium",
+            "plate_5x6--reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "plate_5x6--mesh-coarse",
+            "plate_5x6--mesh-medium",
+            "plate_5x6--reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "plate_5x6--domain-small",
+            "plate_5x6--domain-medium",
+            "plate_5x6--domain-16",
+            "plate_5x6--reference"
+          ]
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x4/mesh-coarse/collection/collection.pb.json",
+        "sha256": "a6011b78b53e3cfcc2f20dad2791c3ba41aad98f9503bb2376c247c4df53744f"
+      },
+      "id": "plate_2x4--mesh-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x4/mesh-medium/collection/collection.pb.json",
+        "sha256": "36f1d700c26cdb5261b413247fabe0b95a0307f702b5d84a22bee06c55a9f5bc"
+      },
+      "id": "plate_2x4--mesh-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x4/reference/collection/collection.pb.json",
+        "sha256": "2af9bf0ab2d59939e8c3ab4acaea7e05ea124b7dde1eedbbbf8ad6ba364748ef"
+      },
+      "id": "plate_2x4--reference"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x4/solver-coarse/collection/collection.pb.json",
+        "sha256": "cee2c4726f1b5646be5519013b0cd8674a4c951ab2590f5ebb4fd29bc6ecf523"
+      },
+      "id": "plate_2x4--solver-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x4/solver-medium/collection/collection.pb.json",
+        "sha256": "33bb1e5f4ac73c1e8c4b46dcc2a0621ce9c012feb2d4ccd587443c96055076ee"
+      },
+      "id": "plate_2x4--solver-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x4/domain-small/collection/collection.pb.json",
+        "sha256": "efd1ef62b02831a442ac8c7b4b7dcd1fc900e46cbbf716195fba4a28fd1e0990"
+      },
+      "id": "plate_2x4--domain-small"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x4/domain-medium/collection/collection.pb.json",
+        "sha256": "1c2486ff37af78ef494a15f429a8b4dc4ce1ca1b337e62877dccfd89f6003d1a"
+      },
+      "id": "plate_2x4--domain-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x4/domain-16/collection/collection.pb.json",
+        "sha256": "11e09545ce5bfce86d28e1db7dd4a78dacefb9a467da39fe8efb31afc488897e"
+      },
+      "id": "plate_2x4--domain-16"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x10/mesh-coarse/collection/collection.pb.json",
+        "sha256": "1241e5fb47a360c1eb6a0e675b74f5442165cc1ad01a786e31d4796a79618049"
+      },
+      "id": "plate_2x10--mesh-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x10/mesh-medium/collection/collection.pb.json",
+        "sha256": "df168a14a1d9b583a5699261062046e9b350da78776cdbc758238f4dc70491bf"
+      },
+      "id": "plate_2x10--mesh-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x10/reference/collection/collection.pb.json",
+        "sha256": "a6dc2c8de6fc03cddbc10c2924f6996d4b045e02b003071487383c1ebfac7b7f"
+      },
+      "id": "plate_2x10--reference"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x10/solver-coarse/collection/collection.pb.json",
+        "sha256": "76d222395f9b117294b80ee5396b5afcfd1bea2c930ea715cca8a24aa796c3d6"
+      },
+      "id": "plate_2x10--solver-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x10/solver-medium/collection/collection.pb.json",
+        "sha256": "5b75eb3a306062f63352bb0b97a1018858d78297f1d8f71989a3621d9fa5a647"
+      },
+      "id": "plate_2x10--solver-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x10/domain-small/collection/collection.pb.json",
+        "sha256": "852067b967c28c96931af9b167e5293d4e0a486d00bb8b080304bed43ecf8191"
+      },
+      "id": "plate_2x10--domain-small"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x10/domain-medium/collection/collection.pb.json",
+        "sha256": "96d5f482e355ab08ea095c79a6ef37850553b6184fc8a4cb44570d6119d3571d"
+      },
+      "id": "plate_2x10--domain-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_2x10/domain-16/collection/collection.pb.json",
+        "sha256": "08423ca0a5b883e714f1fbd0a38f956549632955796928dac5ad392f6262e685"
+      },
+      "id": "plate_2x10--domain-16"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x4/mesh-coarse/collection/collection.pb.json",
+        "sha256": "f2348256edb38238f35cd419b644e0740c65d74db5efbf4b34903973966a8a82"
+      },
+      "id": "plate_4x4--mesh-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x4/mesh-medium/collection/collection.pb.json",
+        "sha256": "6f90149cfb713b2de40e914e833c736d0fdd92587b40a6310edbc4017ad33a0d"
+      },
+      "id": "plate_4x4--mesh-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x4/reference/collection/collection.pb.json",
+        "sha256": "f82a523dcf6b6535080ecf72a2c276dac4ca598f175a2da5882b8b712a1e20e5"
+      },
+      "id": "plate_4x4--reference"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x4/solver-coarse/collection/collection.pb.json",
+        "sha256": "648983bd4f5b5b68aca9847e2e242c648c6fb51e3fd173f513653686f8d62a90"
+      },
+      "id": "plate_4x4--solver-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x4/solver-medium/collection/collection.pb.json",
+        "sha256": "f553e37b182fbaf5c0f3a3b3dd1914be829c02182cb80240314fdbb7c1cdcd94"
+      },
+      "id": "plate_4x4--solver-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x4/domain-small/collection/collection.pb.json",
+        "sha256": "3c819a938c14127fee6a3cb7304be7cfbed5338d5da9c17b469cba2453910ec3"
+      },
+      "id": "plate_4x4--domain-small"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x4/domain-medium/collection/collection.pb.json",
+        "sha256": "1d7ad3e84964c2a1275a574d9f425df95ef0cb2be788920878f4a8dfae2deba5"
+      },
+      "id": "plate_4x4--domain-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x4/domain-16/collection/collection.pb.json",
+        "sha256": "6bb16669d8e22b160f9a8e39f65cf3938e33f4d22091f5c7d33980bed212e4aa"
+      },
+      "id": "plate_4x4--domain-16"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x10/mesh-coarse/collection/collection.pb.json",
+        "sha256": "5a21843d0270f683f7704ab92c5d7695bb7ec1da086305125c69648d83032f91"
+      },
+      "id": "plate_4x10--mesh-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x10/mesh-medium/collection/collection.pb.json",
+        "sha256": "b1813445984098ea3406662abd708ec1803ee660c075898e024d2ccf3406883b"
+      },
+      "id": "plate_4x10--mesh-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x10/reference/collection/collection.pb.json",
+        "sha256": "471285c5c90385c730c967144b552d24a8c84eec46d83603d9d6cf248e068492"
+      },
+      "id": "plate_4x10--reference"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x10/solver-coarse/collection/collection.pb.json",
+        "sha256": "dac4b64935973771738eeedafbfe67c5e7f4dc89cd54062a55b46ace44dc2e7f"
+      },
+      "id": "plate_4x10--solver-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x10/solver-medium/collection/collection.pb.json",
+        "sha256": "f2bb747fa994e6e17481bf44081f13b8477dda6c60f8a10969f7d223be1319b2"
+      },
+      "id": "plate_4x10--solver-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x10/domain-small/collection/collection.pb.json",
+        "sha256": "130e1d4cc320fe3781c91d4d3e5168a3764d7259a8bf9ad748585c08cfb54c92"
+      },
+      "id": "plate_4x10--domain-small"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x10/domain-medium/collection/collection.pb.json",
+        "sha256": "48fbd28054e876bb887cbb8cb19b9407d950bf91af88aa5ef792e6e219dca40f"
+      },
+      "id": "plate_4x10--domain-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_4x10/domain-16/collection/collection.pb.json",
+        "sha256": "373241548e064719300df3fb74c3104fd31d5a8337db45f51f5dd82eb38361e7"
+      },
+      "id": "plate_4x10--domain-16"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-domain-20261205/mesh-coarse/collection/collection.pb.json",
+        "sha256": "70ff4f50200e68460bd82363a7f1516a7ae0cd913480bd786757cbb23cf368af"
+      },
+      "id": "plate_6x8--mesh-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-domain-20261205/mesh-medium/collection/collection.pb.json",
+        "sha256": "1eedbfc281462620ff138239500525fa16d619fdce8f31194eb1f37e6eac09cd"
+      },
+      "id": "plate_6x8--mesh-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-domain-20261205/reference/collection/collection.pb.json",
+        "sha256": "b09a7e9ea5ef233fded98e1f190f17c91554c25dd33c8f66d45cf1afa673de8a"
+      },
+      "id": "plate_6x8--reference"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-domain-20261205/solver-coarse/collection/collection.pb.json",
+        "sha256": "219a45f01d783f57858b2e59aab84627cef94cfc2995075523e17c33438bd9ad"
+      },
+      "id": "plate_6x8--solver-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-domain-20261205/solver-medium/collection/collection.pb.json",
+        "sha256": "54db0b20cbfdf5812697e7b4946aa238344f22b280705bacce109b51d1ee0362"
+      },
+      "id": "plate_6x8--solver-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-pilot-release-20261204/palace-domain-small/collection/collection.pb.json",
+        "sha256": "1b7852ddcb4fb4635e1a3490565d7b10cbc5ff38d889f71c294bb3d742f41652"
+      },
+      "id": "plate_6x8--domain-small"
+    },
+    {
+      "collection": {
+        "path": "kpex-pilot-release-20261204/palace-domain-medium/collection/collection.pb.json",
+        "sha256": "1343904ec57390939bbd7d13bb1af17efd5fe83e0735a54fa1871f033de395c8"
+      },
+      "id": "plate_6x8--domain-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-pilot-release-20261204/palace-reference/collection/collection.pb.json",
+        "sha256": "eab9ad69a8301e989f233660621f406833f7753438be242741ac470fc7d7cafb"
+      },
+      "id": "plate_6x8--domain-16"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_6x12/mesh-coarse/collection/collection.pb.json",
+        "sha256": "7056ccfaa0ddca9dc0e0aa7c411033767004df0f1964e91d65123524b5c75c30"
+      },
+      "id": "plate_6x12--mesh-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_6x12/mesh-medium/collection/collection.pb.json",
+        "sha256": "0e263cd8a153d5abd01b0982bef80b1b3ab3832ab62730fbc99266f20b43a986"
+      },
+      "id": "plate_6x12--mesh-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_6x12/reference/collection/collection.pb.json",
+        "sha256": "55b922258bcd3329734ced6dc9258420bac1ed5c13d83750e398628cad918be1"
+      },
+      "id": "plate_6x12--reference"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_6x12/solver-coarse/collection/collection.pb.json",
+        "sha256": "dac7bb33bfab5381d7874a009e3482f2e09fe9d7da5b640dc2a8dbd389639b5a"
+      },
+      "id": "plate_6x12--solver-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_6x12/solver-medium/collection/collection.pb.json",
+        "sha256": "724a82b3120f6e9d933fde8c9bf132ada6ea05a10996db1217597241fdaa46e1"
+      },
+      "id": "plate_6x12--solver-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_6x12/domain-small/collection/collection.pb.json",
+        "sha256": "20c4711db7e752d6b5a9afeef96cfb79905b0d47d26ef900a0fe031eaf5039e4"
+      },
+      "id": "plate_6x12--domain-small"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_6x12/domain-medium/collection/collection.pb.json",
+        "sha256": "c3b9fea0cf304fd0a6e5fa489702632e9bb2d10ee00333f9ab327ac9d092b84e"
+      },
+      "id": "plate_6x12--domain-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_6x12/domain-16/collection/collection.pb.json",
+        "sha256": "909d6b7e39a4f0153471ed99fabdebe12ff6d3ff14f5b83fc5472ae2c6594832"
+      },
+      "id": "plate_6x12--domain-16"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_3x9/mesh-coarse/collection/collection.pb.json",
+        "sha256": "d5ef2796a03398c9efb23b302ac526af716251814344f34e0c15c3389d9002aa"
+      },
+      "id": "plate_3x9--mesh-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_3x9/mesh-medium/collection/collection.pb.json",
+        "sha256": "b3e1d4be3e239940a39079c57cabfffb0835fff6931173850d29f9bd6befc93d"
+      },
+      "id": "plate_3x9--mesh-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_3x9/reference/collection/collection.pb.json",
+        "sha256": "60ea03c2b7536291878aeaaeeff52636538950f70ae7cdd8bfad936c20a8280b"
+      },
+      "id": "plate_3x9--reference"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_3x9/solver-coarse/collection/collection.pb.json",
+        "sha256": "51535945df214d611b61c226227911c0bf3155a9c447a26f0b1b7c522ac7b29e"
+      },
+      "id": "plate_3x9--solver-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_3x9/solver-medium/collection/collection.pb.json",
+        "sha256": "e2ecc042ec3de4fa72eccbb9a08ca99db041e29853105ac9c1a94406078cddfa"
+      },
+      "id": "plate_3x9--solver-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_3x9/domain-small/collection/collection.pb.json",
+        "sha256": "d43e43471decbcc6fd50274fb303bbd5dffe1e648c47ad67595d3e08c44905fc"
+      },
+      "id": "plate_3x9--domain-small"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_3x9/domain-medium/collection/collection.pb.json",
+        "sha256": "8ce0d5d863cc3f6edf69e36d4011ed06b1d4db7f77b119378d94ae6021eb70ca"
+      },
+      "id": "plate_3x9--domain-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_3x9/domain-16/collection/collection.pb.json",
+        "sha256": "1d0fa904c36d7bb9edb3dcdf27c242aaaf1656346f16b71e369c27e58037f502"
+      },
+      "id": "plate_3x9--domain-16"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_5x6/mesh-coarse/collection/collection.pb.json",
+        "sha256": "98c2587487935382c0d859878ba074ca2b153633f83953a0d339150e20a4d07d"
+      },
+      "id": "plate_5x6--mesh-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_5x6/mesh-medium/collection/collection.pb.json",
+        "sha256": "15724c12f57f02f99823d21394ca03bdc970d5ed8b22eef1a64596cb3391413f"
+      },
+      "id": "plate_5x6--mesh-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_5x6/reference/collection/collection.pb.json",
+        "sha256": "11d01d07ff7ae2bf7de9307357fcda5082da0734f318a937dd244434324e52cd"
+      },
+      "id": "plate_5x6--reference"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_5x6/solver-coarse/collection/collection.pb.json",
+        "sha256": "b8fb552687c95f1b332cc35b10eb730659b5c6f444c359b97f8ae2de84e20dbf"
+      },
+      "id": "plate_5x6--solver-coarse"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_5x6/solver-medium/collection/collection.pb.json",
+        "sha256": "50de758e6c1c8ea7979dced75d8ad50cb6c0e798ec22de6608c84f32129e9c6c"
+      },
+      "id": "plate_5x6--solver-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_5x6/domain-small/collection/collection.pb.json",
+        "sha256": "473852560eda00040e7d72e329e04b79cdd3408748fd6551deaf25d6182d4592"
+      },
+      "id": "plate_5x6--domain-small"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_5x6/domain-medium/collection/collection.pb.json",
+        "sha256": "8b605793e50d772ce6846fb102c25ac84dd84b4830b40569184d268783666ff1"
+      },
+      "id": "plate_5x6--domain-medium"
+    },
+    {
+      "collection": {
+        "path": "kpex-palace-overlap-validation-20261205/cases/plate_5x6/domain-16/collection/collection.pb.json",
+        "sha256": "87b4d2b2bdf6f687765290d814f632803bf1b87b7af8630b8add662e17f17b72"
+      },
+      "id": "plate_5x6--domain-16"
+    }
+  ],
+  "schema_version": 1,
+  "tolerance": {
+    "absolute_floor_f": 2e-18,
+    "relative_tolerance": 0.02
+  }
+}

@@ -169,3 +169,16 @@ Palace documents the distinction between field energy and electric surface flux 
 [postprocessing guide](https://awslabs.github.io/palace/stable/guide/postprocessing/).
 Surface-charge capacitance is obtained from electric flux divided by the recorded terminal
 excitation voltage; the voltage must not be assumed to be `1 V`.
+
+
+## Qualified eight-rectangle study
+
+The [complete Palace overlap study](eight-rectangle-study.md) qualifies all eight
+rectangles and reports an accepted six-training/two-holdout fit. Holdout errors are
+`−0.517873 aF` and `+0.095719 aF`; the maximum absolute holdout error across numerical
+refinement refits is `1.600957 aF`. The separate surface-placement and directed-charge
+fits reach `3.469785 aF`. The fitting budget remains `10 aF`.
+
+That study used Palace plugin `0.4.0`; its archived workflow preserves those controls.
+The `0.4.1` pilot recheck above establishes its own performance result. Neither study
+changes the shipped `147.570 aF/µm²` coefficient or qualifies a whole PDK.
