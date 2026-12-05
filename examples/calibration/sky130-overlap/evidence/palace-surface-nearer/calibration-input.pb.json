@@ -107,8 +107,8 @@
     }
   ],
   "mesh_statistics": {
-    "mesh_nodes": "14724",
-    "mesh_tetrahedra": "71700"
+    "mesh_nodes": "21223",
+    "mesh_tetrahedra": "104476"
   },
   "outer_boundary": "ZERO_NORMAL_FLUX",
   "surface_charge": true,
@@ -117,13 +117,13 @@
       "conductor_id": "subs",
       "index": 1,
       "lower_bound": {
-        "x": -16.03,
-        "y": -16.03,
+        "x": -24.03,
+        "y": -24.03,
         "z": -0.43
       },
       "upper_bound": {
-        "x": 22.03,
-        "y": 24.03,
+        "x": 30.03,
+        "y": 32.03,
         "z": -0.1
       }
     },

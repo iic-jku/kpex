@@ -24,14 +24,14 @@
         "rows": [
           {
             "values": [
-              9.79368033798e-15,
-              -7.809247764942e-15
+              9.793877832263e-15,
+              -7.807928209373e-15
             ]
           },
           {
             "values": [
-              -7.809247764942e-15,
-              8.819914232041e-15
+              -7.807928209373e-15,
+              8.827494821955e-15
             ]
           }
         ],
@@ -58,23 +58,23 @@
         "rows": [
           {
             "values": [
-              2.995099040137e-15,
-              -1.984432573038e-15,
-              -1.010666467099e-15
+              3.005516235473e-15,
+              -1.98594962289e-15,
+              -1.019566612582e-15
             ]
           },
           {
             "values": [
-              -1.984432573038e-15,
-              9.79368033798e-15,
-              -7.809247764942e-15
+              -1.98594962289e-15,
+              9.793877832263e-15,
+              -7.807928209373e-15
             ]
           },
           {
             "values": [
-              -1.010666467099e-15,
-              -7.809247764942e-15,
-              8.819914232041e-15
+              -1.019566612582e-15,
+              -7.807928209373e-15,
+              8.827494821955e-15
             ]
           }
         ],
@@ -84,15 +84,15 @@
       "source_artifacts": [
         {
           "path": "cases/plate_6x8/postpro/terminal-C.csv",
-          "sha256": "eda4c8614709ef62e635957bf1e1282dfda72d24fb26eb26e78df962e56c0270"
+          "sha256": "a1abc31e4f5de0833ee716baef5e0f9f6f9855729b1627c9a6990f0c75601f8b"
         },
         {
           "path": "cases/plate_6x8/postpro/palace.json",
-          "sha256": "88acddedf50cd84db357a95640a4c406abdc4657a1e358527253932352ec1c8b"
+          "sha256": "c8f728c0812379825dc902b9771ba9985a05f5ecbe8d2695589ad396a9502847"
         },
         {
           "path": "cases/plate_6x8/solver.log",
-          "sha256": "ba8f6efb02ac7854f16588378fe8cc1a9c25551fe2f9e2057dd3db7966a00b13"
+          "sha256": "8084a04b0f70eae47efad4b19f0481408678d399c68f2a914951218cbdbbfdfb"
         }
       ]
     },
@@ -116,14 +116,14 @@
         "rows": [
           {
             "values": [
-              9.827448381452161e-15,
-              -7.83413724165026e-15
+              9.827120843576148e-15,
+              -7.83222965153012e-15
             ]
           },
           {
             "values": [
-              -7.837454124821354e-15,
-              8.856938706172264e-15
+              -7.830429975930585e-15,
+              8.857870305159694e-15
             ]
           }
         ],
@@ -150,23 +150,23 @@
         "rows": [
           {
             "values": [
-              2.9950559191029947e-15,
-              -1.984384111871801e-15,
-              -1.0106718029379446e-15
+              3.005399210035285e-15,
+              -1.9858231896948795e-15,
+              -1.0195760133428159e-15
             ]
           },
           {
             "values": [
-              -1.9933111395540844e-15,
-              9.827448381452161e-15,
-              -7.83413724165026e-15
+              -1.9948911926647967e-15,
+              9.827120843576148e-15,
+              -7.83222965153012e-15
             ]
           },
           {
             "values": [
-              -1.019484582217494e-15,
-              -7.837454124821354e-15,
-              8.856938706172264e-15
+              -1.0274403291059752e-15,
+              -7.830429975930585e-15,
+              8.857870305159694e-15
             ]
           }
         ],
@@ -175,7 +175,7 @@
       "source_artifacts": [
         {
           "path": "cases/plate_6x8/postpro/surface-F.csv",
-          "sha256": "e29d64938a94e8f0578dd4276d61d800d4704aecbb238093d0fc83f23932ad32"
+          "sha256": "cb7fe3c673996b3d43ab5ea6d98444de0b0f87fa66c7ce45bfbe2bca750ee28e"
         },
         {
           "path": "cases/plate_6x8/postpro/terminal-V.csv",
@@ -183,11 +183,11 @@
         },
         {
           "path": "cases/plate_6x8/postpro/palace.json",
-          "sha256": "88acddedf50cd84db357a95640a4c406abdc4657a1e358527253932352ec1c8b"
+          "sha256": "c8f728c0812379825dc902b9771ba9985a05f5ecbe8d2695589ad396a9502847"
         },
         {
           "path": "cases/plate_6x8/solver.log",
-          "sha256": "ba8f6efb02ac7854f16588378fe8cc1a9c25551fe2f9e2057dd3db7966a00b13"
+          "sha256": "8084a04b0f70eae47efad4b19f0481408678d399c68f2a914951218cbdbbfdfb"
         }
       ]
     }
@@ -195,7 +195,7 @@
   "execution": {
     "arguments": [
       "/foss/tools/palace/bin/palace-arm64.bin",
-      "/tmp/kpex-pilot-release-20261204/palace-reference/cases/plate_6x8/inputs/config.json"
+      "/tmp/kpex-palace-domain-20261205/reference/cases/plate_6x8/inputs/config.json"
     ],
     "controlled_environment": {
       "MKL_NUM_THREADS": "1",
@@ -205,16 +205,16 @@
       "VECLIB_MAXIMUM_THREADS": "1"
     },
     "diagnostic": "",
-    "duration_seconds": 133.90803818701534,
+    "duration_seconds": 193.9191925470077,
     "return_code": 0,
     "status": "SUCCEEDED"
   },
   "primary_derivation": "FIELD_ENERGY",
   "solver_statistics": {
     "@type": "type.googleapis.com/kpex.palace.CalibrationStatistics",
-    "degrees_of_freedom": "350761",
-    "mesh_nodes": "14835",
-    "mesh_tetrahedra": "72382"
+    "degrees_of_freedom": "509546",
+    "mesh_nodes": "21405",
+    "mesh_tetrahedra": "105566"
   },
   "status": "COLLECTED"
 }

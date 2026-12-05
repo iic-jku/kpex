@@ -4,10 +4,12 @@ Study for [#684](https://github.com/iic-jku/kpex/issues/684), refreshed 4–5 De
 with released KPEX and Palace packages and a custom build of the pending KQCircuits backend.
 **Keep the shipped `147.570 aF/µm²` overlap coefficient.**
 
-The earlier Palace matrix rejection is resolved by the enclosing-surface measurement
-path. The `6 × 8 µm` pilot now passes matrix checks, mesh refinement and linear-solver
-refinement. Its formal qualification is **INCOMPLETE** because domain refinement has
-not stabilized under the declared rule. This is progress, but not an accepted coefficient fit.
+The `6 × 8 µm` Palace pilot is now **STABILIZED** under the declared numerical
+qualification criteria. Closed integration surfaces resolve the earlier matrix
+inconsistency, and extending the reference domain to `24 µm` resolves the remaining
+domain-refinement failure. Mesh and linear-tolerance refinement were repeated at
+that common reference domain. No tolerance was relaxed and no earlier domain level
+was discarded. This qualifies the pilot's numerical evidence, not a coefficient fit.
 
 No full eight-rectangle experiment or new fit was completed. There is no new holdout
 error. A single pilot cannot identify area, perimeter and constant-offset coefficients,
@@ -16,8 +18,10 @@ and does not qualify another PDK or table row.
 ## Geometry, numerical controls and budgets
 
 - Equally sized, fully aligned plates, with `A` on `met1`, `B` on `met2` and ground `subs`
-- Resolved nominal scene SHA-256: `2f13cda252c25ca87d68b67b75fc7d74524dba812cdda29488d62daccdd41db8`, identical to the earlier pilot
-- Palace and Elmer: finite domain, reference margin `16 µm`, zero-normal-flux outer boundary
+- Qualified Palace reference: finite domain, margin `24 µm`, zero-normal-flux outer boundary
+- Matched Palace/Elmer comparison: both at `16 µm`, with the same outer boundary
+- Retained `16 µm` scene SHA-256: `2f13cda252c25ca87d68b67b75fc7d74524dba812cdda29488d62daccdd41db8`
+- Qualified `24 µm` scene SHA-256: `8b0f11e2cb95067b3b5581a5334e4ffa2f42c849f82bc08eb4cc0902320b2203`
 - Retained FasterCap comparison: open exterior with zero potential at infinity
 - Numerical qualification allowance: `max(2 aF, 2% × |reference entry|)`
 - Proposed fit residual budget: `10 aF`, distinct from numerical qualification
@@ -29,7 +33,7 @@ as an error against a common exact solution.
 
 ## Palace measurements
 
-The reference uses polynomial order `3`, base mesh lengths `0.3 / 3 µm`,
+The `24 µm` reference uses polynomial order `3`, base mesh lengths `0.3 / 3 µm`,
 `mesh_scale = 1`, and linear tolerance `1e-10`. Closed integration surfaces in the
 dielectric enclose each plate, with clearances lateral / below / above:
 
@@ -46,58 +50,61 @@ Paired values retain both directions, without averaging or sign repair.
 
 | Pair | Field energy | Enclosing-surface charge, both directions | Direct plate-surface charge, both directions |
 | :--- | ---: | ---: | ---: |
-| `A` ↔ `B` | 7809.247765 | 7834.137242 / 7837.454125 | 7699.066112 / 7697.560353 |
-| `A` ↔ `subs` | 1984.432573 | 1993.311140 / 1984.384112 | 1902.832783 / 1984.384112 |
-| `B` ↔ `subs` | 1010.666467 | 1019.484582 / 1010.671803 | 946.020448 / 1010.671803 |
+| `A` ↔ `B` | 7807.928209 | 7832.229652 / 7830.429976 | 7692.455216 / 7692.959326 |
+| `A` ↔ `subs` | 1985.949623 | 1994.891193 / 1985.823190 | 1906.072859 / 1985.823190 |
+| `B` ↔ `subs` | 1019.566613 | 1027.440329 / 1019.576013 | 955.370217 / 1019.576013 |
 
-- Maximum energy/selected-charge disagreement over the reference matrix: `0.872505%`
-- Maximum directed reciprocity difference: `8.927028 aF`
+- Maximum energy/selected-charge disagreement over the reference matrix: `0.772261%`
+- Maximum directed reciprocity difference: `9.068003 aF`
 - Both checks pass the unchanged allowance
 - Direct plate-surface diagnostics still disagree, and remain preserved in the same native CSV
 - The energy matrix is symmetric by construction; its symmetry is not an independent reciprocity check
 
 ### Refinement outcome
 
-All seven declared runs completed. Mesh refinement keeps the base lengths and
+All eight declared runs completed. Mesh refinement keeps the base lengths and
 polynomial order fixed and varies only `mesh_scale`: `2`, `1.5`, `1`. Linear tolerances
-are `1e-6`, `1e-8`, `1e-10`; domain margins are `8`, `12`, `16 µm`.
+are `1e-6`, `1e-8`, `1e-10`. Both series use the new `24 µm` reference domain.
+Domain margins are `8`, `12`, `16`, `24 µm`, retaining all earlier evidence.
 
 | Axis | Status | Largest last-step change / allowed change |
 | :--- | :--- | ---: |
-| Linear-solver tolerance | `STABILIZED` | 0.00000414 |
-| Initial mesh size | `STABILIZED` | 0.282109 |
-| Domain margin | `INCOMPLETE` | 0.707399 |
+| Linear-solver tolerance | `STABILIZED` | 0.00000162 |
+| Initial mesh size | `STABILIZED` | 0.250569 |
+| Domain margin | `STABILIZED` | 0.436662 |
 
-The domain's last step passes, but its previous step does not. Qualification requires
-**both** most recent changes to pass for every tracked entry:
+Qualification requires **both** most recent changes to pass for every tracked entry.
+The earlier `8 → 12 µm` change remains outside the allowance, while the two latest
+steps pass:
 
 | Margin (µm) | `B`–`subs` field-energy capacitance (aF) | Change from previous (aF) |
 | ---: | ---: | ---: |
 | 8 | 952.355744 | — |
 | 12 | 996.367585 | 44.011841 |
 | 16 | 1010.666467 | 14.298882 |
+| 24 | 1019.566613 | 8.900145 |
 
-The reference allowance for that entry is `20.213329 aF`. The `8 → 12 µm` change is
-`2.177926` times the allowance. Do not remove the failed level, crowd the margins
-closer together to force a pass, or relax the budget. Extend the domain study and
-re-establish mesh and tolerance refinement at the new common reference domain.
+The new reference allowance for that entry is `20.391332 aF`. The largest entry-wise
+budget ratios are `2.158905`, `0.701224` and `0.436662` for those three steps.
+The `A`–`B` energy value changes by `1.319556 aF` in the final domain step.
+These are observed changes, not a rigorous bound on the error at infinite domain size.
 
 ### Surface-placement sensitivity
 
-The same physical scene and reference solver controls are also checked with all
+The same `24 µm` physical scene and reference solver controls are also checked with all
 integration-surface clearances multiplied by `0.75` and `1.25`. These are explicit
 measurement-placement diagnostics, not an additional invented qualification axis.
 
 | Clearance multiplier | Maximum energy/charge disagreement | Maximum reciprocity difference (aF) | Largest pair shift from reference, energy / charge (aF) |
 | ---: | ---: | ---: | ---: |
-| 0.75 | 0.352770% | 3.984691 | 3.764654 / 24.450109 |
-| 1.00 | 0.872505% | 8.927028 | 0 / 0 |
-| 1.25 | 0.664292% | 6.984487 | 1.851892 / 2.986719 |
+| 0.75 | 0.289251% | 3.480653 | 4.357006 / 20.380652 |
+| 1.00 | 0.772261% | 9.068003 | 0 / 0 |
+| 1.25 | 0.744655% | 8.736002 | 1.400950 / 5.645781 |
 
-All three placements satisfy the same matrix comparisons. The largest observed
+All three placements satisfy the same matrix comparisons. Their largest observed
 pair shifts remain within the entry-wise allowance. They are reported separately
-from the `10 aF` fitting budget: the energy-derived pair changes by up to `3.765 aF`,
-while the independent charge-derived pair changes by up to `24.450 aF`.
+from the `10 aF` fitting budget: the energy-derived pair changes by up to `4.357 aF`,
+while the independent charge-derived pair changes by up to `20.381 aF`.
 The extra integration surfaces constrain mesh partitioning, so placement changes
 can also change the discretization. This is measured sensitivity, not a proof of
 exact placement independence.
@@ -112,7 +119,7 @@ It uses `calibrate solve --solver kqcircuits`, standard saved-manifest collectio
 explicit excitation of all three conductors, and unsymmetrized native matrices.
 
 Polynomial order is `2`. Base mesh lengths stay `0.15 / 1.5 µm`; scales `4`, `2`, `1`
-give three initial meshes. The domain and linear-tolerance series match Palace.
+give three initial meshes. Its domain margins remain `8`, `12`, `16 µm`; the linear tolerances match Palace.
 No adaptive remeshing is enabled.
 
 Six of seven declared runs completed. The `8 µm` domain run exhausted 500 linear
@@ -126,7 +133,11 @@ The resource guard did not stop it and recorded no OOM event.
 | 0.3 / 3 | 7842.351339 | 1990.335201 | 1013.834848 |
 | 0.15 / 1.5 | 7827.336742 | 1986.432496 | 1011.244068 |
 
-The fine reference differs from Palace field energy by `+0.231635%` for `A`–`B`,
+For a matched-domain comparison, both solvers use `16 µm`. The retained Palace
+field-energy values are `7809.247765`, `1984.432573` and `1010.666467 aF` for
+`A`–`B`, `A`–`subs` and `B`–`subs`, respectively; their native files are in
+[`palace-domain-16`](evidence/palace-domain-16). The KQCircuits fine reference differs
+from these Palace values by `+0.231635%` for `A`–`B`,
 `+0.100781%` for `A`–`subs`, and `+0.057150%` for `B`–`subs`.
 Its largest directed reciprocity difference is approximately `9.03e-8 aF`.
 These are unsymmetrized discrete reactions, not a matrix made reciprocal by averaging.
@@ -164,7 +175,8 @@ The checked-in evidence contains native CSVs or matrices, typed input receipts a
 selected `CalibrationCaseResult` records:
 
 - [`palace-reference`](evidence/palace-reference): field energy, excitation voltages,
-  selected enclosing-surface flux and direct plate flux, plus the typed terminal/surface mapping
+  selected enclosing-surface flux and direct plate flux at `24 µm`, plus the typed terminal/surface mapping
+- [`palace-domain-16`](evidence/palace-domain-16): the retained reference for matched-domain KQCircuits comparison
 - [`palace-surface-nearer`](evidence/palace-surface-nearer) and
   [`palace-surface-farther`](evidence/palace-surface-farther): the two placement probes
 - [`palace-qualification.pb.json`](evidence/palace-qualification.pb.json): the actual
@@ -226,10 +238,13 @@ All new solves used the existing container with a verified total hard limit of
 `5 GiB` and `memory.swap.max = 0`, one solve and one requested thread at a time.
 The shared guard also enforced a `4 GiB` sampled process-tree RSS limit, a `4.5 GiB`
 working-set limit and a 20-minute overall deadline; each solver had a 900-second timeout.
-For the 16 selected attempts, peak sampled RSS was `2187.6 MiB`, peak cgroup working
-set was `3537.0 MiB`, and peak total cgroup memory including cache was `5109.7 MiB`.
-There were no guard stops or new OOM events. Fifteen completed; the one Elmer
-nonconvergence is retained above.
+
+The domain extension added seven successful Palace solves: five numerical-refinement
+runs and two placement checks. Their [resource receipts](evidence/palace-domain24-resources.txt)
+record peak sampled RSS `3069.2 MiB`, peak cgroup working set `3957.1 MiB`, and peak
+total cgroup memory including cache `5120.0 MiB`. The hard limit was reached and the
+cgroup `max` event count increased. No OOM, OOM kill or guard stop occurred.
+The earlier comparison includes the retained Elmer nonconvergence described above.
 
 Two initial Palace mesh runs changed the base lengths instead of `mesh_scale`, which
 qualification correctly identified as changed fixed controls. They were replaced by
@@ -260,12 +275,11 @@ review rather than treating them as ordinary metal conductors.
 
 The next steps are:
 
-1. Stabilize the pilot's domain study under the same budgets
-2. Qualify the six training and two held-out rectangles, then report fit residuals,
+1. Qualify the six training and two held-out rectangles, then report fit residuals,
    holdout errors and solver sensitivity together
-3. Cover nominal SKY130 substrate, overlap, sidewall and both fringe directions,
+2. Cover nominal SKY130 substrate, overlap, sidewall and both fringe directions,
    with representative dimensions and explicit applicability limits
-4. Expand to other supported layer profiles, then the other PDKs and physically
+3. Expand to other supported layer profiles, then the other PDKs and physically
    supported corners, reviewing coefficient changes separately
 
 Resistance calibration is a separate extension. Completing solves across every row

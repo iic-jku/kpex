@@ -17,9 +17,18 @@ These checks do not establish agreement with silicon.
 - Tracked native pairs: `A` ↔ `B`, `A` ↔ `subs` and `B` ↔ `subs`, in both directions
 
 Each workflow is a `CalibrationWorkflowSpecification` encoded as protobuf JSON.
-The three workflows have identical patterns, roles, table targets and tolerance settings.
-Each changes one numerical control per refinement series. Their finite dielectric domain
-margins are `8`, `12` and `16 µm`.
+The three workflows have identical plate patterns, roles, table targets and tolerance settings.
+Each changes one numerical control per refinement series. Palace extends its domain study
+while retaining the earlier levels:
+
+| Workflow | Reference domain margin (µm) | Domain refinement margins (µm) |
+| :--- | ---: | :--- |
+| FasterCap | 16 | 8, 12, 16 |
+| Palace | 24 | 8, 12, 16, 24 |
+| KQCircuits/Elmer | 16 | 8, 12, 16 |
+
+Every mesh and linear-tolerance run uses its workflow's reference domain. Evidence
+from an earlier, smaller reference domain cannot qualify the larger reference.
 
 The exterior boundary conditions differ: FasterCap uses an open exterior with the reference
 potential at infinity, while the Palace and KQCircuits experiments use zero normal flux on a finite
@@ -90,7 +99,8 @@ recorded panel counts; nominal settings alone do not prove a refinement sequence
 ## Pilot before the full matrix
 
 `pilot-patterns.pb.json` is a `PatternSetSpecification` containing only the `6 × 8 µm`
-case at `16 µm` margin. It permits a cheap first check before running all eight shapes.
+case at the Palace reference margin of `24 µm`. It permits a cheap first check before
+running all eight shapes.
 It is not enough to fit area, perimeter and a constant offset.
 
 After generating the Palace workflow, run the pilot with its typed options:
@@ -126,13 +136,14 @@ and do not replace the required refinement axes.
 - Require surface-charge reciprocity and agreement with field energy before accepting Palace evidence
 - Keep coefficients unchanged if any required qualification or fit-budget check fails
 
-The refreshed Palace pilot is `INCOMPLETE`: mesh and linear-solver refinement pass,
-but domain refinement needs another level. The KQCircuits pilot also has a failed
+The refreshed Palace pilot is `STABILIZED`: domain, mesh and linear-solver refinement
+pass with a `24 µm` reference margin. This applies only to the `6 × 8 µm` pilot;
+the other shapes still require their own qualification. The KQCircuits pilot has a failed
 domain solve and a qualification-reporting defect, detailed in the [pilot report](pilot-report.md).
 
-A complete eight-shape workflow has 56 solves. Begin with the pilot and inspect its
-qualification report before extending to the remaining shapes. A converged linear
-solve alone does not establish matrix accuracy or an acceptable coefficient fit.
+The eight-shape Palace workflow has 64 solves. The FasterCap and KQCircuits workflows
+have 56 each. Begin with the pilot and inspect its qualification report before extending
+to the remaining shapes. A converged linear solve alone does not establish matrix accuracy or an acceptable coefficient fit.
 Numerical agreement between solvers would still not validate the technology against silicon.
 
 Once the pilot supports proceeding, individual runs and the complete workflow are available
