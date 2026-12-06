@@ -3,9 +3,10 @@
 These inputs compare equally sized, fully aligned `sky130A` `met1` and `met2` plates.
 They exercise the calibration framework for [#684](https://github.com/iic-jku/kpex/issues/684); they do not supply accepted
 replacement coefficients. The installed overlap coefficient remains `147.570 aF/µm²`.
-The [pilot report](pilot-report.md) records numerical qualification with released
-KPEX and Palace packages and a custom build of the pending KQCircuits backend.
-These checks do not establish agreement with silicon.
+The [pilot report](pilot-report.md) retains the results obtained with its recorded
+packages and boundary conditions. The executable Palace workflow below now separates
+physical stack extent from numerical exterior padding; that changed problem needs
+fresh qualification. Neither study establishes agreement with silicon.
 
 ## Experiment
 
@@ -18,22 +19,25 @@ These checks do not establish agreement with silicon.
 
 Each workflow is a `CalibrationWorkflowSpecification` encoded as protobuf JSON.
 The three workflows have identical plate patterns, roles, table targets and tolerance settings.
-Each changes one numerical control per refinement series. Palace extends its domain study
-while retaining the earlier levels:
+Palace keeps a `16 µm` physical margin for every run, matching FasterCap's
+reference scene. Its numerical padding adds background on all six sides without
+growing the substrate or process dielectric slabs.
 
-| Workflow | Reference domain margin (µm) | Domain refinement margins (µm) |
+| Workflow | Reference physical margin (µm) | Size refinement |
 | :--- | ---: | :--- |
-| FasterCap | 16 | 8, 12, 16 |
-| Palace | 24 | 8, 12, 16, 24 |
-| KQCircuits/Elmer | 16 | 8, 12, 16 |
+| FasterCap | 16 | Physical margins `8, 12, 16 µm` |
+| Palace | 16 | Exterior padding `4, 8, 12, 16 µm`, physical scene fixed |
+| KQCircuits/Elmer | 16 | Physical margins `8, 12, 16 µm` |
 
-Every mesh and linear-tolerance run uses its workflow's reference domain. Evidence
-from an earlier, smaller reference domain cannot qualify the larger reference.
+Every Palace mesh and linear-tolerance run uses `16 µm` exterior padding. Its
+`EXTERIOR_PADDING` qualification series changes only that clearance. A separate
+`DOMAIN_MARGIN` series can assess physical stack truncation when needed.
 
-The exterior boundary conditions differ: FasterCap uses an open exterior with the reference
-potential at infinity, while the Palace and KQCircuits experiments use zero normal flux on a finite
-exterior box. Increasing the domain margin checks the effect of this truncation. Equal
-geometry alone does not establish that the boundary conditions are equivalent.
+The exterior boundary conditions remain explicit: FasterCap uses an open domain,
+Palace grounds the padded box, and the KQCircuits example uses zero normal flux on
+its finite box. Equal physical geometry alone does not make these boundary
+conditions equivalent. Test numerical exterior sensitivity before interpreting
+differences between solvers.
 
 ## Generate repeatable runs
 
@@ -54,8 +58,10 @@ kpex calibrate makefile \
   --out-dir overlap-palace
 ```
 
-This uses released `kpex 0.14.0`, `kpex-plugin-palace 0.4.1` and
-`kpex-plugin-gmsh 0.3.1`. The Palace executable is installed separately.
+This workflow requires the core and Gmsh/Palace plugin changes that provide
+`EXTERIOR_PADDING` and `exterior_padding_um`. The released `0.14.0` / `0.4.1` /
+`0.3.1` packages do not provide this separation. Install the matching local
+builds together for review. The Palace executable is installed separately.
 
 The Palace refinement keeps polynomial order `3` and the maximum-to-edge mesh-length
 ratio `10` fixed. Base lengths stay `0.3 / 3 µm`; `mesh_scale` values
@@ -70,7 +76,8 @@ comparison; see the [timing evidence](pilot-report.md#fixed-mesh-performance).
 
 The typed controls select closed integration surfaces in the dielectric around both
 plates. Clearances are lateral / below / above: `0.5 / 0.5 / 0.1 µm` for `A` and
-`0.5 / 0.1 / 0.5 µm` for `B`. The substrate retains direct integration. These surfaces
+`0.5 / 0.1 / 0.5 µm` for `B`. The substrate uses a closed surface with `0.2 µm`
+clearance on every side, made possible by the exterior below it. These surfaces
 measure charge without changing the physical conductor geometry. Direct plate-surface
 flux remains in the native CSV for diagnosis; it is not substituted or averaged into
 the selected measurement.
@@ -105,7 +112,7 @@ recorded panel counts; nominal settings alone do not prove a refinement sequence
 ## Pilot before the full matrix
 
 `pilot-patterns.pb.json` is a `PatternSetSpecification` containing only the `6 × 8 µm`
-case at the Palace reference margin of `24 µm`. It permits a cheap first check before
+case at the shared physical reference margin of `16 µm`. It permits a cheap first check before
 running all eight shapes.
 It is not enough to fit area, perimeter and a constant offset.
 
@@ -142,9 +149,10 @@ and do not replace the required refinement axes.
 - Require surface-charge reciprocity and agreement with field energy before accepting Palace evidence
 - Keep coefficients unchanged if any required qualification or fit-budget check fails
 
-The refreshed Palace pilot is `STABILIZED`: domain, mesh and linear-solver refinement
-pass with a `24 µm` reference margin, including the fresh `0.4.1` runs. This applies
-only to the `6 × 8 µm` pilot and does not substitute for each other shape's qualification.
+The archived Palace pilot was `STABILIZED` for its finite zero-normal-flux problem
+and `24 µm` physical reference margin, including the `0.4.1` rerun. That result
+does not qualify the new grounded, padded workflow. Begin with fresh pilot evidence
+and do not reuse an old acceptance result for the changed boundary conditions.
 The retained KQCircuits pilot has a failed
 domain solve and a qualification-reporting defect, detailed in the [pilot report](pilot-report.md).
 
@@ -179,6 +187,12 @@ rectangles and reports an accepted six-training/two-holdout fit. Holdout errors 
 refinement refits is `1.600957 aF`. The separate surface-placement and directed-charge
 fits reach `3.469785 aF`. The fitting budget remains `10 aF`.
 
-That study used Palace plugin `0.4.0`; its archived workflow preserves those controls.
+That study used Palace plugin `0.4.0` and the finite zero-normal-flux problem;
+its archived workflow preserves those controls. Its errors do not transfer to the
+grounded, padded workflow.
 The `0.4.1` pilot recheck above establishes its own performance result. Neither study
 changes the shipped `147.570 aF/µm²` coefficient or qualifies a whole PDK.
+
+The [matched fixed-stack comparison](fixed-stack-comparison.md) records the first
+grounded-enclosure cross-check and its remaining solver sensitivity. It does not
+qualify the new workflow or replace shipped coefficients.

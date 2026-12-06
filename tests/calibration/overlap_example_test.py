@@ -36,6 +36,7 @@ from kpex_protobuf.kpex.calibration.patterns_pb2 import (
     PatternSetSpecification, PatternSpecification, TRAINING, VALIDATION)
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowSpecification
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import ElectrostaticBoundaryConditions as Boundary
 
 ROOT = Path(__file__).resolve().parents[2] / 'examples/calibration/sky130-overlap'
 
@@ -66,12 +67,12 @@ def test_overlap_example_separates_holdouts_and_identifies_three_fit_terms(tmp_p
     assert len(pilot.patterns) == 1
     assert pilot.patterns[0] == next(p for p in training if p.id == 'plate_6x8')
     assert pilot.targets == specification.patterns.targets
-    assert pilot.domain_margin_um == '24'
+    assert pilot.domain_margin_um == '16'
     assert {case.case_id for case in specification.cases} == {p.id for p in specification.patterns.patterns}
 
 
 @pytest.mark.parametrize("solver, reference_margin, domain_margins", [
-    ("palace", "24", ("8", "12", "16", "24")),
+    ("palace", "16", ("16", "16", "16", "16")),
     ("kqcircuits", "16", ("8", "12", "16")),
 ])
 def test_fem_comparison_uses_identical_physical_patterns(
@@ -80,8 +81,8 @@ def test_fem_comparison_uses_identical_physical_patterns(
     fastercap = read_message(ROOT / 'workflow-fastercap.pb.json', CalibrationWorkflowSpecification())
     fem = read_message(ROOT / f'workflow-{solver}.pb.json', CalibrationWorkflowSpecification())
     generate_makefile(ROOT / f'workflow-{solver}.pb.json', tmp_path / solver)
-    # Plates, target rows and holdouts remain identical. Each solver's domain
-    # refinement is independent; extending Palace must retain its earlier levels.
+    # Plate patterns stay identical. Palace varies the numerical exterior while
+    # keeping the physical stack window equal to FasterCap's reference scene.
     plate_patterns = PatternSetSpecification()
     plate_patterns.CopyFrom(fem.patterns)
     plate_patterns.ClearField('domain_margin_um')
@@ -94,9 +95,10 @@ def test_fem_comparison_uses_identical_physical_patterns(
     assert fem.fit == fastercap.fit
     expected_margins = {name: reference_margin for name in (
         'mesh-coarse', 'mesh-medium', 'reference', 'solver-coarse', 'solver-medium')}
-    expected_margins.update({'domain-small': '8', 'domain-medium': '12'})
     if solver == 'palace':
-        expected_margins['domain-16'] = '16'
+        expected_margins.update({name: '16' for name in ('exterior-small', 'exterior-medium', 'exterior-12')})
+    else:
+        expected_margins.update({'domain-small': '8', 'domain-medium': '12'})
     assert {run.id: run.domain_margin_um for run in fem.runs} == expected_margins
     # These are executable examples: preserve containment and serial execution
     # when adding patterns or editing a numerical refinement series.
@@ -111,13 +113,14 @@ def test_fem_comparison_uses_identical_physical_patterns(
     assert all(case.refinements == fem.cases[0].refinements for case in fem.cases)
     for refinement in fem.cases[0].refinements:
         margins = tuple(runs[name].domain_margin_um for name in refinement.collection_ids)
-        if refinement.axis == Axis.DOMAIN_MARGIN:
+        if refinement.axis in (Axis.DOMAIN_MARGIN, Axis.EXTERIOR_PADDING):
             assert margins == domain_margins
         else:
             # Mesh and tolerance evidence from the old reference domain cannot
             # qualify a new larger-domain reference, even if its own values pass.
             assert all(margin == reference_margin for margin in margins)
         fixed_controls = []
+        clearances = []
         for collection_id in refinement.collection_ids:
             controls = backend_options.CalibrationControls()
             assert runs[collection_id].options.solver_controls.Unpack(controls)
@@ -126,11 +129,17 @@ def test_fem_comparison_uses_identical_physical_patterns(
                 # tested fixed-mesh estimator explicit in every generated run.
                 assert controls.HasField('error_estimator_tolerance')
                 assert controls.error_estimator_tolerance == 1e-2
+                assert controls.outer_boundary == Boundary.GROUND
+                clearances.append(controls.exterior_padding_um)
             if refinement.axis == Axis.INITIAL_MESH_SIZE:
                 controls.ClearField('mesh_scale')
             elif refinement.axis == Axis.LINEAR_SOLVER_TOLERANCE:
                 controls.ClearField('linear_solver_tolerance')
+            elif refinement.axis == Axis.EXTERIOR_PADDING:
+                controls.ClearField('exterior_padding_um')
             else:
                 assert refinement.axis == Axis.DOMAIN_MARGIN
             fixed_controls.append(controls)
         assert all(controls == fixed_controls[-1] for controls in fixed_controls)
+        if solver == 'palace':
+            assert clearances == ([4, 8, 12, 16] if refinement.axis == Axis.EXTERIOR_PADDING else [16]*3)
