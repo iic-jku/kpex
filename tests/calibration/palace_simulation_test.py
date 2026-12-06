@@ -98,14 +98,17 @@ def test_palace_units_and_grounding_match_independent_circuit(tmp_path: Path, si
 @pytest.mark.slow
 @pytest.mark.skipif(shutil.which('palace') is None, reason='Palace is not installed')
 def test_palace_refinement_study_retains_all_axes(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict[str, Any]):
+    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
     options_module = pytest.importorskip('klayout_pex_plugins.palace.options')
     from tests.common.fem_calibration import fem_refinement_study
     report = fem_refinement_study(tmp_path, tech_info, pattern_data, 'palace',
-                                  options_module.PalaceSolveOptions(mesh_scale=0.5))
+                                  options_module.PalaceSolveOptions(mesh_scale=0.5),
+                                  size_axis=Axis.EXTERIOR_PADDING)
     actual = report.cases[0]
     assert actual.primary_derivation == Derivation.FIELD_ENERGY
     assert {item.derivation for item in actual.reference_diagnostics} == {Derivation.FIELD_ENERGY, Derivation.SURFACE_CHARGE}
-    assert len(actual.refinements) == 3
+    assert {item.axis for item in actual.refinements} == {
+        Axis.LINEAR_SOLVER_TOLERANCE, Axis.INITIAL_MESH_SIZE, Axis.EXTERIOR_PADDING}
     for refinement in actual.refinements:
         assert len(refinement.levels) == 3
         assert len(refinement.changes) == 2, refinement
