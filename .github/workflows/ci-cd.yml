@@ -230,9 +230,16 @@ jobs:
       run: |
         for plugin in gmsh palace elmer kqcircuits; do
           git clone --depth 1 "https://github.com/iic-jku/kpex-plugin-$plugin.git" "plugins/kpex-plugin-$plugin"
-          if [ "$plugin" = kqcircuits ]; then
-            # Matching backend API until KQCircuits 0.4.0 is merged and released.
-            git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 506eb3dbb31e5baeaf2fe571d0e50b97425712fd
+          # Matching companion commits for the fixed-stack/exterior-padding contract.
+          # KQCircuits retains its separately reviewed pending backend revision.
+          case "$plugin" in
+            gmsh) ref=c79887fc75eb019f67d79e917a5f987034a79427 ;;
+            palace) ref=543ad661f0cb096c00f72c14ee61635866a6cbf1 ;;
+            kqcircuits) ref=506eb3dbb31e5baeaf2fe571d0e50b97425712fd ;;
+            *) ref= ;;
+          esac
+          if [ -n "$ref" ]; then
+            git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin "$ref"
             git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
           fi
         done
