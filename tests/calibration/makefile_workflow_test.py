@@ -480,6 +480,8 @@ def test_plugin_workflow_writes_typed_options_without_running_solver(tmp_path: P
         for refinement in case.refinements:
             if refinement.axis == Axis.INITIAL_MESH_MAX_AREA:
                 refinement.axis = Axis.INITIAL_MESH_SIZE
+            elif refinement.axis == Axis.DOMAIN_MARGIN:
+                refinement.axis = Axis.EXTERIOR_PADDING
     path = write_message(tmp_path / 'workflow.pb.json', source)
     files = generate_makefile(path, tmp_path / 'generated')
     content = (tmp_path / 'generated/Makefile').read_text(encoding='utf-8')

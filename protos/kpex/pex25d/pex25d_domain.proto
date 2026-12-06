@@ -25,8 +25,12 @@
 //
 // DOMAIN_MARGIN and DOMAIN_BOX are solver-adapter *hints* for selecting a
 // finite computational region. Neither prescribes a boundary condition; each
-// solver adapter applies its native open-domain treatment. DOMAIN_BOX takes
-// precedence when both are present.
+// solver adapter applies its own exterior treatment. DOMAIN_BOX takes
+// precedence when both are present. In the shared solid exporters these
+// settings also fix the lateral truncation of the substrate and unbounded
+// dielectric bands. Changing them therefore changes physical geometry.
+// Numerical exterior padding is a separate exporter control: it adds only
+// background around that fixed stack window, including below the substrate.
 //
 // "FINITE GEOMETRY" throughout this file means the solids that are BOUNDED IN
 // XY: the conductor shapes, and the conformal films grown on them whose

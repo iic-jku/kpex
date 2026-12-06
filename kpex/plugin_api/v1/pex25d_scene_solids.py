@@ -111,7 +111,9 @@ def scene_solids(scene: PEX25DScene, *, field_margin_um: float) -> SceneSolids:
     The field is the domain box when the scene has a domain. Otherwise it is
     the finite geometry grown by ``field_margin_um`` on each side, rounded up to
     whole grid units so that it never falls short of the margin. Regions are
-    bounded by the field; z extents are not. Raises ExportError for a scene or
+    bounded by the field; z extents are not. This field fixes physical material
+    truncation. Numerical exterior padding must add background separately,
+    without changing these solids or this field. Raises ExportError for a scene or
     margin the solids cannot be built from, and ExporterUnavailable without
     KLayout, which loads only when this is called.
     """
