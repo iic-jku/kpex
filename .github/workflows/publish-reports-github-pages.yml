@@ -139,9 +139,15 @@ jobs:
             git clone --depth 1 "https://github.com/iic-jku/kpex-plugin-$plugin.git" \
                       "plugins/kpex-plugin-$plugin" \
               || echo "::warning::Could not clone kpex-plugin-$plugin"
-            if [ "$plugin" = kqcircuits ]; then
-              # Same sources as the KQCircuits tests in ci-cd.yml.
-              git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin 506eb3dbb31e5baeaf2fe571d0e50b97425712fd
+            # Same source commits as the plugin tests in ci-cd.yml.
+            case "$plugin" in
+              gmsh) ref=7c929f8ff9e7694c884664a345183f4371534670 ;;
+              palace) ref=af087f26c5bca1ff13dfc8189f94125f1cd46f5b ;;
+              kqcircuits) ref=506eb3dbb31e5baeaf2fe571d0e50b97425712fd ;;
+              *) ref= ;;
+            esac
+            if [ -n "$ref" ]; then
+              git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin "$ref"
               git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
             fi
           done
