@@ -1,0 +1,206 @@
+Authorization required, but no authorization protocol specified
+
+Authorization required, but no authorization protocol specified
+
+Authorization required, but no authorization protocol specified
+
+Authorization required, but no authorization protocol specified
+
+
+_____________     _______
+_____   __   \____ __   /____ ____________
+____   /_/  /  __ ` /  /  __ ` /  ___/  _ \
+___   _____/  /_/  /  /  /_/  /  /__/  ___/
+  /__/     \___,__/__/\___,__/\_____\_____/
+
+Git changeset ID: v0.19.0-541-gbe4b5d36
+Running with 1 MPI process
+Device configuration: cpu
+Memory configuration: host-std
+libCEED backend: /cpu/self/xsmm/blocked
+
+
+[38;2;255;255;000m--> Warning![0m
+One or more external boundary attributes has no associated boundary condition!
+"PMC"/"ZeroCharge" condition is assumed!
+
+Boundary attribute list: 1, 3, 2
+
+Added 17054 boundary elements for material interfaces to the mesh
+
+Characteristic length and time scales:
+ Lc = 7.206e-05 m, tc = 2.404e-04 ns
+Finished partitioning mesh into 1 subdomain
+
+Mesh curvature order: 1
+Mesh bounding box:
+ (Xmin, Ymin, Zmin) = (-3.203e-05, -3.203e-05, -1.643e-05) m
+ (Xmax, Ymax, Zmax) = (+3.803e-05, +4.003e-05, +3.437e-05) m
+
+Parallel Mesh Stats:
+
+                minimum     average     maximum       total
+ vertices         24083       24083       24083       24083
+ edges           157672      157672      157672      157672
+ faces           260768      260768      260768      260768
+ elements        127175      127175      127175      127175
+ neighbors            0           0           0
+
+            minimum     maximum
+ h       0.00124852   0.0843262
+ kappa      1.02563     130.924
+
+Estimated current per-rank memory usage is: Min. 130.8M, Max. 130.8M, Avg. 130.8M, Total 130.8M
+Estimated current per-node memory usage is: Min. 130.8M, Max. 130.8M, Avg. 130.8M, Total 130.8M
+
+Configuring Dirichlet BC at attributes:
+ 4, 1-3
+
+Assembling system matrices, number of global unknowns:
+ H1 (p = 3): 600195, ND (p = 3): 2419149, RT (p = 3): 3090708
+ Operator assembly level: Partial
+ Mesh geometries:
+  Tetrahedron: P = 45, Q = 24 (quadrature order = 6)
+
+Assembling multigrid hierarchy:
+ Level 0 (p = 1): 24083 unknowns
+ Level 1 (p = 2): 181755 unknowns
+ Level 2 (p = 3): 600195 unknowns
+
+Computing electrostatic fields for 3 terminal boundaries
+
+It 1/3: Index = 1 (elapsed time = 1.25e-07 s)
+
+  Residual norms for PCG solve
+  0 KSP residual norm ||r||_B = 5.513182e+01
+  1 KSP residual norm ||r||_B = 2.403593e+00
+  2 KSP residual norm ||r||_B = 4.216787e-01
+  3 KSP residual norm ||r||_B = 1.014867e-01
+  4 KSP residual norm ||r||_B = 3.088466e-02
+  5 KSP residual norm ||r||_B = 1.451392e-02
+  6 KSP residual norm ||r||_B = 6.520549e-03
+  7 KSP residual norm ||r||_B = 3.380625e-03
+  8 KSP residual norm ||r||_B = 1.459094e-03
+  9 KSP residual norm ||r||_B = 7.134650e-04
+ 10 KSP residual norm ||r||_B = 3.073535e-04
+ 11 KSP residual norm ||r||_B = 1.462357e-04
+ 12 KSP residual norm ||r||_B = 7.172549e-05
+ 13 KSP residual norm ||r||_B = 3.234986e-05
+ 14 KSP residual norm ||r||_B = 1.488271e-05
+ 15 KSP residual norm ||r||_B = 7.009471e-06
+ 16 KSP residual norm ||r||_B = 3.270001e-06
+ 17 KSP residual norm ||r||_B = 1.623038e-06
+ 18 KSP residual norm ||r||_B = 8.337807e-07
+ 19 KSP residual norm ||r||_B = 4.148466e-07
+ 20 KSP residual norm ||r||_B = 2.109513e-07
+ 21 KSP residual norm ||r||_B = 1.004246e-07
+ 22 KSP residual norm ||r||_B = 4.896215e-08
+ 23 KSP residual norm ||r||_B = 2.369636e-08
+ 24 KSP residual norm ||r||_B = 1.089689e-08
+PCG solver converged in 24 iterations (avg. reduction factor: 3.752e-01)
+ Sol. ||V|| = 5.491255e+02 (||RHS|| = 1.813023e+02)
+ Field energy E = 2.154e-12 J
+ Updating solution error estimates
+
+It 2/3: Index = 2 (elapsed time = 3.31e+01 s)
+
+  Residual norms for PCG solve
+  0 KSP residual norm ||r||_B = 1.409698e+01
+  1 KSP residual norm ||r||_B = 6.914947e-01
+  2 KSP residual norm ||r||_B = 1.038950e-01
+  3 KSP residual norm ||r||_B = 1.863762e-02
+  4 KSP residual norm ||r||_B = 4.832620e-03
+  5 KSP residual norm ||r||_B = 1.402714e-03
+  6 KSP residual norm ||r||_B = 4.639770e-04
+  7 KSP residual norm ||r||_B = 1.647829e-04
+  8 KSP residual norm ||r||_B = 6.581623e-05
+  9 KSP residual norm ||r||_B = 2.859930e-05
+ 10 KSP residual norm ||r||_B = 1.313313e-05
+ 11 KSP residual norm ||r||_B = 6.717709e-06
+ 12 KSP residual norm ||r||_B = 3.082486e-06
+ 13 KSP residual norm ||r||_B = 1.349735e-06
+ 14 KSP residual norm ||r||_B = 6.332184e-07
+ 15 KSP residual norm ||r||_B = 2.949459e-07
+ 16 KSP residual norm ||r||_B = 1.377356e-07
+ 17 KSP residual norm ||r||_B = 6.527644e-08
+ 18 KSP residual norm ||r||_B = 3.068611e-08
+ 19 KSP residual norm ||r||_B = 1.351960e-08
+ 20 KSP residual norm ||r||_B = 6.480905e-09
+PCG solver converged in 20 iterations (avg. reduction factor: 3.159e-01)
+ Sol. ||V|| = 1.463325e+02 (||RHS|| = 6.542952e+01)
+ Field energy E = 1.845e-12 J
+ Updating solution error estimates
+
+It 3/3: Index = 3 (elapsed time = 6.95e+01 s)
+
+  Residual norms for PCG solve
+  0 KSP residual norm ||r||_B = 1.410340e+01
+  1 KSP residual norm ||r||_B = 7.969301e-01
+  2 KSP residual norm ||r||_B = 1.397064e-01
+  3 KSP residual norm ||r||_B = 2.847872e-02
+  4 KSP residual norm ||r||_B = 6.922075e-03
+  5 KSP residual norm ||r||_B = 1.964858e-03
+  6 KSP residual norm ||r||_B = 7.149863e-04
+  7 KSP residual norm ||r||_B = 2.752074e-04
+  8 KSP residual norm ||r||_B = 1.086264e-04
+  9 KSP residual norm ||r||_B = 4.998676e-05
+ 10 KSP residual norm ||r||_B = 2.454724e-05
+ 11 KSP residual norm ||r||_B = 1.233612e-05
+ 12 KSP residual norm ||r||_B = 5.505085e-06
+ 13 KSP residual norm ||r||_B = 2.459741e-06
+ 14 KSP residual norm ||r||_B = 1.151981e-06
+ 15 KSP residual norm ||r||_B = 5.370528e-07
+ 16 KSP residual norm ||r||_B = 2.532791e-07
+ 17 KSP residual norm ||r||_B = 1.183617e-07
+ 18 KSP residual norm ||r||_B = 5.478158e-08
+ 19 KSP residual norm ||r||_B = 2.607766e-08
+ 20 KSP residual norm ||r||_B = 1.221509e-08
+ 21 KSP residual norm ||r||_B = 6.190412e-09
+PCG solver converged in 21 iterations (avg. reduction factor: 3.329e-01)
+ Sol. ||V|| = 1.579334e+02 (||RHS|| = 6.543751e+01)
+ Field energy E = 1.664e-12 J
+ Updating solution error estimates
+
+Completed 0 iterations of adaptive mesh refinement (AMR):
+ Indicator norm = 4.229e-02, global unknowns = 600195
+ Max. iterations = 0, tol. = 1.000e-02
+
+Estimated peak per-rank memory usage is: Min. 3.3G, Max. 3.3G, Avg. 3.3G, Total 3.3G
+Estimated peak per-node memory usage is: Min. 3.3G, Max. 3.3G, Avg. 3.3G, Total 3.3G
+
+Elapsed Time Report (s)           Min.        Max.        Avg.
+==============================================================
+Initialization                   0.197       0.197       0.197
+  MPI Startup                    0.027       0.027       0.027
+  Mesh Preprocessing             0.954       0.954       0.954
+Operator Construction            1.354       1.354       1.354
+Linear Solve                     3.073       3.073       3.073
+  Setup                          3.640       3.640       3.640
+  Preconditioner                69.159      69.159      69.159
+  Coarse Solve                   0.151       0.151       0.151
+Estimation                       0.306       0.306       0.306
+  Construction                   1.113       1.113       1.113
+  Solve                         33.505      33.505      33.505
+Postprocessing                   0.710       0.710       0.710
+Disk IO                          0.231       0.231       0.231
+--------------------------------------------------------------
+Total                          114.423     114.423     114.423
+
+Peak Memory                   Per-Node       Total   Total HWM
+==============================================================
+Initialization                    0.0K        0.0K        0.0K
+  MPI Startup                     0.0K        0.0K        0.0K
+  Mesh Preprocessing              0.0K        0.0K        0.0K
+Operator Construction           586.5M      586.5M      586.5M
+Linear Solve                      0.0K        0.0K      586.5M
+  Setup                           1.0G        1.0G        1.6G
+  Preconditioner                  0.0K        0.0K        1.6G
+  Coarse Solve                    0.0K        0.0K        1.6G
+Estimation                      377.8M      377.8M        1.9G
+  Construction                  460.0M      460.0M        2.4G
+  Solve                         417.4M      417.4M        2.8G
+Postprocessing                  246.0M      246.0M        3.0G
+Disk IO                           0.0K        0.0K        3.0G
+--------------------------------------------------------------
+Total                             3.0G        3.0G        3.0G
+

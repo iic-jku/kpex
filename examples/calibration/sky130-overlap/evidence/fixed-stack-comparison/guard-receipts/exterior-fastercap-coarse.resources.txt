@@ -1,0 +1,25 @@
+UTC 2026-12-06T17:39:17.020921+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'source /tmp/kpex-exterior-domain-20261206/environment.sh; python /tmp/kpex-exterior-domain-20261206/fastercap-study.py --name fastercap-coarse --refinement 0.00078125'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 48.574s
+Peak sampled process-tree RSS 507.5 MiB
+Peak sampled cgroup memory 3037.2 MiB
+Peak sampled cgroup working set 1894.2 MiB
+Guard none
+Before:
+low 0
+high 0
+max 18972
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 2
+After:
+low 0
+high 0
+max 18972
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 2

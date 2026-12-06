@@ -1,0 +1,37 @@
+{
+  "jobs": 1,
+  "solver_controls": {
+    "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+    "enclosing_surfaces": [
+      {
+        "above_clearance_um": 0.1,
+        "below_clearance_um": 0.5,
+        "conductor_id": "A",
+        "lateral_clearance_um": 0.5
+      },
+      {
+        "above_clearance_um": 0.5,
+        "below_clearance_um": 0.1,
+        "conductor_id": "B",
+        "lateral_clearance_um": 0.5
+      },
+      {
+        "above_clearance_um": 0.2,
+        "below_clearance_um": 0.2,
+        "conductor_id": "subs",
+        "lateral_clearance_um": 0.2
+      }
+    ],
+    "error_estimator_tolerance": 0.01,
+    "exterior_padding_um": 16.0,
+    "linear_solver_max_iterations": 200,
+    "linear_solver_tolerance": 1e-10,
+    "mesh_scale": 1.25,
+    "mesh_size_edge_um": 0.3,
+    "mesh_size_max_um": 3.0,
+    "outer_boundary": "GROUND",
+    "polynomial_order": 3
+  },
+  "solver_timeout_seconds": 900.0,
+  "threads_per_job": 1
+}
