@@ -42,6 +42,7 @@ from kpex.pex25d.diagnostics import ExitCode
 from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
+from kpex.util.disjoint_sets import DisjointSets
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 from tests.common.lvsdb_fixtures import DESIGNS_DIR, klayout_exe_path, lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
@@ -697,3 +698,25 @@ def test_esd_diodes_that_only_the_substrate_joins_are_like_one_diode_each():
                                                             in resistances('esd_diodevss_2kv').items()})
     device_lines = pex_whiteboxed.written_device_lines('test_patterns', 'esd_diodevss_2kv_pair.gds.gz')
     assert [line.split()[3] for line in device_lines] == ['sub!', 'sub!']
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag("PEX", "2.5D", "Sealring")
+@pytest.mark.parametrize('mode', [PEXMode.R, PEXMode.RC])
+def test_ring_via_stack_reaches_its_net_through_substrate(mode: PEXMode):
+    # The upper ring vias used to be isolated resistor pairs whose bbox centres
+    # fell in the ring's hole (#717). Do not label those islands to conceal it.
+    extraction = RCX25Extraction(PDKTestConfig(PDKName.IHP_SG13G2), mode, blackbox=False)
+    result, _ = extraction.run_rcx25d_single_cell('test_patterns', 'r_ptap_ring_via_stack.gds.gz')
+    network, = result.r_extraction_result.networks
+    assert network.net_name == 'VSS'
+    pieces = DisjointSets(node.node_id for node in network.nodes)
+    for element in network.elements:
+        pieces.union(element.node_a.node_id, element.node_b.node_id)
+    # The labelled tap and the ring are two physical pieces of the same net.
+    # All three ring metals must be linked by extracted resistors before the
+    # existing ideal substrate connection assigns one anchor per piece.
+    assert len({pieces.find(node.node_id) for node in network.nodes}) == 2
+    upper = next(node for node in network.nodes if node.layer_name == 'Metal3')
+    assert {node.layer_name for node in network.nodes
+            if pieces.find(node.node_id) == pieces.find(upper.node_id)} == {'Metal1', 'Metal2', 'Metal3'}
