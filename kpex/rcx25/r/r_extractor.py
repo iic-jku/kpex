@@ -39,7 +39,7 @@ from kpex.types import DeviceID, GDSPair, Label, LayerName, NetName, TerminalID
 
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, PortLabelKey
-from kpex.klayout.rex_core import klayout_r_extractor_tech
+from kpex.klayout.rex_core import klayout_r_extractor_tech, prepare_via_regions
 from kpex.rcx25.exclusion import (
     BlockKind,
     BlockLabel,
@@ -1100,8 +1100,6 @@ class RExtractor:
     def extract(self, rex_request: pex_request_pb2.RExtractionRequest) -> pex_result_pb2.RExtractionResult:
         rex_result = pex_result_pb2.RExtractionResult()
 
-        rex_tech_kly = klayout_r_extractor_tech(rex_request.tech)
-
         # dicts keyed by id / klayout_index
         layer_names: Dict[int, LayerName] = {}
 
@@ -1178,8 +1176,10 @@ class RExtractor:
 
             rex = klp.RNetExtractor(self.pex_context.dbu)
             try:
+                net_tech, net_regions = prepare_via_regions(rex_request.tech, regions)
+                rex_tech_kly = klayout_r_extractor_tech(net_tech)
                 resistor_network = rex.extract(rex_tech_kly,
-                                               regions,
+                                               net_regions,
                                                vertex_ports,
                                                polygon_ports)
             except RuntimeError as exc:
