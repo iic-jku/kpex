@@ -32,6 +32,7 @@ import pytest
 
 from kpex.klayout.rex_core import klayout_r_extractor_tech, prepare_via_regions
 from kpex.rcx25.r.r_extractor import RExtractor
+from kpex.rcx25.exclusion import polygons_by_center_inside
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.vacask import vacask_port_admittance, requires_vacask
@@ -174,7 +175,41 @@ def test_ordinary_via_arrays_keep_requested_aggregation(merge_distance: float, e
     prepared_tech, prepared_regions = prepare_via_regions(tech, regions)
     assert prepared_tech == tech
     assert prepared_regions[3] is cuts
+    # Classifying rectangular cuts must not turn them into a protected partition
+    # and silently disable the caller's requested aggregation.
+    classified = polygons_by_center_inside(cuts, kdb.Region(kdb.Box(0, 0, 10000, 10000)))
+    classified_tech, _ = prepare_via_regions(tech, {**regions, 3: classified, 4: classified.dup()})
+    assert classified_tech == tech
     network = extract_stack(tech, regions)
     vias = [element for element in network.each_element() if element.a().layer() != element.b().layer()]
     assert len(vias) == expected_vias
     assert sum(1 / element.resistance() for element in vias) == pytest.approx(0.16, rel=1e-14)
+
+
+@pytest.mark.parametrize('enclosure', [1, 50])
+def test_diagonal_ring_via_connects_with_minimum_integer_enclosure(enclosure: int):
+    # The odd-coordinate chamfer puts one convex cut's rounded bbox centre off
+    # its edge. Cover the one-DBU boundary and a normal enclosure; zero enclosure
+    # remains the separate limitation in #720, not a guarantee of this partition.
+    def octagon(radius: int, chamfer: int) -> kdb.Polygon:
+        return kdb.Polygon([kdb.Point(13 + x, 7 + y) for x, y in (
+            (-radius + chamfer, -radius), (radius - chamfer, -radius),
+            (radius, -radius + chamfer), (radius, radius - chamfer),
+            (radius - chamfer, radius), (-radius + chamfer, radius),
+            (-radius, radius - chamfer), (-radius, -radius + chamfer))])
+
+    cut = kdb.Region(octagon(5001, 997)) - kdb.Region(octagon(4841, 917))
+    metal = cut.sized(enclosure)
+    tech, _ = via_stack('ring')
+    regions = {layer: metal.dup() for layer in range(3)}
+    regions.update({3: cut, 4: cut.dup()})
+    prepared_tech, prepared_regions = prepare_via_regions(tech, regions)
+    assert (prepared_regions[3] ^ cut).is_empty()
+    assert prepared_regions[3].area() == cut.area()
+    network = klp.RNetExtractor(0.001).extract(klayout_r_extractor_tech(prepared_tech), prepared_regions,
+                                               {0: [kdb.Point(-4907, 7)], 2: [kdb.Point(4933, 7)]}, {})
+    assert len(RExtractor.network_pieces(network)) == 1
+    for layers in ({0, 1}, {1, 2}):
+        conductance = sum(1 / element.resistance() for element in network.each_element()
+                          if {element.a().layer(), element.b().layer()} == layers)
+        assert conductance == pytest.approx(cut.area() * 0.001 ** 2, rel=1e-14)
