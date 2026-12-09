@@ -1,0 +1,50 @@
+SUBPROCESS __kpex__:kpex_cli.py:2146 kpex extract --pdk ihp-sg13g2 --gds /tmp/tmplty4l6g3/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmplty4l6g3 --mode RC
+INFO     __kpex__:kpex_cli.py:1018 GDS input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1021 Can't read GDS file (LVS input) at path /tmp/tmplty4l6g3/x.gds
+ERROR    __kpex__:kpex_cli.py:1182 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:2146 kpex extract --pdk ihp-sg13g2 --gds /tmp/tmpv1_za4q1/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpv1_za4q1 --mode R
+INFO     __kpex__:kpex_cli.py:1018 GDS input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1021 Can't read GDS file (LVS input) at path /tmp/tmpv1_za4q1/x.gds
+ERROR    __kpex__:kpex_cli.py:1182 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:2146 kpex extract --pdk ihp-sg13g2 --gds /tmp/tmp7y68bect/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmp7y68bect --mode CC
+INFO     __kpex__:kpex_cli.py:1018 GDS input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1021 Can't read GDS file (LVS input) at path /tmp/tmp7y68bect/x.gds
+ERROR    __kpex__:kpex_cli.py:1182 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:2146 kpex extract --pdk ihp-sg13g2 --gds /tmp/tmpx4soutbn/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpx4soutbn --mode C
+INFO     __kpex__:kpex_cli.py:1018 GDS input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1021 Can't read GDS file (LVS input) at path /tmp/tmpx4soutbn/x.gds
+ERROR    __kpex__:kpex_cli.py:1182 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:2146 kpex extract --pdk ihp-sg13g2 --gds /tmp/tmpvjw61p3u/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpvjw61p3u --mode RC --reduce none
+INFO     __kpex__:kpex_cli.py:1018 GDS input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1021 Can't read GDS file (LVS input) at path /tmp/tmpvjw61p3u/x.gds
+ERROR    __kpex__:kpex_cli.py:1182 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:2146 kpex extract --pdk ihp-sg13g2 --gds /tmp/tmp4wbqyd2w/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmp4wbqyd2w --mode RC --reduce floating
+ERROR    __kpex__:kpex_cli.py:957 --netlist-format dspf writes the netlist as extracted, use --reduce none, not --reduce floating
+INFO     __kpex__:kpex_cli.py:1018 GDS input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1021 Can't read GDS file (LVS input) at path /tmp/tmp4wbqyd2w/x.gds
+ERROR    __kpex__:kpex_cli.py:1182 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:2146 kpex extract --pdk ihp-sg13g2 --gds /tmp/tmpd7etxxy0/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpd7etxxy0 --mode RC --unmapped-devices error
+INFO     __kpex__:kpex_cli.py:1018 GDS input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1021 Can't read GDS file (LVS input) at path /tmp/tmpd7etxxy0/x.gds
+ERROR    __kpex__:kpex_cli.py:1182 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:2146 kpex extract --pdk ihp-sg13g2 --gds /tmp/tmpk_uld_d3/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpk_uld_d3 --mode RC --unmapped-devices keep
+ERROR    __kpex__:kpex_cli.py:962 --netlist-format dspf needs a device model mapping of every device, use --unmapped-devices error, not --unmapped-devices keep
+INFO     __kpex__:kpex_cli.py:1018 GDS input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1021 Can't read GDS file (LVS input) at path /tmp/tmpk_uld_d3/x.gds
+ERROR    __kpex__:kpex_cli.py:1182 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13

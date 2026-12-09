@@ -1,0 +1,114 @@
+SUBPROCESS __kpex__:kpex_cli.py:2146 main extract --pdk ihp-sg13g2 --mode CC --blackbox y --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\sg13g2_a21o_1\sg13g2_a21o_1.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n --schematic 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\sg13g2_a21o_1\sg13g2_a21o_1.spice' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\schematic'
+WARNING  __kpex__:kpex_cli.py:1011 --schematic supplies matched names of nets without a label, and device names and port order for 2.5D output. --check checks device classes, totals and top pins. Use regular LVS for full verification
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\schematic\sg13g2_a21o_1__sg13g2_a21o_1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2331 Peak memory (resident set size) after preparing the LVSDB: 385.2 MiB
+INFO     __kpex__:kpex_cli.py:2335 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:2335 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2335 (5, 0) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:2335 (7, 0) -> (nsd_fet)
+INFO     __kpex__:kpex_cli.py:2335 (14, 0) -> (psd_fet)
+INFO     __kpex__:kpex_cli.py:2335 (65, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:2335 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4403) -> (cont_poly_con)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4401) -> (cont_nsd_con)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4402) -> (cont_psd_con)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4404) -> (cont_ntap_con)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:2335 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:2335 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:1654 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 386.0 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1737 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1737 C1;A1;A2;0.13;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C2;A1;B1;0.15;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C3;A1;net1;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C4;A1;net2;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C5;A1;net3;0.057;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C6;A1;VDD;0.052;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C7;A1;VSS;0.073;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C8;A2;net1;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C9;A2;net2;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C10;A2;net3;0.023;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C11;A2;VDD;0.048;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C12;A2;VSS;0.322;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C13;B1;net1;0.179;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C14;B1;net3;0.032;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C15;B1;VDD;0.055;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C16;B1;VSS;0.045;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C17;B1;X;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C18;net1;net2;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C19;net1;net3;0.098;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C20;net2;net3;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C21;VDD;net1;0.246;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C22;VDD;net3;0.214;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C23;VDD;VSS;0.187;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C24;VDD;X;0.143;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C25;VSS;net1;0.269;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C26;VSS;net2;0.01;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C27;VSS;net3;0.053;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C28;VSS;X;0.164;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C29;X;net1;0.138;
+SUBPROCESS __kpex__:kpex_cli.py:1740 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\schematic\sg13g2_a21o_1__sg13g2_a21o_1\sg13g2_a21o_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1768 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\schematic\sg13g2_a21o_1__sg13g2_a21o_1\sg13g2_a21o_1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1802 Peak memory (resident set size) after the netlist: 386.3 MiB
+INFO     __kpex__:kpex_cli.py:2185 Peak memory (resident set size) after the run: 386.3 MiB
+SUBPROCESS __kpex__:kpex_cli.py:2146 main extract --pdk ihp-sg13g2 --mode CC --blackbox y --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\sg13g2_a21o_1\sg13g2_a21o_1.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n --schematic 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\sg13g2_a21o_1.spice' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\renamed'
+WARNING  __kpex__:kpex_cli.py:1011 --schematic supplies matched names of nets without a label, and device names and port order for 2.5D output. --check checks device classes, totals and top pins. Use regular LVS for full verification
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\renamed\sg13g2_a21o_1__sg13g2_a21o_1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2331 Peak memory (resident set size) after preparing the LVSDB: 386.6 MiB
+INFO     __kpex__:kpex_cli.py:2335 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:2335 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2335 (5, 0) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:2335 (7, 0) -> (nsd_fet)
+INFO     __kpex__:kpex_cli.py:2335 (14, 0) -> (psd_fet)
+INFO     __kpex__:kpex_cli.py:2335 (65, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:2335 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4403) -> (cont_poly_con)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4401) -> (cont_nsd_con)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4402) -> (cont_psd_con)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4404) -> (cont_ntap_con)
+INFO     __kpex__:kpex_cli.py:2335 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:2335 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:2335 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:1654 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 387.1 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1737 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1737 C1;A1;A2;0.13;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C2;A1;B1;0.15;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C3;A1;net2;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C4;A1;net3;0.057;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C5;A1;VDD;0.052;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C6;A1;VSS;0.073;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C7;A1;VSUBS;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C8;A2;net2;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C9;A2;net3;0.023;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C10;A2;VDD;0.048;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C11;A2;VSS;0.322;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C12;A2;VSUBS;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C13;B1;net3;0.032;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C14;B1;VDD;0.055;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C15;B1;VSS;0.045;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C16;B1;VSUBS;0.179;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C17;B1;X;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C18;net2;net3;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C19;VDD;net3;0.214;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C20;VDD;VSS;0.187;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C21;VDD;VSUBS;0.246;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C22;VDD;X;0.143;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C23;VSS;net2;0.01;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C24;VSS;net3;0.053;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C25;VSS;VSUBS;0.269;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C26;VSS;X;0.164;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C27;VSUBS;net2;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C28;VSUBS;net3;0.098;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C29;VSUBS;X;0.138;
+SUBPROCESS __kpex__:kpex_cli.py:1740 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\renamed\sg13g2_a21o_1__sg13g2_a21o_1\sg13g2_a21o_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1768 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_schematic_net_named_like_0\renamed\sg13g2_a21o_1__sg13g2_a21o_1\sg13g2_a21o_1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1802 Peak memory (resident set size) after the netlist: 387.7 MiB
+INFO     __kpex__:kpex_cli.py:2185 Peak memory (resident set size) after the run: 387.7 MiB
