@@ -72,7 +72,7 @@ def test_overlap_example_separates_holdouts_and_identifies_three_fit_terms(tmp_p
 
 
 @pytest.mark.parametrize("solver, reference_margin, domain_margins", [
-    ("palace", "16", ("16", "16", "16", "16")),
+    ("palace", "16", ("8", "12", "16")),
     ("kqcircuits", "16", ("8", "12", "16")),
 ])
 def test_fem_comparison_uses_identical_physical_patterns(
@@ -96,7 +96,8 @@ def test_fem_comparison_uses_identical_physical_patterns(
     expected_margins = {name: reference_margin for name in (
         'mesh-coarse', 'mesh-medium', 'reference', 'solver-coarse', 'solver-medium')}
     if solver == 'palace':
-        expected_margins.update({name: '16' for name in ('exterior-small', 'exterior-medium', 'exterior-12')})
+        expected_margins.update({name: '16' for name in ('exterior-4', 'exterior-8', 'exterior-12')})
+        expected_margins.update({'domain-8': '8', 'domain-12': '12'})
     else:
         expected_margins.update({'domain-small': '8', 'domain-medium': '12'})
     assert {run.id: run.domain_margin_um for run in fem.runs} == expected_margins
@@ -113,14 +114,14 @@ def test_fem_comparison_uses_identical_physical_patterns(
     assert all(case.refinements == fem.cases[0].refinements for case in fem.cases)
     for refinement in fem.cases[0].refinements:
         margins = tuple(runs[name].domain_margin_um for name in refinement.collection_ids)
-        if refinement.axis in (Axis.DOMAIN_MARGIN, Axis.EXTERIOR_PADDING):
+        if refinement.axis == Axis.DOMAIN_MARGIN:
             assert margins == domain_margins
         else:
             # Mesh and tolerance evidence from the old reference domain cannot
             # qualify a new larger-domain reference, even if its own values pass.
             assert all(margin == reference_margin for margin in margins)
         fixed_controls = []
-        clearances = []
+        padding_values = []
         for collection_id in refinement.collection_ids:
             controls = backend_options.CalibrationControls()
             assert runs[collection_id].options.solver_controls.Unpack(controls)
@@ -130,7 +131,7 @@ def test_fem_comparison_uses_identical_physical_patterns(
                 assert controls.HasField('error_estimator_tolerance')
                 assert controls.error_estimator_tolerance == 1e-2
                 assert controls.outer_boundary == Boundary.GROUND
-                clearances.append(controls.exterior_padding_um)
+                padding_values.append(controls.exterior_padding_um)
             if refinement.axis == Axis.INITIAL_MESH_SIZE:
                 controls.ClearField('mesh_scale')
             elif refinement.axis == Axis.LINEAR_SOLVER_TOLERANCE:
@@ -142,4 +143,4 @@ def test_fem_comparison_uses_identical_physical_patterns(
             fixed_controls.append(controls)
         assert all(controls == fixed_controls[-1] for controls in fixed_controls)
         if solver == 'palace':
-            assert clearances == ([4, 8, 12, 16] if refinement.axis == Axis.EXTERIOR_PADDING else [16]*3)
+            assert padding_values == ([4, 8, 12, 16] if refinement.axis == Axis.EXTERIOR_PADDING else [16]*len(padding_values))

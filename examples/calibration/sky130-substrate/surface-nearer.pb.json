@@ -1,0 +1,25 @@
+{
+  "enclosing_surfaces": [
+    {
+      "above_clearance_um": 0.375,
+      "below_clearance_um": 0.375,
+      "conductor_id": "A",
+      "lateral_clearance_um": 0.375
+    },
+    {
+      "above_clearance_um": 0.2,
+      "below_clearance_um": 0.2,
+      "conductor_id": "subs",
+      "lateral_clearance_um": 0.2
+    }
+  ],
+  "error_estimator_tolerance": 0.01,
+  "exterior_padding_um": 16.0,
+  "linear_solver_max_iterations": 200,
+  "linear_solver_tolerance": 1e-10,
+  "mesh_scale": 1.0,
+  "mesh_size_edge_um": 0.3,
+  "mesh_size_max_um": 3.0,
+  "outer_boundary": "GROUND",
+  "polynomial_order": 3
+}

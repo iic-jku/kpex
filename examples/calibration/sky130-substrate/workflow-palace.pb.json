@@ -1,0 +1,890 @@
+{
+  "cases": [
+    {
+      "case_id": "plate_2x4",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "solver-coarse",
+            "solver-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "mesh-coarse",
+            "mesh-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "domain-small",
+            "domain-medium",
+            "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_2x10",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "solver-coarse",
+            "solver-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "mesh-coarse",
+            "mesh-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "domain-small",
+            "domain-medium",
+            "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_4x4",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "solver-coarse",
+            "solver-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "mesh-coarse",
+            "mesh-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "domain-small",
+            "domain-medium",
+            "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_4x10",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "solver-coarse",
+            "solver-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "mesh-coarse",
+            "mesh-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "domain-small",
+            "domain-medium",
+            "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_6x8",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "solver-coarse",
+            "solver-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "mesh-coarse",
+            "mesh-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "domain-small",
+            "domain-medium",
+            "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_6x12",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "solver-coarse",
+            "solver-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "mesh-coarse",
+            "mesh-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "domain-small",
+            "domain-medium",
+            "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_3x9",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "solver-coarse",
+            "solver-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "mesh-coarse",
+            "mesh-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "domain-small",
+            "domain-medium",
+            "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "plate_5x6",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "reference",
+      "refinements": [
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "collection_ids": [
+            "solver-coarse",
+            "solver-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "INITIAL_MESH_SIZE",
+          "collection_ids": [
+            "mesh-coarse",
+            "mesh-medium",
+            "reference"
+          ]
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "domain-small",
+            "domain-medium",
+            "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
+        }
+      ]
+    }
+  ],
+  "fit": {
+    "method": "SUBSTRATE",
+    "residual_budget_f": 1e-17
+  },
+  "memory_limit_bytes": "5368709120",
+  "patterns": {
+    "domain_margin_um": "24",
+    "fringe_scale_mode": "HALO_NORMALIZED",
+    "grid_um": "0.0001",
+    "patterns": [
+      {
+        "id": "plate_2x4",
+        "length_um": "4",
+        "role": "TRAINING",
+        "substrate": {
+          "layer": "met1"
+        },
+        "target_ids": [
+          "met1_substrate"
+        ],
+        "width_um": "2"
+      },
+      {
+        "id": "plate_2x10",
+        "length_um": "10",
+        "role": "TRAINING",
+        "substrate": {
+          "layer": "met1"
+        },
+        "target_ids": [
+          "met1_substrate"
+        ],
+        "width_um": "2"
+      },
+      {
+        "id": "plate_4x4",
+        "length_um": "4",
+        "role": "TRAINING",
+        "substrate": {
+          "layer": "met1"
+        },
+        "target_ids": [
+          "met1_substrate"
+        ],
+        "width_um": "4"
+      },
+      {
+        "id": "plate_4x10",
+        "length_um": "10",
+        "role": "TRAINING",
+        "substrate": {
+          "layer": "met1"
+        },
+        "target_ids": [
+          "met1_substrate"
+        ],
+        "width_um": "4"
+      },
+      {
+        "id": "plate_6x8",
+        "length_um": "8",
+        "role": "TRAINING",
+        "substrate": {
+          "layer": "met1"
+        },
+        "target_ids": [
+          "met1_substrate"
+        ],
+        "width_um": "6"
+      },
+      {
+        "id": "plate_6x12",
+        "length_um": "12",
+        "role": "TRAINING",
+        "substrate": {
+          "layer": "met1"
+        },
+        "target_ids": [
+          "met1_substrate"
+        ],
+        "width_um": "6"
+      },
+      {
+        "id": "plate_3x9",
+        "length_um": "9",
+        "role": "VALIDATION",
+        "substrate": {
+          "layer": "met1"
+        },
+        "target_ids": [
+          "met1_substrate"
+        ],
+        "width_um": "3"
+      },
+      {
+        "id": "plate_5x6",
+        "length_um": "6",
+        "role": "VALIDATION",
+        "substrate": {
+          "layer": "met1"
+        },
+        "target_ids": [
+          "met1_substrate"
+        ],
+        "width_um": "5"
+      }
+    ],
+    "schema_version": 1,
+    "targets": [
+      {
+        "id": "met1_substrate",
+        "substrate": {
+          "layer": {
+            "canonical_layer": "met1",
+            "process_profile": "met1"
+          },
+          "parameters": [
+            "AREA",
+            "PERIMETER"
+          ]
+        }
+      }
+    ]
+  },
+  "pdk": "sky130A",
+  "runs": [
+    {
+      "domain_margin_um": "24",
+      "id": "mesh-coarse",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 2.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "mesh-medium",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.5,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "reference",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "solver-coarse",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-06,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "solver-medium",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-08,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "8",
+      "id": "domain-small",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "12",
+      "id": "domain-medium",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "16",
+      "id": "domain-16",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "exterior-4",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 4.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "exterior-8",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 8.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "exterior-12",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 12.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    }
+  ],
+  "schema_version": 1,
+  "solver": "palace",
+  "tolerance": {
+    "absolute_floor_f": 2e-18,
+    "relative_tolerance": 0.02
+  }
+}

@@ -19,19 +19,21 @@ fresh qualification. Neither study establishes agreement with silicon.
 
 Each workflow is a `CalibrationWorkflowSpecification` encoded as protobuf JSON.
 The three workflows have identical plate patterns, roles, table targets and tolerance settings.
-Palace keeps a `16 µm` physical margin for every run, matching FasterCap's
+Palace uses a `16 µm` reference physical margin, matching FasterCap's
 reference scene. Its numerical padding adds background on all six sides without
 growing the substrate or process dielectric slabs.
 
-| Workflow | Reference physical margin (µm) | Size refinement |
+| Workflow | Reference domain margin (µm) | Size refinement |
 | :--- | ---: | :--- |
 | FasterCap | 16 | Physical margins `8, 12, 16 µm` |
-| Palace | 16 | Exterior padding `4, 8, 12, 16 µm`, physical scene fixed |
-| KQCircuits/Elmer | 16 | Physical margins `8, 12, 16 µm` |
+| Palace | 16 | Physical margins `8, 12, 16 µm` and exterior padding `4, 8, 12, 16 µm`, varied separately |
+| KQCircuits/Elmer | 16 | Domain margins `8, 12, 16 µm`; the physical extent and zero-flux boundary move together |
 
 Every Palace mesh and linear-tolerance run uses `16 µm` exterior padding. Its
-`EXTERIOR_PADDING` qualification series changes only that clearance. A separate
-`DOMAIN_MARGIN` series can assess physical stack truncation when needed.
+`EXTERIOR_PADDING` qualification series changes only that padding. The required
+`DOMAIN_MARGIN` series changes physical stack extent at fixed exterior padding.
+Both studies are necessary: increasing numerical padding does not establish that
+the finite substrate and dielectric bands are large enough.
 
 The exterior boundary conditions remain explicit: FasterCap uses an open domain,
 Palace grounds the padded box, and the KQCircuits example uses zero normal flux on
@@ -196,3 +198,7 @@ changes the shipped `147.570 aF/µm²` coefficient or qualifies a whole PDK.
 The [matched fixed-stack comparison](fixed-stack-comparison.md) records the first
 grounded-enclosure cross-check and its remaining solver sensitivity. It does not
 qualify the new workflow or replace shipped coefficients.
+
+The companion [single-metal substrate study](../sky130-substrate/README.md)
+uses the same rectangle sizes to fit the nominal `met1` substrate area and perimeter
+terms, with no upper shielding plate.
