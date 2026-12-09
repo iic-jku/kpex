@@ -480,7 +480,7 @@ def _vias_inside(pieces: kdb.Region, mask: kdb.Region) -> kdb.Region:
         mask = mask.transformed(transform)
     bounds = mask.bbox()
     for polygon in pieces.each():
-        center = via_contact(polygon.transformed(transform))
+        center = via_contact(polygon.transformed(transform), scale)
         # A neighbourhood extending outside the mask bounds cannot be inside.
         # Test in Python before enlarging a box at the native coordinate limit.
         if (center.x - scale < bounds.left or center.y - scale < bounds.bottom

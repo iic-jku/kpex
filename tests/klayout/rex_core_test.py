@@ -24,7 +24,7 @@
 from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, List, Tuple
 
 import allure
 import klayout.db as kdb
@@ -33,7 +33,7 @@ import numpy as np
 import pytest
 
 from kpex.klayout.rex_core import extract_resistor_network, prepare_via_regions
-from kpex.klayout.via_geometry import via_grid_transform
+from kpex.klayout.via_geometry import via_contact, via_grid_scale, via_grid_transform
 from kpex.util.disjoint_sets import DisjointSets
 from kpex.rcx25.r.r_extractor import RExtractor
 from kpex.rcx25.exclusion import ExclusionError, Exclusions, polygons_by_center_inside
@@ -75,6 +75,14 @@ def via_stack(shape: str, merge_distance: float = 0.0,
 def extract_stack(tech: RExtractorTech, regions: Dict[int, kdb.Region]) -> klp.RNetwork:
     return extract_resistor_network(tech, regions,
                                     {0: [kdb.Point(500, 500)], 2: [kdb.Point(9500, 500)]}, {}, 0.001)
+
+
+def assert_stack_conductance(network: klp.RNetwork, area: float):
+    """Both via layers in via_stack have unit area resistivity and a 1 nm DBU."""
+    for layers in ({0, 1}, {1, 2}):
+        conductance = sum(1 / element.resistance() for element in network.each_element()
+                          if {element.a().layer(), element.b().layer()} == layers)
+        assert conductance == pytest.approx(area * 0.001 ** 2, rel=1e-14, abs=0)
 
 
 @pytest.mark.parametrize('shape', ['box', 'ring', 'narrow_ring', 'u'])
@@ -267,6 +275,49 @@ def test_sloping_via_exclusion_uses_interior_contact_and_keeps_original_footprin
     assert (selected ^ (cut & kdb.Region(kdb.Box(0, 0, 10, 15)))).is_empty()
 
 
+@pytest.mark.parametrize('points, area2, components', [
+    # No quarter-DBU step from the centre lands inside this half-square-DBU triangle.
+    ([(21, -2), (14, 1), (19, -1)], 1, 1),
+    # The native partition places a fractional vertex on the pentagon's long left edge.
+    ([(-33, -36), (-27, 48), (2, 43), (-18, 37), (-22, 22)], 1029, 1),
+    # These two cuts visit their shared corner twice in the merged contour.
+    ([(-26, -47), (5, 15), (-15, 37), (-34, 45), (13, 31), (5, 15), (49, -35), (5, -39)], 4656, 2),
+    # A straight edge hides the second visit to (2, 3) after merging.
+    ([(2, 0), (2, 5), (6, 2), (2, 3), (8, 0)], 26, 2),
+])
+def test_oblique_via_preserves_footprint_and_conductance(
+        points: List[Tuple[int, int]], area2: int, components: int, capfd: pytest.CaptureFixture[str]):
+    cut = kdb.Region(kdb.Polygon([kdb.Point(x, y) for x, y in points]))
+    tech, _ = via_stack('box', sheet_resistance=0.0)
+    regions = {layer: cut.dup() for layer in range(5)}
+    _, prepared = prepare_via_regions(tech, regions)
+    assert sum(piece.area2() for piece in prepared[3].each()) == area2
+    assert (prepared[3] ^ cut).is_empty()
+    mask = kdb.Region(kdb.Box(-60, -60, 60, 60))
+    assert (polygons_by_center_inside(cut, mask) ^ cut).is_empty()
+
+    # With no enclosure the metal repeats the via contour. A shared point
+    # has no conducting cross-section and must not short the two stacks.
+    assert len(list(prepared[0].each_merged())) == components
+    assert not regions[0].min_coherence
+    network = extract_resistor_network(tech, regions, {}, {}, 0.001)
+    assert len(RExtractor.network_pieces(network)) == components
+    assert_stack_conductance(network, area2 / 2)
+    assert 'ERROR:' not in capfd.readouterr().err
+
+
+def test_another_cut_requiring_finer_grid_does_not_move_existing_contact():
+    # An exclusion mask sees one layer, while extraction scales the entire net.
+    # The contact on the first layer must stay in the same physical position.
+    triangle = kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, 4), kdb.Point(4, 0)])
+    thin = kdb.Polygon([kdb.Point(21, -2), kdb.Point(14, 1), kdb.Point(19, -1)])
+    for cuts in ([triangle], [thin, triangle], [triangle, thin]):
+        scale = via_grid_scale(cuts)
+        transform = via_grid_transform(triangle.bbox() + thin.bbox(), scale)
+        contact = via_contact(triangle.transformed(transform), scale)
+        assert contact.to_dtype(1 / scale) == kdb.DPoint(1.75, 2)
+
+
 def test_mixed_via_cuts_preserve_gaps_and_area_far_from_origin():
     # A distant translation must not bend an edge when removing collinear
     # vertices. Keep a one-DBU gap next to an ordinary rectangular via.
@@ -298,10 +349,7 @@ def test_diagonal_ring_via_connects_without_enclosure(enclosure: int, offset: kd
     vertices = {0: [kdb.Point(-4907, 7) + offset], 2: [kdb.Point(4933, 7) + offset]}
     network = extract_resistor_network(tech, regions, vertices, {}, 0.001)
     assert len(RExtractor.network_pieces(network)) == 1
-    for layers in ({0, 1}, {1, 2}):
-        conductance = sum(1 / element.resistance() for element in network.each_element()
-                          if {element.a().layer(), element.b().layer()} == layers)
-        assert conductance == pytest.approx(cut.area() * 0.001 ** 2, rel=1e-14, abs=0)
+    assert_stack_conductance(network, cut.area())
     for node in network.each_node():
         if node.type() == klp.RNodeType.VertexPort:
             assert node.location().center() == vertices[node.layer()][node.port_index()].to_dtype(0.001)
@@ -321,10 +369,7 @@ def test_fractional_centres_and_areas_preserve_via_conductance(shape: str, area:
     regions = {layer: cut.dup() for layer in range(5)}
     network = extract_resistor_network(tech, regions, {}, {}, 0.001)
     assert len(RExtractor.network_pieces(network)) == 1
-    for layers in ({0, 1}, {1, 2}):
-        conductance = sum(1 / element.resistance() for element in network.each_element()
-                          if {element.a().layer(), element.b().layer()} == layers)
-        assert conductance == pytest.approx(area * 0.001 ** 2, rel=1e-14, abs=0)
+    assert_stack_conductance(network, area)
 
 
 def test_half_grid_preserves_input_geometry_ports_and_physical_locations():
@@ -355,7 +400,7 @@ def test_half_grid_does_not_bridge_one_dbu_gap():
     assert len(RExtractor.network_pieces(network)) == 2
 
 
-@pytest.mark.parametrize('scale', [2, 4])
+@pytest.mark.parametrize('scale', [2, 4, 8])
 @pytest.mark.parametrize('negative', [True, False])
 @pytest.mark.parametrize('delta', [-1, 0, 1])
 def test_via_grid_coordinate_bounds(scale: int, negative: bool, delta: int):
@@ -410,10 +455,7 @@ def test_diagonal_via_retained_across_exclusion_keeps_connection(ports: bool):
                   for node in network.each_node() if node.type() == klp.RNodeType.PolygonPort}
     ties = [(port_nodes[a], port_nodes[b]) for a, b in split.polygon_port_ties]
     assert len(RExtractor.network_pieces(network, ties)) == 1
-    for layers in ({0, 1}, {1, 2}):
-        conductance = sum(1 / element.resistance() for element in network.each_element()
-                          if {element.a().layer(), element.b().layer()} == layers)
-        assert conductance == pytest.approx(cut.area() * 0.001 ** 2, rel=1e-14, abs=0)
+    assert_stack_conductance(network, cut.area())
 
 
 @pytest.mark.parametrize('algorithm', [RExtractorTech.ALGORITHM_SQUARE_COUNTING,

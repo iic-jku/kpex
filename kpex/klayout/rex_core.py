@@ -88,10 +88,20 @@ def prepare_via_regions(tech: pb_RExtractorTech,
                 pieces.merged_semantics = False
                 result_regions[via.layer.id] = pieces
                 via.merge_distance = 0.0
+                if pieces.non_rectilinear().is_empty():
+                    continue
+                # Zero-enclosure landings can repeat the cut's point contacts.
+                # Square counting also decomposes the metal and can exhaust
+                # memory if a contour runs back through one of its own edges.
+                for conductor in (via.bottom_conductor, via.top_conductor):
+                    metal = result_regions.get(conductor.id)
+                    if metal is not None and metal.merged_semantics and not metal.min_coherence:
+                        result_regions[conductor.id] = metal.dup()
+                        result_regions[conductor.id].min_coherence = True
     return result_tech, result_regions
 
 
-def _via_ports(cuts: kdb.Region) -> kdb.Region:
+def _via_ports(cuts: kdb.Region, scale: int) -> kdb.Region:
     """Encode the area and contact point consumed by RNetExtractor.create_via_ports.
 
     Without aggregation KLayout uses each polygon only for its area and box
@@ -102,7 +112,7 @@ def _via_ports(cuts: kdb.Region) -> kdb.Region:
     ports.merged_semantics = False
     for cut in cuts.each_merged():
         box = cut.bbox()
-        offset = via_contact(cut) - box.center()
+        offset = via_contact(cut, scale) - box.center()
         # At the negative grid limit even a one-step shift can underflow.
         if box.left + offset.x < kdb.Box.world().left or box.bottom + offset.y < kdb.Box.world().bottom:
             raise RuntimeError('Interior via contact exceeds KLayout coordinate limits')
@@ -136,8 +146,8 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         polygon_ports = {layer: [polygon.transformed(transform) for polygon in polygons]
                          for layer, polygons in polygon_ports.items()}
         for layer, layer_scale in scales.items():
-            if layer_scale == INTERIOR_CONTACT_SCALE:
-                net_regions[layer] = _via_ports(net_regions[layer])
+            if layer_scale >= INTERIOR_CONTACT_SCALE:
+                net_regions[layer] = _via_ports(net_regions[layer], scale)
                 for via in net_tech.vias:
                     if via.layer.id == layer:
                         via.merge_distance = 0.0
