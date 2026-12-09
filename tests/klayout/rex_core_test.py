@@ -36,7 +36,7 @@ from kpex.klayout.rex_core import extract_resistor_network, prepare_via_regions
 from kpex.klayout.via_geometry import half_grid_transform
 from kpex.util.disjoint_sets import DisjointSets
 from kpex.rcx25.r.r_extractor import RExtractor
-from kpex.rcx25.exclusion import Exclusions, polygons_by_center_inside
+from kpex.rcx25.exclusion import ExclusionError, Exclusions, polygons_by_center_inside
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
@@ -349,29 +349,7 @@ def test_diagonal_via_retained_across_exclusion_keeps_connection(ports: bool):
 @pytest.mark.parametrize('algorithm', [RExtractorTech.ALGORITHM_SQUARE_COUNTING,
                                        RExtractorTech.ALGORITHM_TESSELATION])
 def test_diagonal_via_request_produces_connected_serialized_network(algorithm: RExtractorTech.Algorithm):
-    # Exercise the production adapter call and result conversion, including
-    # both supported sheet algorithms, without involving unrelated LVS/PDK work.
-    context = SimpleNamespace(dbu=0.001, tech=SimpleNamespace(computed_layer_info_by_name={}),
-                              klayout_net_names={}, port_label_keys={(0, -4907, 7, 'A'), (2, 4933, 7, 'B')})
-    extractor = RExtractor(context, algorithm, algorithm, 0.5, 0.0, 0.0, True)
-    tech, _ = via_stack('ring')
-    for conductor in tech.conductors:
-        conductor.algorithm = algorithm
-        conductor.triangulation_min_b = 0.5
-        conductor.layer.canonical_layer_name = f'metal{conductor.layer.id}'
-    for via in tech.vias:
-        via.layer.canonical_layer_name = f'via{via.layer.id}'
-    request = RExtractionRequest(tech=tech)
-    net = request.net_extraction_requests.add(net_name='A,B')
-    for layer in range(5):
-        entry = net.region_by_layer.add()
-        entry.layer.id = layer
-        extractor.shapes_converter.klayout_region_to_pb(octagonal_ring(), entry.region)
-    for layer, x, label in ((0, -4907, 'A'), (2, 4933, 'B')):
-        pin = net.pins.add(label=label, net_name='A,B')
-        pin.layer.id = layer
-        pin.label_point.x = x
-        pin.label_point.y = 7
+    extractor, request = diagonal_request(algorithm, octagonal_ring())
     result = extractor.extract(request)
     assert len(result.networks) == 1
     network = result.networks[0]
@@ -380,3 +358,42 @@ def test_diagonal_via_request_produces_connected_serialized_network(algorithm: R
         connected.union(element.node_a.node_id, element.node_b.node_id)
     assert len({connected.find(node.node_id) for node in network.nodes}) == 1
     assert {node.node_name for node in network.nodes if node.node_name in ('A', 'B')} == {'A', 'B'}
+
+
+@pytest.mark.parametrize('ports', [False, True], ids=['tie', 'ports'])
+def test_exclusion_coordinate_overflow_reports_domain_error(ports: bool):
+    x = 2 ** 30
+    cut = kdb.Region(kdb.Box(x, 0, x + 3, 3))
+    mask = kdb.Region(kdb.Box(x - 1, -1, x + 4, 4))
+    exclusions = Exclusions.from_region(mask, ports=ports)
+    extractor, request = diagonal_request(RExtractorTech.ALGORITHM_SQUARE_COUNTING, cut, exclusions)
+    with pytest.raises(ExclusionError, match='coordinate limits'):
+        extractor.extract(request)
+
+
+def diagonal_request(algorithm: RExtractorTech.Algorithm, cut: kdb.Region,
+                     exclusions: Exclusions | None = None) -> Tuple[RExtractor, RExtractionRequest]:
+    context = SimpleNamespace(dbu=0.001, tech=SimpleNamespace(computed_layer_info_by_name={}),
+                              klayout_net_names={}, port_label_keys={(0, -4907, 7, 'A'), (2, 4933, 7, 'B')})
+    extractor = RExtractor(context, algorithm, algorithm, 0.5, 0.0, 0.0, True, exclusions)
+    tech, _ = via_stack('ring')
+    for conductor in tech.conductors:
+        conductor.algorithm = algorithm
+        conductor.triangulation_min_b = 0.5
+        conductor.layer.canonical_layer_name = f'metal{conductor.layer.id}'
+    for via in tech.vias:
+        via.layer.canonical_layer_name = f'via{via.layer.id}'
+    if exclusions is not None:
+        RExtractor.add_ideal_layers(tech)
+    request = RExtractionRequest(tech=tech)
+    net = request.net_extraction_requests.add(net_name='A,B')
+    for layer in range(5):
+        entry = net.region_by_layer.add()
+        entry.layer.id = layer
+        extractor.shapes_converter.klayout_region_to_pb(cut, entry.region)
+    for layer, x, label in ((0, -4907, 'A'), (2, 4933, 'B')):
+        pin = net.pins.add(label=label, net_name='A,B')
+        pin.layer.id = layer
+        pin.label_point.x = x
+        pin.label_point.y = 7
+    return extractor, request

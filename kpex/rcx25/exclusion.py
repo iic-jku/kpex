@@ -454,17 +454,26 @@ class ExcludedBlock:
         return self.capacitance_pair is None or self.capacitance_pair == {layer_name_a, layer_name_b}
 
 
-def polygons_by_center_inside(shapes: kdb.Region, mask: kdb.Region) -> kdb.Region:
-    """
-    :return: via pieces whose exact bounding-box centres are strictly inside the mask
+def exclusion_via_cuts(shapes: kdb.Region) -> kdb.Region:
+    """Partition before classifying individual blocks, preserving the original cuts."""
+    try:
+        return partition_via_cuts(shapes)
+    except RuntimeError as exc:
+        raise ExclusionError(f'Cannot partition vias for exclusion in KLayout: {exc}') from exc
 
-    Match the resistance adapter's half-grid centres, retaining the existing
-    one-original-DBU neighbourhood used to keep boundary cuts outside a block.
-    """
+
+def polygons_by_center_inside(shapes: kdb.Region, mask: kdb.Region) -> kdb.Region:
+    """Select by the resistance contact and its one-original-DBU neighbourhood."""
+    try:
+        return _vias_inside(exclusion_via_cuts(shapes), mask)
+    except RuntimeError as exc:
+        raise ExclusionError(f'Cannot classify vias for exclusion in KLayout: {exc}') from exc
+
+
+def _vias_inside(pieces: kdb.Region, mask: kdb.Region) -> kdb.Region:
     polygons_by_center_box: Dict[kdb.Box, List[kdb.Polygon]] = defaultdict(list)
     center_boxes = kdb.Region()
     center_boxes.merged_semantics = False  # NOTE: each box on its own
-    pieces = partition_via_cuts(shapes)
     needs_half_grid = any(via_needs_half_grid(polygon) for polygon in pieces.each())
     transform = half_grid_transform(pieces.bbox() + mask.bbox()) if needs_half_grid else kdb.ICplxTrans()
     radius = 2 if needs_half_grid else 1
@@ -876,7 +885,7 @@ class Exclusions:
             part = polygons_by_center_inside(rest, mask)
             return part, part, None
 
-        return self.parts_within_blocks(partition_via_cuts(shapes), net_name, part_within, whole_polygons=True)
+        return self.parts_within_blocks(exclusion_via_cuts(shapes), net_name, part_within, whole_polygons=True)
 
     def parts_within_blocks(self,
                             shapes: kdb.Region,

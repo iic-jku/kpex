@@ -40,13 +40,13 @@ from kpex.types import DeviceID, GDSPair, Label, LayerName, NetName, TerminalID
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, PortLabelKey
 from kpex.klayout.rex_core import extract_resistor_network
-from kpex.klayout.via_geometry import partition_via_cuts
 from kpex.rcx25.exclusion import (
     BlockKind,
     BlockLabel,
     Exclusions,
     NetPiece,
     RegionIndex,
+    exclusion_via_cuts,
     listed_names,
     polygons_by_center_inside,
 )
@@ -745,7 +745,7 @@ class RExtractor:
             # NOTE: most nets are far from the blocks
             if shapes is None or not shapes.bbox().touches(exclusions.bbox):
                 continue
-            shapes = partition_via_cuts(shapes)
+            shapes = exclusion_via_cuts(shapes)
             bottom_layer_name = layer_names[via.bottom_conductor.id]
             top_layer_name = layer_names[via.top_conductor.id]
             # NOTE: within a block on both of its conductors
