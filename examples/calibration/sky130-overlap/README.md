@@ -158,7 +158,7 @@ and do not reuse an old acceptance result for the changed boundary conditions.
 The retained KQCircuits pilot has a failed
 domain solve and a qualification-reporting defect, detailed in the [pilot report](pilot-report.md).
 
-The eight-shape Palace workflow has 64 solves. The FasterCap and KQCircuits workflows
+The eight-shape Palace workflow has 80 solves. The FasterCap and KQCircuits workflows
 have 56 each. Begin with the pilot and inspect its qualification report before extending
 to the remaining shapes. A converged linear solve alone does not establish matrix accuracy or an acceptable coefficient fit.
 Numerical agreement between solvers would still not validate the technology against silicon.

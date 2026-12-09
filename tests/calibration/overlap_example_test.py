@@ -25,7 +25,8 @@
 """Identifiable overlap geometry and shared inputs for independent solvers."""
 
 from pathlib import Path
-from typing import Iterable, Set, Tuple
+import re
+from typing import Dict, Iterable, Set, Tuple
 
 import numpy as np
 import pytest
@@ -43,6 +44,15 @@ ROOT = Path(__file__).resolve().parents[2] / 'examples/calibration/sky130-overla
 
 def rectangle_sizes(patterns: Iterable[PatternSpecification]) -> Set[Tuple[float, float]]:
     return {(float(pattern.width_um), float(pattern.length_um)) for pattern in patterns}
+
+
+def documented_solves() -> Dict[str, int]:
+    """The solve counts that the README gives for planning the eight-shape workflows."""
+    text = ' '.join((ROOT / 'README.md').read_text(encoding='utf-8').split())
+    counts = re.search(r'The eight-shape Palace workflow has (\d+) solves\. '
+                       r'The FasterCap and KQCircuits workflows have (\d+) each\.', text)
+    assert counts, 'README no longer states the solve counts of the workflows'
+    return {'palace': int(counts[1]), 'fastercap': int(counts[2]), 'kqcircuits': int(counts[2])}
 
 
 def test_overlap_example_separates_holdouts_and_identifies_three_fit_terms(tmp_path: Path):
@@ -69,6 +79,7 @@ def test_overlap_example_separates_holdouts_and_identifies_three_fit_terms(tmp_p
     assert pilot.targets == specification.patterns.targets
     assert pilot.domain_margin_um == '16'
     assert {case.case_id for case in specification.cases} == {p.id for p in specification.patterns.patterns}
+    assert documented_solves()['fastercap'] == len(specification.runs) * len(specification.cases)
 
 
 @pytest.mark.parametrize("solver, reference_margin, domain_margins", [
@@ -101,6 +112,9 @@ def test_fem_comparison_uses_identical_physical_patterns(
     else:
         expected_margins.update({'domain-small': '8', 'domain-medium': '12'})
     assert {run.id: run.domain_margin_um for run in fem.runs} == expected_margins
+    # Users size their runtime and resource budget by this count: adding a
+    # refinement series must update it (#727).
+    assert documented_solves()[solver] == len(fem.runs) * len(fem.cases)
     # These are executable examples: preserve containment and serial execution
     # when adding patterns or editing a numerical refinement series.
     for specification in (fastercap, fem):
