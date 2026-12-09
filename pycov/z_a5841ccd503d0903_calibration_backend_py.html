@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">221 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">202<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">19<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">201<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">20<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">8<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a5841ccd503d0903_calibration_execution_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-09 21:59 +0000
+            created at 2026-12-09 22:27 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -302,7 +302,7 @@
     <p class="run"><span class="n"><a id="t220" href="#t220">220</a></span><span class="t">            <span class="nam">record</span><span class="op">.</span><span class="nam">solver_statistics</span><span class="op">.</span><span class="nam">Pack</span><span class="op">(</span><span class="nam">statistics</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t221" href="#t221">221</a></span><span class="t">        <span class="key">for</span> <span class="nam">line</span> <span class="key">in</span> <span class="nam">log</span><span class="op">.</span><span class="nam">read_text</span><span class="op">(</span><span class="nam">encoding</span><span class="op">=</span><span class="str">&#x27;utf-8&#x27;</span><span class="op">,</span> <span class="nam">errors</span><span class="op">=</span><span class="str">&#x27;replace&#x27;</span><span class="op">)</span><span class="op">.</span><span class="nam">splitlines</span><span class="op">(</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t222" href="#t222">222</a></span><span class="t">            <span class="key">if</span> <span class="nam">re</span><span class="op">.</span><span class="nam">match</span><span class="op">(</span><span class="str">r&#x27;^\s*(Warning|Error):&#x27;</span><span class="op">,</span> <span class="nam">line</span><span class="op">,</span> <span class="nam">flags</span><span class="op">=</span><span class="nam">re</span><span class="op">.</span><span class="nam">IGNORECASE</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t223" href="#t223">223</a></span><span class="t">                <span class="nam">record</span><span class="op">.</span><span class="nam">diagnostics</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">line</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t223" href="#t223">223</a></span><span class="t">                <span class="nam">record</span><span class="op">.</span><span class="nam">diagnostics</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">line</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t224" href="#t224">224</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t225" href="#t225">225</a></span><span class="t">    <span class="key">def</span> <span class="nam">verify_result</span><span class="op">(</span><span class="nam">self</span><span class="op">,</span> <span class="nam">case</span><span class="op">:</span> <span class="nam">CalibrationRunCase</span><span class="op">,</span> <span class="nam">checkpoint</span><span class="op">:</span> <span class="nam">CalibrationRunCheckpoint</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t226" href="#t226">226</a></span><span class="t">                      <span class="nam">pattern</span><span class="op">:</span> <span class="nam">CalibrationCase</span><span class="op">,</span> <span class="nam">root</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">record</span><span class="op">:</span> <span class="nam">CalibrationCaseResult</span><span class="op">,</span> <span class="nam">version</span><span class="op">:</span> <span class="nam">str</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -401,7 +401,7 @@
             <a class="nav" href="z_a5841ccd503d0903_calibration_execution_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-09 21:59 +0000
+            created at 2026-12-09 22:27 +0000
         </p>
     </div>
 </footer>
