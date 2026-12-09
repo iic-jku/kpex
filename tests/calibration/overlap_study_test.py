@@ -109,7 +109,7 @@ def test_eight_rectangle_evidence_matches_published_fit():
     # the formal numerical-refinement acceptance result above.
     diagnostic_errors = []
     for stage in ('reference', 'surface-nearer', 'surface-farther'):
-        for measurement in ('energy', 'charge-forward', 'charge-reverse'):
+        for measurement in ('energy', 'charge-ab', 'charge-ba'):
             fit = native.fit(stage, measurement)
             diagnostic_errors.extend(abs(fit.predictions_f[p.id] - couplings[p.id, stage, measurement])
                                      for p in patterns.values() if p.role == VALIDATION)

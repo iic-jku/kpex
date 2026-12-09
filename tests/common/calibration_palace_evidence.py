@@ -78,8 +78,8 @@ class PalaceRectangleEvidence:
                 i, j = (list(energy.conductor_ids).index(name) for name in pair)
                 energy_values, charge_values = charge_rows(energy), charge_rows(charge)
                 couplings[pattern.id, stage, 'energy'] = -energy_values[i, j]
-                couplings[pattern.id, stage, 'charge-forward'] = -charge_values[i, j]
-                couplings[pattern.id, stage, 'charge-reverse'] = -charge_values[j, i]
+                couplings[pattern.id, stage, 'charge-ab'] = -charge_values[i, j]
+                couplings[pattern.id, stage, 'charge-ba'] = -charge_values[j, i]
         return cls(patterns, couplings)
 
     def fit(self, stage: str, measurement: str = 'energy') -> RectangleFit:

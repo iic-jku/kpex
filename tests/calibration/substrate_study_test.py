@@ -81,8 +81,8 @@ def test_eight_rectangle_substrate_evidence_matches_published_fit():
 
     # Preserve the measured direction and substrate identity, not only the
     # unordered set of diagnostic fit errors, which would hide a transpose.
-    assert displayed(couplings['plate_6x8', 'reference', 'charge-forward']) == '2766.925960'
-    assert displayed(couplings['plate_6x8', 'reference', 'charge-reverse']) == '2765.544468'
+    assert displayed(couplings['plate_6x8', 'reference', 'charge-ab']) == '2766.925960'
+    assert displayed(couplings['plate_6x8', 'reference', 'charge-ba']) == '2765.544468'
 
     reference = native.fit('reference')
     assert displayed(reference.area_coupling_f_per_um2) == displayed(report.fit.area_capacitance_f_per_um2)
@@ -113,7 +113,7 @@ def test_eight_rectangle_substrate_evidence_matches_published_fit():
 
     diagnostic_errors = []
     for stage in ('reference', 'surface-nearer', 'surface-farther'):
-        for measurement in ('energy', 'charge-forward', 'charge-reverse'):
+        for measurement in ('energy', 'charge-ab', 'charge-ba'):
             fit = native.fit(stage, measurement)
             diagnostic_errors.extend(abs(fit.predictions_f[p.id] - couplings[p.id, stage, measurement])
                                      for p in native.patterns if p.role == VALIDATION)
