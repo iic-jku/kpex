@@ -53,7 +53,7 @@ from typing import *
 
 import klayout.db as kdb
 
-from kpex.klayout.via_geometry import partition_via_cuts
+from kpex.klayout.via_geometry import half_grid_transform, partition_via_cuts, via_needs_half_grid
 
 from ..common.capacitance_matrix import CapacitanceMatrix
 from ..types import GDSPair, LayerName, NetName
@@ -456,15 +456,23 @@ class ExcludedBlock:
 
 def polygons_by_center_inside(shapes: kdb.Region, mask: kdb.Region) -> kdb.Region:
     """
-    :return: via pieces whose bounding-box centres are strictly inside the mask, as for resistance extraction
+    :return: via pieces whose exact bounding-box centres are strictly inside the mask
+
+    Match the resistance adapter's half-grid centres, retaining the existing
+    one-original-DBU neighbourhood used to keep boundary cuts outside a block.
     """
     polygons_by_center_box: Dict[kdb.Box, List[kdb.Polygon]] = defaultdict(list)
     center_boxes = kdb.Region()
     center_boxes.merged_semantics = False  # NOTE: each box on its own
     pieces = partition_via_cuts(shapes)
+    needs_half_grid = any(via_needs_half_grid(polygon) for polygon in pieces.each())
+    transform = half_grid_transform(pieces.bbox() + mask.bbox()) if needs_half_grid else kdb.ICplxTrans()
+    radius = 2 if needs_half_grid else 1
+    if needs_half_grid:
+        mask = mask.transformed(transform)
     for polygon in pieces.each():
-        center = polygon.bbox().center()
-        box = kdb.Box(center, center).enlarged(1, 1)
+        center = polygon.bbox().transformed(transform).center()
+        box = kdb.Box(center, center).enlarged(radius, radius)
         polygons_by_center_box[box].append(polygon.downcast())
         center_boxes.insert(box)
     within = kdb.Region()

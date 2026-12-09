@@ -22,12 +22,12 @@
 # --------------------------------------------------------------------------------
 #
 
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
 
-from kpex.klayout.via_geometry import partition_via_cuts
+from kpex.klayout.via_geometry import half_grid_transform, partition_via_cuts, via_needs_half_grid
 
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech as pb_RExtractorTech
 
@@ -69,7 +69,7 @@ def prepare_via_regions(tech: pb_RExtractorTech,
     For a ring this lies in the hole, outside both conductors (#717). Partition
     merged cuts using the same partition as exclusion classification. Manhattan
     cuts keep their centres on the via and preserve total area and conductance.
-    Diagonal cuts still need metal enclosure against integer-centre rounding.
+    The extraction wrapper preserves half-grid centres and areas for diagonal cuts.
     Disable aggregation on partitioned layers to retain these connection points;
     a large merge distance can bridge holes even in ordinary via arrays. Ordinary
     arrays retain their requested merge distance. Caller-owned inputs stay unchanged.
@@ -87,3 +87,40 @@ def prepare_via_regions(tech: pb_RExtractorTech,
                 result_regions[via.layer.id] = pieces
                 via.merge_distance = 0.0
     return result_tech, result_regions
+
+
+def extract_resistor_network(tech: pb_RExtractorTech,
+                             regions: Dict[int, kdb.Region],
+                             vertex_ports: Dict[int, List[kdb.Point]],
+                             polygon_ports: Dict[int, List[kdb.Polygon]],
+                             dbu: float) -> klp.RNetwork:
+    """Extract with exact via centres/areas and retain physical output locations.
+
+    Integer polygon areas lose half-square-DBU contributions; rounded bounding-box
+    centres can leave a diagonal cut. Doubling a prepared net's integer coordinates
+    and halving its DBU preserves both without changing its physical geometry.
+    Ports use the same transform and retain their original ordering and indices.
+    """
+    net_tech, net_regions = prepare_via_regions(tech, regions)
+    cut_layers = {via.layer.id for via in net_tech.vias}
+    needs_half_grid = any(via_needs_half_grid(polygon)
+                          for layer in cut_layers if layer in net_regions
+                          for polygon in net_regions[layer].each_merged())
+    if needs_half_grid:
+        bounds = kdb.Box()
+        for region in net_regions.values():
+            bounds += region.bbox()
+        for points in vertex_ports.values():
+            for point in points:
+                bounds += point
+        for polygons in polygon_ports.values():
+            for polygon in polygons:
+                bounds += polygon.bbox()
+        transform = half_grid_transform(bounds)
+        net_regions = {layer: region.transformed(transform) for layer, region in net_regions.items()}
+        vertex_ports = {layer: [transform * point for point in points] for layer, points in vertex_ports.items()}
+        polygon_ports = {layer: [polygon.transformed(transform) for polygon in polygons]
+                         for layer, polygons in polygon_ports.items()}
+        dbu /= 2
+    return klp.RNetExtractor(dbu).extract(klayout_r_extractor_tech(net_tech), net_regions,
+                                         vertex_ports, polygon_ports)

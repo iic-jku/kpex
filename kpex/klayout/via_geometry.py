@@ -29,11 +29,30 @@ def partition_via_cuts(shapes: kdb.Region) -> kdb.Region:
     """Disjoint convex cuts shared by exclusion ownership and resistance extraction.
 
     Keep an existing partition: merging it after classifying a block can move its
-    connection points. Manhattan cuts have their integer bounding-box centres on
-    the cut. For diagonal edges, integer rounding can move a centre one DBU off
-    the cut; metal enclosure is still needed for those connection points (#720).
+    connection points. The resistance adapter and exclusion classification use
+    a half-DBU grid when centres or areas cannot be represented on this grid.
     """
     source = shapes.merged() if shapes.merged_semantics else shapes
     pieces = source.decompose_convex_to_region()
     pieces.merged_semantics = source.merged_semantics and pieces.count() == source.count()
     return pieces
+
+
+def via_needs_half_grid(polygon: kdb.Polygon) -> bool:
+    """Whether integer coordinates/areas would round this cut's centre or area."""
+    box = polygon.bbox()
+    return bool((box.left + box.right) % 2 or (box.bottom + box.top) % 2 or polygon.area2() % 2)
+
+
+def half_grid_transform(bounds: kdb.Box) -> kdb.ICplxTrans:
+    """Double integer coordinates without overflowing KLayout's coordinate range.
+
+    Callers halve the physical DBU, or apply the same transform to a query mask.
+    Geometry, holes and gaps are unchanged; no enlargement or snapping is used.
+    """
+    world = kdb.Box.world()
+    if not bounds.empty() and (2 * bounds.left < world.left or 2 * bounds.bottom < world.bottom
+                               or 2 * bounds.right > world.right or 2 * bounds.top > world.top):
+        raise RuntimeError('Half-DBU via extraction exceeds KLayout coordinate limits; '
+                           'translate the layout closer to the origin')
+    return kdb.ICplxTrans(2, 0, False, 0, 0)

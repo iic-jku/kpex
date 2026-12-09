@@ -21,7 +21,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # --------------------------------------------------------------------------------
 #
+from collections import defaultdict
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable, Dict, Tuple
 
 import allure
@@ -30,10 +32,13 @@ import klayout.pex as klp
 import numpy as np
 import pytest
 
-from kpex.klayout.rex_core import klayout_r_extractor_tech, prepare_via_regions
+from kpex.klayout.rex_core import extract_resistor_network, prepare_via_regions
+from kpex.klayout.via_geometry import half_grid_transform
+from kpex.util.disjoint_sets import DisjointSets
 from kpex.rcx25.r.r_extractor import RExtractor
-from kpex.rcx25.exclusion import polygons_by_center_inside
+from kpex.rcx25.exclusion import Exclusions, polygons_by_center_inside
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.vacask import vacask_port_admittance, requires_vacask
 from tests.common.xyce import xyce_port_admittance, requires_xyce
@@ -68,10 +73,8 @@ def via_stack(shape: str, merge_distance: float = 0.0,
 
 
 def extract_stack(tech: RExtractorTech, regions: Dict[int, kdb.Region]) -> klp.RNetwork:
-    prepared_tech, prepared_regions = prepare_via_regions(tech, regions)
-    return klp.RNetExtractor(0.001).extract(
-        klayout_r_extractor_tech(prepared_tech), prepared_regions,
-        {0: [kdb.Point(500, 500)], 2: [kdb.Point(9500, 500)]}, {})
+    return extract_resistor_network(tech, regions,
+                                    {0: [kdb.Point(500, 500)], 2: [kdb.Point(9500, 500)]}, {}, 0.001)
 
 
 @pytest.mark.parametrize('shape', ['box', 'ring', 'narrow_ring', 'u'])
@@ -186,19 +189,29 @@ def test_ordinary_via_arrays_keep_requested_aggregation(merge_distance: float, e
     assert sum(1 / element.resistance() for element in vias) == pytest.approx(0.16, rel=1e-14)
 
 
-@pytest.mark.parametrize('enclosure', [1, 50])
-def test_diagonal_ring_via_connects_with_minimum_integer_enclosure(enclosure: int):
-    # The odd-coordinate chamfer puts one convex cut's rounded bbox centre off
-    # its edge. Cover the one-DBU boundary and a normal enclosure; zero enclosure
-    # remains the separate limitation in #720, not a guarantee of this partition.
+def octagonal_ring(offset: kdb.Vector = kdb.Vector(0, 0)) -> kdb.Region:
     def octagon(radius: int, chamfer: int) -> kdb.Polygon:
-        return kdb.Polygon([kdb.Point(13 + x, 7 + y) for x, y in (
+        return kdb.Polygon([kdb.Point(13 + x, 7 + y) + offset for x, y in (
             (-radius + chamfer, -radius), (radius - chamfer, -radius),
             (radius, -radius + chamfer), (radius, radius - chamfer),
             (radius - chamfer, radius), (-radius + chamfer, radius),
             (-radius, radius - chamfer), (-radius, -radius + chamfer))])
+    return kdb.Region(octagon(5001, 997)) - kdb.Region(octagon(4841, 917))
 
-    cut = kdb.Region(octagon(5001, 997)) - kdb.Region(octagon(4841, 917))
+
+def diamond_ring() -> kdb.Region:
+    def diamond(radius: int) -> kdb.Polygon:
+        return kdb.Polygon([kdb.Point(0, -radius), kdb.Point(-radius, 0),
+                            kdb.Point(0, radius), kdb.Point(radius, 0)])
+    return kdb.Region(diamond(3)) - kdb.Region(diamond(2))
+
+
+@pytest.mark.parametrize('enclosure', [0, 1, 50])
+@pytest.mark.parametrize('offset', [kdb.Vector(0, 0), kdb.Vector(-27, -15), kdb.Vector(28, 16)])
+def test_diagonal_ring_via_connects_without_enclosure(enclosure: int, offset: kdb.Vector):
+    # #720: one rounded centre falls off a diagonal. Translation and zero/one-DBU
+    # enclosure distinguish an exact connection from accidental landing metal.
+    cut = octagonal_ring(offset)
     metal = cut.sized(enclosure)
     tech, _ = via_stack('ring')
     regions = {layer: metal.dup() for layer in range(3)}
@@ -206,10 +219,155 @@ def test_diagonal_ring_via_connects_with_minimum_integer_enclosure(enclosure: in
     prepared_tech, prepared_regions = prepare_via_regions(tech, regions)
     assert (prepared_regions[3] ^ cut).is_empty()
     assert prepared_regions[3].area() == cut.area()
-    network = klp.RNetExtractor(0.001).extract(klayout_r_extractor_tech(prepared_tech), prepared_regions,
-                                               {0: [kdb.Point(-4907, 7)], 2: [kdb.Point(4933, 7)]}, {})
+    vertices = {0: [kdb.Point(-4907, 7) + offset], 2: [kdb.Point(4933, 7) + offset]}
+    network = extract_resistor_network(tech, regions, vertices, {}, 0.001)
     assert len(RExtractor.network_pieces(network)) == 1
     for layers in ({0, 1}, {1, 2}):
         conductance = sum(1 / element.resistance() for element in network.each_element()
                           if {element.a().layer(), element.b().layer()} == layers)
-        assert conductance == pytest.approx(cut.area() * 0.001 ** 2, rel=1e-14)
+        assert conductance == pytest.approx(cut.area() * 0.001 ** 2, rel=1e-14, abs=0)
+    for node in network.each_node():
+        if node.type() == klp.RNodeType.VertexPort:
+            assert node.location().center() == vertices[node.layer()][node.port_index()].to_dtype(0.001)
+
+
+@pytest.mark.parametrize('shape, area', [('diamond', 10.0), ('triangle', 0.5), ('odd_box', 3.0)])
+def test_fractional_centres_and_areas_preserve_via_conductance(shape: str, area: float):
+    # A radius-3 diamond minus radius-2 has area 2*(9-4)=10 DBU².
+    # Integer areas of its four convex pieces add to 8, not 10 (#720).
+    if shape == 'diamond':
+        cut = diamond_ring()
+    elif shape == 'triangle':
+        cut = kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(1, 0), kdb.Point(0, 1)]))
+    else:
+        cut = kdb.Region(kdb.Box(0, 0, 1, 3))
+    tech, _ = via_stack('box', sheet_resistance=0)
+    regions = {layer: cut.dup() for layer in range(5)}
+    network = extract_resistor_network(tech, regions, {}, {}, 0.001)
+    assert len(RExtractor.network_pieces(network)) == 1
+    for layers in ({0, 1}, {1, 2}):
+        conductance = sum(1 / element.resistance() for element in network.each_element()
+                          if {element.a().layer(), element.b().layer()} == layers)
+        assert conductance == pytest.approx(area * 0.001 ** 2, rel=1e-14, abs=0)
+
+
+def test_half_grid_preserves_input_geometry_ports_and_physical_locations():
+    cut = octagonal_ring()
+    tech, _ = via_stack('ring')
+    regions = {layer: cut.dup() for layer in range(5)}
+    vertices = {0: [kdb.Point(-4907, 7), kdb.Point(4933, 7)]}
+    polygons = {2: [kdb.Polygon(kdb.Box(-4950, -10, -4860, 20)),
+                    kdb.Polygon(kdb.Box(4890, -10, 4980, 20))]}
+    before = (tech.SerializeToString(), {layer: str(region) for layer, region in regions.items()},
+              str(vertices), str(polygons))
+    network = extract_resistor_network(tech, regions, vertices, polygons, 0.001)
+    assert len(RExtractor.network_pieces(network)) == 1
+    for node in network.each_node():
+        if node.type() == klp.RNodeType.VertexPort:
+            assert node.location().center() == vertices[0][node.port_index()].to_dtype(0.001)
+        elif node.type() == klp.RNodeType.PolygonPort:
+            assert node.location() == polygons[2][node.port_index()].bbox().to_dtype(0.001)
+    assert before == (tech.SerializeToString(), {layer: str(region) for layer, region in regions.items()},
+                       str(vertices), str(polygons))
+    assert all(region.merged_semantics for region in regions.values())
+
+
+def test_half_grid_does_not_bridge_one_dbu_gap():
+    tech, _ = via_stack('box', sheet_resistance=0)
+    cut = kdb.Region(kdb.Box(0, 0, 1, 3)) + kdb.Region(kdb.Box(2, 0, 3, 3))
+    network = extract_resistor_network(tech, {layer: cut.dup() for layer in range(5)}, {}, {}, 0.001)
+    assert len(RExtractor.network_pieces(network)) == 2
+
+
+@pytest.mark.parametrize('edge', [-2**30, 2**30 - 1])
+@pytest.mark.parametrize('delta', [-1, 0, 1])
+def test_half_grid_coordinate_bounds(edge: int, delta: int):
+    # Doubled coordinates must fit KLayout's signed 32-bit integer geometry.
+    coordinate = edge + delta
+    box = kdb.Box(coordinate, coordinate, coordinate, coordinate)
+    if -2**30 <= coordinate <= 2**30 - 1:
+        assert half_grid_transform(box) * kdb.Point(coordinate, coordinate) == \
+            kdb.Point(2 * coordinate, 2 * coordinate)
+    else:
+        with pytest.raises(RuntimeError, match='coordinate limits'):
+            half_grid_transform(box)
+
+
+@pytest.mark.parametrize('port_type', ['vertex', 'polygon'])
+def test_half_grid_checks_port_bounds_too(port_type: str):
+    tech, _ = via_stack('box')
+    cut = kdb.Region(kdb.Box(0, 0, 1, 3))
+    point = kdb.Point(2**30, 0)
+    vertices = {0: [point]} if port_type == 'vertex' else {}
+    polygons = {0: [kdb.Polygon(kdb.Box(point, point + kdb.Vector(1, 1)))]} if port_type == 'polygon' else {}
+    with pytest.raises(RuntimeError, match='coordinate limits'):
+        extract_resistor_network(tech, {layer: cut.dup() for layer in range(5)}, vertices, polygons, 0.001)
+
+
+@pytest.mark.parametrize('ports', [False, True], ids=['tie', 'ports'])
+def test_diagonal_via_retained_across_exclusion_keeps_connection(ports: bool):
+    # Remove surrounding landing metal, while the piece's centre stays outside
+    # the marker. Only the exact via footprint remains to carry its connection.
+    cut = octagonal_ring()
+    tech, _ = via_stack('ring')
+    RExtractor.add_ideal_layers(tech)
+    regions = {layer: cut.sized(50) for layer in range(3)}
+    regions.update({3: cut.dup(), 4: cut.dup()})
+    mask = kdb.Region(kdb.Box(4394, 4380, 4396, 4400))
+    exclusions = Exclusions.from_region(mask, ports=ports)
+    extractor = RExtractor(SimpleNamespace(dbu=0.001), RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                           RExtractorTech.ALGORITHM_SQUARE_COUNTING, 0.5, 0.0, 0.0, True, exclusions)
+    vertices = defaultdict(list, {0: [kdb.Point(-4907, 7)], 2: [kdb.Point(4933, 7)]})
+    pins = defaultdict(list, {0: [('A', 'N')], 2: [('B', 'N')]})
+    polygon_ports = defaultdict(list)
+    split = extractor.split_at_exclusions(tech, regions, vertices, pins, polygon_ports,
+                                          defaultdict(list), {i: f'metal{i}' for i in range(3)})
+    # The diagonal piece is retained; no via area may become an ideal short.
+    for layer in (3, 4):
+        assert (regions[layer] ^ cut).is_empty()
+    assert not split.vias_within
+    network = extract_resistor_network(tech, regions, vertices, polygon_ports, 0.001)
+    port_nodes = {(node.layer(), node.port_index()): node.object_id()
+                  for node in network.each_node() if node.type() == klp.RNodeType.PolygonPort}
+    ties = [(port_nodes[a], port_nodes[b]) for a, b in split.polygon_port_ties]
+    assert len(RExtractor.network_pieces(network, ties)) == 1
+    for layers in ({0, 1}, {1, 2}):
+        conductance = sum(1 / element.resistance() for element in network.each_element()
+                          if {element.a().layer(), element.b().layer()} == layers)
+        assert conductance == pytest.approx(cut.area() * 0.001 ** 2, rel=1e-14, abs=0)
+
+
+@pytest.mark.parametrize('algorithm', [RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                       RExtractorTech.ALGORITHM_TESSELATION])
+def test_diagonal_via_request_produces_connected_serialized_network(algorithm: RExtractorTech.Algorithm):
+    # Exercise the production adapter call and result conversion, including
+    # both supported sheet algorithms, without involving unrelated LVS/PDK work.
+    context = SimpleNamespace(dbu=0.001, tech=SimpleNamespace(computed_layer_info_by_name={}),
+                              klayout_net_names={}, port_label_keys={(0, -4907, 7, 'A'), (2, 4933, 7, 'B')})
+    extractor = RExtractor(context, algorithm, algorithm, 0.5, 0.0, 0.0, True)
+    tech, _ = via_stack('ring')
+    for conductor in tech.conductors:
+        conductor.algorithm = algorithm
+        conductor.triangulation_min_b = 0.5
+        conductor.layer.canonical_layer_name = f'metal{conductor.layer.id}'
+    for via in tech.vias:
+        via.layer.canonical_layer_name = f'via{via.layer.id}'
+    request = RExtractionRequest(tech=tech)
+    net = request.net_extraction_requests.add(net_name='A,B')
+    for layer in range(5):
+        entry = net.region_by_layer.add()
+        entry.layer.id = layer
+        extractor.shapes_converter.klayout_region_to_pb(octagonal_ring(), entry.region)
+    for layer, x, label in ((0, -4907, 'A'), (2, 4933, 'B')):
+        pin = net.pins.add(label=label, net_name='A,B')
+        pin.layer.id = layer
+        pin.label_point.x = x
+        pin.label_point.y = 7
+    result = extractor.extract(request)
+    assert len(result.networks) == 1
+    network = result.networks[0]
+    connected = DisjointSets(node.node_id for node in network.nodes)
+    for element in network.elements:
+        connected.union(element.node_a.node_id, element.node_b.node_id)
+    assert len({connected.find(node.node_id) for node in network.nodes}) == 1
+    assert {node.node_name for node in network.nodes if node.node_name in ('A', 'B')} == {'A', 'B'}

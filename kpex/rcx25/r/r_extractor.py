@@ -39,7 +39,7 @@ from kpex.types import DeviceID, GDSPair, Label, LayerName, NetName, TerminalID
 
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, PortLabelKey
-from kpex.klayout.rex_core import klayout_r_extractor_tech, prepare_via_regions
+from kpex.klayout.rex_core import extract_resistor_network
 from kpex.klayout.via_geometry import partition_via_cuts
 from kpex.rcx25.exclusion import (
     BlockKind,
@@ -1179,14 +1179,9 @@ class RExtractor:
             keep_pins_of_top_circuit(klayout_net_name, vertex_ports, vertex_port_pins,
                                      self.pex_context.port_label_keys)
 
-            rex = klp.RNetExtractor(self.pex_context.dbu)
             try:
-                net_tech, net_regions = prepare_via_regions(rex_request.tech, regions)
-                rex_tech_kly = klayout_r_extractor_tech(net_tech)
-                resistor_network = rex.extract(rex_tech_kly,
-                                               net_regions,
-                                               vertex_ports,
-                                               polygon_ports)
+                resistor_network = extract_resistor_network(rex_request.tech, regions, vertex_ports,
+                                                              polygon_ports, self.pex_context.dbu)
             except RuntimeError as exc:
                 raise RExtractionTechError(f"KLayout's resistance extraction fails for net "
                                            f"{net_extraction_request.net_name}: {exc}") from exc
