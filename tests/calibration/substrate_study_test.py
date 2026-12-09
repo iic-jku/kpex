@@ -160,11 +160,10 @@ def test_fitted_substrate_area_exceeds_nominal_parallel_plate_bound():
     report = read_message(root / 'fit-substrate.pb.json', CalibrationSubstrateFitReport())
     assert report.fit.area_capacitance_f_per_um2 / 1e-18 > upper > nominal
     assert report.fit.status == report.fit.REJECTED
-    workflow = read_message(root / 'workflow.pb.json', CalibrationWorkflowSpecification())
-    patterns = {p.id: p for p in workflow.patterns.patterns}
-    ratios = [float(patterns[s.case_id].width_um) / height for s in report.fit.training_samples]
-    fractions = [report.fit.area_capacitance_f_per_um2 * float(patterns[s.case_id].width_um)
-                 * float(patterns[s.case_id].length_um) / s.solver_coupling_ab_f
+    # The fit report retains the rectangle dimensions without solver-specific
+    # controls, so this physical bound must also run in core-only installations.
+    ratios = [s.width_um / height for s in report.fit.training_samples]
+    fractions = [report.fit.area_capacitance_f_per_um2 * s.width_um * s.length_um / s.solver_coupling_ab_f
                  for s in report.fit.training_samples]
     assert f'{min(ratios):.2f}' == '1.35'
     assert f'{max(ratios):.2f}' == '4.06'
