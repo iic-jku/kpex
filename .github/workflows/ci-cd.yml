@@ -234,8 +234,8 @@ jobs:
           # Remove coordinated source pins after the releases tracked in #684.
           # KQCircuits retains its separately reviewed pending backend revision.
           case "$plugin" in
-            gmsh) ref=a7be472dd0067aa9266fcc8f7ed2abdf1e6d9d92 ;;
-            palace) ref=ebd87bd7036e39bdb14caaf72c457d0dab8fff3c ;;
+            gmsh) ref=67d7648e1ff40936d4fbe0cdbcba081187072b07 ;;
+            palace) ref=9633f15275ee19ed522b178a85a3f2f45fa98832 ;;
             kqcircuits) ref=506eb3dbb31e5baeaf2fe571d0e50b97425712fd ;;
             *) ref= ;;
           esac
