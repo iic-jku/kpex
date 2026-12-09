@@ -208,11 +208,42 @@ def octagonal_ring(offset: kdb.Vector = kdb.Vector(0, 0)) -> kdb.Region:
     return kdb.Region(octagon(5001, 997)) - kdb.Region(octagon(4841, 917))
 
 
-def diamond_ring() -> kdb.Region:
-    def diamond(radius: int) -> kdb.Polygon:
-        return kdb.Polygon([kdb.Point(0, -radius), kdb.Point(-radius, 0),
-                            kdb.Point(0, radius), kdb.Point(radius, 0)])
-    return kdb.Region(diamond(3)) - kdb.Region(diamond(2))
+def diamond_ring(width: int = 3, height: int = 3, inset: int = 1) -> kdb.Region:
+    def diamond(x: int, y: int) -> kdb.Polygon:
+        return kdb.Polygon([kdb.Point(0, -y), kdb.Point(-x, 0), kdb.Point(0, y), kdb.Point(x, 0)])
+    return kdb.Region(diamond(width, height)) - kdb.Region(diamond(width - inset, height - inset))
+
+
+@pytest.mark.parametrize('algorithm', [RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                       RExtractorTech.ALGORITHM_TESSELATION])
+@pytest.mark.parametrize('width, height, inset, enclosure, offset', [
+    (9, 14, 3, 1, 0),   # Enclosure isolates the area error from the missing connections.
+])
+def test_sloping_via_preserves_footprint_and_terminal_resistance(
+        width: int, height: int, inset: int, enclosure: int, offset: int, algorithm: RExtractorTech.Algorithm):
+    cut = diamond_ring(width, height, inset).moved(offset, -offset)
+    area = 2 * (width * height - (width - inset) * (height - inset))
+    tech, _ = via_stack('box', sheet_resistance=0.0)
+    for conductor in tech.conductors:
+        conductor.algorithm = algorithm
+        conductor.triangulation_min_b = 0.5
+    metal = cut.sized(enclosure)
+    regions = {layer: metal.dup() if layer < 3 else cut.dup() for layer in range(5)}
+    _, prepared = prepare_via_regions(tech, regions)
+    assert sum(p.area2() for p in prepared[3].each()) == 2 * area
+    assert (prepared[3] ^ cut).is_empty()
+
+    x = width - inset // 2
+    ports = {0: [kdb.Point(offset - x, -offset)], 2: [kdb.Point(offset + x, -offset)]}
+    network = extract_resistor_network(tech, regions, ports, {}, 0.001)
+    assert len(RExtractor.network_pieces(network)) == 1
+    # Simplification discards floating cuts. Only the two-terminal value detects
+    # their missing conductance after the ideal sheets have been collapsed.
+    network.simplify()
+    assert network.num_nodes() == 2
+    element, = network.each_element()
+    assert element.resistance() == pytest.approx(2 / (area * 0.001 ** 2), rel=1e-14)
+    assert (regions[3] ^ cut).is_empty()
 
 
 @pytest.mark.parametrize('enclosure', [0, 1, 50])
@@ -243,7 +274,7 @@ def test_diagonal_ring_via_connects_without_enclosure(enclosure: int, offset: kd
 @pytest.mark.parametrize('shape, area', [('diamond', 10.0), ('triangle', 0.5), ('odd_box', 3.0)])
 def test_fractional_centres_and_areas_preserve_via_conductance(shape: str, area: float):
     # A radius-3 diamond minus radius-2 has area 2*(9-4)=10 DBU².
-    # Integer areas of its four convex pieces add to 8, not 10 (#720).
+    # Integer areas of its convex pieces add to 8, not 10 (#720).
     if shape == 'diamond':
         cut = diamond_ring()
     elif shape == 'triangle':
