@@ -1267,6 +1267,32 @@ def diode_schottky_nbl1() -> Pattern:
     return p
 
 
+def schottky_hierarchical_sealring() -> Pattern:
+    """
+    A Schottky and an enclosing sealring PCell in separate child cells, with top-level pins.
+    EdgeSeal must not let the enclosing tap ring join the diode's A and K ports to VSS.
+    """
+    p = pattern('schottky_hierarchical_sealring')
+    p.layout.technology_name = load_pdk_pcells()
+    p.copy_design('ihp-sg13g2', 'test_patterns', 'diode_schottky_nbl1.gds.gz', subcell_name='diode')
+    diode = p.layout.cell('diode')
+    for layer in (METAL1, METAL2):
+        diode.shapes(p.layout.layer(*LABEL_BY_LAYER[layer])).clear()
+    instance = next(p.top.each_inst())
+    instance.trans = kdb.Trans(100000, 100000)
+    sealring = p.layout.create_cell('sealring', 'SG13_dev', {'l': '150u', 'w': '150u'})
+    p.top.insert(kdb.CellInstArray(sealring.cell_index(), kdb.Trans()))
+    # Join the p-tap rings across instances, exercising deep geometry across the hierarchy.
+    for layer in (ACTIV, PSD):
+        p.box(layer, 32200, 99750, 97750, 100250)
+    for metal, pin, text, x, y in ((METAL2, METAL2_PIN, 'A', 100600, 98745),
+                                   (METAL1, METAL1_PIN, 'K', 100600, 102830),
+                                   (METAL1, METAL1_PIN, 'VSS', 34300, 100000)):
+        p.box(pin, x - 100, y - 100, x + 100, y + 100)
+        p.label(metal, text, x, y)
+    return p
+
+
 def inductor2_w2u_d15u48_tm2_wires_50u() -> Pattern:
     """
     An inductor (inductor2 pcell of the PDK) of 1 turn of 2 µm width, 15.48 µm inner diameter,
@@ -1615,6 +1641,7 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'esd_diodevss_2kv_pair': lambda: esd_diode_pair('diodevss_2kv'),
     'diode_dantenna_dpantenna': diode_dantenna_dpantenna,
     'diode_schottky_nbl1': diode_schottky_nbl1,
+    'schottky_hierarchical_sealring': schottky_hierarchical_sealring,
     'inductor2_w2u_d15u48_tm2_wires_50u': inductor2_w2u_d15u48_tm2_wires_50u,
     'inductor3_w2u_d25u84_2_turns': inductor3_w2u_d25u84_2_turns,
     'exclusion_wire_through': exclusion_wire_through,
