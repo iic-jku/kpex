@@ -1,0 +1,41 @@
+SUBPROCESS __kpex__:kpex_cli.py:2146 main extract --pdk sky130A --mode RC --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/r_nwell_pfet_label_li1.lvsdb.gz --out-dir /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmps7fm4tfl --2.5D --check n
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmps7fm4tfl/r_nwell_pfet_label_li1__r_nwell_pfet_label_li1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2331 Peak memory (resident set size) after preparing the LVSDB: 957.2 MiB
+INFO     __kpex__:kpex_cli.py:2335 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:2335 (94, 20) -> (psd)
+INFO     __kpex__:kpex_cli.py:2335 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:2335 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:2335 (66, 16) -> (poly_pin_con)
+INFO     __kpex__:kpex_cli.py:2335 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2335 (65, 144) -> (ntap_conn)
+INFO     __kpex__:kpex_cli.py:2335 (66, 4402) -> (licon_psd_con)
+INFO     __kpex__:kpex_cli.py:1654 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:493 LVSDB: found 4pins
+WARNING  __kpex__:r_extractor.py:1350 The resistance network leaves out the wells of these nets, as no contact joins them to the rest of their net (e.g. a label of the net on the well does), so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets: VPWR
+INFO     __kpex__:extractor.py:550 Peak memory (resident set size) after the resistance extraction: 957.2 MiB
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 957.2 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1737 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1737 C1;D;G.P0.poly;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C2;D;S;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C3;D;S.P0.psdm;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C4;D;sky130_gnd;0.01;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C5;D;VPWR;0.015;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C6;D.P0.psdm;S;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C7;G;sky130_gnd;0.025;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C8;G;VPWR;0.058;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C9;G.P0.poly;S;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C10;G.P0.poly;sky130_gnd;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C11;G.P0.poly;VPWR;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C12;S;sky130_gnd;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C13;S;VPWR;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C14;VPWR;sky130_gnd;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:1737 R1;D;D.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:1737 R2;G;G.P0.poly;;363.107
+SUBPROCESS __kpex__:kpex_cli.py:1737 R3;S;S.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:1740 /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmps7fm4tfl/r_nwell_pfet_label_li1__r_nwell_pfet_label_li1/r_nwell_pfet_label_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1768 Wrote expanded netlist to: /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/tmps7fm4tfl/r_nwell_pfet_label_li1__r_nwell_pfet_label_li1/r_nwell_pfet_label_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1802 Peak memory (resident set size) after the netlist: 957.2 MiB
+INFO     __kpex__:kpex_cli.py:2185 Peak memory (resident set size) after the run: 957.2 MiB
