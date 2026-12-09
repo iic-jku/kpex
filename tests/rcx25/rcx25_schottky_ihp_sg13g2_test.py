@@ -24,14 +24,15 @@
 from collections import Counter
 
 import allure
+import klayout.db as kdb
 import pytest
 
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
-from tests.rcx25.rcx25_test_helpers import RCX25Extraction
+from tests.rcx25.rcx25_test_helpers import RCX25Extraction, netlist_ports
 from kpex.rcx25.pex_mode import PEXMode
 
 
-@allure.parent_suite("KPEX/2.5D IHP Schottky regressions")
+@allure.parent_suite("kpex/2.5D Extraction Tests")
 @pytest.mark.parametrize('cell_name', ['schottky_nbl1_ring', 'schottky_nbl1_strap'])
 def test_enclosing_tap_rings_do_not_short_schottky_terminals(cell_name: str):
     # Three diodes of multiplicity 1, 2 and 4, with a surrounding tap ring.
@@ -59,3 +60,26 @@ def test_enclosing_tap_rings_do_not_short_schottky_terminals(cell_name: str):
     assert len(schottky_rows) == 7
     assert len({node for row in schottky_rows for node in row[1:3]}) == 6
     assert {row[3] for row in schottky_rows} == {'sub!'}
+
+
+@allure.parent_suite("kpex/2.5D Extraction Tests")
+def test_hierarchical_edgeseal_keeps_schottky_ports_separate():
+    # The issue has a real EdgeSeal PCell in a different child from the diode.
+    # Top-level labels must remain three separate ports after deep LVS extraction.
+    # The flat ring/strap cases above detect the original short; this additionally
+    # covers the hierarchical EdgeSeal path, which already works with the old rule.
+    extraction = RCX25Extraction(PDKTestConfig(PDKName.IHP_SG13G2), PEXMode.CC, blackbox=False)
+    design = ('schottky_sealring', 'schottky_hierarchical_sealring.gds.gz')
+    layout = kdb.Layout()
+    layout.read(extraction.pdk.gds_path(*design))
+    assert len(list(layout.top_cell().each_inst())) == 2
+    assert not kdb.Region(layout.top_cell().begin_shapes_rec(layout.layer(39, 0))).is_empty()
+    database = extraction.read_lvsdb(*design)
+    circuit = database.netlist().top_circuit()
+    devices = [d for d in circuit.each_device() if d.device_class().name == 'schottky_nbl1']
+    assert len(devices) == 1
+    assert {terminal: devices[0].net_for_terminal(terminal).expanded_name()
+            for terminal in ('B', 'E', 'C')} == {'B': 'K', 'E': 'A', 'C': 'VSS'}
+
+    cli = extraction.run_kpex(*design)
+    assert set(netlist_ports(cli)) == {'A', 'K', 'VSS'}
