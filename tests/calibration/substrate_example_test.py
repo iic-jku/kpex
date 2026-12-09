@@ -22,7 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Reproducible, identifiable single-metal substrate study with serial solver runs."""
+"""Reproducible substrate study with algebraically independent fit terms and serial solves."""
 
 from pathlib import Path
 
@@ -62,7 +62,8 @@ def test_substrate_workflow_selects_explicit_pair_and_independent_rectangle_term
         assert pattern.substrate.layer == 'met1'
         assert list(pattern.target_ids) == [target.id]
         assert not pattern.fixed_input_ids
-    # Varying both dimensions distinguishes area, perimeter and intercept.
+    # Varying both dimensions distinguishes the algebraic columns, not necessarily
+    # the physical area and fringe contributions of finite plates.
     # Holdouts must not enter this design or the coefficient fit.
     design = np.array([[float(p.width_um) * float(p.length_um),
                         2 * (float(p.width_um) + float(p.length_um)), 1] for p in training])

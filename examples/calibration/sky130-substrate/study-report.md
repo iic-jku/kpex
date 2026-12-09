@@ -33,8 +33,12 @@ rectangles remain held out, including when numerical settings are refitted.
 
 The implementation solves unweighted linear least squares with column scaling using
 [`numpy.linalg.lstsq`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html).
-Area, perimeter and constant are independently identifiable for this rectangle set.
-Both `c_A` and `c_P` correspond to substrate-table parameters. The signed constant
+Area, perimeter and constant are algebraically identifiable for this rectangle set.
+Full matrix rank does not establish that the fitted parameters isolate the physical
+parallel-plate and fringe contributions.
+The intended table parameters are substrate area and perimeter capacitance. The
+finite-pattern fitted values must pass the physical check below before they can
+be interpreted as those table coefficients. The signed constant
 offset describes finite-pattern behavior and is never a technology-table coefficient.
 
 The studied widths are `2–6 µm` and lengths `4–12 µm`. This does not establish accuracy
@@ -48,6 +52,63 @@ Qualification assesses numerical evidence for this electrostatic model, not sili
 | Constant offset (aF) | 129.456303 | Not a table parameter |
 
 No fitted value has been installed. The existing coefficients remain the production defaults.
+
+## Physical area-capacitance check
+
+The retained [resolved scene](evidence/palace-eight-rectangles/reference-scene.pex25d.scene.pb)
+and its [text input](evidence/palace-eight-rectangles/reference.pex25d) put the substrate
+surface at `z = −0.1 µm` and the `met1` bottom at `z = 1.3761 µm`.
+Their separation is therefore **h = 1.4761 µm**. With no `poly` or `li1` conductor
+in this pattern, the vertical dielectric sequence under the plate is:
+
+| Dielectric | Thickness (µm) | Relative permittivity |
+| :--- | ---: | ---: |
+| `fox` | 0.4262 | 4.632 |
+| `psg` | 0.6099 | 3.9 |
+| `lint` on the field | 0.0750 | 7.3 |
+| `nild2` above that film | 0.3650 | 4.05 |
+
+For infinite parallel plates, the layers act as capacitors in series:
+
+`c_parallel = ε₀ / Σᵢ(tᵢ / kᵢ) = 25.385140 aF/µm²`,
+
+using `ε₀ = 8.8541878128 aF/µm`. Even replacing every dielectric except `lint`
+with the largest remaining permittivity, `k = 4.632`, gives only
+
+`c_parallel ≤ ε₀ / [(h − 0.075 µm)/4.632 + 0.075 µm/7.3] = 28.310146 aF/µm²`.
+
+The fitted **30.149892 aF/µm²** exceeds this conservative parallel-plate bound.
+This bounds the asymptotic area coefficient, not the total capacitance per area
+of a finite plate, which also includes fringing fields. It rules out interpreting
+this fit's `c_A` as the stack's pure area capacitance. The training widths have
+only **W/h = 1.35–4.06**, and the fitted area contribution accounts for only
+**28–57%** of their total coupling. Width-dependent fringing can consequently
+be absorbed into the fitted area term despite a full-rank design matrix.
+
+The empirical narrow-line expression of Sakurai and Tamaru contains an apparent
+width coefficient `1.15 ε/h`.[^sakurai-tamaru] Applying that factor to this stack's
+series-equivalent permittivity gives about **29.19 aF/µm²**, illustrating why a
+finite-width fit can exceed the parallel-plate coefficient. This homogeneous-line
+approximation is a qualitative cross-check, not an independent prediction or
+acceptance criterion for these finite rectangles and layered dielectrics.
+
+The same rectangle sizes worked better for `met1`–`met2` overlap, where the gap
+is only **0.27 µm** and the training widths have **W/h = 7.4–22.2**. Reusing the
+sizes does not establish equivalent physical identifiability for substrate fitting.
+The next substrate study in [#684](https://github.com/iic-jku/kpex/issues/684) should
+include independently varied wide plates with **both W and L much larger than
+1.4761 µm**, for example dimensions beginning around `10 h` and increasing further.
+Check convergence of `c_A` toward the series-layer value, retain separate narrow
+patterns and holdouts, and establish the applicability of the perimeter model.
+Keep the existing memory guard and qualify the coarsest affordable wide-plate
+pilot before expanding the study. No budget or shipped coefficient changes follow
+from this diagnostic.
+
+[^sakurai-tamaru]: T. Sakurai and K. Tamaru, “Simple formulas for two- and
+    three-dimensional capacitances,” *IEEE Transactions on Electron Devices*,
+    ED-30(2), 183–185 (1983), [doi:10.1109/T-ED.1983.21093](https://doi.org/10.1109/T-ED.1983.21093).
+    The narrow-line formula is also reproduced in
+    [T. Wada's lecture, slide 14](https://www.ieee-jp.org/section/kansai/chapter/sscs/20011017/wada.pdf#page=14).
 
 ## Solver sensitivity
 
@@ -201,9 +262,24 @@ The maximum absolute holdout error across the separate placement and directed-ch
 - Sum of guarded elapsed time: 47.768 minutes
 - Peak sampled process-tree RSS: 2905.6 MiB
 - Peak sampled cgroup working set: 3502.5 MiB
+- Peak sampled total cgroup memory: 5119.8 MiB, effectively the 5 GiB cap
 - Hard limit: 5 GiB, with swap disabled
 - One native solve and one thread at a time
-- These totals include the pilot and use Palace plugin `0.4.1` throughout
+- These totals include the pilot
+
+The `memory.events` `max` counter increased in six runs: `plate_4x10` reference,
+and `plate_6x12` reference, both linear-tolerance runs and both surface-placement
+probes. The hard limit was encountered even though there was no OOM, OOM kill or
+guard stop. The lower working-set peak is consistent with reclaiming file-backed
+cache under that limit; the receipts do not provide a complete memory-category
+breakdown. Reproduction at 5 GiB therefore has limited total-memory headroom.
+
+The run setup recorded `kpex-plugin-palace 0.4.1`. The retained typed solver
+identity proves Palace `v0.19.0-541-gbe4b5d36`, but does not record the plugin
+version or source revision. The older `kpex-palace-0.4.0-release/venv` directory
+name neither proves nor contradicts the installed plugin version. Treat the
+plugin version as execution-context provenance, not independently verifiable
+per-run evidence from this compact bundle.
 
 ## Reproduction and retained evidence
 

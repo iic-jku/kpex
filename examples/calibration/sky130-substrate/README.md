@@ -14,10 +14,10 @@ are retained for review.
 
 ## Run the workflow
 
-The tested stack is `kpex 0.14.0`, `kpex-plugin-palace 0.4.1` and
+The recorded execution environment was `kpex 0.14.0`, `kpex-plugin-palace 0.4.1` and
 `kpex-plugin-gmsh 0.3.1`. Palace, Gmsh and their native dependencies must be available.
 The workflow explicitly selects the tested fixed-mesh error-estimator tolerance of
-`0.01`; it does not change the separate potential-solver tolerance.
+`0.01`; it does not change the separate linear-solver tolerance.
 
 ```sh
 kpex calibrate makefile \
@@ -33,7 +33,9 @@ The completed solves and reports remain available for inspection.
 
 Run inside a container with a verified total **5 GiB hard memory limit**, swap
 disabled, and the existing process-tree resource guard. The generated Makefile
-requires memory containment and runs one job with one thread at a time. Individual
+requires memory containment and runs one job with one thread at a time.
+The recorded runs reached the total-memory cap in six cases without an OOM; see
+the [resource summary](study-report.md#resource-use). Individual
 stage targets allow inspection and resuming completed work without copying commands.
 The formal workflow contains eight numerical settings for each of eight rectangles:
 **64 solves**. The two surface-placement probes per rectangle are separate diagnostics.
@@ -52,7 +54,11 @@ C(W, L) = c_A W L + c_P 2(W + L) + C_0
 
 Both `c_A` and `c_P` map to the substrate table row. `C_0` is a signed finite-pattern
 constant offset and must not be written to that row. Independently varying width
-and length distinguishes all three terms. The fitted quantity is the explicit
+and length distinguishes all three terms algebraically, but does not isolate
+their physical contributions. The fitted area coefficient exceeds the nominal
+stack's conservative parallel-plate bound of **28.31 aF/µm²**; it must not be
+promoted as a physical area coefficient. See the [physical check and wide-plate
+follow-up](study-report.md#physical-area-capacitance-check). The fitted quantity is the explicit
 native conductor–substrate coupling, not a retained diagonal that could also
 contain capacitance to the exterior boundary.
 

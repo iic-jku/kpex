@@ -124,3 +124,49 @@ def test_eight_rectangle_substrate_evidence_matches_published_fit():
     assert [displayed(s.residual_f) for s in report.fit.validation_samples] == ['-7.324868', '-15.709381']
     assert displayed(max(sensitivity_errors)) == '16.625118'
     assert displayed(max(diagnostic_errors)) == '16.551549'
+
+
+def test_fitted_substrate_area_exceeds_nominal_parallel_plate_bound():
+    # Independent series-capacitor physics checks the interpretation of a fitted
+    # coefficient. It needs only retained schemas, not meshing or a solver plugin.
+    from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
+    from kpex_protobuf.kpex.pex25d.pex25d_units_pb2 import Units
+
+    root = (Path(__file__).resolve().parents[2]
+            / 'examples/calibration/sky130-substrate/evidence/palace-eight-rectangles')
+    scene = PEX25DScene.FromString((root / 'reference-scene.pex25d.scene.pb').read_bytes())
+    assert scene.units.length == Units.LENGTH_UNIT_UM
+    grid = scene.units.grid_numerator / scene.units.grid_denominator
+    layers = {layer.name: layer for layer in scene.layers}
+    dielectrics = {dielectric.name: dielectric for dielectric in scene.dielectrics}
+    assert {region.layer for conductor in scene.conductors for region in conductor.regions} == {'met1'}
+    height = (layers['met1'].zlow - scene.ground_plane.zhigh) * grid
+    lint = dielectrics['lint'].thickness_on_field * grid
+    thicknesses = (
+        (layers['poly'].zlow - scene.ground_plane.zhigh) * grid,
+        (layers['li1'].zlow - layers['poly'].zlow) * grid,
+        lint,
+        (layers['met1'].zlow - layers['li1'].zlow) * grid - lint,
+    )
+    epsilon_0_af_per_um = 8.8541878128
+    permittivities = [dielectrics[name].permittivity for name in ('fox', 'psg', 'lint', 'nild2')]
+    nominal = epsilon_0_af_per_um / sum(t / k for t, k in zip(thicknesses, permittivities))
+    upper_k = max(permittivities[0], permittivities[1], permittivities[3])
+    upper = epsilon_0_af_per_um / ((height - lint) / upper_k + lint / permittivities[2])
+    assert sum(thicknesses) == approx(height)
+    assert height == approx(1.4761)
+    assert f'{nominal:.6f}' == '25.385140'
+    assert f'{upper:.6f}' == '28.310146'
+    report = read_message(root / 'fit-substrate.pb.json', CalibrationSubstrateFitReport())
+    assert report.fit.area_capacitance_f_per_um2 / 1e-18 > upper > nominal
+    assert report.fit.status == report.fit.REJECTED
+    workflow = read_message(root / 'workflow.pb.json', CalibrationWorkflowSpecification())
+    patterns = {p.id: p for p in workflow.patterns.patterns}
+    ratios = [float(patterns[s.case_id].width_um) / height for s in report.fit.training_samples]
+    fractions = [report.fit.area_capacitance_f_per_um2 * float(patterns[s.case_id].width_um)
+                 * float(patterns[s.case_id].length_um) / s.solver_coupling_ab_f
+                 for s in report.fit.training_samples]
+    assert f'{min(ratios):.2f}' == '1.35'
+    assert f'{max(ratios):.2f}' == '4.06'
+    assert f'{min(fractions):.0%}' == '28%'
+    assert f'{max(fractions):.0%}' == '57%'
