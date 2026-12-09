@@ -1,0 +1,27 @@
+Running FasterCap version 6.4.0
+Copyright 2019 FastFieldSolvers S.R.L. http://www.fastfieldsolvers.com, All Rights reserved
+Starting capacitance extraction with the following parameters:
+Input file: /tmp/kpex-exterior-domain-20261206/fastercap-refined/inputs/geometry.lst
+Warning: dummy dielectric-dielectric interface found in the input file, skipping
+         Dummy interface defined at line 12 of the input file "/tmp/kpex-exterior-domain-20261206/fastercap-refined/inputs/geometry.lst"
+         Dielectric constants are: inperm 4.100000-j0.000000, outperm 4.100000-j0.000000; differing less than 0.100000%
+Warning: dummy dielectric-dielectric interface found in the input file, skipping
+         Dummy interface defined at line 14 of the input file "/tmp/kpex-exterior-domain-20261206/fastercap-refined/inputs/geometry.lst"
+         Dielectric constants are: inperm 4.000000-j0.000000, outperm 4.000000-j0.000000; differing less than 0.100000%
+
+3D Solver Engine invoked
+Solution scheme (-g): Collocation, GMRES tolerance (-t): 1e-08
+Out-of-core free memory to link memory condition (-f): 0
+Potential interaction coefficient to mesh refinement ratio (-d): 0.5
+Mesh curvature (-mc): 3
+Mesh refinement (-m): 1.2207e-05
+Precond Type(s) (-p): Jacobi 
+Number of input panels to solver engine: 18297
+
+***************************************
+Refining the geometry.. 
+Refinement completed
+***************************************
+Computing the links.. 
+Number of panels after refinement: 129190
+Number of links to be computed: 374550084

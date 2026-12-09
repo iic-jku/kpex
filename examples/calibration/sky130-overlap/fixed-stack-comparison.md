@@ -27,7 +27,8 @@ FasterCap interior row-sum residuals (should vanish for the closed enclosure): 1
 The enclosure is an additional FasterCap conductor. Holding its voltage at zero selects
 the original 3×3 principal block; no matrix symmetrization or row-sum repair was applied.
 This is a numerical diagnostic, not a fully qualified study or evidence of agreement with silicon.
-The stronger FasterCap refinement was stopped by the resource guard; its partial run is retained.
+The stronger FasterCap refinement was stopped by the resource guard before producing
+a matrix. Its execution log and guard receipt are retained.
 
 ## Interpretation and reproducibility
 
@@ -58,9 +59,23 @@ stop. No OOM or OOM kill occurred. The finest completed Palace solve took
 
 Versions and provenance:
 
-- Core domain contract and Gmsh/Palace feature sources from the companion physical-stack/exterior-padding PRs
+- Core library code matches `64fe5c34524d1e4ad9e3cdf523513990c5548fdf` (same library as `53763483193c71df8398dc22759e40e6d0f7946a`)
+- Gmsh library code matches `7c929f8ff9e7694c884664a345183f4371534670` (same library as `c79887fc75eb019f67d79e917a5f987034a79427`)
+- Palace review source is `af087f26c5bca1ff13dfc8189f94125f1cd46f5b`; these revision references identify the reviewed implementation, not a per-run provenance record
 - FasterCap `6.4.0`, source `171f2462fc33b1e67e8d02227c7d141fe95ee3ee`, clean native build
 - FasterCap executable SHA-256 `d2998d5b00eda13f18d8794ef2085be6a143cea85dc8c19bd6c38513b32a3ed0`
 - Palace `v0.19.0-541-gbe4b5d36`, executable SHA-256 `1cc7492f0637a1c7fbd364f63020e6963b2ffda184330f442ac8705c5cceed08`
 - Python `3.12.3`, KLayout module `0.30.14` with its executable disabled, Gmsh `4.12.1.dev1`
 - IIC-OSIC-TOOLS image `sha256:df6a8e5882c3177191e0ce61719ec3c6b53b18c9e1dfe441e2bbbf7d5316d73a`
+
+The producing scripts and environment setup are retained under
+[`evidence/fixed-stack-comparison/producers`](evidence/fixed-stack-comparison/producers).
+They record the original execution paths and need those inputs to rerun. The guard
+receipts identify the commands used; the runs did not record source revisions in a
+typed receipt, so the revision references above must not be interpreted as that proof.
+
+The directory names retain their execution-time labels. In increasing panel count,
+the completed FasterCap sequence is `fastercap-coarse`, `fastercap-fine`,
+`fastercap-intermediate`, then `fastercap-final`. Here `fine` names the second level,
+not the strongest completed solve. The stopped `fastercap-refined/solver.log`
+records `129190` panels and no completed capacitance matrix.

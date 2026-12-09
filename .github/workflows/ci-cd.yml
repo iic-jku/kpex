@@ -305,6 +305,7 @@ jobs:
         tests/calibration/overlap_study_test.py
         tests/calibration/substrate_example_test.py
         tests/calibration/substrate_study_test.py
+        tests/calibration/fixed_stack_evidence_test.py
         tests/calibration/palace_simulation_test.py::test_palace_units_and_grounding_match_independent_circuit
         --alluredir ${{ env.ALLURE_RESULTS_PATH }}
         --color no
