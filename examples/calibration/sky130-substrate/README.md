@@ -70,20 +70,27 @@ establish agreement with silicon measurements or qualify another layer or corner
 
 ## Numerical controls and surface probes
 
+The retained result above was produced with the archived workflow in `evidence/`.
+The current workflow below requires separate physical-extent and exterior-padding
+studies and a typed domain receipt. Its changed boundary and substrate charge
+surface require new solver evidence; the archived result does not qualify it.
+
 The reference uses a `24 µm` domain margin, polynomial order `3`, base edge/maximum
 mesh lengths of `0.3 / 3 µm`, mesh scale `1` and linear-solver tolerance `1e-10`.
-The three refinement axes change one control at a time:
+The four required refinement axes change one control at a time:
 
 | Axis | Settings | Other controls |
 | :--- | :--- | :--- |
 | Initial mesh size | Scales `2`, `1.5`, `1` | Reference domain and solver tolerance |
 | Linear-solver tolerance | `1e-6`, `1e-8`, `1e-10` | Reference domain and mesh |
-| Domain margin | `8`, `12`, `16`, `24 µm` | Reference mesh and solver tolerance |
+| Physical stack extent | Domain margins `8`, `12`, `16`, `24 µm` | Reference mesh, solver tolerance and `16 µm` exterior padding |
+| Numerical exterior | Padding `4`, `8`, `12`, `16 µm` | Reference mesh, solver tolerance and `24 µm` physical domain margin |
 
 The outer boundary has zero normal flux. Primary capacitance comes from field
 energy. Independent directed charge measurements use a closed dielectric surface
 around `A`, with lateral/below/above clearances all `0.5 µm`. Substrate charge is
-integrated directly at its conductor boundary.
+integrated on a surface `0.2 µm` outside it on all sides. The exterior
+contains background material and ends at a grounded boundary.
 
 The supplied [`surface-nearer.pb.json`](surface-nearer.pb.json) and
 [`surface-farther.pb.json`](surface-farther.pb.json) multiply all three enclosure

@@ -1,6 +1,6 @@
 [project]
 name = "kpex"
-version = "0.14.0"
+version = "0.15.0"
 description = "Parasitic Extraction Tool for KLayout"
 authors = [{ name = "Martin Köhler", email = "info@martinjankoehler.com" }]
 license = "GPL-3.0-or-later"
@@ -78,6 +78,7 @@ include = [
     { path = "kpex_protobuf/kpex/calibration/preparation_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/artifact_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/capacitance_matrix_pb2.py", format = ["sdist", "wheel"] },
+    { path = "kpex_protobuf/kpex/result/electrostatic_domain_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/solver_execution_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/fastercap/calibration_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/workflow_pb2.py", format = ["sdist", "wheel"] },

@@ -139,7 +139,8 @@ def _setting(axis: int, level: CalibrationRefinementLevel, units: 'Units') -> Fr
     match axis:
         case Axis.DOMAIN_MARGIN:
             return micrometers(value, units)
-        case Axis.LINEAR_SOLVER_TOLERANCE | Axis.INITIAL_MESH_MAX_AREA | Axis.INITIAL_MESH_SIZE | Axis.ADAPTIVE_MESH_REFINEMENT:
+        case (Axis.LINEAR_SOLVER_TOLERANCE | Axis.INITIAL_MESH_MAX_AREA | Axis.INITIAL_MESH_SIZE
+              | Axis.ADAPTIVE_MESH_REFINEMENT | Axis.EXTERIOR_PADDING):
             return value
         case _:
             raise NotImplementedError(f'Fit setting of refinement axis {axis}')

@@ -92,13 +92,15 @@ def test_substrate_workflow_selects_explicit_pair_and_independent_rectangle_term
             assert controls.mesh_size_edge_um == 0.3
             assert controls.mesh_size_max_um == 3
             assert controls.polynomial_order == 3
-            surface, = controls.enclosing_surfaces
+            surface = next(s for s in controls.enclosing_surfaces if s.conductor_id == 'A')
             assert surface.conductor_id == 'A'
             assert surface.lateral_clearance_um == surface.below_clearance_um == surface.above_clearance_um == 0.5
             if refinement.axis == Axis.INITIAL_MESH_SIZE:
                 controls.ClearField('mesh_scale')
             elif refinement.axis == Axis.LINEAR_SOLVER_TOLERANCE:
                 controls.ClearField('linear_solver_tolerance')
+            elif refinement.axis == Axis.EXTERIOR_PADDING:
+                controls.ClearField('exterior_padding_um')
             else:
                 assert refinement.axis == Axis.DOMAIN_MARGIN
             fixed_controls.append(controls)
@@ -109,7 +111,7 @@ def test_substrate_workflow_selects_explicit_pair_and_independent_rectangle_term
         probe = read_message(ROOT / f'{name}.pb.json', controls_type())
         expected = controls_type()
         expected.CopyFrom(reference)
-        surface, = expected.enclosing_surfaces
+        surface = next(s for s in expected.enclosing_surfaces if s.conductor_id == 'A')
         surface.lateral_clearance_um *= factor
         surface.below_clearance_um *= factor
         surface.above_clearance_um *= factor

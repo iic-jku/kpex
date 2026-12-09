@@ -21,12 +21,16 @@
 // --------------------------------------------------------------------------------
 
 //
-// Optional computational-domain settings for a PEX25D file.
+// Optional physical-stack extent settings for a PEX25D file.
 //
-// DOMAIN_MARGIN and DOMAIN_BOX are solver-adapter *hints* for selecting a
-// finite computational region. Neither prescribes a boundary condition; each
-// solver adapter applies its native open-domain treatment. DOMAIN_BOX takes
-// precedence when both are present.
+// DOMAIN_MARGIN and DOMAIN_BOX select the finite physical stack extent.
+// Neither prescribes a boundary condition; each solver adapter applies its
+// own exterior treatment. DOMAIN_BOX takes precedence when both are present.
+// In the shared solid exporters these settings fix the lateral truncation of
+// the substrate and unbounded dielectric bands. Changing them therefore
+// changes physical geometry, not only the numerical boundary.
+// Numerical exterior padding is a separate exporter control: it adds only
+// background around that fixed stack window, including below the substrate.
 //
 // "FINITE GEOMETRY" throughout this file means the solids that are BOUNDED IN
 // XY: the conductor shapes, and the conformal films grown on them whose
@@ -52,8 +56,8 @@ import "kpex/pex25d/pex25d_geometry.proto";
 
 // `DOMAIN_MARGIN X <x> Y <y> Z <z>`
 //
-// Minimum clearance from all finite geometry to the outer computational
-// boundary. X/Y expand the finite bounding box in -X/+X/-Y/+Y; Z expands only
+// Minimum margin from finite geometry to the physical stack extent.
+// X/Y expand the finite bounding box in -X/+X/-Y/+Y; Z expands only
 // above the highest finite geometry, because the ground plane forms the lower
 // boundary. No margin is negative; 0 lets the geometry touch the boundary.
 // An adapter may increase these margins but must not use smaller ones. This
@@ -67,7 +71,7 @@ message DomainMargin {
 
 // `DOMAIN_BOX LL <x> <y> <z> UR <x> <y> <z>`
 //
-// Explicit outer box; takes precedence over DOMAIN_MARGIN. LL is below UR on
+// Explicit physical stack box; takes precedence over DOMAIN_MARGIN. LL is below UR on
 // every axis. All finite non-ground-plane geometry must lie WITHIN it — faces
 // may touch it. The box's lower Z face normally coincides with the ground
 // plane's zhigh.

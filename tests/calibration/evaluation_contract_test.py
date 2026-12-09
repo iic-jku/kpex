@@ -154,8 +154,10 @@ def test_refinement_refit_selects_primary_derivation_not_first_matching_pair():
     assert sorted(values.values()) == [1e-15 + 1e-18, 1e-15 + 1e-18 + 1e-18]
 
 
-@pytest.mark.parametrize('change', ['none', 'boundary', 'primary', 'methods'])
-def test_refinement_rejects_changed_physical_boundary_or_derivation(monkeypatch: pytest.MonkeyPatch, change: str):
+@pytest.mark.parametrize('axis', [Axis.LINEAR_SOLVER_TOLERANCE, Axis.EXTERIOR_PADDING])
+@pytest.mark.parametrize('change', ['none', 'boundary', 'primary', 'methods', 'physical-extent'])
+def test_refinement_rejects_changed_physical_boundary_or_derivation(
+        monkeypatch: pytest.MonkeyPatch, change: str, axis: int):
     from pathlib import Path
     from google.protobuf.any_pb2 import Any
     from kpex.plugin_api.v1.calibration import RefinementControls
@@ -184,6 +186,8 @@ def test_refinement_rejects_changed_physical_boundary_or_derivation(monkeypatch:
     elif change == 'methods':
         del changed.evaluations[1]
         changed.primary_derivation = Derivation.SURFACE_CHARGE
+    elif change == 'physical-extent':
+        levels['coarse'].scene.domain.box.lower_left.x -= 1
     # Isolate shared refinement semantics from solver-specific control parsing.
     backend = SimpleNamespace(
         refinement_controls=lambda item, axis: RefinementControls(
@@ -191,7 +195,7 @@ def test_refinement_rejects_changed_physical_boundary_or_derivation(monkeypatch:
         refinement_statistics=lambda record: Any(), refinement_inputs=lambda measurement, axis: (),
         refinement_diagnostics=lambda axis, levels: [])
     monkeypatch.setattr('kpex.calibration.qualification.calibration_backend', lambda name: backend)
-    result = _refinement(CalibrationRefinementStudy(axis=Axis.LINEAR_SOLVER_TOLERANCE,
+    result = _refinement(CalibrationRefinementStudy(axis=axis,
                                                   collection_ids=list(levels)),
                          levels['reference'], levels, Tolerance(absolute_floor_f=1e-20), [])
     if change == 'none':
@@ -200,7 +204,8 @@ def test_refinement_rejects_changed_physical_boundary_or_derivation(monkeypatch:
             Derivation.SURFACE_CHARGE, Derivation.FIELD_ENERGY}
     else:
         assert result.status == Status.INCOMPLETE
-        expected = 'boundary conditions changed' if change == 'boundary' else 'derivation selection changed'
+        expected = {'boundary': 'boundary conditions changed', 'physical-extent': 'physical geometry'}.get(
+            change, 'derivation selection changed')
         assert any(expected in diagnostic for diagnostic in result.diagnostics)
         assert not result.changes
 
@@ -235,3 +240,12 @@ def test_evaluation_sources_belong_to_the_same_execution(change: str):
     else:
         with pytest.raises(CalibrationError):
             validate_evaluation_sources(record, checkpoint, pattern)
+
+
+def test_exterior_padding_fit_settings_are_micrometers_not_scene_grid():
+    from fractions import Fraction
+    from kpex.calibration.fit_evidence import _setting
+    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementLevel
+    units = Units(length=Units.LENGTH_UNIT_NM, grid_numerator=1, grid_denominator=1)
+    level = CalibrationRefinementLevel(parameter_value=.5)
+    assert _setting(Axis.EXTERIOR_PADDING, level, units) == Fraction(1, 2)

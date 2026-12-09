@@ -470,16 +470,11 @@ def test_incompatible_fit_is_rejected_before_solving(tmp_path: Path, method: int
 
 def test_plugin_workflow_writes_typed_options_without_running_solver(tmp_path: Path):
     plugin = pytest.importorskip('klayout_pex_plugins.palace.options', reason='Palace backend is not installed')
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
     from klayout_pex_plugins.palace.protobuf.calibration_pb2 import CalibrationControls
-    source = read_message(EXAMPLE / 'workflow.pb.json', CalibrationWorkflowSpecification())
-    source.solver = 'palace'
-    for run in source.runs:
-        run.options.CopyFrom(plugin.options_message(plugin.PalaceSolveOptions()))
-    for case in source.cases:
-        for refinement in case.refinements:
-            if refinement.axis == Axis.INITIAL_MESH_MAX_AREA:
-                refinement.axis = Axis.INITIAL_MESH_SIZE
+    # Use the complete plugin workflow: physical extent and exterior padding
+    # are independent required studies, alongside mesh and solver tolerance.
+    source = read_message(ROOT / 'examples/calibration/sky130-overlap/workflow-palace.pb.json',
+                          CalibrationWorkflowSpecification())
     path = write_message(tmp_path / 'workflow.pb.json', source)
     files = generate_makefile(path, tmp_path / 'generated')
     content = (tmp_path / 'generated/Makefile').read_text(encoding='utf-8')
@@ -488,7 +483,7 @@ def test_plugin_workflow_writes_typed_options_without_running_solver(tmp_path: P
         controls_path = tmp_path / 'generated/options' / f'{run.id}.pb.json'
         assert controls_path in files
         controls = read_message(controls_path, CalibrationControls())
-        assert controls.mesh_size_edge_um == 1
+        assert controls == plugin.controls_message(run.options.solver_controls)
         assert f'--solver-options options/{run.id}.pb.json' in content
         assert f'--input options/{run.id}.pb.json' in content
 

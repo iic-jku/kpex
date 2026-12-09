@@ -1,0 +1,25 @@
+UTC 2026-12-06T17:55:19.944632+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups bash -c 'source /tmp/kpex-exterior-domain-20261206/environment.sh; python /tmp/kpex-exterior-domain-20261206/palace-study.py --name palace-medium --mesh-scale 1.5'
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 93.290s
+Peak sampled process-tree RSS 3012.9 MiB
+Peak sampled cgroup memory 4430.7 MiB
+Peak sampled cgroup working set 3874.8 MiB
+Guard none
+Before:
+low 0
+high 0
+max 22918
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 2
+After:
+low 0
+high 0
+max 22918
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 2

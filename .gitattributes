@@ -9,4 +9,8 @@ testdata/tech_sources/gf180-resistance/*.tech -text
 
 # Keep recorded solver evidence byte-identical to its archived SHA-256 receipts.
 examples/calibration/sky130-overlap/evidence/palace-eight-rectangles/** -text
+examples/calibration/sky130-overlap/evidence/fixed-stack-comparison/** -text
+# Native logs retain their original trailing blank lines.
+examples/calibration/sky130-overlap/evidence/fixed-stack-comparison/**/solver.log -whitespace
+
 examples/calibration/sky130-substrate/evidence/palace-eight-rectangles/** -text

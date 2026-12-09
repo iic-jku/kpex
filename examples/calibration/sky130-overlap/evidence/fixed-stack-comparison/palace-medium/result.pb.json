@@ -1,0 +1,203 @@
+{
+  "case_id": "plate_6x8",
+  "diagnostics": [
+    "Selected enclosing-surface charges; direct conductor-surface diagnostics are retained in surface-F.csv with the typed input mapping"
+  ],
+  "evaluations": [
+    {
+      "derivation": "FIELD_ENERGY",
+      "measured_matrix": {
+        "boundary_conditions": {
+          "outer_boundary": "GROUND"
+        },
+        "conductor_ids": [
+          "A",
+          "B"
+        ],
+        "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+        "grounded_conductor_ids": [
+          "subs"
+        ],
+        "index_convention": "CHARGE_ROWS",
+        "native_labels": [],
+        "reference_potential_v": 0.0,
+        "rows": [
+          {
+            "values": [
+              9.795325884597e-15,
+              -7.807818083071e-15
+            ]
+          },
+          {
+            "values": [
+              -7.807818083071e-15,
+              8.833237864806e-15
+            ]
+          }
+        ],
+        "unit": "FARAD"
+      },
+      "native_matrix": {
+        "boundary_conditions": {
+          "outer_boundary": "GROUND"
+        },
+        "conductor_ids": [
+          "subs",
+          "A",
+          "B"
+        ],
+        "conductor_selection": "ALL_CONDUCTORS",
+        "grounded_conductor_ids": [],
+        "index_convention": "CHARGE_ROWS",
+        "native_labels": [
+          "1",
+          "2",
+          "3"
+        ],
+        "reference_potential_v": 0.0,
+        "rows": [
+          {
+            "values": [
+              1.143636439172e-14,
+              -1.958346859548e-15,
+              -8.71345042205e-16
+            ]
+          },
+          {
+            "values": [
+              -1.958346859548e-15,
+              9.795325884597e-15,
+              -7.807818083071e-15
+            ]
+          },
+          {
+            "values": [
+              -8.71345042205e-16,
+              -7.807818083071e-15,
+              8.833237864806e-15
+            ]
+          }
+        ],
+        "source_value_scale_to_farads": 1.0,
+        "unit": "FARAD"
+      },
+      "source_artifacts": [
+        {
+          "path": "cases/plate_6x8/postpro/terminal-C.csv",
+          "sha256": "d18019564a64d7856be09ba4ce44b70d75ca091e2a790b0bbc9ac391b01dd55f"
+        },
+        {
+          "path": "cases/plate_6x8/postpro/palace.json",
+          "sha256": "f51ccc025141d39ad0c6f8a447b99a966c480b5e8a5e7f7914105ddbf43db4d7"
+        },
+        {
+          "path": "cases/plate_6x8/solver.log",
+          "sha256": "3ae868df45e9d1612bfa6a7deeec7b22253472080f408d80091c901752fca210"
+        }
+      ]
+    },
+    {
+      "derivation": "SURFACE_CHARGE",
+      "measured_matrix": {
+        "boundary_conditions": {
+          "outer_boundary": "GROUND"
+        },
+        "conductor_ids": [
+          "A",
+          "B"
+        ],
+        "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+        "grounded_conductor_ids": [
+          "subs"
+        ],
+        "index_convention": "CHARGE_ROWS",
+        "native_labels": [],
+        "reference_potential_v": 0.0,
+        "rows": [
+          {
+            "values": [
+              9.801585743218756e-15,
+              -7.810663376317596e-15
+            ]
+          },
+          {
+            "values": [
+              -7.813302232298434e-15,
+              8.84153256862546e-15
+            ]
+          }
+        ],
+        "unit": "FARAD"
+      },
+      "native_matrix": {
+        "boundary_conditions": {
+          "outer_boundary": "GROUND"
+        },
+        "conductor_ids": [
+          "subs",
+          "A",
+          "B"
+        ],
+        "conductor_selection": "ALL_CONDUCTORS",
+        "grounded_conductor_ids": [],
+        "index_convention": "CHARGE_ROWS",
+        "native_labels": [
+          "1",
+          "2",
+          "3"
+        ],
+        "reference_potential_v": 0.0,
+        "rows": [
+          {
+            "values": [
+              1.1501895474464488e-14,
+              -1.958456693121571e-15,
+              -8.716748608305017e-16
+            ]
+          },
+          {
+            "values": [
+              -1.961650770066073e-15,
+              9.801585743218756e-15,
+              -7.810663376317596e-15
+            ]
+          },
+          {
+            "values": [
+              -8.738299022942213e-16,
+              -7.813302232298434e-15,
+              8.84153256862546e-15
+            ]
+          }
+        ],
+        "unit": "FARAD"
+      },
+      "source_artifacts": [
+        {
+          "path": "cases/plate_6x8/postpro/surface-F.csv",
+          "sha256": "ec183013d9942b5acee5b7f17f95692746fb764d1569718981ecc0953eec8169"
+        },
+        {
+          "path": "cases/plate_6x8/postpro/terminal-V.csv",
+          "sha256": "2d3df84c48aca996fadfad43db1346938f4203525b67b1c9ab69f1aa841a6bea"
+        },
+        {
+          "path": "cases/plate_6x8/postpro/palace.json",
+          "sha256": "f51ccc025141d39ad0c6f8a447b99a966c480b5e8a5e7f7914105ddbf43db4d7"
+        },
+        {
+          "path": "cases/plate_6x8/solver.log",
+          "sha256": "3ae868df45e9d1612bfa6a7deeec7b22253472080f408d80091c901752fca210"
+        }
+      ]
+    }
+  ],
+  "primary_derivation": "FIELD_ENERGY",
+  "solver_statistics": {
+    "@type": "type.googleapis.com/kpex.palace.CalibrationStatistics",
+    "degrees_of_freedom": "488341",
+    "mesh_nodes": "19560",
+    "mesh_tetrahedra": "103638"
+  },
+  "status": "COLLECTED"
+}

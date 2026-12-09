@@ -1,0 +1,40 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+package kpex.result;
+
+import "kpex/pex25d/pex25d_geometry.proto";
+import "kpex/pex25d/pex25d_units.proto";
+
+// Resolved finite stack window and numerical exterior, in the same exact grid.
+// This describes geometry, not a boundary condition or a qualification result.
+// The fixed stack window may contain background above the last material. It
+// retains the scene's domain hint and encloses all physical material heights.
+// Only background is added outside it; padding must not resize any physical body.
+message ElectrostaticDomain {
+    kpex.pex25d.Units units = 1;
+    kpex.pex25d.Box3D physical_stack_extent = 10;
+    kpex.pex25d.Box3D numerical_extent = 20;
+    // Applied on all six faces, rounded upward to whole scene grid units.
+    int64 exterior_padding_grid = 30;
+    double background_relative_permittivity = 40;
+}

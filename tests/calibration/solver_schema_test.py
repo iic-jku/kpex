@@ -198,7 +198,8 @@ def test_shared_schemas_have_no_backend_dependency():
         assert all('fastercap' not in item.name for item in descriptor.dependencies)
         assert all('FasterCap' not in name for name in descriptor.message_types_by_name)
     assert set(Axis.keys()) == {'REFINEMENT_AXIS_UNSPECIFIED', 'LINEAR_SOLVER_TOLERANCE',
-                                'INITIAL_MESH_MAX_AREA', 'INITIAL_MESH_SIZE', 'DOMAIN_MARGIN', 'ADAPTIVE_MESH_REFINEMENT'}
+                                'INITIAL_MESH_MAX_AREA', 'INITIAL_MESH_SIZE', 'DOMAIN_MARGIN',
+                                'EXTERIOR_PADDING', 'ADAPTIVE_MESH_REFINEMENT'}
 
 
 @pytest.mark.parametrize('select_substrate', [False, True])

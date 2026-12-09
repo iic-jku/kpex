@@ -1,0 +1,35 @@
+* k_void=2.94
+D geometry1_outside=fox_inside=psg.geo 4.632 3.9 0 0 0 0 0 0
+D geometry2_outside=psg_inside=lint.geo 3.9 7.3 0 0 0 0 0 0
+D geometry3_outside=lint_inside=nild2.geo 7.3 4.05 0 0 0 0 0 0
+D geometry4_outside=nild2_inside=nild3c.geo 4.05 3.5 0 0 0 0 0 0
+D geometry5_outside=nild2_inside=nild3.geo 4.05 4.5 0 0 0 0 0 0
+D geometry6_outside=nild3c_inside=nild3.geo 3.5 4.5 0 0 0 0 0 0
+D geometry7_outside=nild3_inside=nild4c.geo 4.5 3.5 0 0 0 0 0 0
+D geometry8_outside=nild3_inside=nild4.geo 4.5 4.2 0 0 0 0 0 0
+D geometry9_outside=nild4c_inside=nild4.geo 3.5 4.2 0 0 0 0 0 0
+D geometry10_outside=nild4_inside=nild5.geo 4.2 4.1 0 0 0 0 0 0
+D geometry11_outside=nild5_inside=nild5b.geo 4.1 4.1 0 0 0 0 0 0
+D geometry12_outside=nild5b_inside=nild6.geo 4.1 4 0 0 0 0 0 0
+D geometry13_outside=nild6_inside=nild6b.geo 4 4 0 0 0 0 0 0
+D geometry14_outside=nild6b_inside=topnit.geo 4 7.5 0 0 0 0 0 0
+D geometry15_outside=topnit_inside=(void).geo 7.5 2.94 0 0 0 0 0 0
+D geometry16_outside=(void)_inside=fox.geo 2.94 4.632 0 0 0 0 0 0
+D geometry17_outside=(void)_inside=psg.geo 2.94 3.9 0 0 0 0 0 0
+D geometry18_outside=(void)_inside=lint.geo 2.94 7.3 0 0 0 0 0 0
+D geometry19_outside=(void)_inside=nild2.geo 2.94 4.05 0 0 0 0 0 0
+D geometry20_outside=(void)_inside=nild3.geo 2.94 4.5 0 0 0 0 0 0
+D geometry21_outside=(void)_inside=nild4.geo 2.94 4.2 0 0 0 0 0 0
+D geometry22_outside=(void)_inside=nild5.geo 2.94 4.1 0 0 0 0 0 0
+D geometry23_outside=(void)_inside=nild5b.geo 2.94 4.1 0 0 0 0 0 0
+D geometry24_outside=(void)_inside=nild6.geo 2.94 4 0 0 0 0 0 0
+D geometry25_outside=(void)_inside=nild6b.geo 2.94 4 0 0 0 0 0 0
+C geometry26_outside=(void)_net=subs.geo  2.94  0 0 0 +
+C geometry27_outside=fox_net=subs.geo  4.632  0 0 0
+C geometry28_outside=nild2_net=A.geo  4.05  0 0 0 +
+C geometry29_outside=nild3_net=A.geo  4.5  0 0 0 +
+C geometry30_outside=nild3c_net=A.geo  3.5  0 0 0
+C geometry31_outside=nild3_net=B.geo  4.5  0 0 0 +
+C geometry32_outside=nild4_net=B.geo  4.2  0 0 0 +
+C geometry33_outside=nild4c_net=B.geo  3.5  0 0 0
+C enclosure.geo 2.94 0 0 0

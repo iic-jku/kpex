@@ -42,6 +42,7 @@ from typing import Any, Dict, List, Set, Tuple
 import klayout.db as kdb
 
 from ..log import warning
+from ..plugin_api.v1.electrostatic_domain import grid_um
 from ..pex25d.electrical import conductor_body, ground_body
 from ..pex25d.protobuf import pex25d_dielectric_pb2
 from ..pex25d.resolver import conformal_wrap_problem
@@ -57,23 +58,6 @@ def scene_solids(scene: Any, *, field_margin_um: float) -> SceneSolids:
         return builder.build()
     except GroundGeometryError as exc:
         raise ExportError(f"Native export geometry cannot be represented: {exc}") from exc
-
-
-def grid_um(units: Any) -> Fraction:
-    """The length of one grid unit in µm."""
-    if units.grid_numerator <= 0 or units.grid_denominator <= 0:
-        raise ExportError(f"The scene's grid {units.grid_numerator}/{units.grid_denominator} "
-                          f"is not positive")
-    length_unit_um = {
-        units.LENGTH_UNIT_UM: Fraction(1),
-        units.LENGTH_UNIT_NM: Fraction(1, 1000),
-        units.LENGTH_UNIT_M: Fraction(1_000_000),
-    }
-    if units.length not in length_unit_um:
-        names = type(units).LengthUnit
-        name = names.Name(units.length) if units.length in names.values() else units.length
-        raise ExportError(f"The scene's length unit {name} is none of um, nm and m")
-    return Fraction(units.grid_numerator, units.grid_denominator) * length_unit_um[units.length]
 
 
 def margin_grid_units(field_margin_um: float, grid_length_um: Fraction) -> int:

@@ -34,6 +34,15 @@
             "domain-16",
             "reference"
           ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
         }
       ]
     },
@@ -69,6 +78,15 @@
             "domain-small",
             "domain-medium",
             "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
             "reference"
           ]
         }
@@ -108,6 +126,15 @@
             "domain-16",
             "reference"
           ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
         }
       ]
     },
@@ -143,6 +170,15 @@
             "domain-small",
             "domain-medium",
             "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
             "reference"
           ]
         }
@@ -182,6 +218,15 @@
             "domain-16",
             "reference"
           ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
         }
       ]
     },
@@ -217,6 +262,15 @@
             "domain-small",
             "domain-medium",
             "domain-16",
+            "reference"
+          ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
             "reference"
           ]
         }
@@ -256,6 +310,15 @@
             "domain-16",
             "reference"
           ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
         }
       ]
     },
@@ -293,25 +356,30 @@
             "domain-16",
             "reference"
           ]
+        },
+        {
+          "axis": "EXTERIOR_PADDING",
+          "collection_ids": [
+            "exterior-4",
+            "exterior-8",
+            "exterior-12",
+            "reference"
+          ]
         }
       ]
     }
   ],
   "fit": {
     "method": "SUBSTRATE",
-    "residual_budget_f": 1e-17,
-    "validation_gaps_um": [],
-    "validation_offsets_um": []
+    "residual_budget_f": 1e-17
   },
   "memory_limit_bytes": "5368709120",
   "patterns": {
     "domain_margin_um": "24",
-    "fixed_inputs": [],
     "fringe_scale_mode": "HALO_NORMALIZED",
     "grid_um": "0.0001",
     "patterns": [
       {
-        "fixed_input_ids": [],
         "id": "plate_2x4",
         "length_um": "4",
         "role": "TRAINING",
@@ -324,7 +392,6 @@
         "width_um": "2"
       },
       {
-        "fixed_input_ids": [],
         "id": "plate_2x10",
         "length_um": "10",
         "role": "TRAINING",
@@ -337,7 +404,6 @@
         "width_um": "2"
       },
       {
-        "fixed_input_ids": [],
         "id": "plate_4x4",
         "length_um": "4",
         "role": "TRAINING",
@@ -350,7 +416,6 @@
         "width_um": "4"
       },
       {
-        "fixed_input_ids": [],
         "id": "plate_4x10",
         "length_um": "10",
         "role": "TRAINING",
@@ -363,7 +428,6 @@
         "width_um": "4"
       },
       {
-        "fixed_input_ids": [],
         "id": "plate_6x8",
         "length_um": "8",
         "role": "TRAINING",
@@ -376,7 +440,6 @@
         "width_um": "6"
       },
       {
-        "fixed_input_ids": [],
         "id": "plate_6x12",
         "length_um": "12",
         "role": "TRAINING",
@@ -389,7 +452,6 @@
         "width_um": "6"
       },
       {
-        "fixed_input_ids": [],
         "id": "plate_3x9",
         "length_um": "9",
         "role": "VALIDATION",
@@ -402,7 +464,6 @@
         "width_um": "3"
       },
       {
-        "fixed_input_ids": [],
         "id": "plate_5x6",
         "length_um": "6",
         "role": "VALIDATION",
@@ -447,15 +508,22 @@
               "below_clearance_um": 0.5,
               "conductor_id": "A",
               "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
             }
           ],
           "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
           "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 2.0,
           "mesh_size_edge_um": 0.3,
           "mesh_size_max_um": 3.0,
-          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "outer_boundary": "GROUND",
           "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
@@ -475,15 +543,22 @@
               "below_clearance_um": 0.5,
               "conductor_id": "A",
               "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
             }
           ],
           "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
           "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 1.5,
           "mesh_size_edge_um": 0.3,
           "mesh_size_max_um": 3.0,
-          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "outer_boundary": "GROUND",
           "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
@@ -503,15 +578,22 @@
               "below_clearance_um": 0.5,
               "conductor_id": "A",
               "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
             }
           ],
           "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
           "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 1.0,
           "mesh_size_edge_um": 0.3,
           "mesh_size_max_um": 3.0,
-          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "outer_boundary": "GROUND",
           "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
@@ -531,15 +613,22 @@
               "below_clearance_um": 0.5,
               "conductor_id": "A",
               "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
             }
           ],
           "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
           "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-06,
           "mesh_scale": 1.0,
           "mesh_size_edge_um": 0.3,
           "mesh_size_max_um": 3.0,
-          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "outer_boundary": "GROUND",
           "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
@@ -559,15 +648,22 @@
               "below_clearance_um": 0.5,
               "conductor_id": "A",
               "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
             }
           ],
           "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
           "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-08,
           "mesh_scale": 1.0,
           "mesh_size_edge_um": 0.3,
           "mesh_size_max_um": 3.0,
-          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "outer_boundary": "GROUND",
           "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
@@ -587,15 +683,22 @@
               "below_clearance_um": 0.5,
               "conductor_id": "A",
               "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
             }
           ],
           "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
           "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 1.0,
           "mesh_size_edge_um": 0.3,
           "mesh_size_max_um": 3.0,
-          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "outer_boundary": "GROUND",
           "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
@@ -615,15 +718,22 @@
               "below_clearance_um": 0.5,
               "conductor_id": "A",
               "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
             }
           ],
           "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
           "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 1.0,
           "mesh_size_edge_um": 0.3,
           "mesh_size_max_um": 3.0,
-          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "outer_boundary": "GROUND",
           "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,
@@ -643,15 +753,127 @@
               "below_clearance_um": 0.5,
               "conductor_id": "A",
               "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
             }
           ],
           "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 16.0,
           "linear_solver_max_iterations": 200,
           "linear_solver_tolerance": 1e-10,
           "mesh_scale": 1.0,
           "mesh_size_edge_um": 0.3,
           "mesh_size_max_um": 3.0,
-          "outer_boundary": "ZERO_NORMAL_FLUX",
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "exterior-4",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 4.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "exterior-8",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 8.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
+          "polynomial_order": 3
+        },
+        "solver_timeout_seconds": 900.0,
+        "threads_per_job": 1
+      }
+    },
+    {
+      "domain_margin_um": "24",
+      "id": "exterior-12",
+      "options": {
+        "jobs": 1,
+        "solver_controls": {
+          "@type": "type.googleapis.com/kpex.palace.CalibrationControls",
+          "enclosing_surfaces": [
+            {
+              "above_clearance_um": 0.5,
+              "below_clearance_um": 0.5,
+              "conductor_id": "A",
+              "lateral_clearance_um": 0.5
+            },
+            {
+              "above_clearance_um": 0.2,
+              "below_clearance_um": 0.2,
+              "conductor_id": "subs",
+              "lateral_clearance_um": 0.2
+            }
+          ],
+          "error_estimator_tolerance": 0.01,
+          "exterior_padding_um": 12.0,
+          "linear_solver_max_iterations": 200,
+          "linear_solver_tolerance": 1e-10,
+          "mesh_scale": 1.0,
+          "mesh_size_edge_um": 0.3,
+          "mesh_size_max_um": 3.0,
+          "outer_boundary": "GROUND",
           "polynomial_order": 3
         },
         "solver_timeout_seconds": 900.0,

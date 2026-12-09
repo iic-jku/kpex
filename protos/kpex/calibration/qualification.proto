@@ -69,7 +69,10 @@ enum CalibrationRefinementAxis {
     LINEAR_SOLVER_TOLERANCE = 10; // Backend-defined linear-system stopping tolerance.
     INITIAL_MESH_MAX_AREA = 20; // Decreasing initial maximum triangle area in um^2.
     INITIAL_MESH_SIZE = 25; // Decreasing initial mesh edge length in um; other size ratios stay fixed.
-    DOMAIN_MARGIN = 30; // Increasing preparation margin in grid units.
+    // Increasing physical stack extent in preparation grid units. Without separate
+    // exterior padding, the numerical boundary also moves.
+    DOMAIN_MARGIN = 30;
+    EXTERIOR_PADDING = 35; // Increasing numerical exterior padding in um; physical scene stays fixed.
     ADAPTIVE_MESH_REFINEMENT = 40; // Backend-defined adaptive discretization control.
 }
 

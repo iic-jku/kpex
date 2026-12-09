@@ -36,27 +36,41 @@ from kpex.calibration.solve import solve_calibration
 from kpex.plugin_api.v1.calibration import SolveOptions
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
-from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationReport
+from kpex_protobuf.kpex.calibration.qualification_pb2 import (
+    CalibrationQualificationReport, CalibrationRefinementAxis as Axis,
+)
 
 
 def fem_refinement_study(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict[str, Any],
-                         solver_name: str, defaults: SolveOptions) -> CalibrationQualificationReport:
+                         solver_name: str, defaults: SolveOptions, *,
+                         size_axis: int = Axis.DOMAIN_MARGIN) -> CalibrationQualificationReport:
     from kpex.calibration.qualification import qualify_study
-    from kpex_protobuf.kpex.calibration.qualification_pb2 import (
-        CalibrationQualificationStudy, CalibrationRefinementAxis as Axis)
-    # Seven tiny serial solves share the final reference across three axes.
+    from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
+    # Tiny serial solves share the final reference across the required axes.
     # This proves the real qualification path, not physical accuracy of a coarse mesh.
     # Invalid settings and artifact permutations remain cheap unit tests.
     study = CalibrationQualificationStudy(schema_version=1)
     study.tolerance.absolute_floor_f = 1e-17
     study.tolerance.relative_tolerance = 0.03
     pattern_data['patterns'] = pattern_data['patterns'][:1]
+    match size_axis:
+        case Axis.DOMAIN_MARGIN:
+            size_runs = [('size-small', '1', defaults), ('size-medium', '1.5', defaults)]
+        case Axis.EXTERIOR_PADDING:
+            defaults = replace(defaults, exterior_padding_um=2)
+            # Padding runs keep the physical stack fixed. Separate domain runs
+            # vary its extent while keeping the numerical padding fixed.
+            size_runs = [('size-small', '2', replace(defaults, exterior_padding_um=.5)),
+                         ('size-medium', '2', replace(defaults, exterior_padding_um=1)),
+                         ('domain-small', '1', defaults), ('domain-medium', '1.5', defaults)]
+        case _:
+            raise NotImplementedError(f'Native FEM study size axis {size_axis}')
     runs = [('reference', '2', defaults),
             ('linear-coarse', '2', replace(defaults, linear_solver_tolerance=1e-4)),
             ('linear-medium', '2', replace(defaults, linear_solver_tolerance=1e-6)),
             ('mesh-coarse', '2', replace(defaults, mesh_scale=1.5)),
             ('mesh-medium', '2', replace(defaults, mesh_scale=1.0)),
-            ('domain-small', '1', defaults), ('domain-medium', '1.5', defaults)]
+            *size_runs]
     preparations = {}
     for name, margin, options in runs:
         if margin not in preparations:
@@ -73,7 +87,10 @@ def fem_refinement_study(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict
     case = study.cases.add(case_id='plates', reference_collection_id='reference')
     for axis, prefix in ((Axis.LINEAR_SOLVER_TOLERANCE, 'linear'), (Axis.INITIAL_MESH_SIZE, 'mesh')):
         case.refinements.add(axis=axis, collection_ids=[f'{prefix}-coarse', f'{prefix}-medium', 'reference'])
-    case.refinements.add(axis=Axis.DOMAIN_MARGIN, collection_ids=['domain-small', 'domain-medium', 'reference'])
+    case.refinements.add(axis=size_axis, collection_ids=['size-small', 'size-medium', 'reference'])
+    if size_axis == Axis.EXTERIOR_PADDING:
+        case.refinements.add(axis=Axis.DOMAIN_MARGIN,
+                             collection_ids=['domain-small', 'domain-medium', 'reference'])
     result = qualify_study(write_message(tmp_path / 'study.pb.json', study), tmp_path / 'qualified')
     report = read_message(result.report_path, CalibrationQualificationReport())
     return report
