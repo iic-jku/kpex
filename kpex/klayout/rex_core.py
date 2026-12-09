@@ -27,6 +27,8 @@ from typing import Dict, Tuple
 import klayout.db as kdb
 import klayout.pex as klp
 
+from kpex.klayout.via_geometry import partition_via_cuts
+
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech as pb_RExtractorTech
 
 
@@ -65,11 +67,12 @@ def prepare_via_regions(tech: pb_RExtractorTech,
 
     KLayout's RNetExtractor places each via connection at its bounding-box centre.
     For a ring this lies in the hole, outside both conductors (#717). Partition
-    merged cuts into convex pieces so every connection lies on the via. Their
-    disjoint areas preserve total conductance, since via resistance is in ohm·µm².
-    On affected layers, disable via aggregation: it could recreate a shape whose
-    centre is outside the conductor. Ordinary via arrays retain their requested
-    merge distance. Conductor geometry and caller-owned inputs stay unchanged.
+    merged cuts using the same partition as exclusion classification. Manhattan
+    cuts keep their centres on the via and preserve total area and conductance.
+    Diagonal cuts still need metal enclosure against integer-centre rounding.
+    Disable aggregation on partitioned layers to retain these connection points;
+    a large merge distance can bridge holes even in ordinary via arrays. Ordinary
+    arrays retain their requested merge distance. Caller-owned inputs stay unchanged.
     """
     result_tech = pb_RExtractorTech()
     result_tech.CopyFrom(tech)
@@ -77,9 +80,8 @@ def prepare_via_regions(tech: pb_RExtractorTech,
     for via in result_tech.vias:
         region = regions.get(via.layer.id)
         if region is not None:
-            merged = region.merged()
-            pieces = merged.decompose_convex_to_region()
-            if pieces.count() != merged.count():
+            pieces = partition_via_cuts(region)
+            if not region.merged_semantics or pieces.count() != region.merged().count():
                 # Re-merging the pieces would recreate the original ring.
                 pieces.merged_semantics = False
                 result_regions[via.layer.id] = pieces
