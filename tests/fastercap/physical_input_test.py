@@ -348,3 +348,25 @@ def test_direct_solver_preserves_expected_capacitance_order_under_physical_width
         assert matrix[wire][ground] == pytest.approx(matrix[ground][wire], rel=.02, abs=0)
         capacitances.append(-(matrix[wire][ground]+matrix[ground][wire])/2)
     assert 0 < capacitances[0] < capacitances[1] < capacitances[2]
+
+
+@pytest.mark.parametrize('kind', [BlockKind.MARKER, BlockKind.CUT])
+def test_pex25d_marker_in_ring_via_hole_keeps_via_unexcluded(kind: BlockKind):
+    ring = kdb.Region(kdb.Box(0, 0, 1000, 1000)) - kdb.Region(kdb.Box(100, 100, 900, 900))
+    original = Exclusions([ExcludedBlock('hole', kdb.Region(kdb.Box(40, 40, 60, 60)), kind=kind)])
+    file, builder = accounting_layout_file({'met1': ring.bbox(), 'met2': ring.bbox()})
+    # Four boxes describe one merged via ring, on the ten-times-finer physical grid.
+    for box in (kdb.Box(0, 0, 1000, 100), kdb.Box(0, 900, 1000, 1000),
+                kdb.Box(0, 100, 100, 900), kdb.Box(900, 100, 1000, 900)):
+        shape = file.shapes.add(conductor='wire', layer='via1')
+        shape.kind = shape.SHAPE_KIND_BOX
+        shape.box.lower_left.x, shape.box.lower_left.y = box.left, box.bottom
+        shape.box.upper_right.x, shape.box.upper_right.y = box.right, box.top
+    attach_layout_accounting(file, builder, original)
+    scene = resolve(file)
+    vias = [part for part in scene.conductors[0].regions if part.layer == 'via1']
+    combined = kdb.Region()
+    for part in vias:
+        assert not part.accounting_regions
+        combined += region_of(part)
+    assert (combined ^ ring).is_empty()

@@ -1364,6 +1364,20 @@ def r_ptap_pair_m1_m2(name: str, labels: Tuple[Optional[str], Optional[str]]) ->
     return p
 
 
+def r_ptap_ring_via_stack() -> Pattern:
+    """An unlabelled three-metal sealring joined to VSS only through the substrate."""
+    p = pattern('r_ptap_ring_via_stack')
+    tap_m1_m2(p, 0, ptap=True, label='VSS')
+    outer = kdb.Box(-10000, -10000, 20000, 20000)
+    ring = kdb.Region(outer) - kdb.Region(outer.enlarged(-1000))
+    for layer in (ACTIV, PSD, METAL1, METAL2, METAL3):
+        p.top.shapes(p.layout.layer(*layer)).insert(ring)
+    cuts = kdb.Region(outer.enlarged(-200)) - kdb.Region(outer.enlarged(-800))
+    for layer in (CONT, VIA1, VIA2):
+        p.top.shapes(p.layout.layer(*layer)).insert(cuts)
+    return p
+
+
 def r_ntap_pair_nwell_m1_m2() -> Pattern:
     """
     Two n-taps 10 µm apart in one NWell, with Metal1 and Metal2 wires over them (see tap_m1_m2),
@@ -1630,6 +1644,7 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'single_plate_6um_x_8um_m1_over_isolated_pwell': single_plate_6um_x_8um_m1_over_isolated_pwell,
     'wires_no_pin': wires_no_pin,
     'r_wire_over_nbulay_m1': r_wire_over_nbulay_m1,
+    'r_ptap_ring_via_stack': r_ptap_ring_via_stack,
     'r_ptap_pair_m1_m2': lambda: r_ptap_pair_m1_m2('r_ptap_pair_m1_m2', (None, None)),
     'r_ptap_pair_m1_m2_pins_A_B': lambda: r_ptap_pair_m1_m2('r_ptap_pair_m1_m2_pins_A_B', ('A', 'B')),
     'r_ntap_pair_nwell_m1_m2': r_ntap_pair_nwell_m1_m2,

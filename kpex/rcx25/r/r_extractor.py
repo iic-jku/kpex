@@ -39,7 +39,8 @@ from kpex.types import DeviceID, GDSPair, Label, LayerName, NetName, TerminalID
 
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, PortLabelKey
-from kpex.klayout.rex_core import klayout_r_extractor_tech
+from kpex.klayout.rex_core import klayout_r_extractor_tech, prepare_via_regions
+from kpex.klayout.via_geometry import partition_via_cuts
 from kpex.rcx25.exclusion import (
     BlockKind,
     BlockLabel,
@@ -706,9 +707,9 @@ class RExtractor:
         Or the shapes go to layers without resistance (ideal_layer_id), so that the extraction still tells what they
         connect, with their pins and device terminals, and a polygon port on them joins each cut to them.
 
-        NOTE: a via is within a block by its center, which is the location of its nodes, on both of its conductors,
-              otherwise it keeps its resistance and the metal it lands on, as a via port needs its center on the metal,
-              and the resistance of a part of it would be made up
+        NOTE: classify each piece of a nonconvex via by the same centre used for its resistance nodes.
+              A piece outside a block keeps its full resistance and landing metal, even if it crosses the block.
+              Partition before classification so a marker in a ring's empty hole cannot remove the ring.
 
         :param tech: the conductors and vias, with their ideal copies
         :param regions: the shapes of the net by layer ID
@@ -744,6 +745,7 @@ class RExtractor:
             # NOTE: most nets are far from the blocks
             if shapes is None or not shapes.bbox().touches(exclusions.bbox):
                 continue
+            shapes = partition_via_cuts(shapes)
             bottom_layer_name = layer_names[via.bottom_conductor.id]
             top_layer_name = layer_names[via.top_conductor.id]
             # NOTE: within a block on both of its conductors
@@ -756,7 +758,10 @@ class RExtractor:
                 regions[ideal_layer_id(via.layer.id)] = within_tie
             if not within_ports.is_empty():
                 split.vias_within.append((bottom_layer_name, top_layer_name, within_ports))
-            rest = shapes - within_tie - within_ports
+            rest = shapes.not_in(within_tie)
+            rest.merged_semantics = shapes.merged_semantics
+            rest = rest.not_in(within_ports)
+            rest.merged_semantics = shapes.merged_semantics
             regions[via.layer.id] = rest
             across = rest.interacting(exclusions.mask_near(box, bottom_layer_name) +
                                       exclusions.mask_near(box, top_layer_name))
@@ -1100,8 +1105,6 @@ class RExtractor:
     def extract(self, rex_request: pex_request_pb2.RExtractionRequest) -> pex_result_pb2.RExtractionResult:
         rex_result = pex_result_pb2.RExtractionResult()
 
-        rex_tech_kly = klayout_r_extractor_tech(rex_request.tech)
-
         # dicts keyed by id / klayout_index
         layer_names: Dict[int, LayerName] = {}
 
@@ -1178,8 +1181,10 @@ class RExtractor:
 
             rex = klp.RNetExtractor(self.pex_context.dbu)
             try:
+                net_tech, net_regions = prepare_via_regions(rex_request.tech, regions)
+                rex_tech_kly = klayout_r_extractor_tech(net_tech)
                 resistor_network = rex.extract(rex_tech_kly,
-                                               regions,
+                                               net_regions,
                                                vertex_ports,
                                                polygon_ports)
             except RuntimeError as exc:

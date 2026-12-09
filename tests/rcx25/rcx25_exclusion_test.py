@@ -1875,3 +1875,26 @@ def test_lvsdb_bypasses_lvs_also_with_gds(tmp_path):
                                                         '--lvsdb', lvsdb_fixture_path(pdk.name, gds_path)))
     assert code == 0, output
     lvs_mock.assert_not_called()
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('mode', [PEXMode.R, PEXMode.RC])
+@pytest.mark.parametrize('marker_mode', [ExclusionMarkerMode.TIE, ExclusionMarkerMode.PORTS])
+def test_marker_in_ring_via_hole_keeps_resistor_network_and_capacitances(
+        tmp_path: Path, mode: PEXMode, marker_mode: ExclusionMarkerMode):
+    extraction = Extraction('r_ptap_ring_via_stack', mode)
+    baseline = extraction.run(ExclusionMarkerMode.IGNORE, '--out-dir', str(tmp_path / 'baseline'))
+    expected = resistances(baseline), capacitances(baseline)
+    source = extraction.pex.pdk.gds_path(*extraction.path_components)
+    layout = kdb.Layout()
+    layout.read(source)
+    layout.top_cell().shapes(layout.layer(148, 0)).insert(kdb.Box(3000, 3000, 7000, 7000))
+    marked_layout = tmp_path / 'marker_in_hole.gds'
+    layout.write(str(marked_layout))
+    # Keep the committed connectivity database: a NORCX marker changes only
+    # extraction policy, so this end-to-end CLI case needs no fresh LVS run.
+    marked = extraction.run(marker_mode, '--gds', str(marked_layout), '--out-dir', str(tmp_path / 'marked'))
+    assert any('Metal3' in node for pair in expected[0] for node in pair)
+    assert (resistances(marked), capacitances(marked)) == expected
+    assert marked.rcx25_netlist_problems == []

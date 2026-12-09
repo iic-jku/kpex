@@ -1091,3 +1091,36 @@ def test_edge_parts_of_overlapping_pieces_add_up_to_the_edge():
     assert sum(interval[1] - interval[0] for interval, _ in parts) == pytest.approx(1.0)
     assert [name for _, name in parts] == ['N#piece0', 'N']
 
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_marker_in_ring_via_hole_has_no_capacitance_ownership():
+    ring = kdb.Region(kdb.Box(0, 0, 100, 100)) - kdb.Region(kdb.Box(10, 10, 90, 90))
+    exclusion = Exclusions.from_region(kdb.Region(kdb.Box(40, 40, 60, 60)))
+    parts = exclusion.conductor_parts_of_vias(ring, 'N', 'Metal1', 'Metal2')
+    assert [name for _, name in parts] == ['N']
+    assert (parts[0][0] ^ ring).is_empty()
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_two_markers_classify_ring_via_pieces_without_moving_their_centres():
+    # Successive blocks must use the original piece centres, not re-merge the
+    # remaining bands into a U whose new decomposition changes their ownership.
+    ring = kdb.Region(kdb.Box(0, 0, 100, 100)) - kdb.Region(kdb.Box(10, 10, 90, 90))
+    bottom = kdb.Region(kdb.Box(-1, -1, 101, 11))
+    top = kdb.Region(kdb.Box(-1, 89, 101, 101))
+    exclusion = Exclusions([ExcludedBlock('bottom', bottom), ExcludedBlock('top', top)])
+    parts = {name: region for region, name in
+             exclusion.conductor_parts_of_vias(ring, 'N', 'Metal1', 'Metal2')}
+    assert set(parts) == {'N#x0', 'N#x1', 'N'}
+    assert (parts['N#x0'] ^ kdb.Region(kdb.Box(0, 0, 100, 10))).is_empty()
+    assert (parts['N#x1'] ^ kdb.Region(kdb.Box(0, 90, 90, 100))).is_empty()
+    assert sum(part.area() for part in parts.values()) == ring.area()
+    reversed_exclusion = Exclusions([ExcludedBlock('top', top), ExcludedBlock('bottom', bottom)])
+    reversed_parts = {name: region for region, name in
+                      reversed_exclusion.conductor_parts_of_vias(ring, 'N', 'Metal1', 'Metal2')}
+    assert (parts['N#x0'] ^ reversed_parts['N#x1']).is_empty()
+    assert (parts['N#x1'] ^ reversed_parts['N#x0']).is_empty()
+    assert (parts['N'] ^ reversed_parts['N']).is_empty()
