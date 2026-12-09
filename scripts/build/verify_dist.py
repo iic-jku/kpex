@@ -23,7 +23,7 @@
 # --------------------------------------------------------------------------------
 #
 """
-Verify that the built wheel(s) and sdist(s) contain the symlinked files as regular files.
+Verify generated wheel data and packaged symlink targets as regular files.
 
 poetry-core alone would silently drop them (see kpex_build_backend.py and
 https://github.com/iic-jku/klayout-pex/issues/210), this guards against a
@@ -32,16 +32,19 @@ regression, e.g. `poetry build` bypassing our build backend.
 Checks all symlinks within the `packages` of pyproject.toml, including those checked out
 as plain text files (Windows), see kpex_symlinks.py. Only uses the standard library (python >= 3.11).
 
+At least one wheel is required; any accompanying sdists are checked too.
+
 Usage:
     python scripts/build/verify_dist.py [DIST_DIR]   (default: dist)
 """
 from __future__ import annotations
 
 import os
+import stat
 import sys
 import tarfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import List
 
 from kpex_symlinks import Link, PackageDirs, find_symlinks, poetry_package_dirs, wheel_path_of
@@ -49,19 +52,38 @@ from kpex_symlinks import Link, PackageDirs, find_symlinks, poetry_package_dirs,
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def is_regular_zip_member(member: zipfile.ZipInfo) -> bool:
+    # ZIP writers may encode directories through names, DOS flags or Unix mode.
+    # Windows writers need not set Unix file-type bits for ordinary files.
+    if member.is_dir() or member.external_attr & stat.FILE_ATTRIBUTE_DIRECTORY:
+        return False
+    file_type = stat.S_IFMT(member.external_attr >> 16)
+    return file_type in (0, stat.S_IFREG)
+
+
 def verify_wheel(wheel_path: Path, links: List[Link], package_dirs: PackageDirs) -> List[str]:
     errors = []
     with zipfile.ZipFile(wheel_path) as wheel:
+        generated_names = []
+        for member in wheel.infolist():
+            path = PurePosixPath(member.filename)
+            if 'kpex_protobuf' in path.parts[:-1] and is_regular_zip_member(member):
+                generated_names.append(path.name)
+        for suffix in ('.pb.json', '_pb2.py'):
+            if not any(name.endswith(suffix) for name in generated_names):
+                errors.append(f"{wheel_path.name}: missing regular generated {suffix} files in kpex_protobuf")
         for link, target in links:
             name = wheel_path_of(link, package_dirs)
             if name is None:
                 continue  # not part of the wheel
             try:
-                data = wheel.read(name)
+                member = wheel.getinfo(name)
             except KeyError:
                 errors.append(f"{wheel_path.name}: missing {name}")
                 continue
-            if data != (PROJECT_ROOT / target).read_bytes():
+            if not is_regular_zip_member(member):
+                errors.append(f"{wheel_path.name}: not a regular file: {name}")
+            elif wheel.read(member) != (PROJECT_ROOT / target).read_bytes():
                 errors.append(f"{wheel_path.name}: content differs from the symlink target: {name}")
     return errors
 
@@ -88,8 +110,8 @@ def main(argv: List[str]) -> int:
     dist_dir = Path(argv[1]) if len(argv) > 1 else Path('dist')
     wheels = sorted(dist_dir.glob('*.whl'))
     sdists = sorted(dist_dir.glob('*.tar.gz'))
-    if not wheels and not sdists:
-        print(f"ERROR: no wheel or sdist found in {dist_dir}")
+    if not wheels:
+        print(f"ERROR: no wheel found in {dist_dir}")
         return 1
 
     package_dirs = poetry_package_dirs(PROJECT_ROOT)
@@ -103,7 +125,8 @@ def main(argv: List[str]) -> int:
     prefix = '::error::' if os.environ.get('GITHUB_ACTIONS') else 'ERROR: '
     for e in errors:
         print(f"{prefix}{e}")
-    print(f"Checked {len(links)} symlinks in {', '.join(f'{d}/' for d in package_dirs)} against "
+    print(f"Checked generated protobuf files and {len(links)} symlinks in "
+          f"{', '.join(f'{d}/' for d in package_dirs)} against "
           f"{len(wheels)} wheel(s) and {len(sdists)} sdist(s): {len(errors)} error(s)")
     return 1 if errors else 0
 

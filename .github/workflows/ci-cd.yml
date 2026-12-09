@@ -81,26 +81,8 @@ jobs:
       run: poetry build --output dist
       shell: bash    # NOTE: required for windows poetry calls
 
-    - name: "[🐍] Verify generated protobuf modules and technology data in wheel"
-      run: |
-        python - <<'PYTHON'
-        from pathlib import Path
-        from zipfile import ZipFile
-
-        wheels = list(Path('dist').glob('*.whl'))
-        assert wheels, 'No wheel was built'
-        for path in wheels:
-            with ZipFile(path) as wheel:
-                names = [name for name in wheel.namelist() if name.startswith('kpex_protobuf/')]
-                for suffix in ('.pb.json', '_pb2.py'):
-                    matches = [name for name in names if name.endswith(suffix)]
-                    assert matches, f'{path.name}: missing generated {suffix} files'
-                    print('\n'.join(matches))
-        PYTHON
-      shell: bash
-
     # NOTE: see scripts/build/kpex_build_backend.py and issue #210
-    - name: "[🐍] Verify wheel and sdist contain the symlinked PDK files as regular files"
+    - name: "[🐍] Verify generated protobuf files and packaged PDK files"
       run: python scripts/build/verify_dist.py dist
       shell: bash
 
