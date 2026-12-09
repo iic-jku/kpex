@@ -53,6 +53,8 @@ from typing import *
 
 import klayout.db as kdb
 
+from kpex.klayout.via_geometry import partition_via_cuts
+
 from ..common.capacitance_matrix import CapacitanceMatrix
 from ..types import GDSPair, LayerName, NetName
 
@@ -454,17 +456,19 @@ class ExcludedBlock:
 
 def polygons_by_center_inside(shapes: kdb.Region, mask: kdb.Region) -> kdb.Region:
     """
-    :return: the merged polygons of the shapes with the center of their bounding boxes strictly inside the mask
+    :return: via pieces whose bounding-box centres are strictly inside the mask, as for resistance extraction
     """
     polygons_by_center_box: Dict[kdb.Box, List[kdb.Polygon]] = defaultdict(list)
     center_boxes = kdb.Region()
     center_boxes.merged_semantics = False  # NOTE: each box on its own
-    for polygon in shapes.merged().each():
+    pieces = partition_via_cuts(shapes)
+    for polygon in pieces.each():
         center = polygon.bbox().center()
         box = kdb.Box(center, center).enlarged(1, 1)
         polygons_by_center_box[box].append(polygon.downcast())
         center_boxes.insert(box)
     within = kdb.Region()
+    within.merged_semantics = pieces.merged_semantics
     for box in center_boxes.inside(mask).each():
         for polygon in polygons_by_center_box[box.bbox()]:
             within.insert(polygon)
@@ -864,18 +868,20 @@ class Exclusions:
             part = polygons_by_center_inside(rest, mask)
             return part, part, None
 
-        return self.parts_within_blocks(shapes, net_name, part_within)
+        return self.parts_within_blocks(partition_via_cuts(shapes), net_name, part_within, whole_polygons=True)
 
     def parts_within_blocks(self,
                             shapes: kdb.Region,
                             net_name: NetName,
                             part_within: Callable[[kdb.Region, int],
-                                                  Optional[Tuple[kdb.Region, kdb.Region, Optional[LayerName]]]]) \
+                                                  Optional[Tuple[kdb.Region, kdb.Region, Optional[LayerName]]]],
+                            whole_polygons: bool = False) \
             -> List[Tuple[kdb.Region, str]]:
         """
         :param shapes: of the net
         :param part_within: what of some shapes is within the block of the index, what to take out of the shapes
                             for what isn't, and the layer that the block needs a part to have its name
+        :param whole_polygons: remove whole via pieces without re-merging their remaining neighbours
         :return: the parts of the shapes, each within other blocks, with the names of their conductors
 
         NOTE: the rest goes without the mask rather than the part, as any-angle edges round differently, which leaves
@@ -890,7 +896,11 @@ class Exclusions:
                     split_parts.append((region, block_indexes, part_layer_name))
                     continue
                 split_parts.append((within[0], block_indexes | {index}, part_layer_name or within[2]))
-                rest = region - within[1]
+                if whole_polygons:
+                    rest = region.not_in(within[1])
+                    rest.merged_semantics = region.merged_semantics
+                else:
+                    rest = region - within[1]
                 if not rest.is_empty():
                     split_parts.append((rest, block_indexes, part_layer_name))
             parts = split_parts

@@ -22,7 +22,12 @@
 # --------------------------------------------------------------------------------
 #
 
+from typing import Dict, Tuple
+
+import klayout.db as kdb
 import klayout.pex as klp
+
+from kpex.klayout.via_geometry import partition_via_cuts
 
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech as pb_RExtractorTech
 
@@ -54,3 +59,31 @@ def klayout_r_extractor_tech(pb_tech: pb_RExtractorTech) -> klp.RExtractorTech:
         kly_tech.add_via(kly_v)
 
     return kly_tech
+
+
+def prepare_via_regions(tech: pb_RExtractorTech,
+                        regions: Dict[int, kdb.Region]) -> Tuple[pb_RExtractorTech, Dict[int, kdb.Region]]:
+    """Keep via connection points on the cut geometry, including rings and bent cuts.
+
+    KLayout's RNetExtractor places each via connection at its bounding-box centre.
+    For a ring this lies in the hole, outside both conductors (#717). Partition
+    merged cuts using the same partition as exclusion classification. Manhattan
+    cuts keep their centres on the via and preserve total area and conductance.
+    Diagonal cuts still need metal enclosure against integer-centre rounding.
+    Disable aggregation on partitioned layers to retain these connection points;
+    a large merge distance can bridge holes even in ordinary via arrays. Ordinary
+    arrays retain their requested merge distance. Caller-owned inputs stay unchanged.
+    """
+    result_tech = pb_RExtractorTech()
+    result_tech.CopyFrom(tech)
+    result_regions = dict(regions)
+    for via in result_tech.vias:
+        region = regions.get(via.layer.id)
+        if region is not None:
+            pieces = partition_via_cuts(region)
+            if not region.merged_semantics or pieces.count() != region.merged().count():
+                # Re-merging the pieces would recreate the original ring.
+                pieces.merged_semantics = False
+                result_regions[via.layer.id] = pieces
+                via.merge_distance = 0.0
+    return result_tech, result_regions
