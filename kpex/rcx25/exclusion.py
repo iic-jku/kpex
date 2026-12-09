@@ -53,7 +53,7 @@ from typing import *
 
 import klayout.db as kdb
 
-from kpex.klayout.via_geometry import half_grid_transform, partition_via_cuts, via_needs_half_grid
+from kpex.klayout.via_geometry import partition_via_cuts, via_contact, via_grid_scale, via_grid_transform
 
 from ..common.capacitance_matrix import CapacitanceMatrix
 from ..types import GDSPair, LayerName, NetName
@@ -474,14 +474,19 @@ def _vias_inside(pieces: kdb.Region, mask: kdb.Region) -> kdb.Region:
     polygons_by_center_box: Dict[kdb.Box, List[kdb.Polygon]] = defaultdict(list)
     center_boxes = kdb.Region()
     center_boxes.merged_semantics = False  # NOTE: each box on its own
-    needs_half_grid = any(via_needs_half_grid(polygon) for polygon in pieces.each())
-    transform = half_grid_transform(pieces.bbox() + mask.bbox()) if needs_half_grid else kdb.ICplxTrans()
-    radius = 2 if needs_half_grid else 1
-    if needs_half_grid:
+    scale = via_grid_scale(pieces.each())
+    transform = via_grid_transform(pieces.bbox() + mask.bbox(), scale)
+    if scale > 1:
         mask = mask.transformed(transform)
+    bounds = mask.bbox()
     for polygon in pieces.each():
-        center = polygon.bbox().transformed(transform).center()
-        box = kdb.Box(center, center).enlarged(radius, radius)
+        center = via_contact(polygon.transformed(transform))
+        # A neighbourhood extending outside the mask bounds cannot be inside.
+        # Test in Python before enlarging a box at the native coordinate limit.
+        if (center.x - scale < bounds.left or center.y - scale < bounds.bottom
+                or center.x + scale > bounds.right or center.y + scale > bounds.top):
+            continue
+        box = kdb.Box(center, center).enlarged(scale, scale)
         polygons_by_center_box[box].append(polygon.downcast())
         center_boxes.insert(box)
     within = kdb.Region()
@@ -872,7 +877,7 @@ class Exclusions:
                                 top_layer_name: LayerName) -> List[Tuple[kdb.Region, str]]:
         """
         :param shapes: of the net on the via layer of the stack
-        :return: the parts of the shapes with the names of their conductors: within a block by their centers,
+        :return: the parts of the shapes with the names of their conductors: within a block by their contacts,
                  as for the resistances (see RExtractor.split_at_exclusions)
         """
         def part_within(rest: kdb.Region, index: int) -> Optional[Tuple[kdb.Region, kdb.Region, Optional[LayerName]]]:

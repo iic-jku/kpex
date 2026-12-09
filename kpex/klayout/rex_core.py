@@ -27,7 +27,9 @@ from typing import Dict, List, Tuple
 import klayout.db as kdb
 import klayout.pex as klp
 
-from kpex.klayout.via_geometry import half_grid_transform, partition_via_cuts, via_needs_half_grid
+from kpex.klayout.via_geometry import (
+    INTERIOR_CONTACT_SCALE, partition_via_cuts, via_contact, via_grid_scale, via_grid_transform,
+)
 
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech as pb_RExtractorTech
 
@@ -69,7 +71,7 @@ def prepare_via_regions(tech: pb_RExtractorTech,
     For a ring this lies in the hole, outside both conductors (#717). Partition
     merged cuts using the same partition as exclusion classification. Manhattan
     cuts keep their centres on the via and preserve total area and conductance.
-    The extraction wrapper preserves half-grid centres and areas for diagonal cuts.
+    The extraction wrapper refines the grid for diagonal cuts.
     Disable aggregation on partitioned layers to retain these connection points;
     a large merge distance can bridge holes even in ordinary via arrays. Ordinary
     arrays retain their requested merge distance. Caller-owned inputs stay unchanged.
@@ -89,24 +91,36 @@ def prepare_via_regions(tech: pb_RExtractorTech,
     return result_tech, result_regions
 
 
+def _via_ports(cuts: kdb.Region) -> kdb.Region:
+    """Encode the area and contact point consumed by RNetExtractor.create_via_ports.
+
+    Without aggregation KLayout uses each polygon only for its area and box
+    centre. Translate a private copy to encode an interior contact. Never use
+    these copies for geometry operations, merging or exclusion footprints.
+    """
+    ports = kdb.Region()
+    ports.merged_semantics = False
+    for cut in cuts.each_merged():
+        box = cut.bbox()
+        offset = via_contact(cut) - box.center()
+        # At the negative grid limit even a one-step shift can underflow.
+        if box.left + offset.x < kdb.Box.world().left or box.bottom + offset.y < kdb.Box.world().bottom:
+            raise RuntimeError('Interior via contact exceeds KLayout coordinate limits')
+        ports.insert(cut.moved(offset))
+    return ports
+
+
 def extract_resistor_network(tech: pb_RExtractorTech,
                              regions: Dict[int, kdb.Region],
                              vertex_ports: Dict[int, List[kdb.Point]],
                              polygon_ports: Dict[int, List[kdb.Polygon]],
                              dbu: float) -> klp.RNetwork:
-    """Extract with exact via centres/areas and retain physical output locations.
-
-    Integer polygon areas lose half-square-DBU contributions; rounded bounding-box
-    centres can leave a diagonal cut. Doubling a prepared net's integer coordinates
-    and halving its DBU preserves both without changing its physical geometry.
-    Ports use the same transform and retain their original ordering and indices.
-    """
+    """Scale conductors, cuts and ports together while retaining physical units."""
     net_tech, net_regions = prepare_via_regions(tech, regions)
-    cut_layers = {via.layer.id for via in net_tech.vias}
-    needs_half_grid = any(via_needs_half_grid(polygon)
-                          for layer in cut_layers if layer in net_regions
-                          for polygon in net_regions[layer].each_merged())
-    if needs_half_grid:
+    cut_layers = {via.layer.id for via in net_tech.vias}.intersection(net_regions)
+    scales = {layer: via_grid_scale(net_regions[layer].each_merged()) for layer in cut_layers}
+    scale = max(scales.values(), default=1)
+    if scale > 1:
         bounds = kdb.Box()
         for region in net_regions.values():
             bounds += region.bbox()
@@ -116,11 +130,17 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         for polygons in polygon_ports.values():
             for polygon in polygons:
                 bounds += polygon.bbox()
-        transform = half_grid_transform(bounds)
+        transform = via_grid_transform(bounds, scale)
         net_regions = {layer: region.transformed(transform) for layer, region in net_regions.items()}
         vertex_ports = {layer: [transform * point for point in points] for layer, points in vertex_ports.items()}
         polygon_ports = {layer: [polygon.transformed(transform) for polygon in polygons]
                          for layer, polygons in polygon_ports.items()}
-        dbu /= 2
+        for layer, layer_scale in scales.items():
+            if layer_scale == INTERIOR_CONTACT_SCALE:
+                net_regions[layer] = _via_ports(net_regions[layer])
+                for via in net_tech.vias:
+                    if via.layer.id == layer:
+                        via.merge_distance = 0.0
+        dbu /= scale
     return klp.RNetExtractor(dbu).extract(klayout_r_extractor_tech(net_tech), net_regions,
                                          vertex_ports, polygon_ports)

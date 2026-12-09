@@ -22,7 +22,14 @@
 # --------------------------------------------------------------------------------
 #
 
+from typing import Final, Iterable, Optional
+
 import klayout.db as kdb
+
+
+# A quarter DBU places a boundary contact inside the cut while the native
+# node's bounding box still rounds back to the original integer coordinates.
+INTERIOR_CONTACT_SCALE: Final[int] = 4
 
 
 def _has_oblique_edge(polygon: kdb.Polygon) -> bool:
@@ -70,21 +77,54 @@ def partition_via_cuts(shapes: kdb.Region) -> kdb.Region:
     return pieces
 
 
-def via_needs_half_grid(polygon: kdb.Polygon) -> bool:
-    """Whether integer coordinates/areas would round this cut's centre or area."""
+def _edge_through_center(polygon: kdb.Polygon) -> Optional[kdb.Edge]:
+    # A supporting line through the box centre of a convex cut must join
+    # opposite box corners. Compare boxes to avoid rounding a half-DBU centre.
+    if polygon.is_rectilinear():
+        return None
     box = polygon.bbox()
-    return bool((box.left + box.right) % 2 or (box.bottom + box.top) % 2 or polygon.area2() % 2)
+    return next((edge for edge in polygon.each_edge() if edge.bbox() == box), None)
 
 
-def half_grid_transform(bounds: kdb.Box) -> kdb.ICplxTrans:
-    """Double integer coordinates without overflowing KLayout's coordinate range.
+def via_grid_scale(polygons: Iterable[kdb.Polygon]) -> int:
+    """Grid needed for exact areas, bounding-box centres and interior via ports."""
+    scale = 1
+    for polygon in polygons:
+        if _edge_through_center(polygon) is not None:
+            return INTERIOR_CONTACT_SCALE
+        box = polygon.bbox()
+        if (box.left + box.right) % 2 or (box.bottom + box.top) % 2 or polygon.area2() % 2:
+            scale = 2
+    return scale
 
-    Callers halve the physical DBU, or apply the same transform to a query mask.
-    Geometry, holes and gaps are unchanged; no enlargement or snapping is used.
-    """
+
+def via_grid_transform(bounds: kdb.Box, scale: int) -> kdb.ICplxTrans:
+    """Check all coordinates before transforming geometry or ports."""
     world = kdb.Box.world()
-    if not bounds.empty() and (2 * bounds.left < world.left or 2 * bounds.bottom < world.bottom
-                               or 2 * bounds.right > world.right or 2 * bounds.top > world.top):
-        raise RuntimeError('Half-DBU via extraction exceeds KLayout coordinate limits; '
-                           'translate the layout closer to the origin')
-    return kdb.ICplxTrans(2, 0, False, 0, 0)
+    if not bounds.empty() and (scale * bounds.left < world.left or scale * bounds.bottom < world.bottom
+                               or scale * bounds.right > world.right or scale * bounds.top > world.top):
+        raise RuntimeError('Via extraction exceeds KLayout coordinate limits on the refined grid. '
+                           'Translate the layout closer to the origin')
+    return kdb.ICplxTrans(scale, 0, False, 0, 0)
+
+
+def via_contact(polygon: kdb.Polygon) -> kdb.Point:
+    """Contact on a convex cut, in extraction grid units.
+
+    Square counting rounds its own conductor decomposition. A port exactly
+    on a sloping boundary can then miss the conductor. Move the contact a
+    quarter DBU inside, keeping its location on the original DBU grid when
+    rounded back. Both exclusion ownership and extraction use this point.
+    """
+    center = polygon.bbox().center()
+    edge = _edge_through_center(polygon)
+    if edge is None:
+        return center
+    # The hull runs clockwise. Try the dominant inward normal component first.
+    x = kdb.Vector(1 if edge.dy() > 0 else -1, 0)
+    y = kdb.Vector(0, -1 if edge.dx() > 0 else 1)
+    for step in ((x, y, x + y) if abs(edge.dy()) >= abs(edge.dx()) else (y, x, x + y)):
+        point = center + step
+        if all(e.side_of(point) < 0 for e in polygon.each_edge()):
+            return point
+    raise RuntimeError(f'Cannot place an interior via contact at {polygon.bbox()}')

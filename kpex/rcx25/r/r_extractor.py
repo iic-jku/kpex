@@ -707,7 +707,7 @@ class RExtractor:
         Or the shapes go to layers without resistance (ideal_layer_id), so that the extraction still tells what they
         connect, with their pins and device terminals, and a polygon port on them joins each cut to them.
 
-        NOTE: classify each piece of a nonconvex via by the same centre used for its resistance nodes.
+        NOTE: classify each piece of a nonconvex via by the same contact used for its resistance nodes.
               A piece outside a block keeps its full resistance and landing metal, even if it crosses the block.
               Partition before classification so a marker in a ring's empty hole cannot remove the ring.
 

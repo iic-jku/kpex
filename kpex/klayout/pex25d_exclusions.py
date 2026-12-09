@@ -124,7 +124,7 @@ def attach_layout_accounting(file: Any, builder: Any, exclusions: Exclusions):
                 if bottom is None or top is None:
                     continue
                 # Cuts are unchanged by width bias. Classify before rescaling so
-                # integer bbox-center rounding and the one-DBU margin stay fixed.
+                # via contact placement and the one-DBU margin stay fixed.
                 source = physical.transformed(scale.inverted())
                 if not (source.transformed(scale) ^ physical).is_empty():
                     raise ValueError(f"Via '{via}' cannot be represented on its source grid")

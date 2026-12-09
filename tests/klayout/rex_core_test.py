@@ -33,7 +33,7 @@ import numpy as np
 import pytest
 
 from kpex.klayout.rex_core import extract_resistor_network, prepare_via_regions
-from kpex.klayout.via_geometry import half_grid_transform
+from kpex.klayout.via_geometry import via_grid_transform
 from kpex.util.disjoint_sets import DisjointSets
 from kpex.rcx25.r.r_extractor import RExtractor
 from kpex.rcx25.exclusion import ExclusionError, Exclusions, polygons_by_center_inside
@@ -143,21 +143,29 @@ def test_partition_does_not_close_a_one_dbu_gap_or_fill_a_hole():
     pytest.param(xyce_port_admittance, marks=requires_xyce, id='Xyce'),
     pytest.param(vacask_port_admittance, marks=requires_vacask, id='VACASK'),
 ])
-@pytest.mark.parametrize('shape', ['ring', 'diagonal', 'diamond'])
+@pytest.mark.parametrize('shape', ['ring', 'diagonal', 'diamond', 'oblique'])
 def test_ring_vias_simulate_to_area_resistance(tmp_path: Path, simulate: Callable, shape: str):
     # Ideal sheets isolate the vertical via contribution: two identical via
     # rings in series, each R = rho/A. This detects duplicate conductance as
     # well as missing connections, independently of the sheet approximation.
     tech, regions = via_stack('ring', sheet_resistance=0.0)
     tech.skip_simplify = False
-    if shape != 'ring':
-        cut = octagonal_ring() if shape == 'diagonal' else diamond_ring()
-        regions = {layer: cut.dup() for layer in range(5)}
-        vertices = {0: [kdb.Point(-4907, 7)], 2: [kdb.Point(4933, 7)]} if shape == 'diagonal' else \
-            {0: [kdb.Point(-3, 0)], 2: [kdb.Point(3, 0)]}
-        network = extract_resistor_network(tech, regions, vertices, {}, 0.001)
-    else:
+    if shape == 'ring':
         network = extract_stack(tech, regions)
+    else:
+        if shape == 'diagonal':
+            cut = octagonal_ring()
+            left, right = kdb.Point(-4907, 7), kdb.Point(4933, 7)
+        elif shape == 'diamond':
+            cut = diamond_ring()
+            left, right = kdb.Point(-3, 0), kdb.Point(3, 0)
+        elif shape == 'oblique':
+            cut = diamond_ring(9, 14, 3)
+            left, right = kdb.Point(-8, 0), kdb.Point(8, 0)
+        else:
+            raise NotImplementedError(f'No via geometry for {shape}')
+        regions = {layer: cut.dup() for layer in range(5)}
+        network = extract_resistor_network(tech, regions, {0: [left], 2: [right]}, {}, 0.001)
     assert len(RExtractor.network_pieces(network)) == 1
     nodes = list(network.each_node())
     assert len(nodes) == 2
@@ -217,7 +225,11 @@ def diamond_ring(width: int = 3, height: int = 3, inset: int = 1) -> kdb.Region:
 @pytest.mark.parametrize('algorithm', [RExtractorTech.ALGORITHM_SQUARE_COUNTING,
                                        RExtractorTech.ALGORITHM_TESSELATION])
 @pytest.mark.parametrize('width, height, inset, enclosure, offset', [
+    (11, 22, 4, 0, 0),  # Correct total area can hide disconnected via nodes on a sloping boundary.
     (9, 14, 3, 1, 0),   # Enclosure isolates the area error from the missing connections.
+    (9, 14, 3, 0, 0),
+    (5, 15, 1, 0, 0),   # One DBU between the tips leaves little room for an interior contact.
+    (3, 3, 1, 0, 1001),  # At 45 degrees a translation alone can lose a half-square-DBU piece.
 ])
 def test_sloping_via_preserves_footprint_and_terminal_resistance(
         width: int, height: int, inset: int, enclosure: int, offset: int, algorithm: RExtractorTech.Algorithm):
@@ -244,6 +256,30 @@ def test_sloping_via_preserves_footprint_and_terminal_resistance(
     element, = network.each_element()
     assert element.resistance() == pytest.approx(2 / (area * 0.001 ** 2), rel=1e-14)
     assert (regions[3] ^ cut).is_empty()
+
+
+def test_sloping_via_exclusion_uses_interior_contact_and_keeps_original_footprint():
+    # The upper-right contact is just inside the edge at x=5, so a marker
+    # starting at x=4 cannot contain the full one-DBU neighbourhood.
+    cut = diamond_ring(10, 15, 3)
+    assert polygons_by_center_inside(cut, kdb.Region(kdb.Box(4, 0, 12, 16))).is_empty()
+    selected = polygons_by_center_inside(cut, kdb.Region(kdb.Box(3, 0, 12, 16)))
+    assert (selected ^ (cut & kdb.Region(kdb.Box(0, 0, 10, 15)))).is_empty()
+
+
+def test_mixed_via_cuts_preserve_gaps_and_area_far_from_origin():
+    # A distant translation must not bend an edge when removing collinear
+    # vertices. Keep a one-DBU gap next to an ordinary rectangular via.
+    cut = diamond_ring(9, 14, 3)
+    cut.insert(kdb.Box(10, -1, 13, 2))
+    cut.move(200_000_000, -200_000_000)
+    tech, _ = via_stack('box', sheet_resistance=0)
+    regions = {layer: cut.dup() for layer in range(5)}
+    network = extract_resistor_network(tech, regions, {}, {}, 0.001)
+    assert len(RExtractor.network_pieces(network)) == 2
+    conductance = sum(1 / element.resistance() for element in network.each_element()
+                      if {element.a().layer(), element.b().layer()} == {0, 1})
+    assert conductance == pytest.approx((120 + 9) * 0.001 ** 2, rel=1e-14, abs=0)
 
 
 @pytest.mark.parametrize('enclosure', [0, 1, 50])
@@ -319,18 +355,21 @@ def test_half_grid_does_not_bridge_one_dbu_gap():
     assert len(RExtractor.network_pieces(network)) == 2
 
 
-@pytest.mark.parametrize('edge', [-2**30, 2**30 - 1])
+@pytest.mark.parametrize('scale', [2, 4])
+@pytest.mark.parametrize('negative', [True, False])
 @pytest.mark.parametrize('delta', [-1, 0, 1])
-def test_half_grid_coordinate_bounds(edge: int, delta: int):
-    # Doubled coordinates must fit KLayout's signed 32-bit integer geometry.
+def test_via_grid_coordinate_bounds(scale: int, negative: bool, delta: int):
+    # Both refined grids must fit KLayout's signed 32-bit integer geometry.
+    limit = 2 ** 31 // scale
+    edge = -limit if negative else limit - 1
     coordinate = edge + delta
     box = kdb.Box(coordinate, coordinate, coordinate, coordinate)
-    if -2**30 <= coordinate <= 2**30 - 1:
-        assert half_grid_transform(box) * kdb.Point(coordinate, coordinate) == \
-            kdb.Point(2 * coordinate, 2 * coordinate)
+    if -limit <= coordinate < limit:
+        assert via_grid_transform(box, scale) * kdb.Point(coordinate, coordinate) == \
+            kdb.Point(scale * coordinate, scale * coordinate)
     else:
         with pytest.raises(RuntimeError, match='coordinate limits'):
-            half_grid_transform(box)
+            via_grid_transform(box, scale)
 
 
 @pytest.mark.parametrize('port_type', ['vertex', 'polygon'])
