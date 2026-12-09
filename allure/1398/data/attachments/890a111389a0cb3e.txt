@@ -1,0 +1,29 @@
+SUBPROCESS __kpex__:kpex_cli.py:2146 main extract --pdk gf180mcuD --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\overlap_plates_100um_x_100um_m1_m2_m3_m4.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_gf180mcuD' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: D:\a\kpex\kpex\output_gf180mcuD\overlap_plates_100um_x_100um_m1_m2_m3_m4__overlap_plates_100um_x_100um_m1_m2_m3_m4\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2331 Peak memory (resident set size) after preparing the LVSDB: 834.2 MiB
+INFO     __kpex__:kpex_cli.py:2335 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:2335 (36, 0) -> (metal2_con)
+INFO     __kpex__:kpex_cli.py:2335 (42, 0) -> (metal3_con)
+INFO     __kpex__:kpex_cli.py:2335 (46, 0) -> (metal4_n_cap)
+INFO     __kpex__:kpex_cli.py:1654 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:493 LVSDB: found 4pins
+INFO     __kpex__:extractor.py:550 Peak memory (resident set size) after the resistance extraction: 834.2 MiB
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 834.2 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1737 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1737 C1;met1;met2;155.673;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C2;met1;met3;55.034;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C3;met1;met4;4.335;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C4;met2;met3;303.703;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C5;met2;met4;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C6;met3;met4;0.064;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C7;SUB;met1;309.039;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C8;SUB;met2;122.942;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C9;SUB;met3;31.759;
+SUBPROCESS __kpex__:kpex_cli.py:1737 C10;SUB;met4;84.679;
+SUBPROCESS __kpex__:kpex_cli.py:1740 D:\a\kpex\kpex\output_gf180mcuD\overlap_plates_100um_x_100um_m1_m2_m3_m4__overlap_plates_100um_x_100um_m1_m2_m3_m4\overlap_plates_100um_x_100um_m1_m2_m3_m4_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1768 Wrote expanded netlist to: D:\a\kpex\kpex\output_gf180mcuD\overlap_plates_100um_x_100um_m1_m2_m3_m4__overlap_plates_100um_x_100um_m1_m2_m3_m4\overlap_plates_100um_x_100um_m1_m2_m3_m4_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1802 Peak memory (resident set size) after the netlist: 834.2 MiB
+INFO     __kpex__:kpex_cli.py:2185 Peak memory (resident set size) after the run: 834.2 MiB
