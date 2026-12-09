@@ -81,18 +81,8 @@ jobs:
       run: poetry build --output dist
       shell: bash    # NOTE: required for windows poetry calls
 
-    - name: "[🐍] Verify wheel contains generation tech protobuf json messages"
-      run: |
-        unzip -l dist/*.whl | grep kpex_protobuf | grep .pb.json
-      shell: bash
-
-    - name: "[🐍] Verify wheel contains generation protobuf python modules"
-      run: |
-        unzip -l dist/*.whl | grep kpex_protobuf | grep _pb2.py
-      shell: bash
-
     # NOTE: see scripts/build/kpex_build_backend.py and issue #210
-    - name: "[🐍] Verify wheel and sdist contain the symlinked PDK files as regular files"
+    - name: "[🐍] Verify generated protobuf files and packaged PDK files"
       run: python scripts/build/verify_dist.py dist
       shell: bash
 
