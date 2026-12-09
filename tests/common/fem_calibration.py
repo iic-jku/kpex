@@ -46,7 +46,7 @@ def fem_refinement_study(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict
                          size_axis: int = Axis.DOMAIN_MARGIN) -> CalibrationQualificationReport:
     from kpex.calibration.qualification import qualify_study
     from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
-    # Seven tiny serial solves share the final reference across three axes.
+    # Tiny serial solves share the final reference across the required axes.
     # This proves the real qualification path, not physical accuracy of a coarse mesh.
     # Invalid settings and artifact permutations remain cheap unit tests.
     study = CalibrationQualificationStudy(schema_version=1)
@@ -58,9 +58,11 @@ def fem_refinement_study(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict
             size_runs = [('size-small', '1', defaults), ('size-medium', '1.5', defaults)]
         case Axis.EXTERIOR_PADDING:
             defaults = replace(defaults, exterior_padding_um=2)
-            # Keep one preparation for all seven solves: only background clearance changes.
+            # Padding runs keep the physical stack fixed. Separate domain runs
+            # vary its extent while keeping the numerical padding fixed.
             size_runs = [('size-small', '2', replace(defaults, exterior_padding_um=.5)),
-                         ('size-medium', '2', replace(defaults, exterior_padding_um=1))]
+                         ('size-medium', '2', replace(defaults, exterior_padding_um=1)),
+                         ('domain-small', '1', defaults), ('domain-medium', '1.5', defaults)]
         case _:
             raise NotImplementedError(f'Native FEM study size axis {size_axis}')
     runs = [('reference', '2', defaults),
@@ -86,6 +88,9 @@ def fem_refinement_study(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict
     for axis, prefix in ((Axis.LINEAR_SOLVER_TOLERANCE, 'linear'), (Axis.INITIAL_MESH_SIZE, 'mesh')):
         case.refinements.add(axis=axis, collection_ids=[f'{prefix}-coarse', f'{prefix}-medium', 'reference'])
     case.refinements.add(axis=size_axis, collection_ids=['size-small', 'size-medium', 'reference'])
+    if size_axis == Axis.EXTERIOR_PADDING:
+        case.refinements.add(axis=Axis.DOMAIN_MARGIN,
+                             collection_ids=['domain-small', 'domain-medium', 'reference'])
     result = qualify_study(write_message(tmp_path / 'study.pb.json', study), tmp_path / 'qualified')
     report = read_message(result.report_path, CalibrationQualificationReport())
     return report

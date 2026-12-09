@@ -108,7 +108,7 @@ def test_palace_refinement_study_retains_all_axes(tmp_path: Path, tech_info: Tec
     assert actual.primary_derivation == Derivation.FIELD_ENERGY
     assert {item.derivation for item in actual.reference_diagnostics} == {Derivation.FIELD_ENERGY, Derivation.SURFACE_CHARGE}
     assert {item.axis for item in actual.refinements} == {
-        Axis.LINEAR_SOLVER_TOLERANCE, Axis.INITIAL_MESH_SIZE, Axis.EXTERIOR_PADDING}
+        Axis.LINEAR_SOLVER_TOLERANCE, Axis.INITIAL_MESH_SIZE, Axis.DOMAIN_MARGIN, Axis.EXTERIOR_PADDING}
     for refinement in actual.refinements:
         assert len(refinement.levels) == 3
         assert len(refinement.changes) == 2, refinement
