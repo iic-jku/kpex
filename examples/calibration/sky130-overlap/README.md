@@ -182,3 +182,7 @@ fits reach `3.469785 aF`. The fitting budget remains `10 aF`.
 That study used Palace plugin `0.4.0`; its archived workflow preserves those controls.
 The `0.4.1` pilot recheck above establishes its own performance result. Neither study
 changes the shipped `147.570 aF/µm²` coefficient or qualifies a whole PDK.
+
+The companion [single-metal substrate study](../sky130-substrate/README.md)
+uses the same rectangle sizes to fit the nominal `met1` substrate area and perimeter
+terms, with no upper shielding plate.
