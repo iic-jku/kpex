@@ -143,13 +143,21 @@ def test_partition_does_not_close_a_one_dbu_gap_or_fill_a_hole():
     pytest.param(xyce_port_admittance, marks=requires_xyce, id='Xyce'),
     pytest.param(vacask_port_admittance, marks=requires_vacask, id='VACASK'),
 ])
-def test_ring_vias_simulate_to_area_resistance(tmp_path: Path, simulate: Callable):
+@pytest.mark.parametrize('shape', ['ring', 'diagonal', 'diamond'])
+def test_ring_vias_simulate_to_area_resistance(tmp_path: Path, simulate: Callable, shape: str):
     # Ideal sheets isolate the vertical via contribution: two identical via
     # rings in series, each R = rho/A. This detects duplicate conductance as
     # well as missing connections, independently of the sheet approximation.
     tech, regions = via_stack('ring', sheet_resistance=0.0)
     tech.skip_simplify = False
-    network = extract_stack(tech, regions)
+    if shape != 'ring':
+        cut = octagonal_ring() if shape == 'diagonal' else diamond_ring()
+        regions = {layer: cut.dup() for layer in range(5)}
+        vertices = {0: [kdb.Point(-4907, 7)], 2: [kdb.Point(4933, 7)]} if shape == 'diagonal' else \
+            {0: [kdb.Point(-3, 0)], 2: [kdb.Point(3, 0)]}
+        network = extract_resistor_network(tech, regions, vertices, {}, 0.001)
+    else:
+        network = extract_stack(tech, regions)
     assert len(RExtractor.network_pieces(network)) == 1
     nodes = list(network.each_node())
     assert len(nodes) == 2
@@ -161,7 +169,8 @@ def test_ring_vias_simulate_to_area_resistance(tmp_path: Path, simulate: Callabl
                      f'{element.resistance():.17g}')
     path.write_text('\n'.join([*lines, '.ends', '']), encoding='utf-8')
     _, actual = simulate(str(path), 'ring', ['A', 'B'], (0, 3), str(tmp_path))
-    resistance = sum(via.resistance / (regions[via.layer.id].area() * 0.001 ** 2) for via in tech.vias)
+    resistance = sum(via.resistance / (sum(p.area2() for p in regions[via.layer.id].each()) / 2 * 0.001 ** 2)
+                     for via in tech.vias)
     expected = np.array([[1.0, -1.0], [-1.0, 1.0]]) / resistance
     # Simulators write nine significant digits in the shared AC test helpers.
     for result in actual:
