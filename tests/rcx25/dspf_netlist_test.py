@@ -21,19 +21,31 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # --------------------------------------------------------------------------------
 #
+import math
+from pathlib import Path
 from typing import *
 import unittest
 
 import allure
 import klayout.db as kdb
+import pytest
 
 from kpex.klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME, PARASITIC_RESISTOR_CLASS_NAME
 from kpex.netlist.dspf_writer import DSPFLocation, DSPFNetlist, dspf_lines
 from kpex.netlist.rc_reduction import TIE_RESISTANCE, ReductionOptions
-from kpex.rcx25.dspf_netlist import INSTANCE_PIN_TIE_RESISTANCE, DSPFNetlistError, NodeLocations, dspf_netlist
+from kpex.rcx25.dspf_netlist import (
+    INSTANCE_PIN_TIE_RESISTANCE,
+    DSPFNetlistError,
+    NodeLocations,
+    ParasiticElement,
+    ParasiticKind,
+    dspf_netlist,
+    reduced_parasitics,
+)
 from kpex.rcx25.extraction_results import ExtractionSummary
-from tests.common.device_model_mappings import NMOS, device_models
+from tests.common.device_model_mappings import METAL_RESISTOR, NMOS, device_models
 from tests.common.dspf import DSPFFile, assert_dspf_structure, read_dspf
+from tests.common.ngspice import ngspice_operating_point, ngspice_port_admittance, requires_ngspice, run_ngspice
 from tests.common.numeric_assertions import approx
 
 
@@ -56,6 +68,9 @@ class RCNetlist:
         self.resistor = kdb.DeviceClassResistor()
         self.resistor.name = PARASITIC_RESISTOR_CLASS_NAME
         self.netlist.add(self.resistor)
+        self.metal_resistor_class = kdb.DeviceClassResistor()
+        self.metal_resistor_class.name = METAL_RESISTOR['lvs_device_class_name']
+        self.netlist.add(self.metal_resistor_class)
         for name in port_names:
             self.circuit.connect_pin(self.circuit.create_pin(name), self.node(name))
 
@@ -68,6 +83,13 @@ class RCNetlist:
             device.connect_terminal(terminal, self.node(node))
         device.set_parameter('W', 1.0)
         device.set_parameter('L', 0.13)
+
+    def metal_resistor(self, name: str, node_a: str, node_b: str, resistance: float):
+        """A device of the LVS netlist, written as a plain resistor R<name> (see METAL_RESISTOR)"""
+        device = self.circuit.create_device(self.metal_resistor_class, name)
+        device.connect_terminal('A', self.node(node_a))
+        device.connect_terminal('B', self.node(node_b))
+        device.set_parameter('R', resistance)
 
     def element(self, name: str, node_a: str, node_b: str, value: float):
         device_class, parameter = (self.capacitor, 'C') if name.startswith('C') else (self.resistor, 'R')
@@ -84,20 +106,34 @@ class RCNetlist:
                             top_cell_name='TOP',
                             summary=ExtractionSummary(capacitances={}, resistances={}, net_by_node=net_by_node),
                             node_locations=node_locations or NodeLocations(by_node_name={}, by_device_terminal={}),
-                            device_models=device_models(NMOS),
+                            device_models=device_models(NMOS, METAL_RESISTOR),
                             ground_net_name='VSS',
                             program='KPEX',
                             program_version='1.2.3',
                             reduction_options=reduction_options)
 
+    def dspf_text(self,
+                  net_by_node: Dict[str, str],
+                  node_locations: Optional[NodeLocations] = None,
+                  reduction_options: Optional[ReductionOptions] = None) -> str:
+        return '\n'.join(dspf_lines(self.dspf_netlist(net_by_node, node_locations, reduction_options))) + '\n'
+
     def dspf(self,
              net_by_node: Dict[str, str],
              node_locations: Optional[NodeLocations] = None,
              reduction_options: Optional[ReductionOptions] = None) -> DSPFFile:
-        netlist = self.dspf_netlist(net_by_node, node_locations, reduction_options)
-        dspf = read_dspf('\n'.join(dspf_lines(netlist)) + '\n')
+        dspf = read_dspf(self.dspf_text(net_by_node, node_locations, reduction_options))
         assert_dspf_structure(dspf)
         return dspf
+
+    def write_dspf(self,
+                   path: Path,
+                   net_by_node: Dict[str, str],
+                   reduction_options: Optional[ReductionOptions] = None) -> Path:
+        """The DSPF netlist, checked as dspf does, written to the path"""
+        self.dspf(net_by_node, reduction_options=reduction_options)
+        path.write_text(self.dspf_text(net_by_node, reduction_options=reduction_options), encoding='utf-8')
+        return path
 
 
 def ties(dspf: DSPFFile) -> Set[Tuple[str, str]]:
@@ -108,6 +144,52 @@ def resistances(dspf: DSPFFile) -> Dict[FrozenSet[str], float]:
     """The resistors but the ties of the instance pins, by their nodes"""
     return {frozenset((r.node_a, r.node_b)): r.value for r in dspf.resistors
             if r.value != INSTANCE_PIN_TIE_RESISTANCE}
+
+
+def spice_ground_circuit(ground: str) -> RCNetlist:
+    """
+    The port A, coupled by 1 pF to the node of the name ground, of no port, and by 1 fF to the port VSS
+    """
+    rc = RCNetlist(port_names=['A', 'VSS'])
+    rc.element('Cext_1', 'A', ground, 1e-12)
+    rc.element('Cext_2', 'A', 'VSS', 1e-15)
+    return rc
+
+
+def name_clash_circuit() -> RCNetlist:
+    """
+    The metal resistors red_1 from the node a1 of the net A to the port B and TIE_1 from B to the port VSS,
+    written as the plain resistors Rred_1 and RTIE_1, the names the reduction and the ties would give their resistors,
+    the latter but for case, and the wire Rext_1 from the port A to a1
+    """
+    rc = RCNetlist(port_names=['A', 'B', 'VSS'])
+    rc.metal_resistor('red_1', 'a1', 'B', 50.0)
+    rc.metal_resistor('TIE_1', 'B', 'VSS', 1000.0)
+    rc.element('Rext_1', 'A', 'a1', 20.0)
+    return rc
+
+
+NAME_CLASH_NET_BY_NODE = {'A': 'A', 'a1': 'A'}
+
+
+def plate_circuit(port_count: int, substrate: str) -> RCNetlist:
+    """
+    The floating plate F, coupled by 1 pF to each of the ports P1, P2, …, with the substrate VSS (the ground net):
+        - 'port': a port, of no other element
+        - 'subnode': a node of no port, coupled to P1 by 1 fF only, which floats
+        - 'absent': no node
+    """
+    port_names = [f"P{index}" for index in range(1, port_count + 1)]
+    rc = RCNetlist(port_names=port_names + (['VSS'] if substrate == 'port' else []))
+    for index, port_name in enumerate(port_names, start=1):
+        rc.element(f"Cext_{index}", 'F', port_name, 1e-12)
+    if substrate == 'subnode':
+        rc.element(f"Cext_{port_count + 1}", 'P1', 'VSS', 1e-15)
+    return rc
+
+
+# NOTE: the capacitor-only pass eliminates the plate of plate_circuit up to this limit of capacitors
+PLATE_FLOATING_MAX_DEGREE = 2
 
 
 @allure.parent_suite("Unit Tests")
@@ -328,6 +410,68 @@ class DSPFNetlistTest(unittest.TestCase):
         self.assertEqual('The nodes N1 and n1 would be one node of the reduction, as SPICE ignores the case of names',
                          str(context.exception))
 
+    def test_reduction_of_external_nodes_read_once(self):
+        # NOTE: the external nodes and the reserved names may be iterators, read once, as a list is
+        elements = [ParasiticElement(kind=ParasiticKind.CAPACITOR, name='Cext_1', node_a='A', node_b='B', value=1e-12)]
+        reduced = reduced_parasitics(elements, external_node_names=['A', 'B'], reserved_names=['Cred_1'],
+                                     options=ReductionOptions())
+        self.assertEqual([('Cred_2', 'A', 'B', 1e-12)],
+                         [(e.name, e.node_a, e.node_b, e.value) for e in reduced.elements])
+        self.assertEqual(reduced, reduced_parasitics(elements, external_node_names=iter(['A', 'B']),
+                                                     reserved_names=iter(['Cred_1']), options=ReductionOptions()))
+
+    def test_nodes_spice_reads_as_ground(self):
+        # NOTE: SPICE reads 0 and gnd as ground, also in a subcircuit, also GND, as it ignores case:
+        #       the node keeps its name, as in the SPICE netlist, a ground net, not a subnode of its own,
+        #       which the reduction keeps, as the SPICE netlist's reduction does, though it has a capacitor only
+        for ground in ('0', 'gnd', 'GND'):
+            for options in (None, ReductionOptions()):
+                with self.subTest(ground=ground, options=options):
+                    dspf = spice_ground_circuit(ground).dspf({}, reduction_options=options)
+                    self.assertEqual(['VSS', ground], dspf.ground_nets)
+                    self.assertEqual({frozenset(('A', ground)): approx(1e-12), frozenset(('A', 'VSS')): approx(1e-15)},
+                                     dspf.capacitance_by_nets())
+                    self.assertEqual([ground], [node for c in dspf.capacitors for node in (c.node_a, c.node_b)
+                                                if node not in ('A', 'VSS')])
+
+    def test_instance_pins_on_a_node_spice_reads_as_ground_are_tied_to_it(self):
+        # NOTE: also a single one, which would otherwise be the node, a node of its own, no longer ground
+        rc = RCNetlist(port_names=['A', 'VSS'])
+        rc.mos('M1', d='A', g='A', s='gnd', b='VSS')
+        dspf = rc.dspf({})
+        self.assertEqual(['VSS', 'gnd'], dspf.ground_nets)
+        self.assertEqual({('A', 'M1:D'), ('A', 'M1:G'), ('gnd', 'M1:S'), ('VSS', 'M1:B')}, ties(dspf))
+
+    def test_names_of_the_elements_skip_those_of_the_instances(self):
+        # NOTE: the instances keep their names, which back-annotation knows them and their pins by (Rred_1:A),
+        #       the resistors of the reduction and the ties skip them, also RTIE_1, as SPICE ignores case
+        #       (the structure check: no two elements of the same name, ignoring case)
+        for options, wire_name in ((None, 'Rext_1'), (ReductionOptions(), 'Rred_2')):
+            with self.subTest(options=options):
+                dspf = name_clash_circuit().dspf(NAME_CLASH_NET_BY_NODE, reduction_options=options)
+                self.assertEqual([['Rred_1', 'Rred_1:A', 'Rred_1:B', '50'], ['RTIE_1', 'RTIE_1:A', 'RTIE_1:B', '1000']],
+                                 dspf.instances)
+                self.assertEqual([(wire_name, 'A', 'Rred_1:A', 20.0)],
+                                 [(r.name, r.node_a, r.node_b, r.value) for r in dspf.nets['A'].resistors])
+                self.assertEqual(['Rtie_2', 'Rtie_3', 'Rtie_4'],
+                                 sorted(r.name for r in dspf.resistors if r.value == INSTANCE_PIN_TIE_RESISTANCE))
+
+    def test_reduction_ties_the_capacitor_only_nodes_it_keeps_to_a_connected_ground(self):
+        # NOTE: to the ground net where the subcircuit connects it (a port), else to SPICE ground (0),
+        #       as the SPICE netlist ties them, not to a ground net that would leave the plate floating:
+        #       one of a capacitor only or none, which SPICE reads as a node of its own;
+        #       at the limit of the capacitor-only pass, the plate is eliminated, just above it kept and tied
+        options = ReductionOptions(floating_max_degree=PLATE_FLOATING_MAX_DEGREE)
+        for substrate, tie_node in (('port', 'VSS'), ('subnode', '0'), ('absent', '0')):
+            for port_count in (PLATE_FLOATING_MAX_DEGREE, PLATE_FLOATING_MAX_DEGREE + 1):
+                with self.subTest(substrate=substrate, port_count=port_count):
+                    dspf = plate_circuit(port_count, substrate).dspf({}, reduction_options=options)
+                    kept = port_count > PLATE_FLOATING_MAX_DEGREE
+                    self.assertEqual(kept, 'F' in dspf.nets)
+                    self.assertEqual([('F:1', tie_node)] if kept else [],
+                                     [(r.node_a, r.node_b) for r in dspf.resistors if r.value == TIE_RESISTANCE])
+                    self.assertEqual(['VSS', tie_node] if kept and tie_node != 'VSS' else ['VSS'], dspf.ground_nets)
+
     def test_device_without_model_mapping(self):
         rc = RCNetlist(port_names=['A'])
         res = kdb.DeviceClassResistor()
@@ -339,6 +483,51 @@ class DSPFNetlistTest(unittest.TestCase):
         with self.assertRaises(DSPFNetlistError) as context:
             rc.dspf_netlist({})
         self.assertIn('No device model mapping for the LVS device class rppd of the device R1', str(context.exception))
+
+
+@allure.parent_suite('Simulation Tests')
+@allure.tag("Netlist", "DSPF", "2.5D")
+@pytest.mark.slow
+@requires_ngspice
+@pytest.mark.parametrize('ground', ['0', 'gnd'])
+@pytest.mark.parametrize('reduction_options', [None, ReductionOptions()], ids=['unreduced', 'reduced'])
+def test_ngspice_reads_the_nodes_spice_reads_as_ground_as_ground(ground: str,
+                                                                 reduction_options: Optional[ReductionOptions],
+                                                                 tmp_path: Path):
+    # NOTE: the admittance of A, with VSS at AC ground, is that of both capacitors, 1.001 pF,
+    #       not of the 1 fF to VSS only, as with the 1 pF to a node that floats
+    path = spice_ground_circuit(ground).write_dspf(tmp_path / 'top.dspf', {}, reduction_options)
+    frequencies, admittance = ngspice_port_admittance(str(path), 'TOP', ['A', 'VSS'], (6, 6), str(tmp_path))
+    assert abs(admittance[0, 0, 0]) == pytest.approx(2 * math.pi * frequencies[0] * 1.001e-12, rel=1e-6, abs=0)
+
+
+@allure.parent_suite('Simulation Tests')
+@allure.tag("Netlist", "DSPF", "2.5D")
+@pytest.mark.slow
+@requires_ngspice
+@pytest.mark.parametrize('reduction_options', [None, ReductionOptions()], ids=['unreduced', 'reduced'])
+def test_ngspice_reads_the_elements_named_as_instances_but_for_case(reduction_options: Optional[ReductionOptions],
+                                                                     tmp_path: Path):
+    # NOTE: ngspice reads no two elements of the same name, ignoring case: 1 V across the wire and red_1 in series,
+    #       70 Ω and the tie of red_1's pin to the port B
+    path = name_clash_circuit().write_dspf(tmp_path / 'top.dspf', NAME_CLASH_NET_BY_NODE, reduction_options)
+    result = ngspice_operating_point(f'.include "{path}"\nX1 a 0 0 TOP\nVa a 0 1\n', ['i(va)'], str(tmp_path))
+    assert -result['i(va)'] == pytest.approx(1.0 / (70.0 + INSTANCE_PIN_TIE_RESISTANCE), rel=1e-6, abs=0)
+
+
+@allure.parent_suite('Simulation Tests')
+@allure.tag("Netlist", "DSPF", "2.5D")
+@pytest.mark.slow
+@requires_ngspice
+def test_ngspice_solves_the_tied_capacitor_only_nodes_without_ground_net(tmp_path: Path):
+    # NOTE: the tie gives the plate the reduction keeps a DC path, no singular matrix, from which ngspice would
+    #       recover (e.g. by the transient operating point), with exit code 0
+    options = ReductionOptions(floating_max_degree=PLATE_FLOATING_MAX_DEGREE)
+    path = plate_circuit(PLATE_FLOATING_MAX_DEGREE + 1, 'absent').write_dspf(tmp_path / 'top.dspf', {}, options)
+    deck = tmp_path / 'operating_point.cir'
+    deck.write_text(f'* plate\n.include "{path}"\nX1 a 0 0 TOP\nVa a 0 1\n.op\n.end\n', encoding='utf-8')
+    output = run_ngspice(str(deck))
+    assert 'singular matrix' not in output.lower(), output
 
 
 if __name__ == '__main__':

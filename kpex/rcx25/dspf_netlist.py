@@ -54,8 +54,9 @@ from ..netlist.dspf_writer import (
     subnode_name,
 )
 from ..netlist.rc_network import RCNetwork
-from ..netlist.rc_reduction import TIE_RESISTANCE, ReductionOptions, reduce_network
-from ..netlist.spice_rc_netlist import REDUCED_CAPACITOR_PREFIX, REDUCED_RESISTOR_PREFIX, TIE_PREFIX
+from ..netlist.rc_reduction import GROUND_NODE_NAME, TIE_RESISTANCE, ReductionOptions, reduce_network
+from ..netlist.spice_rc_netlist import REDUCED_CAPACITOR_PREFIX, REDUCED_RESISTOR_PREFIX, TIE_PREFIX, unused_names
+from ..netlist.spice_syntax import GROUND_NODE_NAMES
 from ..types import NetName
 
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
@@ -69,6 +70,13 @@ INSTANCE_PIN_TIE_RESISTANCE = 1e-3  # Ω
 
 class DSPFNetlistError(Exception):
     pass
+
+
+def is_spice_ground(node_name: NetName) -> bool:
+    """
+    Whether SPICE reads the node as ground, also in a subcircuit (e.g. 0, gnd, see GROUND_NODE_NAMES)
+    """
+    return node_name.casefold() in GROUND_NODE_NAMES
 
 
 class ParasiticKind(Enum):
@@ -134,10 +142,12 @@ class ReducedParasitics:
 
 def reduced_parasitics(elements: Sequence[ParasiticElement],
                        external_node_names: Iterable[NetName],
+                       reserved_names: Iterable[str],
                        options: ReductionOptions) -> ReducedParasitics:
     """
     The resistors and capacitors of a circuit, reduced as one network with the passes of 'netlist reduce',
-    as the SPICE netlist's reduction does, which never eliminate the external nodes (see rc_reduction.py).
+    as the SPICE netlist's reduction does, which never eliminate the external nodes (see rc_reduction.py),
+    nor the nodes SPICE reads as ground (see is_spice_ground).
 
     Each node left stays in its net: resistors connect nodes of one net only,
     and the passes add resistors only between nodes that were connected by resistors.
@@ -150,13 +160,16 @@ def reduced_parasitics(elements: Sequence[ParasiticElement],
     :param elements: other than the reducible ones (see ParasiticElement.is_reducible) stay as they are,
                      their nodes are kept, as 'netlist reduce' does
     :param external_node_names: the nodes to keep, e.g. the pins and the nodes of the device terminals
+    :param reserved_names: of the other elements of the circuit (e.g. the device instances),
+                           which the names of the reduced elements skip, as SPICE ignores their case
     :return: the elements of the reduced network, named after their kind (e.g. Cred_1, Rred_1),
              in the order of their nodes' names, followed by those that stay as they are
     :raises DSPFNetlistError: if two nodes have the same name but for case, which the reduction,
                               as SPICE, would short
     """
+    external_names = list(external_node_names)
     node_name_by_key: Dict[str, NetName] = {}
-    for name in sorted({*external_node_names, *(n for e in elements for n in (e.node_a, e.node_b))}):
+    for name in sorted({*external_names, *(n for e in elements for n in (e.node_a, e.node_b))}):
         other = node_name_by_key.setdefault(RCNetwork.name_key(name), name)
         if other != name:
             raise DSPFNetlistError(f"The nodes {other} and {name} would be one node of the reduction, "
@@ -164,7 +177,7 @@ def reduced_parasitics(elements: Sequence[ParasiticElement],
 
     network = RCNetwork()
     kept_elements: List[ParasiticElement] = []
-    protected_node_names: List[NetName] = list(external_node_names)
+    protected_node_names: List[NetName] = [*external_names, *GROUND_NODE_NAMES]
     for element in elements:
         if not element.is_reducible:
             kept_elements.append(element)
@@ -185,17 +198,18 @@ def reduced_parasitics(elements: Sequence[ParasiticElement],
 
     reduce_network(network, options)
 
+    taken_names = [*reserved_names, *(element.name for element in kept_elements)]
+    capacitor_names = unused_names(REDUCED_CAPACITOR_PREFIX, taken_names)
+    resistor_names = unused_names(REDUCED_RESISTOR_PREFIX, taken_names)
     capacitors: List[ParasiticElement] = []
     resistors: List[ParasiticElement] = []
     for node1, node2, branch in network.edges_by_name():
         name1, name2 = network.name(node1), network.name(node2)
         if branch.capacitance != 0.0:
-            capacitors.append(ParasiticElement(kind=ParasiticKind.CAPACITOR,
-                                               name=f"{REDUCED_CAPACITOR_PREFIX}{len(capacitors) + 1}",
+            capacitors.append(ParasiticElement(kind=ParasiticKind.CAPACITOR, name=next(capacitor_names),
                                                node_a=name1, node_b=name2, value=branch.capacitance))
         if branch.conductance != 0.0:
-            resistors.append(ParasiticElement(kind=ParasiticKind.RESISTOR,
-                                              name=f"{REDUCED_RESISTOR_PREFIX}{len(resistors) + 1}",
+            resistors.append(ParasiticElement(kind=ParasiticKind.RESISTOR, name=next(resistor_names),
                                               node_a=name1, node_b=name2, value=1.0 / branch.conductance))
     tied_nodes = sorted(network.tied_nodes(), key=network.sort_key)
     return ReducedParasitics(elements=[*capacitors, *resistors, *kept_elements],
@@ -257,14 +271,18 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
     and the other nodes (<net>:<index>), with the resistors and capacitors of the RC netlist.
 
     A node that only one instance pin is on becomes that pin, other instance pins are tied to their node.
-    A net without resistor network (e.g. of --mode C or CC) is a single node, the net of the expanded netlist.
-    A capacitor between two nets is in the block of one of them, but the ground net, as written once.
+    A node SPICE reads as ground (see is_spice_ground) keeps its name, as in the SPICE netlist, a ground net
+    if it is no pin, its instance pins tied to it. A net without resistor network (e.g. of --mode C or CC)
+    is a single node, the net of the expanded netlist. A capacitor between two nets is in the block of one of them,
+    but a ground net, as written once. The tie resistors are named Rtie_<n>, skipping the names of the other
+    elements, as SPICE ignores their case.
 
     With reduction options, the resistors and capacitors are reduced as those of the SPICE netlist are
-    (see reduced_parasitics), keeping the nodes of the pins, of the device terminals and of the ground net,
-    before the instance pins are tied to them. The nodes left keep their nets and locations,
-    a net all of whose nodes are eliminated (e.g. floating metal) has no block. The capacitor-only nodes
-    the reduction keeps are tied to the ground net, in the block of their net.
+    (see reduced_parasitics), keeping the nodes of the pins, of the device terminals, of the ground net
+    and those SPICE reads as ground, before the instance pins are tied to them. The nodes left keep their nets
+    and locations, a net all of whose nodes are eliminated (e.g. floating metal) has no block. The capacitor-only nodes
+    the reduction keeps are tied to the ground net where the subcircuit connects it (a pin, or a node SPICE reads
+    as ground), else to SPICE ground (0), as the SPICE netlist ties them, in the block of their net.
 
     :param rc_netlist: as expanded (see RCX25NetlistExpander), with the device names as written (e.g. of the schematic)
     :param summary: of the extraction, with the net of each node of the resistor networks
@@ -281,6 +299,7 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
 
     parasitics: List[ParasiticElement] = []
     instance_lines: List[str] = []
+    instance_element_names: List[str] = []
     instance_pins_by_node: Dict[NetName, List[DSPFInstancePin]] = defaultdict(list)
     for device in top_circuit.each_device():
         device_class: kdb.DeviceClass = device.device_class()
@@ -294,6 +313,7 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
         device_name = dspf_name(device.expanded_name())
         # NOTE: a subcircuit call X<name> is the instance <name>
         instance_name = device_name if mapping.spice_prefix.upper() == 'X' else f"{mapping.spice_prefix}{device_name}"
+        instance_element_names.append(f"{mapping.spice_prefix}{device_name}")  # NOTE: as mapped_device_line names it
         pin_by_terminal: Dict[str, DSPFInstancePin] = {}
         for terminal_name in mapping.terminal_names:
             terminal_id = device_class.terminal_id(terminal_name)
@@ -332,7 +352,7 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
     tied_node_names: List[NetName] = []
     if reduction_options is not None:
         reduced = reduced_parasitics(parasitics, external_node_names={*external_node_names, ground_net_name},
-                                     options=reduction_options)
+                                     reserved_names=instance_element_names, options=reduction_options)
         parasitics, tied_node_names = reduced.elements, reduced.tied_node_names
 
     # NOTE: without the nets that connect nothing, e.g. FC_GND
@@ -343,6 +363,8 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
     name_by_node: Dict[NetName, str] = {}
     tied_pins: List[Tuple[DSPFInstancePin, NetName]] = []
     subnode_names_by_net: Dict[NetName, List[NetName]] = defaultdict(list)
+    spice_ground_node_names: List[NetName] = []
+    connected_node_names: Set[NetName] = set()  # NOTE: the pins and the nodes SPICE reads as ground
     for node in nodes:
         node_name = node.expanded_name()
         instance_pins = instance_pins_by_node.get(node_name, [])
@@ -352,6 +374,12 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
             dspf_net(net_of_node(node_name)).pins.append(
                 DSPFPin(name=name_by_node[node_name], location=node_locations.by_node_name.get(node_name, None)))
             tied_pins.extend((pin, node_name) for pin in instance_pins)
+            connected_node_names.add(node_name)
+        elif is_spice_ground(node_name):
+            name_by_node[node_name] = dspf_name(node_name)
+            spice_ground_node_names.append(node_name)
+            tied_pins.extend((pin, node_name) for pin in instance_pins)
+            connected_node_names.add(node_name)
         elif len(instance_pins) == 1:
             name_by_node[node_name] = instance_pins[0].node_name
         else:
@@ -377,10 +405,12 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
                                                          key=lambda n: (nets_by_name[n].name.casefold(),
                                                                         nets_by_name[n].name)))}
 
+    ground_net_names = {ground_net_name, *(net_of_node(node_name) for node_name in spice_ground_node_names)}
+
     def block_net(net_a: NetName, net_b: NetName) -> NetName:
-        if net_a == net_b or net_b == ground_net_name:
+        if net_a == net_b or net_b in ground_net_names:
             return net_a
-        if net_a == ground_net_name:
+        if net_a in ground_net_names:
             return net_b
         return min(net_a, net_b, key=lambda n: net_order[n])
 
@@ -401,14 +431,19 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
             case _:
                 raise NotImplementedError(f"DSPF netlist: unsupported parasitic kind {parasitic.kind!r}")
 
-    for index, (pin, node_name) in enumerate(tied_pins, start=1):
+    tie_names = unused_names(TIE_PREFIX, [*instance_element_names, *(parasitic.name for parasitic in parasitics)])
+    for pin, node_name in tied_pins:
         dspf_net(net_of_node(node_name)).resistors.append(DSPFElement(
-            name=f"{TIE_PREFIX}{index}", node_a=name_by_node[node_name], node_b=pin.node_name,
+            name=next(tie_names), node_a=name_by_node[node_name], node_b=pin.node_name,
             value=INSTANCE_PIN_TIE_RESISTANCE))
-    ground_node = name_by_node.get(ground_net_name, dspf_name(ground_net_name))
-    for index, node_name in enumerate(tied_node_names, start=len(tied_pins) + 1):
+    # NOTE: not to a ground net the subcircuit doesn't connect, which would leave the tied node floating
+    #       (e.g. a ground net of capacitors only, or of no node)
+    tie_node = name_by_node[ground_net_name] if ground_net_name in connected_node_names else GROUND_NODE_NAME
+    for node_name in tied_node_names:
         dspf_net(net_of_node(node_name)).resistors.append(DSPFElement(
-            name=f"{TIE_PREFIX}{index}", node_a=name_by_node[node_name], node_b=ground_node, value=TIE_RESISTANCE))
+            name=next(tie_names), node_a=name_by_node[node_name], node_b=tie_node, value=TIE_RESISTANCE))
+    ground_nets = [dspf_name(ground_net_name), *(name_by_node[name] for name in spice_ground_node_names),
+                   *([tie_node] if tied_node_names else [])]
 
     ports: List[str] = []
     for pin in top_circuit.each_pin():
@@ -420,6 +455,6 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
                        program_version=program_version,
                        subcircuit_name=dspf_name(top_cell_name),
                        ports=ports,
-                       ground_nets=[dspf_name(ground_net_name)],
+                       ground_nets=list(dict.fromkeys(ground_nets)),
                        nets=sorted(nets_by_name.values(), key=lambda net: (net.name.casefold(), net.name)),
                        instance_lines=instance_lines)

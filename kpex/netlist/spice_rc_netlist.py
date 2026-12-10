@@ -70,6 +70,18 @@ REDUCED_RESISTOR_PREFIX = 'Rred_'
 TIE_PREFIX = 'Rtie_'
 
 
+def unused_names(prefix: str, taken_names: Iterable[str]) -> Iterator[str]:
+    """
+    The names <prefix>1, <prefix>2, … but the taken ones, which SPICE would read as the same element,
+    as it ignores the case of names (e.g. Rred_1 of RRED_1)
+    """
+    taken = {name.casefold() for name in taken_names}
+    for number in itertools.count(1):
+        name = f"{prefix}{number}"
+        if name.casefold() not in taken:
+            yield name
+
+
 class NetlistReadError(Exception):
     """A netlist that can't be split into scopes (e.g. .ENDS without .SUBCKT), or whose lines ngspice can't read"""
     pass
@@ -316,21 +328,13 @@ class SpiceRCNetlist:
 
         taken = scope.other_element_names
 
-        def names(prefix: str) -> Iterator[str]:
-            number = 0
-            while True:
-                number += 1
-                name = f"{prefix}{number}"
-                if name.casefold() not in taken:
-                    yield name
-
         lines = list(scope.comment_lines)
-        for name, (net1, net2, capacitance) in zip(names(scope.capacitor_prefix), capacitors):
+        for name, (net1, net2, capacitance) in zip(unused_names(scope.capacitor_prefix, taken), capacitors):
             lines.append(f"{name} {net1} {net2} {format_spice_number(capacitance)}")
-        for name, (net1, net2, conductance) in zip(names(REDUCED_RESISTOR_PREFIX), resistors):
+        for name, (net1, net2, conductance) in zip(unused_names(REDUCED_RESISTOR_PREFIX, taken), resistors):
             lines.append(f"{name} {net1} {net2} {format_spice_resistance(1.0 / conductance)}")
         tied_nodes = sorted(network.tied_nodes(), key=network.sort_key)
-        for name, node in zip(names(TIE_PREFIX), tied_nodes):
+        for name, node in zip(unused_names(TIE_PREFIX, taken), tied_nodes):
             lines.append(f"{name} {network.name(node)} {GROUND_NODE_NAME} {format_spice_resistance(TIE_RESISTANCE)}")
         return lines
 

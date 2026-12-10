@@ -269,7 +269,9 @@ A simulator can include it as a SPICE subcircuit, or back-annotate the parasitic
 schematic netlist (see [DSPF back-annotation](#dspf-back-annotation)). It has the resistors and capacitors
 of the SPICE netlist, grouped by net:
 
-- `*|GROUND_NET`: the substrate net, which the capacitances to the substrate are on
+- `*|GROUND_NET`: the substrate net, which the capacitances to the substrate are on, and the nodes other than ports
+  that SPICE reads as ground (`0`, `gnd`), which keep their names, as in the SPICE netlist, and `0` where
+  `--reduce` ties nodes to it
 - `*|NET`: a block per net, with its total capacitance to the ground net and to the other nets, in farads
 - `*|P`: the ports on the net, of type `X`, as the extraction doesn't know their direction
 - `*|I`: the device terminals on the net, as `<instance>:<terminal>`, named after the LVS terminals
@@ -283,9 +285,10 @@ of the SPICE netlist, grouped by net:
 With `--schematic`, the nets without a label and the devices that match the schematic unambiguously
 have its names (e.g. `net1` rather than `$4`), in the other netlists as well.
 
-A device terminal is a node of its own. Where it shares its node with a port or with other terminals,
-a 1 mΩ resistor ties it to that node. The file has no `*|DATE`, so that the same extraction gives the
-same file.
+A device terminal is a node of its own. Where it shares its node with a port, a node SPICE reads as ground
+or other terminals, a 1 mΩ resistor `Rtie_<n>` ties it to that node. The names of these resistors skip those
+of the devices, regardless of case, as SPICE ignores it. The file has no `*|DATE`, so that the same extraction
+gives the same file.
 
 Names keep letters, digits and `_$!#&+.<>`. As in the SPICE netlists, `,` becomes `|` (e.g. the net `A,B`
 of two labels) and other characters `\xHH`. The divider `/`, the delimiter `:`, `\` and brackets other
@@ -298,10 +301,11 @@ otherwise `<net>:1`, or the device terminal if it is the only one on the net. Th
 to it.
 
 `--reduce` reduces the DSPF netlist as it reduces the SPICE netlist, with the same passes on the same nodes.
-It keeps the ports, the nodes of the device terminals and the ground net. The nodes it keeps stay in their nets,
-at their locations, and are numbered again. A floating net that it eliminates has no block, its capacitances
-become capacitances between the other nets. A capacitor-only node it keeps is tied to the ground net
-in the block of its net, as the SPICE netlist ties it to `0`.
+It keeps the ports, the nodes of the device terminals, the ground net and the nodes SPICE reads as ground.
+The nodes it keeps stay in their nets, at their locations, and are numbered again. A floating net that it eliminates
+has no block, its capacitances become capacitances between the other nets. A capacitor-only node it keeps
+is tied, in the block of its net, to the ground net if that is a port, otherwise to `0`, as the SPICE netlist
+ties it. The names of the elements of the reduction skip those of the devices, as in the SPICE netlist.
 
 The DSPF netlist needs the device model mappings of all devices (`--unmapped-devices error`).
 

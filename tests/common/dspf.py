@@ -343,8 +343,9 @@ def assert_dspf_structure(dspf: DSPFFile):
 
     # NOTE: a capacitor between two nets is written once, but counts in the total capacitance of both
     totals: Dict[str, float] = defaultdict(float)
-    names = [c.name for c in dspf.capacitors] + [r.name for r in dspf.resistors]
-    assert len(names) == len(set(names)), 'element names are unique'
+    # NOTE: also those of the instances, ignoring case, as SPICE does
+    names = [c.name for c in dspf.capacitors] + [r.name for r in dspf.resistors] + [t[0] for t in dspf.instances]
+    assert len(names) == len({name.casefold() for name in names}), f"element names are unique: {sorted(names)}"
     for c in dspf.capacitors:
         for net_name in {net_by_node[c.node_a], net_by_node[c.node_b]}:
             totals[net_name] += c.value
