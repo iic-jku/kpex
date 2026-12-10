@@ -1,0 +1,9 @@
+UTC 2026-12-10T16:54:54.715167+00:00
+Command setpriv --reuid=501 --regid=20 --clear-groups env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 timeout 1000 python3 /tmp/kpex-width-3d-20261210/grid3d.py --jobs 1 --threads-per-job 1 --bands -0.1 4.632 0.3262 3.9 0.9361 7.3 1.0111 4.05 1.3761 4.5 2.0061 4.2 2.7861 4.1 4.0211 4.0 5.3711 7.5 5.7934 2.94 --plates 1.3761 1.7361 0.03 3.5 2.0061 2.3661 0.03 3.5 --width 6.00 --lengths 9 --step 0.018 --growth 0.50 --knots 540 --tests 540 --trilinear
+width_um 6.0
+family nm length step growth margin nx ny nz mutual_A_B_aF A_sub_aF B_sub_aF iterations residual seconds
+grid 117 32 130 482976
+edge 0 9.0 0.018 0.5 24.0 117 32 130 8737.58387922 2186.12527806 1093.08383303 310 2.04e-07 7.017
+edge -540 9.0 0.018 0.5 24.0 117 32 130 8198.25552759 2278.11088778 955.23274331 318 3.96e-07 7.414
+edge 540 9.0 0.018 0.5 24.0 117 32 130 8908.60896005 2113.01428921 1265.16050049 330 2.80e-07 7.443
+shift 540 9.0 0.018 0.5 24.0 117 32 130 8370.00456034 2204.62706916 1127.98660629 325 1.86e-07 7.003
