@@ -43,6 +43,7 @@ from kpex.netlist.dspf_writer import (
     DSPFPin,
     DSPFSubnode,
 )
+from kpex.netlist.rc_reduction import TIE_RESISTANCE
 from kpex.netlist.spice_netlist import SpiceElement, SpiceSubcircuit
 from kpex.netlist.spice_reader import SpiceReader
 
@@ -98,6 +99,20 @@ class DSPFFile:
     @property
     def resistors(self) -> List[DSPFElementLine]:
         return [r for net in self.nets.values() for r in net.resistors]
+
+    @property
+    def net_by_node(self) -> Dict[str, str]:
+        """The net of each node, the ground nets of their own"""
+        nets = {node: net.name for net in self.nets.values() for node in net.nodes}
+        return {**{ground_net: ground_net for ground_net in self.ground_nets}, **nets}
+
+    def capacitance_by_nets(self) -> Dict[FrozenSet[str], float]:
+        """The sum of the capacitors between the nodes of two nets, or of one net (a set of one)"""
+        net_by_node = self.net_by_node
+        totals: Dict[FrozenSet[str], float] = defaultdict(float)
+        for c in self.capacitors:
+            totals[frozenset((net_by_node[c.node_a], net_by_node[c.node_b]))] += c.value
+        return dict(totals)
 
     def instance_line(self, element_name: str) -> List[str]:
         return next(tokens for tokens in self.instances if tokens[0] == element_name)
@@ -310,7 +325,10 @@ def assert_dspf_structure(dspf: DSPFFile):
 
     for net in dspf.nets.values():
         for r in net.resistors:
-            assert net_by_node.get(r.node_a) == net.name and net_by_node.get(r.node_b) == net.name, \
+            # NOTE: but a tie of the reduction, from a capacitor-only node of the net to a ground net
+            nets = sorted([net_by_node.get(r.node_a), net_by_node.get(r.node_b)], key=lambda n: n != net.name)
+            assert nets == [net.name, net.name] or \
+                   (r.value == TIE_RESISTANCE and nets[0] == net.name and nets[1] in dspf.ground_nets), \
                 f"the resistor {r.name} of {net.name} is not between nodes of the net"
         for c in net.capacitors:
             assert c.node_a in net_by_node and c.node_b in net_by_node, f"undeclared node of {c.name}"

@@ -330,7 +330,7 @@ class KpexCLI:
                                                "'spice', 'vacask' (for the VACASK simulator, converted from the "
                                                "SPICE netlist, as 'netlist convert' does) or 'dspf' (Detailed "
                                                "Standard Parasitic Format 1.5, the SPICE netlist with the nodes of "
-                                               "each net, without --reduce). The SPICE netlist "
+                                               "each net). The SPICE netlist "
                                                "and the one of the format are written into the run directory "
                                                "(default is %(default)s)")
 
@@ -953,10 +953,6 @@ class KpexCLI:
                           f"(--netlist-format {args.netlist_format}), not {', '.join(other_engines)}")
                     found_errors = True
             if args.netlist_format == NetlistFormat.DSPF and args.run_2_5D:
-                if args.reduce_mode != ReductionMode.NONE:
-                    error(f"--netlist-format dspf writes the netlist as extracted, use --reduce none, "
-                          f"not --reduce {args.reduce_mode}")
-                    found_errors = True
                 # NOTE: the instance section has the devices as their models, whose terminals name the pins
                 if args.unmapped_devices != UnmappedDevicePolicy.ERROR:
                     error(f"--netlist-format dspf needs a device model mapping of every device, "
@@ -1833,7 +1829,8 @@ class KpexCLI:
 
             # NOTE: --out-netlist gets the reduced netlist with --reduce, in the --netlist-format:
             #       VACASK converted from the SPICE netlist (as 'netlist convert' does),
-            #       DSPF of the expanded netlist and the locations of the nodes of the resistor networks
+            #       DSPF of the expanded netlist and the locations of the nodes of the resistor networks,
+            #       reduced as the SPICE netlist
             netlist_kind = 'reduced' if self._rcx25_reduced_netlist_path is not None else 'expanded'
             netlist_path = self._rcx25_reduced_netlist_path or expanded_netlist_path
             match args.netlist_format:
@@ -1865,7 +1862,6 @@ class KpexCLI:
                         self.run_result.add_file(FileKind.NETLIST_OPTIONS, options_path,
                                                  engine=ExtractionEngine.K25D)
                 case NetlistFormat.DSPF:
-                    # NOTE: of the expanded netlist, as validate_args rejects --reduce
                     netlist = dspf_netlist(
                         rc_netlist=expanded_netlist,
                         top_cell_name=pex_context.annotated_top_cell.name,
@@ -1874,10 +1870,11 @@ class KpexCLI:
                         device_models=tech_info.device_models,
                         ground_net_name=pex_context.substrate_net_name,
                         program='KPEX',
-                        program_version=__version__
+                        program_version=__version__,
+                        reduction_options=reduction_options
                     )
                     destinations = [(FileKind.NETLIST,
-                                     os.path.splitext(expanded_netlist_path)[0] + NetlistFormat.DSPF.file_extension)]
+                                     os.path.splitext(netlist_path)[0] + NetlistFormat.DSPF.file_extension)]
                     if args.output_netlist_path:
                         destinations.append((FileKind.OUT_NETLIST, args.output_netlist_path))
                     for kind, destination in destinations:
@@ -1886,7 +1883,8 @@ class KpexCLI:
                         if kind == FileKind.NETLIST:
                             self._rcx25_netlist_paths[NetlistFormat.DSPF] = destination
                         self.add_netlist(kind, destination, ExtractionEngine.K25D,
-                                         pex_context.annotated_top_cell.name, netlist_format=NetlistFormat.DSPF)
+                                         pex_context.annotated_top_cell.name, netlist_format=NetlistFormat.DSPF,
+                                         reduced=self._rcx25_reduced_netlist_path is not None)
                 case _:
                     raise NotImplementedError(f"2.5D netlist output: unsupported netlist format "
                                               f"{args.netlist_format!r}")

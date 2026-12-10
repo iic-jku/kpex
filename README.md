@@ -297,8 +297,13 @@ extract no resistor networks, so each net is a single node, without location: th
 otherwise `<net>:1`, or the device terminal if it is the only one on the net. The other terminals are tied
 to it.
 
-The DSPF netlist is not reduced (`--reduce none`) and needs the device model mappings of all devices
-(`--unmapped-devices error`).
+`--reduce` reduces the DSPF netlist as it reduces the SPICE netlist, with the same passes on the same nodes.
+It keeps the ports, the nodes of the device terminals and the ground net. The nodes it keeps stay in their nets,
+at their locations, and are numbered again. A floating net that it eliminates has no block, its capacitances
+become capacitances between the other nets. A capacitor-only node it keeps is tied to the ground net
+in the block of its net, as the SPICE netlist ties it to `0`.
+
+The DSPF netlist needs the device model mappings of all devices (`--unmapped-devices error`).
 
 ## DSPF back-annotation
 

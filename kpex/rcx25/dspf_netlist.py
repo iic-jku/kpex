@@ -23,13 +23,15 @@
 #
 
 """
-The DSPF netlist (see dspf_writer.py) of the RC netlist of the 2.5D engine
+The DSPF netlist (see dspf_writer.py) of the RC netlist of the 2.5D engine, optionally reduced
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
+from enum import Enum
+import math
 from typing import *
 
 import klayout.db as kdb
@@ -51,6 +53,9 @@ from ..netlist.dspf_writer import (
     instance_pin_name,
     subnode_name,
 )
+from ..netlist.rc_network import RCNetwork
+from ..netlist.rc_reduction import TIE_RESISTANCE, ReductionOptions, reduce_network
+from ..netlist.spice_rc_netlist import REDUCED_CAPACITOR_PREFIX, REDUCED_RESISTOR_PREFIX, TIE_PREFIX
 from ..types import NetName
 
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
@@ -64,6 +69,137 @@ INSTANCE_PIN_TIE_RESISTANCE = 1e-3  # Ω
 
 class DSPFNetlistError(Exception):
     pass
+
+
+class ParasiticKind(Enum):
+    """
+    The kind of a parasitic element, its value the prefix of its SPICE name
+    """
+    CAPACITOR = 'C'
+    RESISTOR = 'R'
+
+
+@dataclass(frozen=True)
+class ParasiticElement:
+    """
+    A resistor or capacitor of the RC netlist, between two of its nodes
+    """
+    kind: ParasiticKind
+    name: str  # NOTE: the SPICE name, with the prefix of its kind, as a DSPF identifier (see dspf_name)
+    node_a: NetName
+    node_b: NetName
+    value: float  # Ω or F
+
+    @classmethod
+    def from_device(cls, device: kdb.Device) -> ParasiticElement:
+        match device.device_class().name:
+            case parasitic_device_classes.PARASITIC_CAPACITOR_CLASS_NAME:
+                kind, value = ParasiticKind.CAPACITOR, device.parameter('C')
+            case parasitic_device_classes.PARASITIC_RESISTOR_CLASS_NAME:
+                kind, value = ParasiticKind.RESISTOR, device.parameter('R')
+            case class_name:
+                raise NotImplementedError(f"DSPF netlist: unsupported parasitic device class {class_name!r}")
+        return cls(kind=kind,
+                   name=f"{kind.value}{dspf_name(device.expanded_name())}",
+                   node_a=device.net_for_terminal(0).expanded_name(),
+                   node_b=device.net_for_terminal(1).expanded_name(),
+                   value=value)
+
+    @property
+    def is_reducible(self) -> bool:
+        """
+        A resistance > 0 or a capacitance ≥ 0, as the plain R and C elements 'netlist reduce' reduces
+        (see spice_rc_netlist.py)
+        """
+        if not math.isfinite(self.value):
+            return False
+        match self.kind:
+            case ParasiticKind.RESISTOR:
+                return self.value > 0.0
+            case ParasiticKind.CAPACITOR:
+                return self.value >= 0.0
+            case _:
+                raise NotImplementedError(f"DSPF netlist: unsupported parasitic kind {self.kind!r}")
+
+
+@dataclass(frozen=True)
+class ReducedParasitics:
+    """
+    The resistors and capacitors of a reduced network (see reduced_parasitics)
+    """
+    elements: List[ParasiticElement]
+    tied_node_names: List[NetName]
+    """the capacitor-only nodes the reduction kept, which it ties to ground (see TIE_RESISTANCE)"""
+
+
+def reduced_parasitics(elements: Sequence[ParasiticElement],
+                       external_node_names: Iterable[NetName],
+                       options: ReductionOptions) -> ReducedParasitics:
+    """
+    The resistors and capacitors of a circuit, reduced as one network with the passes of 'netlist reduce',
+    as the SPICE netlist's reduction does, which never eliminate the external nodes (see rc_reduction.py).
+
+    Each node left stays in its net: resistors connect nodes of one net only,
+    and the passes add resistors only between nodes that were connected by resistors.
+    TICER moves the capacitances of a node it eliminates, also those to other nets, onto the nodes of its net,
+    in proportion to their conductances to it. That leaves the capacitance and conductance sums of the nodes
+    of the other nets as they are, so each net is reduced as it would be on its own, with the other nets fixed.
+    The capacitor-only pass replaces a floating node by the series capacitances between its neighbours,
+    which may be of other nets, so it needs the nodes of all nets in one network.
+
+    :param elements: other than the reducible ones (see ParasiticElement.is_reducible) stay as they are,
+                     their nodes are kept, as 'netlist reduce' does
+    :param external_node_names: the nodes to keep, e.g. the pins and the nodes of the device terminals
+    :return: the elements of the reduced network, named after their kind (e.g. Cred_1, Rred_1),
+             in the order of their nodes' names, followed by those that stay as they are
+    :raises DSPFNetlistError: if two nodes have the same name but for case, which the reduction,
+                              as SPICE, would short
+    """
+    node_name_by_key: Dict[str, NetName] = {}
+    for name in sorted({*external_node_names, *(n for e in elements for n in (e.node_a, e.node_b))}):
+        other = node_name_by_key.setdefault(RCNetwork.name_key(name), name)
+        if other != name:
+            raise DSPFNetlistError(f"The nodes {other} and {name} would be one node of the reduction, "
+                                   f"as SPICE ignores the case of names")
+
+    network = RCNetwork()
+    kept_elements: List[ParasiticElement] = []
+    protected_node_names: List[NetName] = list(external_node_names)
+    for element in elements:
+        if not element.is_reducible:
+            kept_elements.append(element)
+            protected_node_names.extend((element.node_a, element.node_b))
+            continue
+        node_a, node_b = network.node(element.node_a), network.node(element.node_b)
+        match element.kind:
+            case ParasiticKind.CAPACITOR:
+                network.add(node_a, node_b, capacitance=element.value)
+            case ParasiticKind.RESISTOR:
+                network.add(node_a, node_b, conductance=1.0 / element.value)
+            case _:
+                raise NotImplementedError(f"DSPF netlist: unsupported parasitic kind {element.kind!r}")
+    for name in protected_node_names:
+        node = network.find_node(name)
+        if node is not None:
+            network.protect(node)
+
+    reduce_network(network, options)
+
+    capacitors: List[ParasiticElement] = []
+    resistors: List[ParasiticElement] = []
+    for node1, node2, branch in network.edges_by_name():
+        name1, name2 = network.name(node1), network.name(node2)
+        if branch.capacitance != 0.0:
+            capacitors.append(ParasiticElement(kind=ParasiticKind.CAPACITOR,
+                                               name=f"{REDUCED_CAPACITOR_PREFIX}{len(capacitors) + 1}",
+                                               node_a=name1, node_b=name2, value=branch.capacitance))
+        if branch.conductance != 0.0:
+            resistors.append(ParasiticElement(kind=ParasiticKind.RESISTOR,
+                                              name=f"{REDUCED_RESISTOR_PREFIX}{len(resistors) + 1}",
+                                              node_a=name1, node_b=name2, value=1.0 / branch.conductance))
+    tied_nodes = sorted(network.tied_nodes(), key=network.sort_key)
+    return ReducedParasitics(elements=[*capacitors, *resistors, *kept_elements],
+                             tied_node_names=[network.name(node) for node in tied_nodes])
 
 
 @dataclass
@@ -113,7 +249,8 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
                  device_models: DeviceModels,
                  ground_net_name: NetName,
                  program: str,
-                 program_version: str) -> DSPFNetlist:
+                 program_version: str,
+                 reduction_options: Optional[ReductionOptions] = None) -> DSPFNetlist:
     """
     The RC netlist of the 2.5D engine with the nodes of each net in its block:
     the pins of the subcircuit, the pins of the device instances (<instance>:<terminal>)
@@ -123,22 +260,32 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
     A net without resistor network (e.g. of --mode C or CC) is a single node, the net of the expanded netlist.
     A capacitor between two nets is in the block of one of them, but the ground net, as written once.
 
+    With reduction options, the resistors and capacitors are reduced as those of the SPICE netlist are
+    (see reduced_parasitics), keeping the nodes of the pins, of the device terminals and of the ground net,
+    before the instance pins are tied to them. The nodes left keep their nets and locations,
+    a net all of whose nodes are eliminated (e.g. floating metal) has no block. The capacitor-only nodes
+    the reduction keeps are tied to the ground net, in the block of their net.
+
     :param rc_netlist: as expanded (see RCX25NetlistExpander), with the device names as written (e.g. of the schematic)
     :param summary: of the extraction, with the net of each node of the resistor networks
     :param ground_net_name: the net the capacitances to the substrate are on
+    :param reduction_options: the passes of 'netlist reduce', None for no reduction
     """
     top_circuit: kdb.Circuit = rc_netlist.circuit_by_name(top_cell_name)
 
     def net_of_node(node_name: NetName) -> NetName:
         return summary.net_by_node.get(node_name, node_name)
 
-    parasitic_devices: List[kdb.Device] = []
+    def is_parasitic(device: kdb.Device) -> bool:
+        return device.device_class().name in parasitic_device_classes.PARASITIC_DEVICE_CLASS_NAMES
+
+    parasitics: List[ParasiticElement] = []
     instance_lines: List[str] = []
     instance_pins_by_node: Dict[NetName, List[DSPFInstancePin]] = defaultdict(list)
     for device in top_circuit.each_device():
         device_class: kdb.DeviceClass = device.device_class()
-        if device_class.name in parasitic_device_classes.PARASITIC_DEVICE_CLASS_NAMES:
-            parasitic_devices.append(device)
+        if is_parasitic(device):
+            parasitics.append(ParasiticElement.from_device(device))
             continue
         mapping = device_models.mapping_by_lvs_device_class_name.get(device_class.name, None)
         if mapping is None:
@@ -178,8 +325,20 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
             nets_by_name[net_name] = DSPFNet(name=dspf_name(net_name), total_capacitance=0.0)
         return nets_by_name[net_name]
 
+    # NOTE: the nodes the elements of the netlist but the parasitics are on, which the reduction keeps
+    external_node_names = {net.expanded_name() for net in top_circuit.each_net()
+                           if net.pin_count() > 0
+                           or any(not is_parasitic(terminal.device()) for terminal in net.each_terminal())}
+    tied_node_names: List[NetName] = []
+    if reduction_options is not None:
+        reduced = reduced_parasitics(parasitics, external_node_names={*external_node_names, ground_net_name},
+                                     options=reduction_options)
+        parasitics, tied_node_names = reduced.elements, reduced.tied_node_names
+
     # NOTE: without the nets that connect nothing, e.g. FC_GND
-    nodes = sorted((net for net in top_circuit.each_net() if net.pin_count() > 0 or net.terminal_count() > 0),
+    element_node_names = {node for element in parasitics for node in (element.node_a, element.node_b)}
+    nodes = sorted((net for net in top_circuit.each_net()
+                    if net.expanded_name() in external_node_names or net.expanded_name() in element_node_names),
                    key=lambda net: net.expanded_name())
     name_by_node: Dict[NetName, str] = {}
     tied_pins: List[Tuple[DSPFInstancePin, NetName]] = []
@@ -225,32 +384,31 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
             return net_b
         return min(net_a, net_b, key=lambda n: net_order[n])
 
-    for device in parasitic_devices:
-        node_a = device.net_for_terminal(0).expanded_name()
-        node_b = device.net_for_terminal(1).expanded_name()
-        net_a, net_b = net_of_node(node_a), net_of_node(node_b)
+    for parasitic in parasitics:
+        net_a, net_b = net_of_node(parasitic.node_a), net_of_node(parasitic.node_b)
         block = dspf_net(block_net(net_a, net_b))
-        element_name = dspf_name(device.expanded_name())
-        match device.device_class().name:
-            case parasitic_device_classes.PARASITIC_CAPACITOR_CLASS_NAME:
-                capacitance = device.parameter('C')
-                block.capacitors.append(DSPFElement(name=f"C{element_name}",
-                                                    node_a=name_by_node[node_a], node_b=name_by_node[node_b],
-                                                    value=capacitance))
-                dspf_net(net_a).total_capacitance += capacitance
+        element = DSPFElement(name=parasitic.name,
+                              node_a=name_by_node[parasitic.node_a], node_b=name_by_node[parasitic.node_b],
+                              value=parasitic.value)
+        match parasitic.kind:
+            case ParasiticKind.CAPACITOR:
+                block.capacitors.append(element)
+                dspf_net(net_a).total_capacitance += parasitic.value
                 if net_b != net_a:
-                    dspf_net(net_b).total_capacitance += capacitance
-            case parasitic_device_classes.PARASITIC_RESISTOR_CLASS_NAME:
-                block.resistors.append(DSPFElement(name=f"R{element_name}",
-                                                   node_a=name_by_node[node_a], node_b=name_by_node[node_b],
-                                                   value=device.parameter('R')))
-            case class_name:
-                raise NotImplementedError(f"DSPF netlist: unsupported parasitic device class {class_name!r}")
+                    dspf_net(net_b).total_capacitance += parasitic.value
+            case ParasiticKind.RESISTOR:
+                block.resistors.append(element)
+            case _:
+                raise NotImplementedError(f"DSPF netlist: unsupported parasitic kind {parasitic.kind!r}")
 
     for index, (pin, node_name) in enumerate(tied_pins, start=1):
         dspf_net(net_of_node(node_name)).resistors.append(DSPFElement(
-            name=f"Rtie_{index}", node_a=name_by_node[node_name], node_b=pin.node_name,
+            name=f"{TIE_PREFIX}{index}", node_a=name_by_node[node_name], node_b=pin.node_name,
             value=INSTANCE_PIN_TIE_RESISTANCE))
+    ground_node = name_by_node.get(ground_net_name, dspf_name(ground_net_name))
+    for index, node_name in enumerate(tied_node_names, start=len(tied_pins) + 1):
+        dspf_net(net_of_node(node_name)).resistors.append(DSPFElement(
+            name=f"{TIE_PREFIX}{index}", node_a=name_by_node[node_name], node_b=ground_node, value=TIE_RESISTANCE))
 
     ports: List[str] = []
     for pin in top_circuit.each_pin():

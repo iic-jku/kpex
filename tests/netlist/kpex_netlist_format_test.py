@@ -63,18 +63,20 @@ class KpexNetlistFormatTest(unittest.TestCase):
         self.assertIn('Only the 2.5D engine writes vacask netlists (--netlist-format vacask), '
                       'not MAGIC, FasterCap', output)
 
-    def test_dspf_netlists_need_mappings_and_no_reduction(self):
+    def test_dspf_netlists_need_mappings(self):
         # NOTE: a decision table of the options the DSPF netlist depends on,
         #       errors before the layout is read (here: there is none, which fails the valid ones),
-        #       every mode, also those without resistor networks, whose nets are single nodes (#700)
+        #       every mode, also those without resistor networks, whose nets are single nodes (#700),
+        #       and every reduction of the modes with resistor networks (#701)
         cases = [
             (['--mode', 'RC'], None),
             (['--mode', 'R'], None),
             (['--mode', 'CC'], None),
             (['--mode', 'C'], None),
             (['--mode', 'RC', '--reduce', 'none'], None),
-            (['--mode', 'RC', '--reduce', 'floating'],
-             '--netlist-format dspf writes the netlist as extracted, use --reduce none, not --reduce floating'),
+            (['--mode', 'RC', '--reduce', 'floating'], None),
+            (['--mode', 'RC', '--reduce', 'ticer'], None),
+            (['--mode', 'R', '--reduce', 'ticer'], None),
             (['--mode', 'RC', '--unmapped-devices', 'error'], None),
             (['--mode', 'RC', '--unmapped-devices', 'keep'],
              '--netlist-format dspf needs a device model mapping of every device, use --unmapped-devices error, '

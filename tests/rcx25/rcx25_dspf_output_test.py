@@ -22,6 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 import cmath
+import math
 import os
 from typing import *
 
@@ -31,6 +32,10 @@ import pytest
 
 from kpex.netlist.netlist_cli import NetlistCLI
 from kpex.netlist.netlist_format import NetlistFormat
+from kpex.netlist.netlist_reduction import ReductionMode
+from kpex.netlist.rc_network import RCNetwork
+from kpex.netlist.rc_reduction import ReductionOptions
+from kpex.netlist.spice_rc_netlist import SpiceRCNetlist
 from kpex.netlist.spice_reader import SpiceReader
 from kpex.rcx25.exclusion import ExclusionMarkerMode
 from kpex.rcx25.pex_mode import PEXMode
@@ -45,6 +50,7 @@ from tests.common.ngspice import (
 )
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.common.rc_networks import relative_admittance_error, schur_complement_conductances
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 
 
@@ -59,28 +65,50 @@ A21O_SCHEMATIC_PATH = IHP_SG13G2.gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.spice'
 
 def dspf_and_spice_netlists(extraction: RCX25Extraction,
                             *path_components,
-                            extra_args: Sequence[str] = ()) -> Tuple[str, str]:
+                            extra_args: Sequence[str] = (),
+                            reduce_mode: ReductionMode = ReductionMode.NONE) -> Tuple[str, str]:
     """
-    :return: the paths of the DSPF and the SPICE netlist of the extraction
+    :return: the paths of the DSPF and the SPICE netlist of the extraction, both reduced with --reduce
     """
-    paths = extraction.run_kpex(*path_components,
-                                extra_args=['--netlist-format', NetlistFormat.DSPF, *extra_args]).rcx25_netlist_paths
-    assert paths[NetlistFormat.DSPF] == paths[NetlistFormat.SPICE].removesuffix('.spice') + '.dspf'
-    return paths[NetlistFormat.DSPF], paths[NetlistFormat.SPICE]
+    cli = extraction.run_kpex(*path_components,
+                              extra_args=['--netlist-format', NetlistFormat.DSPF, '--reduce', reduce_mode, *extra_args])
+    dspf_path = cli.rcx25_netlist_paths[NetlistFormat.DSPF]
+    spice_path = cli.rcx25_reduced_netlist_path or cli.rcx25_netlist_paths[NetlistFormat.SPICE]
+    assert dspf_path == spice_path.removesuffix('.spice') + '.dspf'
+    assert [(f.path, f.reduced) for f in cli.run_result.files if f.netlist_format == NetlistFormat.DSPF] == \
+           [(dspf_path, reduce_mode != ReductionMode.NONE)]
+    return dspf_path, spice_path
 
 
 def assert_dspf_is_consistent(extraction: RCX25Extraction,
                               *path_components,
-                              extra_args: Sequence[str] = ()) -> Tuple[DSPFFile, str, str]:
+                              extra_args: Sequence[str] = (),
+                              reduce_mode: ReductionMode = ReductionMode.NONE) -> Tuple[DSPFFile, str, str]:
     """
+    Checks the structure of the DSPF netlist, and that it is the SPICE netlist without reduction.
+    A reduced one is compared electrically, as the SPICE netlist's reduction starts from its values,
+    rounded to 6 significant digits, which may change the names and the values of the reduced elements.
+
     :return: the DSPF netlist, read, and the paths of the DSPF and the SPICE netlist
     """
-    dspf_path, spice_path = dspf_and_spice_netlists(extraction, *path_components, extra_args=extra_args)
+    dspf_path, spice_path = dspf_and_spice_netlists(extraction, *path_components, extra_args=extra_args,
+                                                    reduce_mode=reduce_mode)
     with open(dspf_path, encoding='utf-8') as f:
         dspf = read_dspf(f.read())
     assert_dspf_structure(dspf)
-    assert_dspf_is_the_spice_netlist(dspf_path, spice_path, cell_name=path_components[-1].removesuffix('.gds.gz'))
+    if reduce_mode == ReductionMode.NONE:
+        assert_dspf_is_the_spice_netlist(dspf_path, spice_path,
+                                         cell_name=path_components[-1].removesuffix('.gds.gz'))
     return dspf, dspf_path, spice_path
+
+
+def dspf_network(dspf: DSPFFile) -> RCNetwork:
+    """
+    The resistors and capacitors of the DSPF netlist, read as SPICE, as one network
+    """
+    scopes = [s for s in SpiceRCNetlist.parse(dspf.without_statements()).scopes if s.network.nodes()]
+    assert len(scopes) == 1, [s.title for s in scopes]
+    return scopes[0].network
 
 
 def assert_nets_are_single_nodes(dspf: DSPFFile):
@@ -271,6 +299,47 @@ wrdata ac_{name}.txt v(x)
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
+def test_reduced_dspf_of_standard_cell_ihp_sg13g2(tmp_path):
+    # NOTE: the nets of several device terminals, coupled to each other, none floating (#701):
+    #       TICER keeps the ports and the instance pins, at their locations, and the locations of the nodes it keeps,
+    #       DC exactly (to the 12 digits of the values), the capacitance between each pair of nets,
+    #       and Y at the ports and instance pins within its error bound (2π f τ, see rc_reduction.py).
+    #       It drops capacitances within a net where a resistor shorts them: those of the metal of VSS
+    #       to the substrate, which is VSS
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+    path_components = ('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+    out_dir = ['--out-dir', str(tmp_path)]
+    unreduced, _, _ = assert_dspf_is_consistent(extraction, *path_components, extra_args=out_dir)
+    dspf, _, _ = assert_dspf_is_consistent(extraction, *path_components, extra_args=out_dir,
+                                           reduce_mode=ReductionMode.TICER)
+
+    assert (dspf.ports, dspf.ground_nets, dspf.instances) == \
+           (unreduced.ports, unreduced.ground_nets, unreduced.instances)
+    assert list(dspf.nets) == list(unreduced.nets)
+    for net in dspf.nets.values():
+        other = unreduced.nets[net.name]
+        assert (net.pins, net.instance_pins) == (other.pins, other.instance_pins), net.name
+        locations = [tuple(location) for location in net.subnodes.values()]
+        assert set(locations) <= {tuple(location) for location in other.subnodes.values()}, net.name
+    between_nets = {nets: c for nets, c in unreduced.capacitance_by_nets().items() if len(nets) == 2}
+    assert {nets: c for nets, c in dspf.capacitance_by_nets().items() if len(nets) == 2} == \
+           {nets: approx(c, rel=1e-9) for nets, c in between_nets.items()}
+    assert {nets for nets in dspf.capacitance_by_nets() if len(nets) == 1} == {frozenset(['VSS'])}
+    assert sum(len(net.subnodes) for net in dspf.nets.values()) < \
+           sum(len(net.subnodes) for net in unreduced.nets.values()) / 2
+    assert len(dspf.resistors) < len(unreduced.resistors)
+
+    terminals = [*dspf.ports, *(pin.node for net in dspf.nets.values() for pin in net.instance_pins)]
+    original, reduced = dspf_network(unreduced), dspf_network(dspf)
+    np.testing.assert_allclose(schur_complement_conductances(reduced, terminals),
+                               schur_complement_conductances(original, terminals), rtol=1e-9, atol=1e-12)
+    for frequency in (1e9, 1e10, 1e11):
+        error = relative_admittance_error(original, reduced, terminals, frequency)
+        assert error <= 2 * math.pi * frequency * ReductionOptions().ticer_tau, frequency
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
 def test_dspf_of_metal_resistors_ihp_sg13g2():
     # NOTE: the metal resistors (res_metal1 to res_topmetal2) are resistors without model (#689, #697):
     #       their instances have the value of the SPICE netlist, no model of their LVS device class
@@ -344,18 +413,23 @@ def test_dspf_of_nfet_without_resistor_networks_sky130A():
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 @requires_ngspice
-def test_ngspice_reads_the_dspf_as_the_spice_netlist_sky130A(tmp_path):
+@pytest.mark.parametrize('reduce_mode', [ReductionMode.NONE, ReductionMode.TICER])
+def test_ngspice_reads_the_dspf_as_the_spice_netlist_sky130A(reduce_mode: ReductionMode, tmp_path):
     # NOTE: the T junction of the net A,B,C of three labels, without devices, so without models:
-    #       ngspice reads the *| statements as comments and the escaped names as they are
+    #       ngspice reads the *| statements as comments and the escaped names as they are,
+    #       also of the reduced netlists, where TICER eliminates the nodes of the wires (#701)
     extraction = RCX25Extraction(pdk=SKY130A, pex_mode=PEXMode.RC, blackbox=False)
     dspf, dspf_path, spice_path = assert_dspf_is_consistent(extraction, 'test_patterns',
-                                                            'r_wire_voltage_divider_li1.gds.gz')
+                                                            'r_wire_voltage_divider_li1.gds.gz',
+                                                            extra_args=['--out-dir', str(tmp_path)],
+                                                            reduce_mode=reduce_mode)
     assert dspf.instances == []
+    assert bool(dspf.nets['A|B|C'].subnodes) == (reduce_mode == ReductionMode.NONE), dspf.nets['A|B|C'].subnodes
     y = {}
     for name, path in (('dspf', dspf_path), ('spice', spice_path)):
         frequencies, y[name] = ngspice_port_admittance(path, 'r_wire_voltage_divider_li1', dspf.ports,
                                                        decades=(0, 10), work_dir=str(tmp_path))
-    # NOTE: the SPICE netlist has the values with 6 significant digits
+    # NOTE: the SPICE netlist has the values with 6 significant digits, its reduction starts from them
     np.testing.assert_allclose(y['dspf'], y['spice'], rtol=1e-5, atol=1e-15)
 
 
@@ -364,13 +438,17 @@ def test_ngspice_reads_the_dspf_as_the_spice_netlist_sky130A(tmp_path):
 @pytest.mark.slow
 @requires_ngspice
 @IHP_SG13G2.requires_simulator_models('ngspice')
-@pytest.mark.parametrize('pex_mode', [PEXMode.RC, PEXMode.CC])
-def test_ngspice_simulates_the_dspf_of_an_nmos_as_the_spice_netlist_ihp_sg13g2(pex_mode: PEXMode):
+@pytest.mark.parametrize('pex_mode, reduce_mode', [(PEXMode.RC, ReductionMode.NONE),
+                                                    (PEXMode.CC, ReductionMode.NONE),
+                                                    (PEXMode.RC, ReductionMode.TICER)])
+def test_ngspice_simulates_the_dspf_of_an_nmos_as_the_spice_netlist_ihp_sg13g2(pex_mode: PEXMode,
+                                                                              reduce_mode: ReductionMode):
     # NOTE: the diode-connected NMOS between VDD and VSS, with the parasitic resistances and capacitances,
-    #       or the capacitances only, whose nets are single nodes (#700),
+    #       or the capacitances only, whose nets are single nodes (#700), or both netlists reduced (#701),
     #       the DSPF netlist with the instance pins tied to their nodes
     extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=pex_mode, blackbox=True)
-    dspf, dspf_path, spice_path = assert_dspf_is_consistent(extraction, 'nmos_diode2', 'nmos_diode2.gds.gz')
+    dspf, dspf_path, spice_path = assert_dspf_is_consistent(extraction, 'nmos_diode2', 'nmos_diode2.gds.gz',
+                                                            reduce_mode=reduce_mode)
     run_dir = os.path.join(os.path.dirname(dspf_path), 'simulation')
     os.makedirs(run_dir, exist_ok=True)
     models = IHP_SG13G2.simulator_models_dir('ngspice')
