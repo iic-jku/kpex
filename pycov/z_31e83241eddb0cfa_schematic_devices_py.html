@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/schematic_devices.py: 100%</title>
+    <title>Coverage for kpex/schematic_devices.py: 91%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>schematic_devices.py</b>:
-            <span class="pc_cov">100%</span>
+            <span class="pc_cov">91%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">44 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">44<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">40<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">4<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_31e83241eddb0cfa_schematic_names_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-10 17:42 +0000
+            created at 2026-12-10 17:59 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -173,9 +173,9 @@
     <p class="run"><span class="n"><a id="t91" href="#t91">91</a></span><span class="t">    <span class="key">if</span> <span class="nam">top</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t">        <span class="nam">elements</span> <span class="op">=</span> <span class="nam">hierarchy</span><span class="op">.</span><span class="nam">flat_elements</span><span class="op">(</span><span class="nam">top</span><span class="op">,</span> <span class="nam">parameter_names</span><span class="op">,</span> <span class="nam">resolve_nodes</span><span class="op">=</span><span class="nam">resolve_nodes</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t93" href="#t93">93</a></span><span class="t">    <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t">        <span class="nam">elements</span> <span class="op">=</span> <span class="nam">chain</span><span class="op">(</span><span class="op">*</span><span class="op">(</span><span class="nam">hierarchy</span><span class="op">.</span><span class="nam">flat_elements</span><span class="op">(</span><span class="nam">s</span><span class="op">,</span> <span class="nam">parameter_names</span><span class="op">,</span> <span class="nam">resolve_nodes</span><span class="op">=</span><span class="nam">resolve_nodes</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t95" href="#t95">95</a></span><span class="t">                           <span class="key">for</span> <span class="nam">s</span> <span class="key">in</span> <span class="nam">hierarchy</span><span class="op">.</span><span class="nam">uncalled_subcircuits</span><span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t96" href="#t96">96</a></span><span class="t">                         <span class="nam">hierarchy</span><span class="op">.</span><span class="nam">flat_elements</span><span class="op">(</span><span class="nam">parameter_names</span><span class="op">=</span><span class="nam">parameter_names</span><span class="op">,</span> <span class="nam">resolve_nodes</span><span class="op">=</span><span class="nam">resolve_nodes</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t">        <span class="nam">elements</span> <span class="op">=</span> <span class="nam">chain</span><span class="op">(</span><span class="op">*</span><span class="op">(</span><span class="nam">hierarchy</span><span class="op">.</span><span class="nam">flat_elements</span><span class="op">(</span><span class="nam">s</span><span class="op">,</span> <span class="nam">parameter_names</span><span class="op">,</span> <span class="nam">resolve_nodes</span><span class="op">=</span><span class="nam">resolve_nodes</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t95" href="#t95">95</a></span><span class="t">                           <span class="key">for</span> <span class="nam">s</span> <span class="key">in</span> <span class="nam">hierarchy</span><span class="op">.</span><span class="nam">uncalled_subcircuits</span><span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t96" href="#t96">96</a></span><span class="t">                         <span class="nam">hierarchy</span><span class="op">.</span><span class="nam">flat_elements</span><span class="op">(</span><span class="nam">parameter_names</span><span class="op">=</span><span class="nam">parameter_names</span><span class="op">,</span> <span class="nam">resolve_nodes</span><span class="op">=</span><span class="nam">resolve_nodes</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t97" href="#t97">97</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t98" href="#t98">98</a></span><span class="t">    <span class="nam">devices_by_class_name</span><span class="op">:</span> <span class="nam">Dict</span><span class="op">[</span><span class="nam">LVSDeviceClassName</span><span class="op">,</span> <span class="nam">List</span><span class="op">[</span><span class="nam">SchematicDevice</span><span class="op">]</span><span class="op">]</span> <span class="op">=</span> <span class="nam">defaultdict</span><span class="op">(</span><span class="nam">list</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t99" href="#t99">99</a></span><span class="t">    <span class="nam">device_names_by_unknown_model</span><span class="op">:</span> <span class="nam">Dict</span><span class="op">[</span><span class="nam">str</span><span class="op">,</span> <span class="nam">List</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">]</span> <span class="op">=</span> <span class="nam">defaultdict</span><span class="op">(</span><span class="nam">list</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -189,10 +189,10 @@
     <p class="run run2"><span class="n"><a id="t107" href="#t107">107</a></span><span class="t">                                <span class="nam">lvs_parameters</span><span class="op">=</span><span class="nam">device_models</span><span class="op">.</span><span class="nam">lvs_parameter_values</span><span class="op">(</span><span class="nam">mapping</span><span class="op">,</span> <span class="nam">e</span><span class="op">.</span><span class="nam">element</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t108" href="#t108">108</a></span><span class="t">                                <span class="nam">m</span><span class="op">=</span><span class="nam">e</span><span class="op">.</span><span class="nam">element</span><span class="op">.</span><span class="nam">parameters</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&#x27;m&#x27;</span><span class="op">,</span> <span class="num">1.0</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">                                <span class="nam">nodes</span><span class="op">=</span><span class="nam">e</span><span class="op">.</span><span class="nam">element</span><span class="op">.</span><span class="nam">nodes</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">        <span class="key">elif</span> <span class="nam">e</span><span class="op">.</span><span class="nam">element</span><span class="op">.</span><span class="nam">model</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">            <span class="nam">device_names_by_unknown_model</span><span class="op">[</span><span class="nam">e</span><span class="op">.</span><span class="nam">element</span><span class="op">.</span><span class="nam">model</span><span class="op">]</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">e</span><span class="op">.</span><span class="nam">path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">        <span class="key">elif</span> <span class="nam">e</span><span class="op">.</span><span class="nam">element</span><span class="op">.</span><span class="nam">model</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">            <span class="nam">device_names_by_unknown_model</span><span class="op">[</span><span class="nam">e</span><span class="op">.</span><span class="nam">element</span><span class="op">.</span><span class="nam">model</span><span class="op">]</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">e</span><span class="op">.</span><span class="nam">path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">        <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t">            <span class="nam">device_names_without_model</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">e</span><span class="op">.</span><span class="nam">path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t">            <span class="nam">device_names_without_model</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">e</span><span class="op">.</span><span class="nam">path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t114" href="#t114">114</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t115" href="#t115">115</a></span><span class="t">    <span class="key">return</span> <span class="nam">SchematicDevices</span><span class="op">(</span><span class="nam">devices_by_class_name</span><span class="op">=</span><span class="nam">dict</span><span class="op">(</span><span class="nam">devices_by_class_name</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t116" href="#t116">116</a></span><span class="t">                            <span class="nam">device_names_by_unknown_model</span><span class="op">=</span><span class="nam">dict</span><span class="op">(</span><span class="nam">device_names_by_unknown_model</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -206,7 +206,7 @@
             <a class="nav" href="z_31e83241eddb0cfa_schematic_names_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-10 17:42 +0000
+            created at 2026-12-10 17:59 +0000
         </p>
     </div>
 </footer>

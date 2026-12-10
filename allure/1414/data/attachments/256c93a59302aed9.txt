@@ -1,0 +1,78 @@
+SUBPROCESS __kpex__:kpex_cli.py:2144 main extract --pdk ihp-sg13g2 --mode CC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\schottky_sealring\schottky_nbl1_strap.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1065 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\schottky_nbl1_strap__schottky_nbl1_strap\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2329 Peak memory (resident set size) after preparing the LVSDB: 794.6 MiB
+INFO     __kpex__:kpex_cli.py:2333 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:2333 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:2333 (32, 0) -> (nbulay_drw)
+INFO     __kpex__:kpex_cli.py:2333 (46, 0) -> (pwell iso_pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2333 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:2333 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:2333 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:2333 (10, 0) -> (metal2_n_mom)
+INFO     __kpex__:kpex_cli.py:2333 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:2333 (10, 2) -> (metal2_pin_con)
+INFO     __kpex__:kpex_cli.py:1650 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 794.6 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1733 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1733 C1;$12;$2;0.075;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C2;$12;$3;0.169;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C3;$13;$2;0.076;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C4;$13;$3;0.169;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C5;$13;$45;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C6;$14;$2;0.075;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C7;$14;$3;0.169;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C8;$14;$47;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C9;$15;$2;0.075;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C10;$15;$3;0.169;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C11;$15;$47;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C12;$2;$25;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C13;$2;$28;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C14;$2;$3;1.047;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C15;$2;$31;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C16;$2;$35;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C17;$2;$45;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C18;$2;$47;0.032;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C19;$2;sub!;4.791;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C20;$25;$3;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C21;$28;$3;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C22;$3;$31;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C23;$3;$35;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C24;$3;$39;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C25;$3;$40;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C26;$3;$44;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C27;$3;$45;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C28;$3;$46;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C29;$3;$47;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C30;$3;$48;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C31;$3;sub!;6.635;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C32;$39;$44;0.169;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C33;$39;$45;0.25;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C34;$39;$47;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C35;$39;$56;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C36;$39;sub!;0.662;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C37;$40;$45;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C38;$40;$46;0.169;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C39;$40;$47;0.521;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C40;$40;$48;0.169;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C41;$40;$59;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C42;$40;$63;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C43;$40;sub!;2.866;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C44;$44;$45;0.074;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C45;$44;$47;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C46;$45;$46;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C47;$45;$47;0.021;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C48;$45;$56;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C49;$45;sub!;0.436;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C50;$46;$47;0.075;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C51;$47;$48;0.075;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C52;$47;$59;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C53;$47;$63;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:1733 C54;$47;sub!;2.049;
+SUBPROCESS __kpex__:kpex_cli.py:1736 D:\a\kpex\kpex\output_ihp-sg13g2\schottky_nbl1_strap__schottky_nbl1_strap\schottky_nbl1_strap_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1764 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\schottky_nbl1_strap__schottky_nbl1_strap\schottky_nbl1_strap_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1798 Peak memory (resident set size) after the netlist: 794.6 MiB
+WARNING  __kpex__:kpex_cli.py:1804 Nothing drives these nets, as they have no device terminal and no port (e.g. a rail under a wrong net name, or fill), so simulators stop on them: $13 (0.245 fF), $14 (0.245 fF), $12 (0.244 fF), $15 (0.244 fF), $44 (0.244 fF), $46 (0.244 fF), $48 (0.244 fF), $25 (0.053 fF), $28 (0.053 fF), $31 (0.053 fF), $35 (0.053 fF), $56 (0.053 fF), $59 (0.053 fF), $63 (0.053 fF)
+INFO     __kpex__:kpex_cli.py:2183 Peak memory (resident set size) after the run: 794.6 MiB
