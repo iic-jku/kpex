@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:2150 kpex calibrate fit-fringe --study absent --qualification absent --residual-budget-f 1e-17 --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_invalid_offset_is_rejecte0\out' --validation-offsets-um nan
+ERROR    __kpex__:fit_cli.py:206 Validation offsets must be distinct finite decimals in micrometers
