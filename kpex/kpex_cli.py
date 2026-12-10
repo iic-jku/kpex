@@ -56,8 +56,7 @@ from .env import EnvVar, Env
 from .extraction_engine import ExtractionEngine
 from .fastercap.fastercap_input_builder import FasterCapInputBuilder
 from .fastercap.fastercap_error import FasterCapError
-from .fastercap.fastercap_runner import run_fastercap, fastercap_parse_capacitance_matrix
-from .fastercap.output_interpreter import FasterCapOutputInterpreter
+from .fastercap.fastercap_runner import run_fastercap
 from .fastcap.fastcap_runner import run_fastcap, fastcap_parse_capacitance_matrix
 from .fastcap.output_interpreter import FastCapOutputInterpreter
 from .klayout.lvs_cache import LVSCacheEntry, LVSInputFingerprint, lvs_input_fingerprint
@@ -1264,7 +1263,10 @@ class KpexCLI:
                                  pex_context: KLayoutExtractionContext,
                                  lst_file: str,
                                  exclusions: Optional[Exclusions],
-                                 scene_accounting: Optional[SceneCapacitanceMap] = None):
+                                 scene_accounting: SceneCapacitanceMap):
+        """
+        :param scene_accounting: of the scene of the solver input, whose conductors the matrix has
+        """
         rule('FasterCap Execution')
         info(f"Configure number of OpenMP threads (environmental variable OMP_NUM_THREADS) as {args.num_threads}")
         os.environ['OMP_NUM_THREADS'] = f"{args.num_threads}"
@@ -1279,8 +1281,9 @@ class KpexCLI:
         reduced_netlist_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_FasterCap_Reduced_Netlist.cir")
 
         from .tool_version_constraints import FASTERCAP_NUMERICAL_REPORT
-        from .fastercap.numerical_report import read_numerical_report
         from .fastercap.fastercap_error import FasterCapExecutionError
+        from .fastercap.result_collection import collect_native_fastercap_matrix
+        from .common.capacitance_matrix import CapacitanceMatrix, symmetrized_capacitance_matrix
         version = Tool.FASTERCAP.detect_version(args.fastercap_exe_path)
         report_path = (os.path.join(args.output_dir_path,
                                    f"{args.effective_cell_name}_FasterCap_Report.json")
@@ -1308,28 +1311,27 @@ class KpexCLI:
                 self.run_result.add_file(FileKind.LOG, exc.result.report_path, engine=ExtractionEngine.FASTERCAP)
             raise
         self.run_result.add_file(FileKind.LOG, log_path, engine=ExtractionEngine.FASTERCAP)
-        if report_path is not None:
-            if solver_result.report_path is not None:
-                self.run_result.add_file(FileKind.LOG, solver_result.report_path, engine=ExtractionEngine.FASTERCAP)
-            cap_matrix = read_numerical_report(Path(report_path), expected_input=lst_file,
-                                               expected_version=str(version))
-        else:
-            cap_matrix = fastercap_parse_capacitance_matrix(log_path)
-        cap_matrix.write_csv(raw_csv_path)
+        if report_path is not None and solver_result.report_path is not None:
+            self.run_result.add_file(FileKind.LOG, solver_result.report_path, engine=ExtractionEngine.FASTERCAP)
+        native_matrix = collect_native_fastercap_matrix(
+            Path(log_path), scene_accounting.parts,
+            numerical_report=Path(report_path) if report_path is not None else None,
+            expected_input=lst_file, expected_version=str(version) if version is not None else None)
 
-        cap_matrix = cap_matrix.averaged_off_diagonals()
-        cap_matrix.write_csv(avg_csv_path)
+        # NOTE: the CSV files have the native labels, in the native order
+        native_labels = list(native_matrix.native_labels)
+        CapacitanceMatrix(conductor_names=native_labels,
+                          rows=[list(row.values) for row in native_matrix.rows]).write_csv(raw_csv_path)
+        cap_matrix = symmetrized_capacitance_matrix(native_matrix)
+        CapacitanceMatrix(conductor_names=native_labels, rows=cap_matrix.rows).write_csv(avg_csv_path)
         for csv_path in (raw_csv_path, avg_csv_path):
             self.run_result.add_file(FileKind.CAPACITANCE_MATRIX, csv_path, engine=ExtractionEngine.FASTERCAP)
-
-        cap_matrix_interpreter = FasterCapOutputInterpreter()
 
         netlist_expander = NetlistExpander()
         expanded_netlist = netlist_expander.expand(
             extracted_netlist=pex_context.lvsdb.netlist(),
             top_cell_name=pex_context.annotated_top_cell.name,
             cap_matrix=cap_matrix,
-            cap_matrix_interpreter=cap_matrix_interpreter,
             blackbox_devices=args.blackbox_devices,
             device_models=pex_context.tech.device_models,
             substrate_net_name=pex_context.substrate_net_name,
@@ -1489,14 +1491,11 @@ class KpexCLI:
         for csv_path in (raw_csv_path, avg_csv_path):
             self.run_result.add_file(FileKind.CAPACITANCE_MATRIX, csv_path, engine=ExtractionEngine.FASTCAP2)
 
-        cap_matrix_interpreter = FastCapOutputInterpreter()
-
         netlist_expander = NetlistExpander()
         expanded_netlist = netlist_expander.expand(
             extracted_netlist=pex_context.lvsdb.netlist(),
             top_cell_name=pex_context.annotated_top_cell.name,
-            cap_matrix=cap_matrix,
-            cap_matrix_interpreter=cap_matrix_interpreter,
+            cap_matrix=FastCapOutputInterpreter().matrix_of_conductors(cap_matrix),
             blackbox_devices=args.blackbox_devices,
             device_models=pex_context.tech.device_models,
             substrate_net_name=pex_context.substrate_net_name,

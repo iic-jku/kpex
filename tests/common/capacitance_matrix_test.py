@@ -25,13 +25,17 @@
 from __future__ import annotations
 
 import allure
+import math
 import os
 from pathlib import Path
 import tempfile
 from typing import *
 import unittest
 
-from kpex.common.capacitance_matrix import CapacitanceMatrix
+from kpex.common.capacitance_matrix import CapacitanceMatrix, symmetrized_capacitance_matrix
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
+    ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix as Matrix,
+)
 
 
 @allure.parent_suite("Unit Tests")
@@ -122,3 +126,65 @@ class Test(unittest.TestCase):
         matrix.write_csv(str(self.output_path), separator=',')
         self.assertEqual('A,B\n1.23456789012,-2e-16\n-3e-16,4e-15\n',
                          self.output_path.read_text(encoding='utf-8'))
+
+
+def maxwell_matrix(names: List[str], rows: List[List[float]],
+                   index_convention: int = Matrix.EXCITATION_ROWS) -> Matrix:
+    """
+    :return: a native field-solver matrix of all conductors, in farads
+    """
+    matrix = Matrix(unit=Matrix.FARAD, conductor_ids=names, conductor_selection=Matrix.ALL_CONDUCTORS,
+                    index_convention=index_convention)
+    matrix.boundary_conditions.outer_boundary = Boundary.OPEN_DOMAIN
+    for row in rows:
+        matrix.rows.add(values=row)
+    return matrix
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+class SymmetrizedTest(unittest.TestCase):
+    ROWS = [[10.0, -2.0, -4.0], [-6.0, 20.0, -8.0], [-10.0, -12.0, 30.0]]
+
+    def test_mutual_coefficients_are_the_mean_of_both_directions(self):
+        symmetric = symmetrized_capacitance_matrix(maxwell_matrix(['A', 'B', 'C'], self.ROWS))
+        self.assertEqual(CapacitanceMatrix(['A', 'B', 'C'],
+                                           [[10.0, -4.0, -7.0], [-4.0, 20.0, -10.0], [-7.0, -10.0, 30.0]]),
+                         symmetric)
+
+    def test_index_convention_does_not_change_the_netlist_capacitances(self):
+        # (C + Cᵀ) / 2 is invariant under transposition, so either convention of the same rows gives one netlist
+        self.assertEqual(symmetrized_capacitance_matrix(maxwell_matrix(['A', 'B', 'C'], self.ROWS,
+                                                                       Matrix.CHARGE_ROWS)),
+                         symmetrized_capacitance_matrix(maxwell_matrix(['A', 'B', 'C'], self.ROWS,
+                                                                       Matrix.EXCITATION_ROWS)))
+
+    def test_values_equal_the_averaged_csv_of_the_native_rows(self):
+        # The averaged CSV of an extraction has these values, which must not change in their last bit
+        rows = [[1.2345678901234567e-15, -1.1e-16, -3.3333333333333333e-16],
+                [-1.3e-16, 7.1e-16, -2e-17],
+                [-2.9e-16, -7e-17, math.nextafter(9e-16, 1.0)]]
+        symmetric = symmetrized_capacitance_matrix(maxwell_matrix(['A', 'B', 'C'], rows))
+        self.assertEqual(CapacitanceMatrix(['A', 'B', 'C'], rows).averaged_off_diagonals().rows, symmetric.rows)
+
+    def test_single_conductor_and_conductor_order_are_kept(self):
+        self.assertEqual(CapacitanceMatrix(['Z'], [[1.25e-15]]),
+                         symmetrized_capacitance_matrix(maxwell_matrix(['Z'], [[1.25e-15]])))
+        self.assertEqual(['C', 'A', 'B'],
+                         symmetrized_capacitance_matrix(maxwell_matrix(['C', 'A', 'B'], self.ROWS)).conductor_names)
+
+    def test_invalid_or_selected_matrix_is_rejected(self):
+        cases = {
+            'nonfinite': maxwell_matrix(['A', 'B'], [[1.0, math.nan], [-1.0, 1.0]]),
+            'nonsquare': maxwell_matrix(['A', 'B'], [[1.0, -1.0], [-1.0]]),
+            'unit': maxwell_matrix(['A'], [[1.0]]),
+            'convention': maxwell_matrix(['A'], [[1.0]], Matrix.INDEX_CONVENTION_UNSPECIFIED),
+            'selection': maxwell_matrix(['A'], [[1.0]]),
+        }
+        cases['unit'].unit = Matrix.UNIT_UNSPECIFIED
+        # A grounded principal submatrix lacks the coupling to the grounded conductors
+        cases['selection'].conductor_selection = Matrix.GROUNDED_PRINCIPAL_SUBMATRIX
+        cases['selection'].grounded_conductor_ids.append('G')
+        for name, matrix in cases.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                symmetrized_capacitance_matrix(matrix)

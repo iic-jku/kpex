@@ -30,6 +30,7 @@ import io
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Dict, Optional
 from unittest import mock
 
@@ -223,12 +224,14 @@ def test_extraction_selects_report_by_version_and_replaces_previous_output(
     class MatrixObserved(Exception):
         pass
 
-    def observe(matrix: CapacitanceMatrix) -> CapacitanceMatrix:
+    def observe(matrix: Any) -> CapacitanceMatrix:
+        rows = [list(row.values) for row in matrix.rows]
         if reports_supported:
-            assert matrix.rows == [[value / 1e6 for value in row]
-                                   for row in report_data['iterations'][0]['matrix']['real']]
+            assert rows == [[value / 1e6 for value in row]
+                            for row in report_data['iterations'][0]['matrix']['real']]
         else:
-            assert matrix.rows[0] == [9e-9 / 1e6, -2e-9 / 1e6]
+            assert rows[0] == [9e-9 / 1e6, -2e-9 / 1e6]
+        assert list(matrix.conductor_ids) == ['A', 'B']
         assert raw.is_file()
         raise MatrixObserved  # Stop at the existing netlist-processing boundary.
 
@@ -236,11 +239,12 @@ def test_extraction_selects_report_by_version_and_replaces_previous_output(
     cli.run_result = mock.Mock()
     with mock.patch.object(Tool, 'detect_version', return_value=Version(version) if version else None), \
          mock.patch('kpex.kpex_cli.run_fastercap', side_effect=run), \
-         mock.patch.object(CapacitanceMatrix, 'averaged_off_diagonals', observe), \
+         mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', observe), \
          mock.patch.dict('os.environ', {}):
         for _ in range(2):
             with pytest.raises(MatrixObserved):
-                cli.run_fastercap_extraction(extraction_args, mock.Mock(), 'geometry.lst', None)
+                cli.run_fastercap_extraction(extraction_args, mock.Mock(), 'geometry.lst', None,
+                                             SimpleNamespace(parts={'A': None, 'B': None}))
 
 
 @pytest.mark.parametrize('failed_exit', [False, True])
@@ -266,7 +270,8 @@ def test_extraction_keeps_failure_report_without_writing_matrix(
          mock.patch('kpex.kpex_cli.run_fastercap', side_effect=run), \
          mock.patch.dict('os.environ', {}):
         with pytest.raises(FasterCapError):
-            cli.run_fastercap_extraction(extraction_args, mock.Mock(), 'geometry.lst', None)
+            cli.run_fastercap_extraction(extraction_args, mock.Mock(), 'geometry.lst', None,
+                                         SimpleNamespace(parts={'A': None}))
     report = tmp_path / 'test_FasterCap_Report.json'
     assert report.is_file()
     assert any(call.args[1] == str(report) for call in cli.run_result.add_file.call_args_list)

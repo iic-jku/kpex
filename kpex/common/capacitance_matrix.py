@@ -27,6 +27,9 @@ import copy
 from dataclasses import dataclass
 from typing import *
 
+if TYPE_CHECKING:
+    from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix
+
 
 @dataclass
 class CapacitanceMatrix:
@@ -83,6 +86,23 @@ class CapacitanceMatrix:
                 c[i][j] = avg
                 c[j][i] = avg
         return c
+
+
+def symmetrized_capacitance_matrix(matrix: MaxwellCapacitanceMatrix) -> CapacitanceMatrix:
+    """
+    The capacitances of the netlist of a field-solver matrix of all conductors: (C + Cᵀ) / 2,
+    the mean of each mutual coefficient and its reciprocal, by conductor ID.
+    A derivation of the netlist, not a solver result: the matrix keeps the directed values.
+    """
+    from .capacitance_evaluation import charge_rows, validate_matrix_metadata
+    validate_matrix_metadata(matrix)
+    if matrix.conductor_selection != matrix.ALL_CONDUCTORS:
+        raise ValueError('A netlist needs the matrix of all conductors, not a grounded selection')
+    values = charge_rows(matrix).tolist()
+    count = len(values)
+    rows = [[values[i][j] if i == j else (values[i][j] + values[j][i]) / 2 for j in range(count)]
+            for i in range(count)]
+    return CapacitanceMatrix(conductor_names=list(matrix.conductor_ids), rows=rows)
 
 
 def aggregate_capacitance_matrix(matrix: CapacitanceMatrix,

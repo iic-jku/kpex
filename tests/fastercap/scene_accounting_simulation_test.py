@@ -31,8 +31,8 @@ import shutil
 import pytest
 
 from kpex import pex25d
-from kpex.fastercap.output_interpreter import FasterCapOutputInterpreter
 from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter
+from kpex.fastercap.result_collection import native_fastercap_matrix
 from kpex.pex25d.accounting import SceneCapacitanceMap
 from tests.common.fastercap_simulation import solve_fastercap
 
@@ -85,9 +85,8 @@ def solve(scene: Any, directory: Path, mesh: float) -> Dict[str, Dict[str, float
     deck = FasterCapSceneExporter().export(loaded, output_dir_path=str(directory))[0]
     log = directory/'solver.log'
     matrix = solve_fastercap(deck, log, mesh)
-    interpreter = FasterCapOutputInterpreter()
-    labels = [interpreter.signal_name_from_conductor_name(name) for name in matrix.conductor_names]
     mapping = SceneCapacitanceMap(loaded)
+    labels = list(native_fastercap_matrix(matrix, mapping.parts).conductor_ids)
     # A silent merge of charge partitions would make the numeric comparison
     # pass while destroying the information needed for exclusions.
     assert matrix.dimension == (4 if mapping.active else 3)

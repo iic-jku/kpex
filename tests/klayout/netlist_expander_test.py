@@ -26,12 +26,12 @@ from __future__ import annotations
 import allure
 import os
 import tempfile
+from typing import Callable
 import unittest
 
 import klayout.db as kdb
 
 from kpex.device_models import DeviceModelError, DeviceModels
-from kpex.fastercap.output_interpreter import FasterCapOutputInterpreter
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.fastcap.output_interpreter import FastCapOutputInterpreter
 from kpex.klayout.netlist_expander import NetlistExpander, remove_devices
@@ -40,7 +40,8 @@ from kpex.rcx25.exclusion import ConductorPart, ExcludedBlock, Exclusions
 from kpex.log import (
     debug,
 )
-from kpex.common.capacitance_matrix import CapacitanceMatrix
+from kpex.common.capacitance_matrix import CapacitanceMatrix, symmetrized_capacitance_matrix
+from kpex.fastercap.result_collection import NATIVE_LABEL, native_fastercap_matrix
 from kpex.tech_info import TechInfo
 import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
 
@@ -69,7 +70,7 @@ class Test(unittest.TestCase):
 
         csv_path = os.path.join(self.klayout_testdata_dir, f"{cell_name}_FasterCap_Result_Matrix.csv")
 
-        cap_matrix = CapacitanceMatrix.parse_csv(csv_path, separator=';')
+        cap_matrix = fastercap_conductor_matrix(CapacitanceMatrix.parse_csv(csv_path, separator=';'))
 
         tech = TechInfo.from_json(self.tech_info_json_path,
                                   dielectric_filter=None)
@@ -81,7 +82,6 @@ class Test(unittest.TestCase):
         expanded_netlist = exp.expand(extracted_netlist=pex_context.lvsdb.netlist(),
                                       top_cell_name=pex_context.annotated_top_cell.name,
                                       cap_matrix=cap_matrix,
-                                      cap_matrix_interpreter=FasterCapOutputInterpreter(),
                                       blackbox_devices=False,
                                       device_models=tech.device_models,
                                       substrate_net_name='VSUBS')  # NOTE: the substrate conductor of the matrix
@@ -92,6 +92,15 @@ class Test(unittest.TestCase):
 
         allure.attach.file(csv_path, attachment_type=allure.attachment_type.CSV)
         allure.attach.file(out_path, attachment_type=allure.attachment_type.TEXT)
+
+
+def fastercap_conductor_matrix(matrix: CapacitanceMatrix) -> CapacitanceMatrix:
+    """
+    :param matrix: of the native labels of FasterCap, in farads
+    :return: the symmetric matrix of the conductor names, as the extraction derives it for its netlist
+    """
+    conductor_ids = [NATIVE_LABEL.fullmatch(label).group(1) for label in matrix.conductor_names]
+    return symmetrized_capacitance_matrix(native_fastercap_matrix(matrix, conductor_ids))
 
 
 def device_models(*metal_capacitor_class_names: str) -> DeviceModels:
@@ -117,13 +126,13 @@ def substrate_test_netlist() -> kdb.Netlist:
 
 # the substrate on the net B, as FasterCapInputBuilder names it after the substrate net:
 # B to D 1.5 fF, and the rest of the diagonal (to infinity) of D 0.25 fF
-CAP_MATRIX_SUBSTRATE_ON_B = CapacitanceMatrix(conductor_names=['g1_B', 'g2_D'],
+CAP_MATRIX_SUBSTRATE_ON_B = CapacitanceMatrix(conductor_names=['B', 'D'],
                                               rows=[[2.0e-15, -1.5e-15],
                                                     [-1.5e-15, 1.75e-15]])
 
 # the substrate a conductor of its own: to D 1 fF and to B 2 fF, D to B 0.5 fF,
 # and the rest of the diagonal (to infinity): D 0.25 fF, B 0.1 fF
-CAP_MATRIX_SUBSTRATE_PORT = CapacitanceMatrix(conductor_names=['g1_sky130_gnd', 'g2_D', 'g3_B'],
+CAP_MATRIX_SUBSTRATE_PORT = CapacitanceMatrix(conductor_names=['sky130_gnd', 'D', 'B'],
                                               rows=[[3.0e-15, -1.0e-15, -2.0e-15],
                                                     [-1.0e-15, 1.75e-15, -0.5e-15],
                                                     [-2.0e-15, -0.5e-15, 2.6e-15]])
@@ -142,7 +151,7 @@ def capacitances_by_net_pair(expanded: kdb.Netlist) -> dict:
 class SubstrateTest(unittest.TestCase):
     def test_capacitances_to_the_substrate_are_on_its_net(self):
         expanded = NetlistExpander.expand(substrate_test_netlist(), 'chip', CAP_MATRIX_SUBSTRATE_ON_B,
-                                          FasterCapOutputInterpreter(), blackbox_devices=True,
+                                          blackbox_devices=True,
                                           device_models=device_models(), substrate_net_name='B')
         circuit = expanded.circuit_by_name('chip')
         # NOTE: the rest of the diagonal of D goes to the substrate B too
@@ -153,7 +162,7 @@ class SubstrateTest(unittest.TestCase):
 
     def test_substrate_without_net_is_a_port(self):
         expanded = NetlistExpander.expand(substrate_test_netlist(), 'chip', CAP_MATRIX_SUBSTRATE_PORT,
-                                          FasterCapOutputInterpreter(), blackbox_devices=True,
+                                          blackbox_devices=True,
                                           device_models=device_models(), substrate_net_name='sky130_gnd')
         circuit = expanded.circuit_by_name('chip')
         self.assertEqual({frozenset(('sky130_gnd', 'D')): 1.25,
@@ -162,14 +171,29 @@ class SubstrateTest(unittest.TestCase):
                          capacitances_by_net_pair(expanded))
         self.assertEqual(['D', 'B', 'sky130_gnd'], [p.name() for p in circuit.each_pin()])
 
+    def test_directed_native_matrix_gives_the_capacitors_of_its_mean(self):
+        # FasterCap's directed coefficients differ by direction: their means are those of CAP_MATRIX_SUBSTRATE_PORT,
+        # so its capacitors, derived by hand there, are the ones of the native matrix too
+        native = CapacitanceMatrix(conductor_names=['g1_sky130_gnd', 'g2_D', 'g3_B'],
+                                   rows=[[3.0e-15, -0.75e-15, -2.25e-15],
+                                         [-1.25e-15, 1.75e-15, -0.375e-15],
+                                         [-1.75e-15, -0.625e-15, 2.6e-15]])
+        expanded = NetlistExpander.expand(substrate_test_netlist(), 'chip', fastercap_conductor_matrix(native),
+                                          blackbox_devices=True, device_models=device_models(),
+                                          substrate_net_name='sky130_gnd')
+        self.assertEqual({frozenset(('sky130_gnd', 'D')): 1.25,
+                          frozenset(('sky130_gnd', 'B')): 2.1,
+                          frozenset(('D', 'B')): 0.5},
+                         capacitances_by_net_pair(expanded))
+
     def test_substrate_net_without_pin_is_a_port(self):
         # e.g. IHP's global net sub!, which the LVS creates without shapes in a metal test pattern
         netlist = substrate_test_netlist()
         netlist.circuit_by_name('chip').create_net('sub!')
-        cap_matrix = CapacitanceMatrix(conductor_names=['g1_sub!', 'g2_D', 'g3_B'],
+        cap_matrix = CapacitanceMatrix(conductor_names=['sub!', 'D', 'B'],
                                        rows=CAP_MATRIX_SUBSTRATE_PORT.rows)
         expanded = NetlistExpander.expand(netlist, 'chip', cap_matrix,
-                                          FasterCapOutputInterpreter(), blackbox_devices=True,
+                                          blackbox_devices=True,
                                           device_models=device_models(), substrate_net_name='sub!')
         circuit = expanded.circuit_by_name('chip')
         self.assertEqual({frozenset(('sub!', 'D')): 1.25,
@@ -194,7 +218,7 @@ class WhiteboxTest(unittest.TestCase):
             circuit.create_device(device_class, device_name)
 
         expanded = NetlistExpander.expand(netlist, 'chip', CAP_MATRIX_SUBSTRATE_ON_B,
-                                          FasterCapOutputInterpreter(), blackbox_devices=False,
+                                          blackbox_devices=False,
                                           device_models=device_models('mim'), substrate_net_name='B')
         self.assertEqual(['M1'], [d.name for d in expanded.circuit_by_name('chip').each_device()
                                   if d.device_class().name in ('mim', 'nmos')])
@@ -218,7 +242,7 @@ class WhiteboxTest(unittest.TestCase):
                     before = netlist.to_s()
                     with self.assertRaisesRegex(DeviceModelError, r'Cintentional.*metal_cap'):
                         NetlistExpander.expand(netlist, 'chip', CAP_MATRIX_SUBSTRATE_ON_B,
-                                               FasterCapOutputInterpreter(), blackbox_devices=True,
+                                               blackbox_devices=True,
                                                device_models=device_models('metal_cap'), substrate_net_name='B')
                     self.assertEqual(before, netlist.to_s())
 
@@ -234,7 +258,7 @@ class WhiteboxTest(unittest.TestCase):
                     netlist.add(device_class)
                     circuit.create_device(device_class, 'original')
                 expanded = NetlistExpander.expand(netlist, 'chip', CAP_MATRIX_SUBSTRATE_ON_B,
-                                                   FasterCapOutputInterpreter(), blackbox_devices=True,
+                                                   blackbox_devices=True,
                                                    device_models=device_models('metal_cap'), substrate_net_name='B')
                 originals = [device.name for device in expanded.circuit_by_name('chip').each_device()
                              if device.device_class().name == 'nonmetal_device']
@@ -258,17 +282,16 @@ class WhiteboxTest(unittest.TestCase):
         exclusions.removed_device_blocks = {first.id(): 0}
         with self.assertRaisesRegex(DeviceModelError, 'retained_device'):
             NetlistExpander.expand(netlist, 'chip', CAP_MATRIX_SUBSTRATE_ON_B,
-                                   FasterCapOutputInterpreter(), blackbox_devices=True,
+                                   blackbox_devices=True,
                                    device_models=device_models('metal_cap'), substrate_net_name='B',
                                    exclusions=exclusions)
         exclusions.removed_device_blocks[second.id()] = 0
         names = [exclusions.conductor_name(ConductorPart(name, is_substrate=name == 'B'))
                  for name in ('B', 'D')]
-        matrix = CapacitanceMatrix(conductor_names=[f'g{index + 1}_{name}' for index, name in enumerate(names)],
-                                    rows=CAP_MATRIX_SUBSTRATE_ON_B.rows)
+        matrix = CapacitanceMatrix(conductor_names=names, rows=CAP_MATRIX_SUBSTRATE_ON_B.rows)
         # No retained model remains to double count. The existing cut flow still expands the matrix.
         expanded = NetlistExpander.expand(netlist, 'chip', matrix,
-                                           FasterCapOutputInterpreter(), blackbox_devices=True,
+                                           blackbox_devices=True,
                                            device_models=device_models('metal_cap'), substrate_net_name='B',
                                            exclusions=exclusions)
         self.assertFalse(any(device.device_class().name == 'metal_cap'
@@ -285,7 +308,7 @@ class WhiteboxTest(unittest.TestCase):
         exclusions = Exclusions.from_region(kdb.Region(kdb.Box(0, 0, 100, 100)))
         with self.assertRaisesRegex(DeviceModelError, 'Exclusion markers alone'):
             NetlistExpander.expand(netlist, 'chip', CAP_MATRIX_SUBSTRATE_ON_B,
-                                   FasterCapOutputInterpreter(), blackbox_devices=True,
+                                   blackbox_devices=True,
                                    device_models=device_models('metal_cap'), substrate_net_name='B',
                                    exclusions=exclusions)
 
@@ -305,7 +328,11 @@ class WhiteboxTest(unittest.TestCase):
         remove_devices(circuit, copied_circuit, {device_ids[2]})
         self.assertEqual(['M2'], [d.name for d in copied_circuit.each_device()])
 
-    def expanded_with_exclusions(self, interpreter, conductor_name_format: str) -> kdb.Netlist:
+    def expanded_with_exclusions(self, conductor_matrix: Callable[[CapacitanceMatrix], CapacitanceMatrix],
+                                 conductor_name_format: str) -> kdb.Netlist:
+        """
+        :param conductor_matrix: of the matrix of the native labels of a solver, the one of the conductor names
+        """
         netlist = substrate_test_netlist()
         region = kdb.Region(kdb.Box(0, 0, 100, 100))
         exclusions = Exclusions([ExcludedBlock('m0', region)])
@@ -318,7 +345,7 @@ class WhiteboxTest(unittest.TestCase):
             rows=[[3e-15, -2e-15, -1e-15],
                   [-2e-15, 100.5e-15, -98e-15],
                   [-1e-15, -98e-15, 99.25e-15]])
-        return NetlistExpander.expand(netlist, 'chip', matrix, interpreter, blackbox_devices=True,
+        return NetlistExpander.expand(netlist, 'chip', conductor_matrix(matrix), blackbox_devices=True,
                                       device_models=device_models('mim'), substrate_net_name='B',
                                       exclusions=exclusions)
 
@@ -331,8 +358,8 @@ class WhiteboxTest(unittest.TestCase):
 
     def test_conductors_of_fastercap_within_a_block_are_on_their_nets(self):
         self.assert_capacitance_of_part_outside_only(
-            self.expanded_with_exclusions(FasterCapOutputInterpreter(), "g{index}_{name}"))
+            self.expanded_with_exclusions(fastercap_conductor_matrix, "g{index}_{name}"))
 
     def test_conductors_of_fastcap_within_a_block_are_on_their_nets(self):
         self.assert_capacitance_of_part_outside_only(
-            self.expanded_with_exclusions(FastCapOutputInterpreter(), "{name}%GROUP{index}"))
+            self.expanded_with_exclusions(FastCapOutputInterpreter().matrix_of_conductors, "{name}%GROUP{index}"))

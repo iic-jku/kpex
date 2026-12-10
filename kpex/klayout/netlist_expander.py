@@ -34,7 +34,6 @@ from ..log import (
 )
 from ..common.capacitance_matrix import CapacitanceMatrix
 from ..device_models import DeviceModelError, DeviceModels
-from kpex.klayout.capacitance_matrix_interpreter import CapacitanceMatrixInterpreter
 from .parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME
 from ..util.unit_formatter import format_spice_number
 
@@ -86,13 +85,14 @@ class NetlistExpander:
     def expand(extracted_netlist: kdb.Netlist,
                top_cell_name: str,
                cap_matrix: CapacitanceMatrix,
-               cap_matrix_interpreter: CapacitanceMatrixInterpreter,
                blackbox_devices: bool,
                device_models: DeviceModels,
                substrate_net_name: str,
                exclusions: Optional[Exclusions] = None,
                scene_accounting: Optional[SceneCapacitanceMap] = None) -> kdb.Netlist:
         """
+        :param cap_matrix: symmetric, in farads, of the conductors of the solver input by name
+                           (e.g. net names, or the names of SceneCapacitanceMap)
         :param device_models: the device models of the tech info, whose metal capacitors white-box mode removes
         :param substrate_net_name: the conductor of the substrate (see FasterCapInputBuilder),
                                    created if the netlist has no such net, and a port if it has no pin
@@ -130,8 +130,7 @@ class NetlistExpander:
         # build table: name -> net
         name2net: Dict[str, kdb.Net] = {n.expanded_name(): n for n in top_circuit.each_net()}
 
-        signal_names = [cap_matrix_interpreter.signal_name_from_conductor_name(nc)
-                        for nc in cap_matrix.conductor_names]
+        signal_names = list(cap_matrix.conductor_names)
 
         if scene_accounting is not None:
             net_name = (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
