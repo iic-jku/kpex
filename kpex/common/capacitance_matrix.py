@@ -98,10 +98,11 @@ def symmetrized_capacitance_matrix(matrix: MaxwellCapacitanceMatrix) -> Capacita
     validate_matrix_metadata(matrix)
     if matrix.conductor_selection != matrix.ALL_CONDUCTORS:
         raise ValueError('A netlist needs the matrix of all conductors, not a grounded selection')
-    values = charge_rows(matrix).tolist()
-    count = len(values)
-    rows = [[values[i][j] if i == j else (values[i][j] + values[j][i]) / 2 for j in range(count)]
-            for i in range(count)]
+    rows = charge_rows(matrix).tolist()
+    # NOTE: in place, each pair once, as a large matrix fills much of the memory
+    for i, row in enumerate(rows):
+        for j in range(i + 1, len(rows)):
+            row[j] = rows[j][i] = (row[j] + rows[j][i]) / 2
     return CapacitanceMatrix(conductor_names=list(matrix.conductor_ids), rows=rows)
 
 
