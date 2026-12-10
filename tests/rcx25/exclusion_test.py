@@ -54,6 +54,7 @@ from kpex.rcx25.exclusion import (
     listed_names,
     matches_name,
     merged_intervals,
+    polygons_by_center_inside,
 )
 from kpex.rcx25.extraction_results import (
     CellExtractionResults,
@@ -1124,3 +1125,23 @@ def test_two_markers_classify_ring_via_pieces_without_moving_their_centres():
     assert (parts['N#x0'] ^ reversed_parts['N#x1']).is_empty()
     assert (parts['N#x1'] ^ reversed_parts['N#x0']).is_empty()
     assert (parts['N'] ^ reversed_parts['N']).is_empty()
+
+
+@pytest.mark.parametrize('offset', [-10, 0, 11])
+@pytest.mark.parametrize('width', [2, 3, 4])
+@pytest.mark.parametrize('boundary', [0, 1, 2])
+def test_via_centre_obeys_exclusion_boundary(offset: int, width: int, boundary: int):
+    # Test the original one-DBU neighbourhood just below, on and above the
+    # marker boundary, including half-grid centres and negative coordinates.
+    selected = width / 2 - 1 >= boundary
+    via = kdb.Region(kdb.Box(offset, offset, offset + width, offset + width))
+    mask = kdb.Region(kdb.Box(offset + boundary, offset - 10, offset + 10, offset + 10))
+    before = str(via), str(mask)
+    result = polygons_by_center_inside(via, mask)
+    assert result.is_empty() == (not selected)
+    if selected:
+        assert (result ^ via).is_empty()
+    exclusion = Exclusions.from_region(mask)
+    parts = exclusion.conductor_parts_of_vias(via, 'N', 'Metal1', 'Metal2')
+    assert [name for _, name in parts] == (['N#x0'] if selected else ['N'])
+    assert (str(via), str(mask)) == before

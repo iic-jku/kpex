@@ -39,14 +39,14 @@ from kpex.types import DeviceID, GDSPair, Label, LayerName, NetName, TerminalID
 
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, PortLabelKey
-from kpex.klayout.rex_core import klayout_r_extractor_tech, prepare_via_regions
-from kpex.klayout.via_geometry import partition_via_cuts
+from kpex.klayout.rex_core import extract_resistor_network
 from kpex.rcx25.exclusion import (
     BlockKind,
     BlockLabel,
     Exclusions,
     NetPiece,
     RegionIndex,
+    exclusion_via_cuts,
     listed_names,
     polygons_by_center_inside,
 )
@@ -707,7 +707,7 @@ class RExtractor:
         Or the shapes go to layers without resistance (ideal_layer_id), so that the extraction still tells what they
         connect, with their pins and device terminals, and a polygon port on them joins each cut to them.
 
-        NOTE: classify each piece of a nonconvex via by the same centre used for its resistance nodes.
+        NOTE: classify each piece of a nonconvex via by the same contact used for its resistance nodes.
               A piece outside a block keeps its full resistance and landing metal, even if it crosses the block.
               Partition before classification so a marker in a ring's empty hole cannot remove the ring.
 
@@ -745,7 +745,7 @@ class RExtractor:
             # NOTE: most nets are far from the blocks
             if shapes is None or not shapes.bbox().touches(exclusions.bbox):
                 continue
-            shapes = partition_via_cuts(shapes)
+            shapes = exclusion_via_cuts(shapes)
             bottom_layer_name = layer_names[via.bottom_conductor.id]
             top_layer_name = layer_names[via.top_conductor.id]
             # NOTE: within a block on both of its conductors
@@ -1130,6 +1130,7 @@ class RExtractor:
             if computed_layer_info and computed_layer_info.layer_info.purpose in (LP.PURPOSE_NWELL, LP.PURPOSE_PWELL):
                 well_layer_ids.add(c.layer.id)
 
+        nets_with_point_contacts: Set[NetName] = set()
         nets_with_isolated_wells: List[NetName] = []
         nets_with_cuts_along_conductors: List[NetName] = []
 
@@ -1179,14 +1180,9 @@ class RExtractor:
             keep_pins_of_top_circuit(klayout_net_name, vertex_ports, vertex_port_pins,
                                      self.pex_context.port_label_keys)
 
-            rex = klp.RNetExtractor(self.pex_context.dbu)
             try:
-                net_tech, net_regions = prepare_via_regions(rex_request.tech, regions)
-                rex_tech_kly = klayout_r_extractor_tech(net_tech)
-                resistor_network = rex.extract(rex_tech_kly,
-                                               net_regions,
-                                               vertex_ports,
-                                               polygon_ports)
+                resistor_network = extract_resistor_network(rex_request.tech, regions, vertex_ports,
+                                                              polygon_ports, self.pex_context.dbu)
             except RuntimeError as exc:
                 raise RExtractionTechError(f"KLayout's resistance extraction fails for net "
                                            f"{net_extraction_request.net_name}: {exc}") from exc
@@ -1338,7 +1334,10 @@ class RExtractor:
                 self.find_net_pieces(result_network, pieces, nodes_within, split, regions, layer_names, wire_layer_ids,
                                      well_layer_ids)
 
-            if len(pieces) > 1 + sum(p[0].object_id() in isolated_well_node_ids for p in pieces):
+            retained = [piece for piece in pieces if piece[0].object_id() not in isolated_well_node_ids]
+            if len(retained) > 1:
+                if self.point_contact_between_pieces(retained, regions, wire_layer_ids, self.pex_context.dbu):
+                    nets_with_point_contacts.add(result_network.net_name)
                 node_ids = self.substrate_joined_node_ids(result_network, regions, layer_names, well_layer_ids)
                 result_network.substrate_joined_node_ids.extend(sorted(node_ids))
 
@@ -1350,6 +1349,12 @@ class RExtractor:
             info("The metal of these nets goes on beside exclusion blocks, along their cuts, so it carries the current "
                  "alone, with a short port for each model, as a port can't connect a model in parallel to it: " +
                  listed_names(sorted(nets_with_cuts_along_conductors)))
+
+        if nets_with_point_contacts:
+            warning("LVS joins conductor shapes that touch only at a point on " +
+                    ', '.join(f"'{name}'" for name in sorted(nets_with_point_contacts)) +
+                    ". The extracted conductors provide no DC path between the pieces at those contacts. "
+                    "Capacitances on a separate piece can be left floating.")
 
         if nets_with_isolated_wells:
             warning("The resistance network leaves out the wells of these nets, as no contact joins them "
@@ -1538,6 +1543,40 @@ class RExtractor:
         for n in nodes:
             pieces[node_sets.find(n.object_id())].append(n)
         return list(pieces.values())
+
+    @staticmethod
+    def point_contact_between_pieces(pieces: List[List[klp.RNode]], regions: Dict[int, kdb.Region],
+                                     conductor_layers: Set[int], dbu: float) -> bool:
+        """Whether sheets belonging to different resistive components meet at a single point."""
+        index = RegionIndex()
+        for layer in conductor_layers.intersection(regions):
+            metal = regions[layer]
+            sheets = metal.merged(True, 0)
+            if sheets.count() == metal.merged(False, 0).count():
+                continue
+
+            # Use nodes on the actual network: another layer can connect two
+            # sheets that touch at a point on this one. A node on the shared
+            # corner alone cannot identify which sheet it belongs to.
+            owners: Dict[kdb.Polygon, Set[int]] = defaultdict(set)
+            for component, piece in enumerate(pieces):
+                for node in piece:
+                    if node.layer() == layer:
+                        box = node.location().to_itype(dbu)
+                        candidates = [p for p in index.near(sheets, box).each() if p.touches(box)]
+                        if len(candidates) == 1:
+                            owners[candidates[0]].add(component)
+
+            by_component: Dict[int, kdb.Region] = defaultdict(kdb.Region)
+            for sheet, components in owners.items():
+                if len(components) == 1:
+                    by_component[next(iter(components))].insert(sheet)
+            previous = kdb.Region()
+            for group in by_component.values():
+                if not group.interacting(previous).is_empty():
+                    return True
+                previous.insert(group)
+        return False
 
     @staticmethod
     def isolated_well_node_ids(pieces: List[List[klp.RNode]],

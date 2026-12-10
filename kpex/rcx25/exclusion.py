@@ -53,7 +53,7 @@ from typing import *
 
 import klayout.db as kdb
 
-from kpex.klayout.via_geometry import partition_via_cuts
+from kpex.klayout.via_geometry import partition_via_cuts, via_contact, via_grid_scale, via_grid_transform
 
 from ..common.capacitance_matrix import CapacitanceMatrix
 from ..types import GDSPair, LayerName, NetName
@@ -454,17 +454,39 @@ class ExcludedBlock:
         return self.capacitance_pair is None or self.capacitance_pair == {layer_name_a, layer_name_b}
 
 
+def exclusion_via_cuts(shapes: kdb.Region) -> kdb.Region:
+    """Partition before classifying individual blocks, preserving the original cuts."""
+    try:
+        return partition_via_cuts(shapes)
+    except RuntimeError as exc:
+        raise ExclusionError(f'Cannot partition vias for exclusion in KLayout: {exc}') from exc
+
+
 def polygons_by_center_inside(shapes: kdb.Region, mask: kdb.Region) -> kdb.Region:
-    """
-    :return: via pieces whose bounding-box centres are strictly inside the mask, as for resistance extraction
-    """
+    """Select by the resistance contact and its one-original-DBU neighbourhood."""
+    try:
+        return _vias_inside(exclusion_via_cuts(shapes), mask)
+    except RuntimeError as exc:
+        raise ExclusionError(f'Cannot classify vias for exclusion in KLayout: {exc}') from exc
+
+
+def _vias_inside(pieces: kdb.Region, mask: kdb.Region) -> kdb.Region:
     polygons_by_center_box: Dict[kdb.Box, List[kdb.Polygon]] = defaultdict(list)
     center_boxes = kdb.Region()
     center_boxes.merged_semantics = False  # NOTE: each box on its own
-    pieces = partition_via_cuts(shapes)
+    scale = via_grid_scale(pieces.each())
+    transform = via_grid_transform(pieces.bbox() + mask.bbox(), scale)
+    if scale > 1:
+        mask = mask.transformed(transform)
+    bounds = mask.bbox()
     for polygon in pieces.each():
-        center = polygon.bbox().center()
-        box = kdb.Box(center, center).enlarged(1, 1)
+        center = via_contact(polygon.transformed(transform), scale)
+        # A neighbourhood extending outside the mask bounds cannot be inside.
+        # Test in Python before enlarging a box at the native coordinate limit.
+        if (center.x - scale < bounds.left or center.y - scale < bounds.bottom
+                or center.x + scale > bounds.right or center.y + scale > bounds.top):
+            continue
+        box = kdb.Box(center, center).enlarged(scale, scale)
         polygons_by_center_box[box].append(polygon.downcast())
         center_boxes.insert(box)
     within = kdb.Region()
@@ -855,7 +877,7 @@ class Exclusions:
                                 top_layer_name: LayerName) -> List[Tuple[kdb.Region, str]]:
         """
         :param shapes: of the net on the via layer of the stack
-        :return: the parts of the shapes with the names of their conductors: within a block by their centers,
+        :return: the parts of the shapes with the names of their conductors: within a block by their contacts,
                  as for the resistances (see RExtractor.split_at_exclusions)
         """
         def part_within(rest: kdb.Region, index: int) -> Optional[Tuple[kdb.Region, kdb.Region, Optional[LayerName]]]:
@@ -868,7 +890,7 @@ class Exclusions:
             part = polygons_by_center_inside(rest, mask)
             return part, part, None
 
-        return self.parts_within_blocks(partition_via_cuts(shapes), net_name, part_within, whole_polygons=True)
+        return self.parts_within_blocks(exclusion_via_cuts(shapes), net_name, part_within, whole_polygons=True)
 
     def parts_within_blocks(self,
                             shapes: kdb.Region,
