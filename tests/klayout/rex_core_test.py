@@ -151,7 +151,7 @@ def test_partition_does_not_close_a_one_dbu_gap_or_fill_a_hole():
     pytest.param(xyce_port_admittance, marks=requires_xyce, id='Xyce'),
     pytest.param(vacask_port_admittance, marks=requires_vacask, id='VACASK'),
 ])
-@pytest.mark.parametrize('shape', ['ring', 'diagonal', 'diamond', 'oblique'])
+@pytest.mark.parametrize('shape', ['ring', 'diagonal', 'diamond', 'oblique', 'pentagonal_ring'])
 def test_ring_vias_simulate_to_area_resistance(tmp_path: Path, simulate: Callable, shape: str):
     # Ideal sheets isolate the vertical via contribution: two identical via
     # rings in series, each R = rho/A. This detects duplicate conductance as
@@ -167,6 +167,9 @@ def test_ring_vias_simulate_to_area_resistance(tmp_path: Path, simulate: Callabl
         elif shape == 'diamond':
             cut = diamond_ring()
             left, right = kdb.Point(-3, 0), kdb.Point(3, 0)
+        elif shape == 'pentagonal_ring':
+            cut = oblique_ring(5)
+            left, right = kdb.Point(-710, 0), kdb.Point(800, 0)
         elif shape == 'oblique':
             cut = diamond_ring(9, 14, 3)
             left, right = kdb.Point(-8, 0), kdb.Point(8, 0)
@@ -273,6 +276,52 @@ def test_sloping_via_exclusion_uses_interior_contact_and_keeps_original_footprin
     assert polygons_by_center_inside(cut, kdb.Region(kdb.Box(4, 0, 12, 16))).is_empty()
     selected = polygons_by_center_inside(cut, kdb.Region(kdb.Box(3, 0, 12, 16)))
     assert (selected ^ (cut & kdb.Region(kdb.Box(0, 0, 10, 15)))).is_empty()
+
+
+def oblique_ring(sides: int) -> kdb.Region:
+    if sides == 5:
+        hull = [(1000, 0), (309, 951), (-809, 588), (-809, -588), (309, -951)]
+        hole = [(600, 0), (185, 571), (-485, 353), (-485, -353), (185, -571)]
+    elif sides == 6:
+        hull = [(985, 174), (342, 940), (-643, 766), (-985, -174), (-342, -940), (643, -766)]
+        hole = [(689, 122), (239, 658), (-450, 536), (-689, -122), (-239, -658), (450, -536)]
+    else:
+        raise ValueError(f'Expected 5 or 6 sides, got {sides}')
+    polygon = kdb.Polygon([kdb.Point(x, y) for x, y in hull])
+    polygon.insert_hole([kdb.Point(x, y) for x, y in hole])
+    return kdb.Region(polygon)
+
+
+@pytest.mark.parametrize('sides', [5, 6])
+def test_oblique_ring_keeps_exact_footprint_and_terminal_resistance(sides: int):
+    # Rounding an extra boundary vertex changes the area of each of these rings.
+    cut = oblique_ring(sides)
+    tech, _ = via_stack('box', sheet_resistance=0)
+    regions = {layer: cut.dup() for layer in range(5)}
+    _, prepared = prepare_via_regions(tech, regions)
+    assert (prepared[3] ^ cut).is_empty()
+    area2 = next(cut.each()).area2()
+    assert sum(piece.area2() for piece in prepared[3].each()) == area2
+    network = extract_resistor_network(tech, regions, {0: [kdb.Point(-710, 0)], 2: [kdb.Point(800, 0)]},
+                                       {}, 0.001)
+    network.simplify()
+    assert network.num_nodes() == 2
+    resistance, = network.each_element()
+    assert resistance.resistance() == pytest.approx(2 / (area2 / 2 * 0.001 ** 2), rel=1e-14)
+
+
+def test_oblique_cut_keeps_multiple_holes_and_uses_only_input_vertices():
+    polygon = kdb.Polygon([kdb.Point(x, y) for x, y in
+                           [(0, 0), (140, 11), (152, 100), (90, 90), (68, 109), (0, 98)]])
+    for hole in ([(10, 30), (26, 22), (52, 33), (28, 54)], [(78, 40), (99, 34), (121, 57), (92, 65)]):
+        polygon.insert_hole([kdb.Point(x, y) for x, y in hole])
+    cut = kdb.Region(polygon)
+    selected = polygons_by_center_inside(cut, kdb.Region(cut.bbox().enlarged(2)))
+    assert (selected ^ cut).is_empty()
+    vertices = {edge.p1 for edge in polygon.each_edge()}
+    pieces = list(selected.each())
+    assert all(piece.is_convex() and set(piece.each_point_hull()) <= vertices for piece in pieces)
+    assert sum(piece.area2() for piece in pieces) == polygon.area2()
 
 
 @pytest.mark.parametrize('points, area2, components', [

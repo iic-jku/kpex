@@ -22,7 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
-from typing import Final, Iterable, Optional
+from typing import Dict, Final, Iterable, Optional, Tuple
 
 import klayout.db as kdb
 
@@ -61,15 +61,43 @@ def _simple_via_pieces(polygon: kdb.Polygon) -> Iterable[kdb.Polygon]:
 
 
 def _via_pieces_with_holes(polygon: kdb.Polygon) -> Iterable[kdb.Polygon]:
-    """Keep hole boundaries intact without inserting cut lines on the layout grid."""
-    # The triangulator may insert collinear vertices on an edge. Compress in
-    # floating point first, as rounding them to the DBU grid bends that edge.
-    # Use local coordinates so that collinearity is independent of layout translation.
-    origin = polygon.bbox().center() - kdb.Point()
-    local = polygon.to_dtype(1.0).moved(-origin.to_dtype(1.0))
-    for piece in local.hm_decomposition(with_segments=False):
-        piece.compress(True)
-        yield piece.to_itype(1.0).moved(origin)
+    """Triangulate the hull and holes using only their vertices, then join adjacent convex pieces where possible."""
+    import mapbox_earcut
+    import numpy as np
+    from kpex.util.disjoint_sets import DisjointSets
+
+    points = list(polygon.each_point_hull())
+    ring_ends = [len(points)]
+    for hole in range(polygon.holes()):
+        points.extend(polygon.each_point_hole(hole))
+        ring_ends.append(len(points))
+    # Earcut bridges holes before clipping ears and returns indices into these rings.
+    # Work in local coordinates so translating the layout cannot affect the triangulation.
+    origin = points[0]
+    coordinates = np.array([(p.x - origin.x, p.y - origin.y) for p in points], dtype=np.int64)
+    triangles = mapbox_earcut.triangulate_int64(coordinates, np.array(ring_ends, dtype=np.uint32)).reshape(-1, 3)
+
+    # Keep one contact for each convex sector of a ring. An extra diagonal
+    # inside it would move its contacts and change exclusion ownership.
+    groups = DisjointSets(range(len(triangles)))
+    pieces: Dict[int, kdb.Polygon] = {}
+    neighbors: Dict[Tuple[int, int], int] = {}
+    for index, (a, b, c) in enumerate(triangles):
+        piece = kdb.Polygon([points[a], points[b], points[c]])
+        for start, end in ((a, b), (b, c), (c, a)):
+            neighbor = neighbors.pop((end, start), None)
+            if neighbor is None:
+                neighbors[start, end] = index
+                continue
+            other = groups.find(neighbor)
+            if other != index:
+                joined, = (kdb.Region(piece) + kdb.Region(pieces[other])).merged().each()
+                if joined.is_convex():
+                    groups.union(other, index)
+                    del pieces[other]
+                    piece = joined
+        pieces[index] = piece
+    return pieces.values()
 
 
 def _diagonal_partition(polygon: kdb.Polygon) -> kdb.Region:

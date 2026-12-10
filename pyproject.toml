@@ -17,6 +17,7 @@ dependencies = [
     #      0.30.13 … terminal-lookup, memory-leak and resistance-crash fixes
     #      0.30.14 … minimum; preserves all terminal polygons
     "klayout>=0.30.14",
+    "mapbox-earcut>=2.1.0",  # partition oblique via cuts along original vertices
     "matplotlib>=3.10.1",
     "packaging>=24.0",  # tool version constraints
     "protobuf>=6.33.5",
