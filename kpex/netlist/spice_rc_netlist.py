@@ -306,18 +306,13 @@ class SpiceRCNetlist:
     def element_lines(scope: SpiceScope) -> List[str]:
         """The RC elements of a scope's network, as written (see the module docs)"""
         network = scope.network
-        capacitors: List[Tuple[Tuple, str, str, float]] = []
-        resistors: List[Tuple[Tuple, str, str, float]] = []
-        for node1, node2, branch in network.edges():
-            if network.sort_key(node2) < network.sort_key(node1):
-                node1, node2 = node2, node1
-            key = (network.sort_key(node1), network.sort_key(node2))
+        capacitors: List[Tuple[str, str, float]] = []
+        resistors: List[Tuple[str, str, float]] = []
+        for node1, node2, branch in network.edges_by_name():
             if branch.capacitance != 0.0:
-                capacitors.append((key, network.name(node1), network.name(node2), branch.capacitance))
+                capacitors.append((network.name(node1), network.name(node2), branch.capacitance))
             if branch.conductance != 0.0 and not scope.preserve_resistors:
-                resistors.append((key, network.name(node1), network.name(node2), branch.conductance))
-        capacitors.sort()
-        resistors.sort()
+                resistors.append((network.name(node1), network.name(node2), branch.conductance))
 
         taken = scope.other_element_names
 
@@ -330,9 +325,9 @@ class SpiceRCNetlist:
                     yield name
 
         lines = list(scope.comment_lines)
-        for name, (_, net1, net2, capacitance) in zip(names(scope.capacitor_prefix), capacitors):
+        for name, (net1, net2, capacitance) in zip(names(scope.capacitor_prefix), capacitors):
             lines.append(f"{name} {net1} {net2} {format_spice_number(capacitance)}")
-        for name, (_, net1, net2, conductance) in zip(names(REDUCED_RESISTOR_PREFIX), resistors):
+        for name, (net1, net2, conductance) in zip(names(REDUCED_RESISTOR_PREFIX), resistors):
             lines.append(f"{name} {net1} {net2} {format_spice_resistance(1.0 / conductance)}")
         tied_nodes = sorted(network.tied_nodes(), key=network.sort_key)
         for name, node in zip(names(TIE_PREFIX), tied_nodes):
