@@ -63,6 +63,24 @@ def klayout_r_extractor_tech(pb_tech: pb_RExtractorTech) -> klp.RExtractorTech:
     return kly_tech
 
 
+def _separate_conductor_point_contacts(metal: kdb.Region) -> kdb.Region:
+    """A shared point has no conducting cross-section; a shared edge does."""
+    if metal.is_box() or (metal.merged_semantics and metal.min_coherence):
+        return metal
+    if metal.merged_semantics:
+        result = metal.dup()
+        result.min_coherence = True
+        return result
+
+    # Raw regions retain each input shape separately. Split a pinched
+    # outline within each shape without joining it to its neighbors.
+    result = kdb.Region()
+    result.merged_semantics = False
+    for polygon in metal.each():
+        result.insert(kdb.Region(polygon).merged(True, 0))
+    return result
+
+
 def prepare_via_regions(tech: pb_RExtractorTech,
                         regions: Dict[int, kdb.Region]) -> Tuple[pb_RExtractorTech, Dict[int, kdb.Region]]:
     """Keep via connection points on the cut geometry, including rings and bent cuts.
@@ -79,6 +97,12 @@ def prepare_via_regions(tech: pb_RExtractorTech,
     result_tech = pb_RExtractorTech()
     result_tech.CopyFrom(tech)
     result_regions = dict(regions)
+    # Square counting also decomposes the metal itself (KLayout/klayout#2574).
+    # Its contours must be simple regardless of the presence or shape of vias.
+    for conductor in tech.conductors:
+        layer = conductor.layer.id
+        if layer in regions:
+            result_regions[layer] = _separate_conductor_point_contacts(regions[layer])
     for via in result_tech.vias:
         region = regions.get(via.layer.id)
         if region is not None:
@@ -88,16 +112,6 @@ def prepare_via_regions(tech: pb_RExtractorTech,
                 pieces.merged_semantics = False
                 result_regions[via.layer.id] = pieces
                 via.merge_distance = 0.0
-                if pieces.non_rectilinear().is_empty():
-                    continue
-                # Zero-enclosure landings can repeat the cut's point contacts.
-                # Square counting also decomposes the metal and can exhaust
-                # memory if a contour runs back through one of its own edges.
-                for conductor in (via.bottom_conductor, via.top_conductor):
-                    metal = result_regions.get(conductor.id)
-                    if metal is not None and metal.merged_semantics and not metal.min_coherence:
-                        result_regions[conductor.id] = metal.dup()
-                        result_regions[conductor.id].min_coherence = True
     return result_tech, result_regions
 
 

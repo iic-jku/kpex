@@ -131,6 +131,45 @@ def test_missing_and_empty_via_layers_are_left_empty():
     assert result[3].is_empty()
 
 
+@pytest.mark.parametrize('raw', [False, True])
+def test_preparation_separates_oblique_metal_at_a_vertex_on_an_edge(raw: bool):
+    # After merging, a straight edge hides the second visit to the contact.
+    # Check the geometry handed to square counting before any native extraction.
+    metal = kdb.Region()
+    for triangle in ([(200, 0), (200, 300), (800, 0)], [(200, 300), (200, 500), (600, 200)]):
+        metal.insert(kdb.Polygon([kdb.Point(x, y) for x, y in triangle]))
+    metal = metal.merged()
+    metal.merged_semantics = not raw
+    tech, _ = via_stack('box')
+    _, regions = prepare_via_regions(tech, {0: metal})
+    assert len(list(regions[0].each_merged())) == 2
+    assert (regions[0] ^ metal).is_empty()
+    assert regions[0].merged_semantics == metal.merged_semantics
+    assert len(list(metal.each())) == 1
+    assert not metal.min_coherence
+
+
+@pytest.mark.parametrize('with_via', [False, True])
+@pytest.mark.parametrize('shared_edge', [False, True])
+def test_metal_connects_across_edges_and_separates_at_points(with_via: bool, shared_edge: bool):
+    tech, _ = via_stack('box')
+    metal = kdb.Region(kdb.Box(0, 0, 100, 100))
+    y = 0 if shared_edge else 100
+    metal.insert(kdb.Box(100, y, 200, y + 100))
+    regions = {0: metal}
+    if with_via:
+        regions[3] = kdb.Region(kdb.Box(40, 40, 60, 60))
+        regions[1] = kdb.Region(kdb.Box(0, 0, 100, 100))
+    else:
+        tech.ClearField('vias')
+    ports = [kdb.Point(25, 50), kdb.Point(75, 50), kdb.Point(125, y + 50), kdb.Point(175, y + 50)]
+    network = extract_resistor_network(tech, regions, {0: ports}, {}, 0.001)
+    port_sets = [{node.port_index() for node in part if node.type() == klp.RNodeType.VertexPort}
+                 for part in RExtractor.network_pieces(network)]
+    expected = [{0, 1, 2, 3}] if shared_edge else [{0, 1}, {2, 3}]
+    assert sorted(filter(None, port_sets), key=min) == expected
+
+
 def test_partition_does_not_close_a_one_dbu_gap_or_fill_a_hole():
     tech, regions = via_stack('ring')
     cut = kdb.Region(kdb.Box(-1, -1, 10001, 10001)) - kdb.Region(kdb.Box(1, 1, 9999, 9999))
