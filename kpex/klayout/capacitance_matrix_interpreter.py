@@ -26,6 +26,9 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
+from ..common.capacitance_matrix import CapacitanceMatrix
+
+
 class CapacitanceMatrixInterpreter(ABC):
     @abstractmethod
     def signal_name_from_conductor_name(self, conductor_name: str) -> str:
@@ -35,3 +38,11 @@ class CapacitanceMatrixInterpreter(ABC):
         :return: the signal name
         """
         pass
+
+    def matrix_of_conductors(self, matrix: CapacitanceMatrix) -> CapacitanceMatrix:
+        """
+        :return: the matrix by the names of its conductors, rather than by its native labels
+        """
+        return CapacitanceMatrix(conductor_names=[self.signal_name_from_conductor_name(name)
+                                                 for name in matrix.conductor_names],
+                                 rows=matrix.rows)

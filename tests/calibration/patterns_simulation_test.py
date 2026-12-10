@@ -36,7 +36,7 @@ from kpex import pex25d
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.fastercap.fastercap_model_generator import FasterCapModelBuilder
-from kpex.fastercap.output_interpreter import FasterCapOutputInterpreter
+from kpex.fastercap.result_collection import native_fastercap_matrix
 from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification
@@ -112,9 +112,8 @@ def independent_solids(case: str, directory: Path) -> str:
 
 def solve(deck: str, log: Path, mesh: float, labels: Tuple[str, ...]) -> List[List[float]]:
     matrix = solve_fastercap(deck, log, mesh)
-    interpreter = FasterCapOutputInterpreter()
-    names = [interpreter.signal_name_from_conductor_name(name) for name in matrix.conductor_names]
-    assert len(names) == len(labels) and set(names) == set(labels), names
+    names = list(native_fastercap_matrix(matrix, labels).conductor_ids)
+    assert len(names) == len(labels), names
     indices = [names.index(label) for label in labels]
     rows = [[matrix[i][j] for j in indices] for i in indices]
     for i, row in enumerate(rows):

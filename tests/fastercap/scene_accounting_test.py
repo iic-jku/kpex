@@ -36,7 +36,7 @@ from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter, FasterCapMode
 from kpex.fastercap.pex25d_model_builder import PEX25DFasterCapModelBuilder
 from kpex.fastercap.fastercap_model_generator import FasterCapModelBuilder
 from kpex.plugin_api.v1 import ExportError, require_scene_capabilities
-from tests.pex25d.pex25d_fixtures import MINIMAL
+from tests.pex25d.pex25d_fixtures import MINIMAL, buried_accounting_part_scene
 
 
 def accounting_scene() -> Any:
@@ -132,7 +132,8 @@ def test_policy_export_uses_shared_geometry_and_writes_explicit_map(tmp_path: Pa
             if part.body.name == 'netb'} == {'netb'}
     assert scene.SerializeToString(deterministic=True) == before
     from types import SimpleNamespace
-    generator = SimpleNamespace(write_fastcap=lambda **kwargs: [str(tmp_path/'input.lst')])
+    generator = SimpleNamespace(write_fastcap=lambda **kwargs: [str(tmp_path/'input.lst')],
+                                conductor_names=lambda: list(mapping.parts))
     with patch('kpex.fastercap.pex25d_exporter.build_fastercap_model', return_value=generator):
         paths = FasterCapSceneExporter().export(scene, output_dir_path=str(tmp_path), prefix='case')
     import json
@@ -167,7 +168,8 @@ def test_direct_cli_persists_exact_replay_scene_and_keeps_geometry_location(tmp_
     context = SimpleNamespace(substrate_net_name='subs')
     with patch.object(FasterCapInputBuilder, 'build_scene', return_value=scene):
         deck, accounting = KpexCLI().build_fastercap_input(args, context, None, None)
-    assert Path(deck).is_file()
+    assert Path(deck.list_file).is_file()
+    assert all(Path(path).is_file() for path in deck.paths)
     directory = tmp_path/'FasterCap_Input_Files'
     replay = pex25d.read(str(directory/'FasterCap_Input.pex25d.scene.pb'))
     assert replay == scene
@@ -187,7 +189,7 @@ def test_direct_cli_reports_export_failure_as_field_solver_error(tmp_path: Path)
                            delaunay_b=.5, geometry_check=False)
     failure = ExportError('invalid physical scene')
     with patch.object(FasterCapInputBuilder, 'build_scene', return_value=accounting_scene()), \
-         patch.object(FasterCapSceneExporter, 'export', side_effect=failure):
+         patch.object(FasterCapSceneExporter, 'export_deck', side_effect=failure):
         with pytest.raises(FasterCapError, match='invalid physical scene') as caught:
             KpexCLI().build_fastercap_input(args, SimpleNamespace(substrate_net_name='subs'), None, None)
     assert caught.value.__cause__ is failure
@@ -211,22 +213,25 @@ def test_substrate_exclusion_keeps_coupling_to_routing_on_reference_net():
 
 
 
+def test_deck_has_the_conductors_with_panels_as_its_files_name_them(tmp_path: Path):
+    # Extraction collects the matrix against these: a conductor of the deck that the matrix lacks
+    # would lose all its capacitances in the netlist, and a part without panels must not be required
+    scene = buried_accounting_part_scene()
+    mapping = SceneCapacitanceMap(scene)
+    deck = FasterCapSceneExporter().export_deck(scene, output_dir_path=str(tmp_path), prefix='case')
+    assert deck.list_file == str(tmp_path/'case.lst')
+    # Independently of the generator: FasterCap labels a conductor by the N record of its files
+    named = [line.split(maxsplit=2)[2] for path in deck.paths if path.endswith('.geo')
+             for line in Path(path).read_text(encoding='utf-8').splitlines() if line.startswith('N ')]
+    assert deck.conductor_ids == named
+    buried = next(name for name, part in mapping.parts.items() if part.regions == {'interior'})
+    assert set(deck.conductor_ids) == set(mapping.parts) - {buried}
+    assert FasterCapSceneExporter().export(scene, output_dir_path=str(tmp_path/'again'), prefix='case') == \
+        [path.replace(str(tmp_path), str(tmp_path/'again')) for path in deck.paths]
+
+
 def test_result_aggregation_accepts_fully_buried_accounting_part_without_panels():
-    scene = pex25d.resolve(pex25d.read_text(b"""PEX25D 1.0-rc2 REQUIRES CAPABILITIES CAPACITANCE_ACCOUNTING
-UNITS LENGTH um GRID 0.001
-GROUND_PLANE REF Z_OFFSETS -0.2 0
-METAL bottom Z_OFFSETS 1 1.2
-METAL middle Z_OFFSETS 1.2 1.4
-METAL top Z_OFFSETS 1.4 1.6
-DIELECTRIC_BACKGROUND oxide PERMITTIVITY 3.9
-CONDUCTOR A A
-BOX CONDUCTOR A LAYER bottom LL 0 0 UR 4 2
-BOX CONDUCTOR A LAYER middle LL 0 0 UR 4 2
-BOX CONDUCTOR A LAYER top LL 0 0 UR 4 2
-DOMAIN_BOX LL -2 -2 -0.2 UR 6 4 2
-CAP_REGION interior LAYER middle OUTER 1 0.5 3 0.5 3 1.5 1 1.5
-CAP_REGION exterior LAYER top OUTER 0 0 2 0 2 2 0 2
-"""))
+    scene = buried_accounting_part_scene()
     mapping = SceneCapacitanceMap(scene)
     generator = PEX25DFasterCapModelBuilder(scene, FasterCapModelOptions()).build()
     exported = sorted({key.net_name for key, triangles in generator.cond_data.items() if triangles})

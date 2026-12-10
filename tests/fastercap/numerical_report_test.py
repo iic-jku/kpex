@@ -39,6 +39,7 @@ import pytest
 from kpex.common.capacitance_matrix import CapacitanceMatrix
 from kpex.fastercap.fastercap_error import FasterCapError, FasterCapExecutionError
 from kpex.fastercap.fastercap_runner import run_fastercap
+from kpex.fastercap.pex25d_exporter import FasterCapDeck
 from kpex.fastercap.numerical_report import read_numerical_report
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -223,12 +224,14 @@ def test_extraction_selects_report_by_version_and_replaces_previous_output(
     class MatrixObserved(Exception):
         pass
 
-    def observe(matrix: CapacitanceMatrix) -> CapacitanceMatrix:
+    def observe(matrix: Any) -> CapacitanceMatrix:
+        rows = [list(row.values) for row in matrix.rows]
         if reports_supported:
-            assert matrix.rows == [[value / 1e6 for value in row]
-                                   for row in report_data['iterations'][0]['matrix']['real']]
+            assert rows == [[value / 1e6 for value in row]
+                            for row in report_data['iterations'][0]['matrix']['real']]
         else:
-            assert matrix.rows[0] == [9e-9 / 1e6, -2e-9 / 1e6]
+            assert rows[0] == [9e-9 / 1e6, -2e-9 / 1e6]
+        assert list(matrix.conductor_ids) == ['A', 'B']
         assert raw.is_file()
         raise MatrixObserved  # Stop at the existing netlist-processing boundary.
 
@@ -236,11 +239,64 @@ def test_extraction_selects_report_by_version_and_replaces_previous_output(
     cli.run_result = mock.Mock()
     with mock.patch.object(Tool, 'detect_version', return_value=Version(version) if version else None), \
          mock.patch('kpex.kpex_cli.run_fastercap', side_effect=run), \
-         mock.patch.object(CapacitanceMatrix, 'averaged_off_diagonals', observe), \
+         mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', observe), \
          mock.patch.dict('os.environ', {}):
         for _ in range(2):
             with pytest.raises(MatrixObserved):
-                cli.run_fastercap_extraction(extraction_args, mock.Mock(), 'geometry.lst', None)
+                cli.run_fastercap_extraction(extraction_args, mock.Mock(),
+                                             FasterCapDeck(paths=['geometry.lst'], conductor_ids=['A', 'B']),
+                                             None, mock.Mock())
+
+
+@pytest.mark.parametrize('version', ['6.2.1', '6.3.0'])
+@pytest.mark.parametrize('complete', [True, False])
+def test_extraction_collects_exactly_the_conductors_of_its_deck(
+        tmp_path: Path, extraction_args: Namespace, version: str, complete: bool):
+    # The deck has no conductor of the scene's buried part, so the matrix needs none, from the console
+    # or from the report. A matrix without one of the deck's conductors would leave it without
+    # capacitance in the netlist: it must fail before writing any result.
+    from packaging.version import Version
+    from kpex.kpex_cli import KpexCLI
+    from kpex.pex25d.accounting import SceneCapacitanceMap
+    from kpex.tool_version_constraints import Tool
+    from kpex.fastercap.fastercap_runner import FasterCapRunResult
+    from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter
+    from tests.common.fastercap_report import numerical_report
+    from tests.pex25d.pex25d_fixtures import buried_accounting_part_scene
+    scene = buried_accounting_part_scene()
+    deck = FasterCapSceneExporter().export_deck(scene, output_dir_path=str(tmp_path / 'deck'))
+    assert len(deck.conductor_ids) == 3, deck.conductor_ids
+    solved = deck.conductor_ids if complete else deck.conductor_ids[:-1]
+    labels = [f'g{index + 1}_{name}' for index, name in enumerate(solved)]
+    rows = [[3e-9 if i == j else -1e-9 for j in range(len(labels))] for i in range(len(labels))]
+
+    def run(**kwargs: Any) -> FasterCapRunResult:
+        Path(kwargs['log_path']).write_text(
+            f'Capacitance matrix is:\nDimension {len(labels)} x {len(labels)}\n' +
+            ''.join(f'{label} {" ".join(map(str, row))}\n' for label, row in zip(labels, rows)), encoding='utf-8')
+        if kwargs['report_path'] is not None:
+            Path(kwargs['report_path']).write_text(
+                json.dumps(numerical_report(labels, rows, input_file=deck.list_file)), encoding='utf-8')
+        return FasterCapRunResult(('FasterCap', deck.list_file), 0, 0.1, kwargs['report_path'])
+
+    class MatrixObserved(Exception):
+        pass
+
+    def observe(matrix: Any) -> CapacitanceMatrix:
+        assert list(matrix.conductor_ids) == deck.conductor_ids
+        raise MatrixObserved  # Stop at the existing netlist-processing boundary.
+
+    cli = KpexCLI()
+    cli.run_result = mock.Mock()
+    with mock.patch.object(Tool, 'detect_version', return_value=Version(version)), \
+         mock.patch('kpex.kpex_cli.run_fastercap', side_effect=run), \
+         mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', observe), \
+         mock.patch.dict('os.environ', {}):
+        expected = (MatrixObserved, None) if complete else \
+            (FasterCapError, f"lacks conductors of the solver input: \\['{deck.conductor_ids[-1]}'\\]")
+        with pytest.raises(expected[0], match=expected[1]):
+            cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, None, SceneCapacitanceMap(scene))
+    assert (tmp_path / 'test_FasterCap_Result_Matrix_Raw.csv').exists() == complete
 
 
 @pytest.mark.parametrize('failed_exit', [False, True])
@@ -266,7 +322,9 @@ def test_extraction_keeps_failure_report_without_writing_matrix(
          mock.patch('kpex.kpex_cli.run_fastercap', side_effect=run), \
          mock.patch.dict('os.environ', {}):
         with pytest.raises(FasterCapError):
-            cli.run_fastercap_extraction(extraction_args, mock.Mock(), 'geometry.lst', None)
+            cli.run_fastercap_extraction(extraction_args, mock.Mock(),
+                                         FasterCapDeck(paths=['geometry.lst'], conductor_ids=['A']),
+                                         None, mock.Mock())
     report = tmp_path / 'test_FasterCap_Report.json'
     assert report.is_file()
     assert any(call.args[1] == str(report) for call in cli.run_result.add_file.call_args_list)
