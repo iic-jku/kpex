@@ -554,10 +554,11 @@ principal submatrix while holding the explicit finite ground conductor at zero.
 Console panel/link counts remain identified by their original source; the report's
 link count excludes diagonal panel terms counted by the console.
 
-Normal `kpex extract --fastercap` collects the same native matrix, of all conductors of
-the scene of its input, from reports with `FasterCap >= 6.3.0`, while older or
-unrecognized installations retain console parsing and the version warning. A label
-that names no conductor of the scene, or names one twice, fails the extraction.
+Normal `kpex extract --fastercap` collects the same native matrix, of exactly the
+conductors of its solver input, from reports with `FasterCap >= 6.3.0`, while older or
+unrecognized installations retain console parsing and the version warning. A matrix
+that lacks a conductor of the input, or names one twice or one the input has not, fails
+the extraction. A charge-accounting part without panels is no conductor of the input.
 The native report is listed with the run's log artifacts. The raw CSV file has the
 native matrix. The netlist and the averaged CSV file have its symmetrization
 `(C + Cᵀ) / 2`, a derivation for the netlist rather than a solver result.

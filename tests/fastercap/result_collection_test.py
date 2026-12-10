@@ -63,8 +63,7 @@ def write_report(tmp_path: Path, names: List[str], rows: List[List[float]]) -> P
 def test_native_matrix_keeps_values_signs_and_order_with_explicit_metadata():
     # Asymmetric coefficients and a signed zero are evidence: the netlist derives from them, collection doesn't
     rows = [[2e-15, -0.25e-15], [-0.5e-15, -0.0]]
-    matrix = native_fastercap_matrix(CapacitanceMatrix(['g2_B', 'g1_A#x0_met1'], rows),
-                                     {'A#x0_met1', 'B', 'C'})
+    matrix = native_fastercap_matrix(CapacitanceMatrix(['g2_B', 'g1_A#x0_met1'], rows), {'A#x0_met1', 'B'})
     assert list(matrix.conductor_ids) == ['B', 'A#x0_met1']
     assert list(matrix.native_labels) == ['g2_B', 'g1_A#x0_met1']
     assert [list(row.values) for row in matrix.rows] == rows
@@ -104,8 +103,7 @@ def test_two_labels_of_one_conductor_are_rejected():
 
 def test_conductor_outside_the_solver_input_is_rejected():
     with pytest.raises(FasterCapError, match=r"\['Z'\]"):
-        native_fastercap_matrix(CapacitanceMatrix(['g1_A', 'g2_Z'], [[2e-15, -1e-15], [-1e-15, 2e-15]]),
-                                {'A', 'B'})
+        native_fastercap_matrix(CapacitanceMatrix(['g1_A', 'g2_Z'], [[2e-15, -1e-15], [-1e-15, 2e-15]]), {'A'})
 
 
 def test_report_and_console_give_the_same_native_matrix(tmp_path: Path):
@@ -124,11 +122,20 @@ def test_requested_report_is_not_replaced_by_the_console_matrix(tmp_path: Path):
         collect_native_fastercap_matrix(log, {'A', 'B'}, numerical_report=tmp_path / 'missing.json')
 
 
-def test_calibration_needs_every_prepared_conductor_where_extraction_does_not(tmp_path: Path):
-    # Decision boundary of the two contracts: a native matrix without the prepared signal B
+@pytest.mark.parametrize('source', ['console', 'report'])
+def test_conductor_of_the_solver_input_missing_from_the_matrix_is_rejected(source: str, tmp_path: Path):
+    # The netlist would have no capacitance of the missing conductor B, without any error
+    log = write_log(tmp_path, 'Capacitance matrix is:\nDimension 2 x 2\ng1_REF 3e-9 -1e-9\ng2_A -1e-9 2e-9\n')
+    report = write_report(tmp_path, ['g1_REF', 'g2_A'], [[3e-9, -1e-9], [-1e-9, 2e-9]]) \
+        if source == 'report' else None
+    with pytest.raises(FasterCapError, match=r"lacks conductors of the solver input: \['B'\]"):
+        collect_native_fastercap_matrix(log, ['REF', 'A', 'B'], numerical_report=report,
+                                        expected_input='geometry.lst', expected_version='6.3.0')
+
+
+def test_calibration_collects_its_measured_signals_of_exactly_the_prepared_conductors(tmp_path: Path):
     log = write_log(tmp_path, 'Capacitance matrix is:\nDimension 2 x 2\ng1_A 9e-9 -2e-9\ng2_G -3e-9 8e-9\n')
-    assert list(collect_native_fastercap_matrix(log, {'A', 'B', 'G'}).conductor_ids) == ['A', 'G']
-    with pytest.raises(FasterCapError, match='does not identify exactly'):
+    with pytest.raises(FasterCapError, match=r"lacks conductors of the solver input: \['B'\]"):
         collect_fastercap_matrix(log, ['A', 'B'], 'G')
     native, measured = collect_fastercap_matrix(log, ['A'], 'G')
     assert list(native.conductor_ids) == ['A', 'G']

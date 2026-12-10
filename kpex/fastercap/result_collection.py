@@ -47,7 +47,7 @@ def native_fastercap_matrix(parsed: CapacitanceMatrix, conductor_ids: Collection
     The matrix of all conductors as FasterCap computed it: values, signs and native order unaltered
 
     :param parsed: of the numerical report or the log, in farads, with the native labels
-    :param conductor_ids: the conductors of the solver input: each label must name a distinct one of them
+    :param conductor_ids: the conductors of the solver input, exactly those that the labels name
     """
     names = []
     for label in parsed.conductor_names:
@@ -60,6 +60,9 @@ def native_fastercap_matrix(parsed: CapacitanceMatrix, conductor_ids: Collection
     unknown = sorted(set(names) - set(conductor_ids))
     if unknown:
         raise FasterCapError(f'Native matrix has conductors that the solver input has not: {unknown}')
+    missing = sorted(set(conductor_ids) - set(names))
+    if missing:
+        raise FasterCapError(f'Native matrix lacks conductors of the solver input: {missing}')
     native = Matrix(unit=Matrix.FARAD, conductor_ids=names, native_labels=parsed.conductor_names,
                     conductor_selection=Matrix.ALL_CONDUCTORS,
                     source_value_scale_to_farads=SOURCE_VALUE_SCALE_TO_FARADS,
@@ -104,8 +107,6 @@ def collect_fastercap_matrix(log: Path, signals: List[str], ground: str, *,
     native = collect_native_fastercap_matrix(log, {*signals, ground}, numerical_report=numerical_report,
                                              expected_input=expected_input, expected_version=expected_version)
     names = list(native.conductor_ids)
-    if set(names) != {*signals, ground}:
-        raise FasterCapError('Native matrix does not identify exactly the prepared conductors and finite ground')
     measured = Matrix(unit=Matrix.FARAD, conductor_ids=signals,
                       conductor_selection=Matrix.GROUNDED_PRINCIPAL_SUBMATRIX,
                       grounded_conductor_ids=[ground], index_convention=Matrix.EXCITATION_ROWS)

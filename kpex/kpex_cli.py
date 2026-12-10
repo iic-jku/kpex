@@ -45,6 +45,7 @@ import sys
 from typing import *
 
 if TYPE_CHECKING:
+    from .fastercap.pex25d_exporter import FasterCapDeck
     from .pex25d.accounting import SceneCapacitanceMap
 
 import klayout.db as kdb
@@ -1226,7 +1227,8 @@ class KpexCLI:
                               args: argparse.Namespace,
                               pex_context: KLayoutExtractionContext,
                               tech_info: TechInfo,
-                              exclusions: Optional[Exclusions]) -> Tuple[str, SceneCapacitanceMap]:
+                              exclusions: Optional[Exclusions]) -> Tuple[FasterCapDeck, SceneCapacitanceMap]:
+        from dataclasses import replace
         from .fastercap.pex25d_exporter import FasterCapSceneExporter
         from .plugin_api.v1 import ExportError
         from .pex25d.accounting import SceneCapacitanceMap
@@ -1239,7 +1241,7 @@ class KpexCLI:
         directory = os.path.join(args.output_dir_path, 'FasterCap_Input_Files')
         rule('FasterCap Input File Generation')
         try:
-            written = FasterCapSceneExporter().export(
+            deck = FasterCapSceneExporter().export_deck(
                 scene, output_dir_path=directory, prefix='FasterCap_Input_',
                 options=dict(delaunay_amax=args.delaunay_amax, delaunay_b=args.delaunay_b,
                              geometry_check=args.geometry_check, write_stl=True))
@@ -1251,21 +1253,26 @@ class KpexCLI:
         # Preserve the existing location of the geometry preview artifacts.
         geometry_directory = os.path.join(args.output_dir_path, 'Geometries')
         os.makedirs(geometry_directory, exist_ok=True)
-        for path in written:
+        paths = []
+        for path in deck.paths:
             if path.endswith('.stl'):
                 name = os.path.basename(path).removeprefix('FasterCap_Input_')
-                os.replace(path, os.path.join(geometry_directory, name))
-        return written[0], SceneCapacitanceMap(scene)
+                target = os.path.join(geometry_directory, name)
+                os.replace(path, target)
+                path = target
+            paths.append(path)
+        return replace(deck, paths=paths), SceneCapacitanceMap(scene)
 
 
     def run_fastercap_extraction(self,
                                  args: argparse.Namespace,
                                  pex_context: KLayoutExtractionContext,
-                                 lst_file: str,
+                                 deck: FasterCapDeck,
                                  exclusions: Optional[Exclusions],
                                  scene_accounting: SceneCapacitanceMap):
         """
-        :param scene_accounting: of the scene of the solver input, whose conductors the matrix has
+        :param deck: the solver input, whose conductors the matrix must have, exactly
+        :param scene_accounting: of the scene of the solver input
         """
         rule('FasterCap Execution')
         info(f"Configure number of OpenMP threads (environmental variable OMP_NUM_THREADS) as {args.num_threads}")
@@ -1297,7 +1304,7 @@ class KpexCLI:
                 pass
         try:
             solver_result = run_fastercap(exe_path=args.fastercap_exe_path,
-                                          lst_file_path=lst_file,
+                                          lst_file_path=deck.list_file,
                                           log_path=log_path,
                                           tolerance=args.fastercap_tolerance,
                                           d_coeff=args.fastercap_d_coeff,
@@ -1314,9 +1321,9 @@ class KpexCLI:
         if report_path is not None and solver_result.report_path is not None:
             self.run_result.add_file(FileKind.LOG, solver_result.report_path, engine=ExtractionEngine.FASTERCAP)
         native_matrix = collect_native_fastercap_matrix(
-            Path(log_path), scene_accounting.parts,
+            Path(log_path), deck.conductor_ids,
             numerical_report=Path(report_path) if report_path is not None else None,
-            expected_input=lst_file, expected_version=str(version) if version is not None else None)
+            expected_input=deck.list_file, expected_version=str(version) if version is not None else None)
 
         # NOTE: the CSV files have the native labels, in the native order
         native_labels = list(native_matrix.native_labels)
@@ -2382,7 +2389,7 @@ class KpexCLI:
                                        args.blackbox_devices, exclusions)
             if exclusions is not None:
                 warn_of_ports_without_nodes(exclusions, "The netlist of a field solver")
-            lst_file, scene_accounting = self.build_fastercap_input(args=args,
+            deck, scene_accounting = self.build_fastercap_input(args=args,
                                                   pex_context=pex_context,
                                                   tech_info=tech_info,
                                                   exclusions=exclusions)
@@ -2390,7 +2397,7 @@ class KpexCLI:
             if args.run_fastercap:
                 self.run_fastercap_extraction(args=args,
                                               pex_context=pex_context,
-                                              lst_file=lst_file,
+                                              deck=deck,
                                               exclusions=exclusions,
                                             scene_accounting=scene_accounting)
                 log_peak_memory('FasterCap')
@@ -2398,7 +2405,7 @@ class KpexCLI:
                 self.run_result.enter(Stage.FASTCAP2)
                 self.run_fastcap_extraction(args=args,
                                             pex_context=pex_context,
-                                            lst_file=lst_file,
+                                            lst_file=deck.list_file,
                                             exclusions=exclusions,
                                             scene_accounting=scene_accounting)
                 log_peak_memory('FastCap2')

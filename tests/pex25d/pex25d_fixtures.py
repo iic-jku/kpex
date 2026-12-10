@@ -78,6 +78,31 @@ DOMAIN_MARGIN X 4.0 Y 4.0 Z 2.0
 
 MINIMAL = f"{HEADER}\n{STACK}\n{RESISTANCE}\n{SHAPES}"
 
+# A conductor of three layers, whose middle charge-accounting part A surrounds on all six faces:
+# a part without panels in a solver input, and thus without an axis in its matrix
+_BURIED_ACCOUNTING_PART = """\
+PEX25D 1.0-rc2 REQUIRES CAPABILITIES CAPACITANCE_ACCOUNTING
+UNITS LENGTH um GRID 0.001
+GROUND_PLANE REF Z_OFFSETS -0.2 0
+METAL bottom Z_OFFSETS 1 1.2
+METAL middle Z_OFFSETS 1.2 1.4
+METAL top Z_OFFSETS 1.4 1.6
+DIELECTRIC_BACKGROUND oxide PERMITTIVITY 3.9
+CONDUCTOR A A
+BOX CONDUCTOR A LAYER bottom LL 0 0 UR 4 2
+BOX CONDUCTOR A LAYER middle LL 0 0 UR 4 2
+BOX CONDUCTOR A LAYER top LL 0 0 UR 4 2
+DOMAIN_BOX LL -2 -2 -0.2 UR 6 4 2
+CAP_REGION interior LAYER middle OUTER 1 0.5 3 0.5 3 1.5 1 1.5
+CAP_REGION exterior LAYER top OUTER 0 0 2 0 2 2 0 2
+"""
+
+
+def buried_accounting_part_scene() -> Any:
+    """The resolved scene of a charge-accounting part without panels (see _BURIED_ACCOUNTING_PART)."""
+    from kpex import pex25d
+    return pex25d.resolve(pex25d.read_text(_BURIED_ACCOUNTING_PART.encode('utf-8')))
+
 # Everything except the conductors, for tests that supply their own geometry.
 STACK_ONLY = f"{HEADER}\n{STACK}\n"
 

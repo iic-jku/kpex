@@ -49,6 +49,25 @@ if TYPE_CHECKING:
     from .fastercap_model_generator import FasterCapModelGenerator
 
 
+@dataclass(frozen=True)
+class FasterCapDeck:
+    """A solver input that FasterCapSceneExporter wrote."""
+
+    paths: List[str]
+    """The files written, the list file first."""
+
+    conductor_ids: List[str]
+    """
+    The conductors of the input, as FasterCap labels them: a conductor of the scene
+    without panels is none of them, and the solver's matrix has no axis of it.
+    """
+
+    @property
+    def list_file(self) -> str:
+        """The primary input, which FasterCap is run with."""
+        return self.paths[0]
+
+
 @dataclass
 class FasterCapModelOptions:
     """
@@ -134,6 +153,15 @@ class FasterCapSceneExporter(PEX25DSceneExporter):
                prefix: str = '',
                options: Optional[Mapping[str, Any]] = None) -> List[str]:
         """Build and write solver inputs, returning the primary list file first."""
+        return self.export_deck(scene, output_dir_path=output_dir_path, prefix=prefix, options=options).paths
+
+    def export_deck(self,
+                    scene: PEX25DScene,
+                    *,
+                    output_dir_path: str,
+                    prefix: str = '',
+                    options: Optional[Mapping[str, Any]] = None) -> FasterCapDeck:
+        """Build and write solver inputs, as export does, with the conductors written."""
         require_scene_capabilities(self, scene, self.name)
         try:
             settings = FasterCapExporterOptions(**(options or {}))
@@ -156,7 +184,7 @@ class FasterCapSceneExporter(PEX25DSceneExporter):
             from ..pex25d.accounting import SceneCapacitanceMap
             written.append(SceneCapacitanceMap(scene).write(
                 Path(output_dir_path) / (effective_prefix + 'accounting.json')))
-        return written
+        return FasterCapDeck(paths=written, conductor_ids=generator.conductor_names())
 
 
 class FastCap2SceneExporter(FasterCapSceneExporter):

@@ -738,6 +738,25 @@ class FasterCapModelGenerator:
 
         self.diel_data = dk
 
+    def _conductor_panels(self) -> Dict[str, List[Tuple[Optional[str], List[Triangle]]]]:
+        """
+        :return: by conductor name, in the order of the solver input, the panels of each conductor
+                 with the material outside them; a conductor without panels is not in the input
+        """
+        grouped: Dict[str, List[Tuple[Optional[str], List[Triangle]]]] = defaultdict(list)
+        for k, data in self.cond_data.items():
+            if len(data) == 0:
+                continue
+            grouped[k.net_name].append((k.outside, data))
+        return grouped
+
+    def conductor_names(self) -> List[str]:
+        """
+        :return: the conductors of the solver input that write_fastcap writes, in its order,
+                 by the names that FasterCap labels them with
+        """
+        return list(self._conductor_panels())
+
     def write_fastcap(self, output_dir_path: str, prefix: str) -> List[str]:
         """Return the paths written, with the primary list file first."""
         max_filename_length: Optional[int] = None
@@ -789,15 +808,9 @@ class FasterCapModelGenerator:
         #
         # - reference points
         #
-        cond_data_grouped_by_net = defaultdict(list)
-        for k, data in self.cond_data.items():
-            if len(data) == 0:
-                continue
-            cond_data_grouped_by_net[k.net_name].append((k.outside, data))
-
         cond_num = file_num
 
-        for nn, cond_list in cond_data_grouped_by_net.items():
+        for nn, cond_list in self._conductor_panels().items():
             cond_num += 1
             last_cond_index = len(cond_list) - 1
             for idx, (outside, data) in enumerate(cond_list):
