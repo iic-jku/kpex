@@ -516,6 +516,40 @@ def test_half_grid_checks_port_bounds_too(port_type: str):
         extract_resistor_network(tech, {layer: cut.dup() for layer in range(5)}, vertices, polygons, 0.001)
 
 
+@pytest.mark.parametrize('contact, expected_components, should_warn', [
+    ('point', 2, True), ('edge', 1, False), ('gap', 2, False), ('routed', 2, False),
+])
+def test_warning_names_nets_split_at_point_contacts(
+        contact: str, expected_components: int, should_warn: bool, monkeypatch: pytest.MonkeyPatch):
+    y = {'point': 100, 'edge': 0, 'gap': 101, 'routed': 100}[contact]
+    metal = kdb.Region(kdb.Box(0, 0, 100, 100))
+    metal.insert(kdb.Box(100, y, 200, y + 100))
+    pins = [(0, 25, 50, 'A'), (0, 75, 50, 'B'), (0, 125, y + 50, 'C'), (0, 175, y + 50, 'D')]
+    regions = {0: metal}
+    if contact == 'routed':
+        # The vias provide a DC path around the corner. A third, unrelated
+        # island still makes this a disconnected net and must not trigger the warning.
+        regions[1] = kdb.Region(kdb.Box(40, 40, 160, 160))
+        cuts = kdb.Region(kdb.Box(45, 45, 55, 55))
+        cuts.insert(kdb.Box(145, 145, 155, 155))
+        regions[3] = cuts
+        metal.insert(kdb.Box(300, 10, 400, 90))
+        pins.extend([(0, 325, 50, 'E'), (0, 375, 50, 'F')])
+    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING, regions, pins)
+    messages = []
+    monkeypatch.setattr('kpex.rcx25.r.r_extractor.warning', messages.append)
+    network, = extractor.extract(request).networks
+    components = DisjointSets(node.node_id for node in network.nodes)
+    for resistor in network.elements:
+        components.union(resistor.node_a.node_id, resistor.node_b.node_id)
+    assert len({components.find(node.node_id) for node in network.nodes}) == expected_components
+    if should_warn:
+        message, = messages
+        assert network.net_name in message and 'touch only at a point' in message and 'no DC path' in message
+    else:
+        assert messages == []
+
+
 @pytest.mark.parametrize('ports', [False, True], ids=['tie', 'ports'])
 def test_diagonal_via_retained_across_exclusion_keeps_connection(ports: bool):
     # Remove surrounding landing metal, while the piece's centre stays outside
@@ -573,8 +607,16 @@ def test_exclusion_coordinate_overflow_reports_domain_error(ports: bool):
 
 def diagonal_request(algorithm: RExtractorTech.Algorithm, cut: kdb.Region,
                      exclusions: Exclusions | None = None) -> Tuple[RExtractor, RExtractionRequest]:
-    context = SimpleNamespace(dbu=0.001, tech=SimpleNamespace(computed_layer_info_by_name={}),
-                              klayout_net_names={}, port_label_keys={(0, -4907, 7, 'A'), (2, 4933, 7, 'B')})
+    return request_for_regions(algorithm, {layer: cut for layer in range(5)},
+                               [(0, -4907, 7, 'A'), (2, 4933, 7, 'B')], exclusions)
+
+
+def request_for_regions(algorithm: RExtractorTech.Algorithm, regions: Dict[int, kdb.Region],
+                        pins: List[Tuple[int, int, int, str]],
+                        exclusions: Exclusions | None = None) -> Tuple[RExtractor, RExtractionRequest]:
+    from kpex_protobuf.kpex.tech.tech_pb2 import Technology
+    context = SimpleNamespace(dbu=0.001, tech=SimpleNamespace(computed_layer_info_by_name={}, tech=Technology()),
+                              annotated_layout=None, klayout_net_names={}, port_label_keys=set(pins))
     extractor = RExtractor(context, algorithm, algorithm, 0.5, 0.0, 0.0, True, exclusions)
     tech, _ = via_stack('ring')
     for conductor in tech.conductors:
@@ -586,14 +628,14 @@ def diagonal_request(algorithm: RExtractorTech.Algorithm, cut: kdb.Region,
     if exclusions is not None:
         RExtractor.add_ideal_layers(tech)
     request = RExtractionRequest(tech=tech)
-    net = request.net_extraction_requests.add(net_name='A,B')
-    for layer in range(5):
+    net = request.net_extraction_requests.add(net_name=','.join(pin[3] for pin in pins))
+    for layer, region in regions.items():
         entry = net.region_by_layer.add()
         entry.layer.id = layer
-        extractor.shapes_converter.klayout_region_to_pb(cut, entry.region)
-    for layer, x, label in ((0, -4907, 'A'), (2, 4933, 'B')):
-        pin = net.pins.add(label=label, net_name='A,B')
+        extractor.shapes_converter.klayout_region_to_pb(region, entry.region)
+    for layer, x, y, label in pins:
+        pin = net.pins.add(label=label, net_name=net.net_name)
         pin.layer.id = layer
         pin.label_point.x = x
-        pin.label_point.y = 7
+        pin.label_point.y = y
     return extractor, request

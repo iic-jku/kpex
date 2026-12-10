@@ -1130,6 +1130,7 @@ class RExtractor:
             if computed_layer_info and computed_layer_info.layer_info.purpose in (LP.PURPOSE_NWELL, LP.PURPOSE_PWELL):
                 well_layer_ids.add(c.layer.id)
 
+        nets_with_point_contacts: Set[NetName] = set()
         nets_with_isolated_wells: List[NetName] = []
         nets_with_cuts_along_conductors: List[NetName] = []
 
@@ -1333,7 +1334,10 @@ class RExtractor:
                 self.find_net_pieces(result_network, pieces, nodes_within, split, regions, layer_names, wire_layer_ids,
                                      well_layer_ids)
 
-            if len(pieces) > 1 + sum(p[0].object_id() in isolated_well_node_ids for p in pieces):
+            retained = [piece for piece in pieces if piece[0].object_id() not in isolated_well_node_ids]
+            if len(retained) > 1:
+                if self.point_contact_between_pieces(retained, regions, wire_layer_ids, self.pex_context.dbu):
+                    nets_with_point_contacts.add(result_network.net_name)
                 node_ids = self.substrate_joined_node_ids(result_network, regions, layer_names, well_layer_ids)
                 result_network.substrate_joined_node_ids.extend(sorted(node_ids))
 
@@ -1345,6 +1349,12 @@ class RExtractor:
             info("The metal of these nets goes on beside exclusion blocks, along their cuts, so it carries the current "
                  "alone, with a short port for each model, as a port can't connect a model in parallel to it: " +
                  listed_names(sorted(nets_with_cuts_along_conductors)))
+
+        if nets_with_point_contacts:
+            warning("LVS joins conductor shapes that touch only at a point on " +
+                    ', '.join(f"'{name}'" for name in sorted(nets_with_point_contacts)) +
+                    ". The extracted conductors provide no DC path between the pieces at those contacts. "
+                    "Capacitances on a separate piece can be left floating.")
 
         if nets_with_isolated_wells:
             warning("The resistance network leaves out the wells of these nets, as no contact joins them "
@@ -1533,6 +1543,40 @@ class RExtractor:
         for n in nodes:
             pieces[node_sets.find(n.object_id())].append(n)
         return list(pieces.values())
+
+    @staticmethod
+    def point_contact_between_pieces(pieces: List[List[klp.RNode]], regions: Dict[int, kdb.Region],
+                                     conductor_layers: Set[int], dbu: float) -> bool:
+        """Whether sheets belonging to different resistive components meet at a single point."""
+        index = RegionIndex()
+        for layer in conductor_layers.intersection(regions):
+            metal = regions[layer]
+            sheets = metal.merged(True, 0)
+            if sheets.count() == metal.merged(False, 0).count():
+                continue
+
+            # Use nodes on the actual network: another layer can connect two
+            # sheets that touch at a point on this one. A node on the shared
+            # corner alone cannot identify which sheet it belongs to.
+            owners: Dict[kdb.Polygon, Set[int]] = defaultdict(set)
+            for component, piece in enumerate(pieces):
+                for node in piece:
+                    if node.layer() == layer:
+                        box = node.location().to_itype(dbu)
+                        candidates = [p for p in index.near(sheets, box).each() if p.touches(box)]
+                        if len(candidates) == 1:
+                            owners[candidates[0]].add(component)
+
+            by_component: Dict[int, kdb.Region] = defaultdict(kdb.Region)
+            for sheet, components in owners.items():
+                if len(components) == 1:
+                    by_component[next(iter(components))].insert(sheet)
+            previous = kdb.Region()
+            for group in by_component.values():
+                if not group.interacting(previous).is_empty():
+                    return True
+                previous.insert(group)
+        return False
 
     @staticmethod
     def isolated_well_node_ids(pieces: List[List[klp.RNode]],
