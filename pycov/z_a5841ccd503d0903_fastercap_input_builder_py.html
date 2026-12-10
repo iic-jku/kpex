@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/fastercap/fastercap_input_builder.py: 86%</title>
+    <title>Coverage for kpex/fastercap/fastercap_input_builder.py: 94%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>fastercap<span class="sep">/</span>fastercap_input_builder.py</b>:
-            <span class="pc_cov">86%</span>
+            <span class="pc_cov">94%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">65 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">56<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">9<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">61<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">4<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a5841ccd503d0903_fastercap_model_generator_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-10 17:59 +0000
+            created at 2026-12-10 18:01 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -158,15 +158,15 @@
     <p class="run"><span class="n"><a id="t76" href="#t76">76</a></span><span class="t">                <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t77" href="#t77">77</a></span><span class="t">                    <span class="nam">scene</span> <span class="op">=</span> <span class="nam">resolve</span><span class="op">(</span><span class="nam">file</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t78" href="#t78">78</a></span><span class="t">                    <span class="key">break</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t79" href="#t79">79</a></span><span class="t">                <span class="key">except</span> <span class="nam">ResolveError</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t80" href="#t80">80</a></span><span class="t">                    <span class="nam">cause</span> <span class="op">=</span> <span class="nam">exc</span><span class="op">.</span><span class="nam">__cause__</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t81" href="#t81">81</a></span><span class="t">                    <span class="key">if</span> <span class="key">not</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">cause</span><span class="op">,</span> <span class="nam">AccountingGridError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t79" href="#t79">79</a></span><span class="t">                <span class="key">except</span> <span class="nam">ResolveError</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t80" href="#t80">80</a></span><span class="t">                    <span class="nam">cause</span> <span class="op">=</span> <span class="nam">exc</span><span class="op">.</span><span class="nam">__cause__</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t81" href="#t81">81</a></span><span class="t">                    <span class="key">if</span> <span class="key">not</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">cause</span><span class="op">,</span> <span class="nam">AccountingGridError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t82" href="#t82">82</a></span><span class="t">                        <span class="key">raise</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t83" href="#t83">83</a></span><span class="t">                    <span class="com"># Rebuild from the original source grid; repeated rescaling</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t84" href="#t84">84</a></span><span class="t">                    <span class="com"># of rounded geometry would change via ownership and corners.</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t85" href="#t85">85</a></span><span class="t">                    <span class="nam">grid</span> <span class="op">/=</span> <span class="nam">cause</span><span class="op">.</span><span class="nam">refinement_factor</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t86" href="#t86">86</a></span><span class="t">        <span class="key">except</span> <span class="op">(</span><span class="nam">ValueError</span><span class="op">,</span> <span class="nam">BuildError</span><span class="op">,</span> <span class="nam">ResolveError</span><span class="op">,</span> <span class="nam">PhysicalGeometryError</span><span class="op">,</span> <span class="nam">GroundGeometryError</span><span class="op">)</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t87" href="#t87">87</a></span><span class="t">            <span class="key">raise</span> <span class="nam">FasterCapError</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">Cannot build physical FasterCap scene: </span><span class="op">{</span><span class="nam">exc</span><span class="op">}</span><span class="fst">&#x27;</span><span class="op">)</span> <span class="key">from</span> <span class="nam">exc</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t85" href="#t85">85</a></span><span class="t">                    <span class="nam">grid</span> <span class="op">/=</span> <span class="nam">cause</span><span class="op">.</span><span class="nam">refinement_factor</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t86" href="#t86">86</a></span><span class="t">        <span class="key">except</span> <span class="op">(</span><span class="nam">ValueError</span><span class="op">,</span> <span class="nam">BuildError</span><span class="op">,</span> <span class="nam">ResolveError</span><span class="op">,</span> <span class="nam">PhysicalGeometryError</span><span class="op">,</span> <span class="nam">GroundGeometryError</span><span class="op">)</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t87" href="#t87">87</a></span><span class="t">            <span class="key">raise</span> <span class="nam">FasterCapError</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">Cannot build physical FasterCap scene: </span><span class="op">{</span><span class="nam">exc</span><span class="op">}</span><span class="fst">&#x27;</span><span class="op">)</span> <span class="key">from</span> <span class="nam">exc</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t88" href="#t88">88</a></span><span class="t">        <span class="nam">self</span><span class="op">.</span><span class="nam">scene</span> <span class="op">=</span> <span class="nam">scene</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t89" href="#t89">89</a></span><span class="t">        <span class="nam">self</span><span class="op">.</span><span class="nam">accounting</span> <span class="op">=</span> <span class="nam">SceneCapacitanceMap</span><span class="op">(</span><span class="nam">scene</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t90" href="#t90">90</a></span><span class="t">        <span class="key">if</span> <span class="nam">self</span><span class="op">.</span><span class="nam">exclusions</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -176,8 +176,8 @@
     <p class="run"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t">                <span class="nam">indexes</span> <span class="op">=</span> <span class="nam">frozenset</span><span class="op">(</span><span class="nam">int</span><span class="op">(</span><span class="nam">r</span><span class="op">.</span><span class="nam">removeprefix</span><span class="op">(</span><span class="str">&#x27;block&#x27;</span><span class="op">)</span><span class="op">)</span> <span class="key">for</span> <span class="nam">r</span> <span class="key">in</span> <span class="nam">part</span><span class="op">.</span><span class="nam">regions</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t95" href="#t95">95</a></span><span class="t">                <span class="nam">layer</span> <span class="op">=</span> <span class="nam">part</span><span class="op">.</span><span class="nam">layer</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t96" href="#t96">96</a></span><span class="t">                <span class="key">if</span> <span class="nam">layer</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t97" href="#t97">97</a></span><span class="t">                    <span class="nam">pair</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">tech_info</span><span class="op">.</span><span class="nam">gds_pair</span><span class="op">(</span><span class="nam">layer</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t98" href="#t98">98</a></span><span class="t">                    <span class="nam">layer</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">tech_info</span><span class="op">.</span><span class="nam">canonical_layer_name_by_gds_pair</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="nam">pair</span><span class="op">,</span> <span class="nam">layer</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t97" href="#t97">97</a></span><span class="t">                    <span class="nam">pair</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">tech_info</span><span class="op">.</span><span class="nam">gds_pair</span><span class="op">(</span><span class="nam">layer</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t98" href="#t98">98</a></span><span class="t">                    <span class="nam">layer</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">tech_info</span><span class="op">.</span><span class="nam">canonical_layer_name_by_gds_pair</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="nam">pair</span><span class="op">,</span> <span class="nam">layer</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t99" href="#t99">99</a></span><span class="t">                <span class="nam">original</span> <span class="op">=</span> <span class="nam">ConductorPart</span><span class="op">(</span><span class="nam">part</span><span class="op">.</span><span class="nam">body</span><span class="op">.</span><span class="nam">name</span><span class="op">,</span> <span class="nam">indexes</span><span class="op">,</span> <span class="nam">layer</span><span class="op">,</span> <span class="nam">part</span><span class="op">.</span><span class="nam">is_reference</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t100" href="#t100">100</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">exclusions</span><span class="op">.</span><span class="nam">conductor_parts</span><span class="op">[</span><span class="nam">name</span><span class="op">]</span> <span class="op">=</span> <span class="nam">original</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t101" href="#t101">101</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">exclusions</span><span class="op">.</span><span class="nam">conductor_names</span><span class="op">[</span><span class="nam">original</span><span class="op">]</span> <span class="op">=</span> <span class="nam">name</span>&nbsp;</span><span class="r"></span></p>
@@ -190,7 +190,7 @@
     <p class="run"><span class="n"><a id="t108" href="#t108">108</a></span><span class="t">            <span class="key">return</span> <span class="nam">build_fastercap_model</span><span class="op">(</span><span class="nam">self</span><span class="op">.</span><span class="nam">build_scene</span><span class="op">(</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">                                        <span class="nam">FasterCapModelOptions</span><span class="op">(</span><span class="nam">delaunay_amax</span><span class="op">=</span><span class="nam">self</span><span class="op">.</span><span class="nam">delaunay_amax</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">                                                              <span class="nam">delaunay_b</span><span class="op">=</span><span class="nam">self</span><span class="op">.</span><span class="nam">delaunay_b</span><span class="op">)</span><span class="op">,</span> <span class="str">&#x27;FasterCap&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">        <span class="key">except</span> <span class="nam">ExportError</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">        <span class="key">except</span> <span class="nam">ExportError</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">            <span class="key">raise</span> <span class="nam">FasterCapError</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">Cannot export physical FasterCap scene: </span><span class="op">{</span><span class="nam">exc</span><span class="op">}</span><span class="fst">&#x27;</span><span class="op">)</span> <span class="key">from</span> <span class="nam">exc</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
@@ -201,7 +201,7 @@
             <a class="nav" href="z_a5841ccd503d0903_fastercap_model_generator_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-10 17:59 +0000
+            created at 2026-12-10 18:01 +0000
         </p>
     </div>
 </footer>
