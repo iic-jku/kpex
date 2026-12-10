@@ -186,6 +186,15 @@ class RCNetwork:
                 for node1, branches in enumerate(self._branches) if branches is not None
                 for node2, branch in branches.items() if node1 < node2]
 
+    def edges_by_name(self) -> List[Tuple[int, int, Branch]]:
+        """
+        Every branch once, as (node1, node2, branch) with node1 before node2 by name (see sort_key),
+        ordered by the names of their nodes, independent of the order the nodes were created in
+        """
+        edges = [(node1, node2, branch) if self.sort_key(node1) < self.sort_key(node2) else (node2, node1, branch)
+                 for node1, node2, branch in self.edges()]
+        return sorted(edges, key=lambda edge: (self.sort_key(edge[0]), self.sort_key(edge[1])))
+
     # ---------------------------------------------------------------- node metrics
 
     def conductance_sum(self, node: int) -> float:

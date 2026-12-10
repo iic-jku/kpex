@@ -50,6 +50,10 @@ NMOS = {'lvs_device_class_name': 'nmos', 'spice_prefix': 'X', 'terminal_names': 
         'parameters': W_L}
 RPPD = {'lvs_device_class_name': 'rppd', 'spice_prefix': 'X', 'terminal_names': ['A', 'B'], 'parameters': W_L}
 
+# a metal resistor, without model: a plain resistor R<name> of its LVS resistance
+METAL_RESISTOR = {'lvs_device_class_name': 'rmetal', 'element': 'ELEMENT_WITHOUT_MODEL', 'spice_prefix': 'R',
+                  'terminal_names': ['A', 'B'], 'value_lvs_parameter_name': 'R'}
+
 # a MOM cap, whose model floors w and l to whole unit cells
 MOM = {'lvs_device_class_name': 'mom', 'spice_prefix': 'X', 'terminal_names': ['A', 'B'],
        'parameters': [{**parameter, 'lvs_parameter_floor_pitch': pitch} for parameter, pitch in zip(W_L, (0.89, 0.84))]}
