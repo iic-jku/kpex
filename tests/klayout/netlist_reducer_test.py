@@ -46,6 +46,7 @@ from kpex.klayout.netlist_reducer import NetlistReducer
 from kpex.klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME
 from kpex.netlist.rc_reduction import ReductionOptions
 from kpex.util.unit_formatter import format_spice_number
+from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.numeric_assertions import approx
 import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
 
@@ -200,6 +201,23 @@ class NetlistBuilder:
         return NetlistReducer.reduce(netlist=self.netlist, top_cell_name='TOP', cap_threshold=cap_threshold)
 
 
+def threshold_bridge(floating_nets: Tuple[str, str]) -> NetlistBuilder:
+    # Both floating nets sit at the midpoint voltage, so the 15 aF bridge carries no current.
+    # The coupling is exactly 6 + 10/2 + 78/2 = 50 aF, the default threshold.
+    builder = NetlistBuilder().pins('A', 'B')
+    for name in floating_nets:
+        builder.net(name)
+    return builder.capacitors((('A', 'B', 6e-18), ('A', 'F1', 10e-18), ('A', 'F2', 78e-18),
+                               ('B', 'F1', 10e-18), ('B', 'F2', 78e-18), ('F1', 'F2', 15e-18)))
+
+
+def write_netlist(netlist: kdb.Netlist, path: Path):
+    NetlistPrinter(header=NetlistHeader(kpex_version='1.2.3', extraction_engine='KPEX/FasterCap',
+                                        tech='ihp_sg13g2', date=datetime(2026, 12, 11)),
+                   device_models=DeviceModels(device_models_pb2.DeviceModelsInfo()),
+                   unmapped_devices=UnmappedDevicePolicy.KEEP).write(netlist, path)
+
+
 DeviceRecord = Tuple[str, str, Tuple[str, ...], Dict[str, float]]
 
 
@@ -331,15 +349,35 @@ class TestExactCapacitanceReduction:
         assert parasitic_capacitances(builder.reduce()) == approx(expected)
 
     @pytest.mark.parametrize('capacitances, kept', [
-        ((0.05e-15 * (1 - 1e-9),), False),
+        ((math.nextafter(50e-18, 0.0),), False),
         ((0.05e-15,), True),
-        ((0.05e-15 * (1 + 1e-9),), True),
+        ((math.nextafter(50e-18, math.inf),), True),
+        ((1e-18, 1e-18, 48e-18), True),
+        ((48e-18, 1e-18, 1e-18), True),
         ((0.03e-15, 0.03e-15), True),  # NOTE: each below the threshold, but not in parallel
     ])
     def test_threshold_applies_to_reduced_capacitance(self, capacitances: Tuple[float, ...], kept: bool):
         reduced = NetlistBuilder().pins('A', 'B').capacitors(('A', 'B', c) for c in capacitances).reduce()
 
-        assert parasitic_capacitances(reduced) == (approx({pair('A', 'B'): sum(capacitances)}) if kept else {})
+        assert parasitic_capacitances(reduced) == (approx({pair('A', 'B'): math.fsum(capacitances)}) if kept else {})
+
+    @pytest.mark.parametrize('floating_nets', [('F1', 'F2'), ('F2', 'F1')])
+    def test_coupling_at_threshold_survives_either_net_order(self, floating_nets: Tuple[str, str]):
+        builder = threshold_bridge(floating_nets)
+
+        assert parasitic_capacitances(builder.reduce()) == approx({pair('A', 'B'): 50e-18})
+        assert parasitic_capacitances(builder.reduce(cap_threshold=math.nextafter(50e-18, math.inf))) == {}
+
+    @requires_ngspice
+    def test_reduced_bridge_retains_coupling_at_threshold(self, tmp_path: Path):
+        path = tmp_path / 'bridge.cir'
+        write_netlist(threshold_bridge(('F2', 'F1')).reduce(), path)
+
+        frequencies, y = ngspice_port_admittance(str(path), 'TOP', ('A', 'B'), (9, 9), str(tmp_path))
+
+        # ngspice writes nine significant digits for the transfer admittance.
+        coupling = -y[0, 0, 1].imag / (2 * math.pi * frequencies[0])
+        assert coupling == approx(50e-18, rel=1e-8)
 
     def test_threshold_applies_after_elimination(self):
         # NOTE: each capacitor above the threshold, but in series below
@@ -359,7 +397,7 @@ class TestExactCapacitanceReduction:
 
     def test_result_does_not_depend_on_the_order_of_nets_and_devices(self):
         # NOTE: the reduced netlist of #738 differed between runs and platforms;
-        #       here with a second capacitor-only net, so that the order of the eliminations varies too
+        #       include a second capacitor-only net to exercise the elimination order
         capacitors = ISSUE_738_CAPACITORS + (('$4', SUBSTRATE, 3e-15), ('$4', '$2', 2e-15), ('$4', '$3', 1e-15))
         forward = NetlistBuilder().pins(SUBSTRATE, '$3').capacitors(capacitors)
         backward = NetlistBuilder()
@@ -385,10 +423,7 @@ class TestExactCapacitanceReduction:
         assert [r[1:3] for r in device_records(reduced, parasitic=True)] == \
                [('red_2', ('A', 'b')), ('red_3', ('A', 'c')), ('red_4', ('b', 'c'))]
         path = tmp_path / 'reduced.cir'
-        NetlistPrinter(header=NetlistHeader(kpex_version='1.2.3', extraction_engine='KPEX/FasterCap',
-                                            tech='ihp_sg13g2', date=datetime(2026, 12, 11)),
-                       device_models=DeviceModels(device_models_pb2.DeviceModelsInfo()),
-                       unmapped_devices=UnmappedDevicePolicy.KEEP).write(reduced, path)
+        write_netlist(reduced, path)
         lines = path.read_text(encoding='utf-8').splitlines()
         assert [line for line in lines if line.startswith('Cred_')] == \
                ['Cred_2 A b 1f', 'Cred_3 A c 2f', 'Cred_4 b c 3f']
