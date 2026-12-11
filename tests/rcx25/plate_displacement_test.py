@@ -27,7 +27,7 @@ import math
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 import klayout.db as kdb
 import numpy as np
@@ -35,8 +35,9 @@ import pytest
 
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.pdk_config import PDK
+from kpex.rcx25.exclusion import Exclusions
 from kpex.rcx25.extraction_results import NetCoupleKey
-from kpex.rcx25.extractor import RCX25Extractor
+from kpex.rcx25.extractor import RCX25Extractor, prepare_exclusions
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
 from tests.common.numeric_assertions import approx
@@ -56,17 +57,16 @@ NOMINAL_HALO_UM = 8.0
 MAGIC_SUBSTRATE = {'met1': (25.78, 40.57), 'met2': (17.50, 37.76)}
 
 
-def extract_pairs_af(tech: TechInfo, width: int, shift: int, motion: str, report_path: Path, *,
-                     scale_ratio_to_fit_halo: bool) -> np.ndarray:
-    """Extract two isolated nets at 1 nm DBU with the actual substrate and fringe halo."""
+def extract_two_plates(tech: TechInfo, shapes: Tuple[kdb.Polygon, kdb.Polygon],
+                       probes: Tuple[kdb.Point, kdb.Point], report_path: Path, *,
+                       scale_ratio_to_fit_halo: bool, marker: Optional[kdb.Box] = None
+                       ) -> Tuple[Dict[NetCoupleKey, float], str]:
     layout = kdb.Layout()
     layout.dbu = 0.001
     top = layout.create_cell('plates')
-    left, right = EDGE_MOTION[motion]
-    boxes = (kdb.Box(0, 0, width, 9000), kdb.Box(left * shift, 0, width + right * shift, 9000))
     drawings = [layout.layer(*tech.gds_pair(layer)) for layer in ('met1', 'met2')]
-    for drawing, box in zip(drawings, boxes):
-        top.shapes(drawing).insert(box)
+    for drawing, shape in zip(drawings, shapes):
+        top.shapes(drawing).insert(shape)
 
     lvsdb = kdb.LayoutVsSchematic(kdb.RecursiveShapeIterator(layout, top, []))
     conductors = [lvsdb.make_polygon_layer(drawing, name)
@@ -74,16 +74,32 @@ def extract_pairs_af(tech: TechInfo, width: int, shift: int, motion: str, report
     for conductor in conductors:
         lvsdb.connect(conductor)
     lvsdb.extract_netlist()
-    for conductor, box, name in zip(conductors, boxes, ('A', 'B')):
-        lvsdb.probe_net(conductor, box.center()).name = name
+    for conductor, point, name in zip(conductors, probes, ('A', 'B')):
+        net = lvsdb.probe_net(conductor, point)
+        net.name = name
+        net.circuit().connect_pin(net.circuit().create_pin(name), net)
 
     context = KLayoutExtractionContext.prepare_extraction(lvsdb, top.name, tech, blackbox_devices=False)
+    exclusions = None
+    if marker is not None:
+        exclusions = Exclusions.from_region(kdb.Region(marker), substrate_layer_name=tech.internal_substrate_layer_name)
+        prepare_exclusions(exclusions, context, tech)
     extractor = RCX25Extractor(pex_context=context, pex_mode=PEXMode.CC,
                                scale_ratio_to_fit_halo=scale_ratio_to_fit_halo,
                                delaunay_amax=0.0, delaunay_b=0.5, tech_info=tech,
-                               report_path=str(report_path), report_caps=False)
+                               report_path=str(report_path), report_caps=False, exclusions=exclusions)
     measured_ff = extractor.extract().summarize().capacitances
-    substrate = context.substrate_net_name
+    return measured_ff, context.substrate_net_name
+
+
+def extract_pairs_af(tech: TechInfo, width: int, shift: int, motion: str, report_path: Path, *,
+                     scale_ratio_to_fit_halo: bool) -> np.ndarray:
+    """Extract two isolated nets at 1 nm DBU with the actual substrate and fringe halo."""
+    left, right = EDGE_MOTION[motion]
+    a = kdb.Box(0, 0, width, 9000)
+    b = kdb.Box(left * shift, 0, width + right * shift, 9000)
+    measured_ff, substrate = extract_two_plates(tech, (kdb.Polygon(a), kdb.Polygon(b)), (a.center(), b.center()),
+                                                report_path, scale_ratio_to_fit_halo=scale_ratio_to_fit_halo)
     keys = [NetCoupleKey(a, substrate if b == 'subs' else b).normed() for a, b in PAIRS]
     assert set(measured_ff) == set(keys)
     values = np.array([1000 * measured_ff[key] for key in keys])
@@ -131,6 +147,22 @@ class PlateStudy:
 @pytest.fixture(scope='module')
 def nominal_technology() -> TechInfo:
     return TechInfo.from_catalog(PDK.SKY130A.config.tech_catalog_path, None, scenario_id='nominal')
+
+
+@pytest.mark.parametrize('marked', [False, True], ids=['unmarked', 'fully-marked'])
+def test_fringe_at_fractional_halo_crossing_respects_exclusion(nominal_technology: TechInfo, tmp_path: Path,
+                                                                marked: bool):
+    # All vertices are on a 5 nm grid. The slanted met2 edge crosses the 8 µm halo
+    # between grid points, leaving a contributing strip less than one DBU wide.
+    a = kdb.Polygon(kdb.Box(0, -100, 2000, 0))
+    b = kdb.Polygon([kdb.Point(0, 200), kdb.Point(0, 8005), kdb.Point(2000, 500), kdb.Point(2000, 200)])
+    marker = kdb.Box(-10000, -10000, 15000, 15000) if marked else None
+    capacitances, _ = extract_two_plates(nominal_technology, (a, b), (kdb.Point(1000, -50), kdb.Point(1000, 300)),
+                                         tmp_path / 'fringe.rdb', scale_ratio_to_fit_halo=True, marker=marker)
+    coupling_af = 1000 * capacitances.get(NetCoupleKey('A', 'B').normed(), 0.0)
+
+    # The unmarked reference includes the strip. A marker covering both pinned plates excludes their entire coupling.
+    assert coupling_af == approx(0.0 if marked else 70.90527366317494)
 
 
 @pytest.mark.parametrize('scale', [False, True])
