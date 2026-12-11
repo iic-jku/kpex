@@ -1,0 +1,29 @@
+SUBPROCESS __kpex__:kpex_cli.py:2199 main extract --pdk gf180mcuD --mode CC --blackbox n --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/gf180mcuD/test_patterns/cap_mim_m4m5.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_gf180mcuD --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: /Users/runner/work/kpex/kpex/output_gf180mcuD/cap_mim_m4m5__cap_mim_m4m5/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2384 Peak memory (resident set size) after preparing the LVSDB: 618.8 MiB
+INFO     __kpex__:kpex_cli.py:2388 (81, 0) -> (metal5_con)
+INFO     __kpex__:kpex_cli.py:2388 (41, 244) -> (top_via_cap)
+INFO     __kpex__:kpex_cli.py:2388 (75, 0) -> (fuse_cap)
+INFO     __kpex__:kpex_cli.py:2388 (46, 0) -> (metal4_cap metal4_n_cap)
+INFO     __kpex__:kpex_cli.py:1705 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:623 Peak memory (resident set size) after the capacitance extraction: 618.8 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1788 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1788 C1;BOT1;BOT2;0.264;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C2;BOT1;SUB;0.845;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C3;BOT1;TOP1;54.685;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C4;BOT1;TOP2;0.034;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C5;BOT2;SUB;3.501;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C6;BOT2;TOP1;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C7;BOT2;TOP2;412.805;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C8;SUB;TOP1;0.455;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C9;SUB;TOP2;1.625;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C10;TOP1;TOP2;0.304;
+SUBPROCESS __kpex__:kpex_cli.py:1791 /Users/runner/work/kpex/kpex/output_gf180mcuD/cap_mim_m4m5__cap_mim_m4m5/cap_mim_m4m5_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:87 Removing whiteboxed device $1
+INFO     __kpex__:netlist_expander.py:87 Removing whiteboxed device $2
+SUBPROCESS __kpex__:kpex_cli.py:1819 Wrote expanded netlist to: /Users/runner/work/kpex/kpex/output_gf180mcuD/cap_mim_m4m5__cap_mim_m4m5/cap_mim_m4m5_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1853 Peak memory (resident set size) after the netlist: 618.8 MiB
+INFO     __kpex__:kpex_cli.py:2238 Peak memory (resident set size) after the run: 618.8 MiB
