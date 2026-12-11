@@ -88,6 +88,7 @@ include = [
     { path = "kpex_protobuf/kpex/calibration/fit_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/length_fit_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/overlap_fit_pb2.py", format = ["sdist", "wheel"] },
+    { path = "kpex_protobuf/kpex/calibration/candidate_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/rectangle_fit_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/substrate_fit_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/sidewall_fit_pb2.py", format = ["sdist", "wheel"] },

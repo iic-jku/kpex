@@ -202,3 +202,48 @@ qualify the new workflow or replace shipped coefficients.
 The companion [single-metal substrate study](../sky130-substrate/README.md)
 uses the same rectangle sizes to fit the nominal `met1` substrate area and perimeter
 terms, with no upper shielding plate.
+
+## Export a candidate for review
+
+Use the accepted overlap fit from a study whose complete solver artifacts you
+retain. Supply the catalog used to prepare the nominal cases and the exact
+study and qualification files recorded in the fit.
+
+```sh
+kpex calibrate export-candidate \
+  --base-catalog /path/to/nominal/catalog.pb.json \
+  --overlap-fit fit/fit-overlap.pb.json \
+  --study study.pb.json \
+  --qualification qualified/qualification.pb.json \
+  --out-dir overlap-review
+```
+
+The exporter replays qualification and the fit without launching a solver.
+The fit's case membership, roles, numerical eligibility decisions and results
+must agree with replay. The comparison allows floating-point roundoff on
+computed results. Keep the study's referenced collections, the preparations and scenes,
+run manifests, checkpoints and native outputs covered by their artifact
+records. A current solver backend and its protobuf schemas are needed to
+read those files. Supply archives from a source you trust. Replay checks
+numerical eligibility and consistency with the base catalog. It does not
+authenticate the source of the solver files or establish agreement with
+silicon measurements.
+
+The export writes a standalone `overlap-review/review/catalog.pb.json`
+and a protobuf JSON change report `overlap-review/review/overlap-change.pb.json`.
+The original default remains selected unless you explicitly request the
+review scenario. Select it with `--corner` when running 2.5D extraction.
+
+```sh
+kpex extract --pdk sky130A --2.5D --mode CC \
+  --lvsdb /path/to/layout.lvsdb \
+  --tech-catalog overlap-review/review/catalog.pb.json \
+  --corner calibration-overlap-candidate
+```
+
+Only the directed overlap area coefficient in a new capacitance dataset
+comes from the fit. The report ties that proposal to its base and candidate
+technology selections and the fit, study and qualification digests. The
+committed [eight-rectangle evidence](eight-rectangle-study.md) supports
+historical fit replay from native CSVs. Export requires the complete study
+archive referenced in those records.

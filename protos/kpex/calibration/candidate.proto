@@ -1,0 +1,47 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+
+package kpex.calibration;
+
+import "kpex/calibration/coefficients.proto";
+import "kpex/tech/tech_selection.proto";
+
+// A review bundle records a replayed numerical result and exactly one proposed
+// change to a directed overlap table row. It does not record approval to promote it.
+message CalibrationOverlapCandidateReport {
+    uint32 schema_version = 1;
+    CalibrationTarget target = 10;
+    double base_capacitance_af_per_um2 = 20;
+    double candidate_capacitance_af_per_um2 = 30;
+    kpex.tech.TechnologySelectionRecord base = 40;
+    kpex.tech.TechnologySelectionRecord candidate = 50;
+    string fit_sha256 = 60;
+    string study_sha256 = 70;
+    string qualification_sha256 = 80;
+    // Cases accepted by the replayed qualification; the linked report contains
+    // case statuses, tolerances, solver identity and further diagnostics.
+    repeated string stabilized_case_ids = 90;
+    double residual_budget_f = 100;
+    double condition_number = 110;
+    string replay_kpex_version = 120;
+}

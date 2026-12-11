@@ -37,6 +37,8 @@ from kpex_protobuf.kpex.calibration.coefficients_pb2 import (
     CalibrationTarget, CalibrationFixedInput, LayerProfileBinding, SubstrateTarget, SidewallTarget,
 )
 
+from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
+
 if TYPE_CHECKING:
     from .patterns import CalibrationPatternCase
     from ..tech_info import TechInfo
@@ -211,9 +213,15 @@ def _validate_case_bindings(case: CalibrationPatternCase, targets: Tuple[Calibra
             raise CalibrationError(f"Pattern '{case.case_id}' does not match {label} '{target_id}' profiles or direction")
 
 
-def validate_coefficient_rows(tech_info: TechInfo, targets: Tuple[CalibrationCoefficientBinding, ...]):
+CoefficientRow = Union[CapacitanceInfo.SubstrateCapacitance, CapacitanceInfo.OverlapCapacitance,
+                       CapacitanceInfo.SidewallCapacitance, CapacitanceInfo.SideOverlapCapacitance]
+
+
+def validate_coefficient_rows(tech_info: TechInfo, targets: Tuple[CalibrationCoefficientBinding, ...]
+                              ) -> Tuple[CoefficientRow, ...]:
+    """Return the uniquely bound validated rows, in declaration order."""
     if not targets:
-        return
+        return ()
     # Reuse the technology's GDS-checked explicit mapping; equal spelling is not proof.
     process_by_lvs = tech_info.process_layer_name_by_lvs_layer_name
     valid_bindings = {(layer.original_layer_name, process_by_lvs[layer.layer_info.name])
@@ -222,6 +230,7 @@ def validate_coefficient_rows(tech_info: TechInfo, targets: Tuple[CalibrationCoe
     profiles = {layer.name: layer for layer in tech_info.process_metal_layers}
     canonical_layers = {layer.name for layer in tech_info.tech.layers}
     tables = tech_info.tech.process_parasitics.capacitance
+    resolved: List[CoefficientRow] = []
     for target in targets:
         for binding in target.bindings:
             if (binding.canonical_layer not in canonical_layers
@@ -255,3 +264,5 @@ def validate_coefficient_rows(tech_info: TechInfo, targets: Tuple[CalibrationCoe
             raise CalibrationError(f"{target.label} '{target.binding_id}' must resolve exactly one actual capacitance table row; found {len(rows)}")
         if any(not math.isfinite(value) or value < 0 for value in values):
             raise CalibrationError(f"{target.label} '{target.binding_id}' has invalid capacitance coefficients")
+        resolved.append(rows[0])
+    return tuple(resolved)

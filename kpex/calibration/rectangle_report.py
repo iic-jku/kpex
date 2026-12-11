@@ -222,11 +222,20 @@ def fit_qualified_rectangles(study_path: Path, qualification_path: Path, output_
     validate_number(budget_f, 'residual_budget_f', 0)
     validate_output_directory(output_dir)
     qualification_sha256, evaluation = read_verified_qualification(study_path, qualification_path)
+    report = build_rectangle_fit(evaluation, qualification_sha256, budget_f, family)
+    label = family.name.lower()
+    return write_fit_report(output_dir / f'fit-{label}.pb.json', report, qualification_path, qualification_sha256)
+
+
+def build_rectangle_fit(evaluation: QualificationEvaluation, qualification_sha256: str, budget_f: float,
+                        family: RectangleFitFamily) -> RectangleReport:
+    """Apply the rectangle fit contract to an already verified qualification."""
+    validate_number(budget_f, 'residual_budget_f', 0)
     match family:
         case RectangleFitFamily.OVERLAP:
-            report_type, label = CalibrationOverlapFitReport, 'overlap'
+            report_type = CalibrationOverlapFitReport
         case RectangleFitFamily.SUBSTRATE:
-            report_type, label = CalibrationSubstrateFitReport, 'substrate'
+            report_type = CalibrationSubstrateFitReport
         case _:
             raise NotImplementedError(f'Rectangle fit for {family}')
     report = report_type(
@@ -246,4 +255,4 @@ def fit_qualified_rectangles(study_path: Path, qualification_path: Path, output_
         _add_sensitivity(report, evaluation, observations, fit)
         report.fit.status = (report.fit.REJECTED if report.fit.diagnostics
                              else report.fit.ACCEPTED)
-    return write_fit_report(output_dir / f'fit-{label}.pb.json', report, qualification_path, qualification_sha256)
+    return report
