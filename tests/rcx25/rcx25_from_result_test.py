@@ -373,8 +373,9 @@ def test_lvs_database_left_out_is_rejected(tmp_path: Path, nfet_result: Path):
         output
 
 
-def test_other_cell_is_rejected_before_the_layout_is_read(tmp_path: Path, nfet_result: Path):
-    output = rejected(tmp_path, nfet_result, '--mode', 'RC', '--gds', NFET.gds_path, '--cell', 'other')
+@pytest.mark.parametrize('layout', [(), ('--gds', NFET.gds_path)], ids=['lvsdb', 'gds-and-lvsdb'])
+def test_other_cell_is_rejected_before_the_layout_is_read(tmp_path: Path, nfet_result: Path, layout: Tuple[str, ...]):
+    output = rejected(tmp_path, nfet_result, '--mode', 'RC', *layout, '--cell', 'other')
     assert '--cell other: the result is of the cell nfet_li1' in output, output
     assert 'Could not find cell other' not in output, output
 

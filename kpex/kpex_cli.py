@@ -1921,7 +1921,7 @@ class KpexCLI:
             return [f"--from-result {path}: the result is of a field solver, not of the 2.5D engine"]
 
         problems: List[str] = []
-        if args.gds_path and args.cell_name and args.cell_name != cell.cell_name:
+        if args.cell_name and args.cell_name != cell.cell_name:
             # NOTE: a cell found in the layout is compared once it is read
             problems.append(f"--cell {args.cell_name}: the result is of the cell {cell.cell_name}")
         selection = args.tech_info.selection
