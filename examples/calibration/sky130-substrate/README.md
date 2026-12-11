@@ -8,14 +8,15 @@ qualification, fit errors, sensitivity and applicability limits.
 
 The shipped values remain **26.009 aF/µm²** and **36.253 aF/µm**. Running the
 workflow produces evidence and candidate parameters; it does not edit technology data.
-The recorded fit is **`REJECTED`** at the declared `10 aF` budget despite all eight
-cases being numerically `STABILIZED`. Both the rejection and its numerical evidence
-are retained for review.
+The [archived workflow](evidence/palace-eight-rectangles/workflow.pb.json) used
+64 solves with zero normal flux at the outer boundary. All eight cases were
+numerically `STABILIZED`, but the fit was **`REJECTED`** at the declared `10 aF` budget.
 
 ## Run the workflow
 
-The recorded execution environment was `kpex 0.14.0`, `kpex-plugin-palace 0.4.1` and
-`kpex-plugin-gmsh 0.3.1`. Palace, Gmsh and their native dependencies must be available.
+The archived run used `kpex 0.14.0`, `kpex-plugin-palace 0.4.1` and `kpex-plugin-gmsh 0.3.1`.
+For the current workflow, use core and plugin versions that support separate physical
+extent and exterior padding, as described in the [Palace setup](../sky130-overlap/README.md#generate-repeatable-runs).
 The workflow explicitly selects the tested fixed-mesh error-estimator tolerance of
 `0.01`; it does not change the separate linear-solver tolerance.
 
@@ -27,9 +28,8 @@ kpex calibrate makefile \
 make -C met1-substrate-palace all
 ```
 
-A rejected fit writes its report and returns a nonzero exit status, so `make all`
-stops at that final stage. This is the recorded outcome for this specification.
-The completed solves and reports remain available for inspection.
+If `fit-substrate` rejects a fit, it writes its report and exits with a nonzero
+status. `make all` stops at that stage and leaves the results available for inspection.
 
 Run inside a container with a verified total **5 GiB hard memory limit**, swap
 disabled, and the existing process-tree resource guard. The generated Makefile
@@ -37,8 +37,9 @@ requires memory containment and runs one job with one thread at a time.
 The recorded runs reached the total-memory cap in six cases without an OOM; see
 the [resource summary](study-report.md#resource-use). Individual
 stage targets allow inspection and resuming completed work without copying commands.
-The formal workflow contains eight numerical settings for each of eight rectangles:
-**64 solves**. The two surface-placement probes per rectangle are separate diagnostics.
+The formal workflow requires **88 solves** across eight rectangles and eleven settings
+per rectangle. The refinement axes share one reference setting. The two
+surface-placement probes per rectangle are additional diagnostics.
 
 ## What is fitted
 
@@ -86,11 +87,11 @@ The four required refinement axes change one control at a time:
 | Physical stack extent | Domain margins `8`, `12`, `16`, `24 µm` | Reference mesh, solver tolerance and `16 µm` exterior padding |
 | Numerical exterior | Padding `4`, `8`, `12`, `16 µm` | Reference mesh, solver tolerance and `24 µm` physical domain margin |
 
-The outer boundary has zero normal flux. Primary capacitance comes from field
-energy. Independent directed charge measurements use a closed dielectric surface
-around `A`, with lateral/below/above clearances all `0.5 µm`. Substrate charge is
-integrated on a surface `0.2 µm` outside it on all sides. The exterior
-contains background material and ends at a grounded boundary.
+The outer boundary is grounded. The numerical exterior between that boundary
+and the physical stack contains background material. Primary capacitance comes
+from field energy. Independent directed charge measurements use a closed
+dielectric surface around `A`, with lateral, below and above clearances of
+`0.5 µm`. Substrate charge is integrated on a surface `0.2 µm` outside it on all sides.
 
 The supplied [`surface-nearer.pb.json`](surface-nearer.pb.json) and
 [`surface-farther.pb.json`](surface-farther.pb.json) multiply all three enclosure
