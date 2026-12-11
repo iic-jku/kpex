@@ -167,11 +167,12 @@ def test_direct_cli_persists_exact_replay_scene_and_keeps_geometry_location(tmp_
                            delaunay_b=.5, geometry_check=False)
     context = SimpleNamespace(substrate_net_name='subs')
     with patch.object(FasterCapInputBuilder, 'build_scene', return_value=scene):
-        deck, accounting = KpexCLI().build_fastercap_input(args, context, None, None)
+        deck, scene_path, accounting = KpexCLI().build_fastercap_input(args, context, None, None)
     assert Path(deck.list_file).is_file()
     assert all(Path(path).is_file() for path in deck.paths)
     directory = tmp_path/'FasterCap_Input_Files'
-    replay = pex25d.read(str(directory/'FasterCap_Input.pex25d.scene.pb'))
+    assert Path(scene_path) == directory/'FasterCap_Input.pex25d.scene.pb'
+    replay = pex25d.read(scene_path)
     assert replay == scene
     assert accounting.parts == SceneCapacitanceMap(replay).parts
     assert list((tmp_path/'Geometries').glob('*.stl'))

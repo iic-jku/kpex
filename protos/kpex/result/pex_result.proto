@@ -1,5 +1,5 @@
 // --------------------------------------------------------------------------------
-// SPDX-FileCopyrightText: 2024-2025 Martin Jan Köhler and Harald Pretl
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
 // Johannes Kepler University, Institute for Integrated Circuits.
 //
 // This file is part of KPEX 
@@ -25,13 +25,35 @@ package kpex.result;
 
 import "kpex/c/capacitance.proto";
 import "kpex/r/r_network.proto";
+import "kpex/result/artifact.proto";
+import "kpex/result/capacitance_matrix.proto";
+import "kpex/result/solver_execution.proto";
 
 message RExtractionResult {
     repeated kpex.r.RNetwork networks = 10;
 }
 
+// The lumped capacitance of one field-solver run, as collected, and the exact bytes it derives from.
+// Artifact paths are relative to the directory of the saved result.
+message FieldSolverCapacitanceResult {
+    SolverIdentity solver = 10;
+    SolverExecution execution = 20; // SUCCEEDED with return code 0
+    // The physical scene that the solver input was exported from, which maps conductors to nets.
+    ArtifactReference scene = 30;
+    repeated ArtifactReference inputs = 40; // The files of the solver input, the primary input first.
+    ArtifactReference log = 50;
+    repeated SolverOutputArtifact outputs = 60;
+    CapacitanceDerivation derivation = 70;
+    // All conductors of the solver input (ALL_CONDUCTORS), with the native labels, values and order:
+    // not transposed, symmetrized or clipped. A netlist derives (C + Cᵀ) / 2 from it.
+    MaxwellCapacitanceMatrix native_matrix = 80;
+    // Those of log and outputs that native_matrix is collected from.
+    repeated ArtifactReference source_artifacts = 90;
+}
+
 message CExtractionResult {
     string cell_name = 10;
+    FieldSolverCapacitanceResult field_solver_result = 20;
 }
 
 message CellExtractionResult {
@@ -39,6 +61,9 @@ message CellExtractionResult {
     RExtractionResult r_result = 20;
 }
 
+// A saved extraction result, written as protobuf JSON.
 message PEXResult {
+    uint32 schema_version = 1; // Currently 1; other versions are rejected.
+    string kpex_version = 2;
     CellExtractionResult top_cell_extraction_result = 10;
 }

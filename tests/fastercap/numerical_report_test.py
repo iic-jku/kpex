@@ -39,8 +39,10 @@ import pytest
 from kpex.common.capacitance_matrix import CapacitanceMatrix
 from kpex.fastercap.fastercap_error import FasterCapError, FasterCapExecutionError
 from kpex.fastercap.fastercap_runner import run_fastercap
-from kpex.fastercap.pex25d_exporter import FasterCapDeck
 from kpex.fastercap.numerical_report import read_numerical_report
+from tests.common.saved_fastercap_result import (
+    CELL_NAME, FasterCapDeckFiles, fastercap_extraction_args, write_fastercap_deck,
+)
 
 pytestmark = allure.parent_suite('Unit Tests')
 
@@ -189,22 +191,27 @@ def test_runner_rejects_unsafe_report_path_before_starting_or_truncating_log(tmp
 
 @pytest.fixture
 def extraction_args(tmp_path: Path) -> Namespace:
-    return Namespace(num_threads=1, output_dir_path=str(tmp_path), effective_cell_name='test',
-                     fastercap_exe_path='FasterCap', fastercap_tolerance=0.05, fastercap_d_coeff=0.5,
-                     fastercap_ooc_condition=0, fastercap_auto_preconditioner=True,
-                     fastercap_galerkin_scheme=False, fastercap_jacobi_preconditioner=False)
+    return fastercap_extraction_args(tmp_path)
+
+
+@pytest.fixture
+def deck_files(tmp_path: Path) -> FasterCapDeckFiles:
+    return write_fastercap_deck(tmp_path / 'deck')
 
 
 @pytest.mark.parametrize('version', [None, '6.2.1', '6.3.0', '6.4.0'])
 def test_extraction_selects_report_by_version_and_replaces_previous_output(
-        tmp_path: Path, report_data: Dict[str, Any], extraction_args: Namespace, version: Optional[str]):
+        tmp_path: Path, report_data: Dict[str, Any], extraction_args: Namespace, deck_files: FasterCapDeckFiles,
+        version: Optional[str]):
     from packaging.version import Version
     from kpex.kpex_cli import KpexCLI
     from kpex.tool_version_constraints import Tool
     from kpex.fastercap.fastercap_runner import FasterCapRunResult
-    raw = tmp_path / 'test_FasterCap_Result_Matrix_Raw.csv'
-    report = tmp_path / 'test_FasterCap_Report.json'
+    raw = tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv'
+    report = tmp_path / f'{CELL_NAME}_FasterCap_Report.json'
     report.write_text('stale report', encoding='utf-8')
+    deck = deck_files.deck(['A', 'B'])
+    report_data['input_file'] = deck.list_file
     reports_supported = version in ('6.3.0', '6.4.0')
     if reports_supported:
         report_data['build']['version'] = f'FasterCap version {version}'
@@ -218,7 +225,7 @@ def test_extraction_selects_report_by_version_and_replaces_previous_output(
             report.write_text(json.dumps(report_data), encoding='utf-8')
         else:
             assert kwargs['report_path'] is None
-        return FasterCapRunResult(('FasterCap', 'geometry.lst'), 0, 0.1,
+        return FasterCapRunResult(('FasterCap', deck.list_file), 0, 0.1,
                                    str(report) if reports_supported else None)
 
     class MatrixObserved(Exception):
@@ -243,8 +250,7 @@ def test_extraction_selects_report_by_version_and_replaces_previous_output(
          mock.patch.dict('os.environ', {}):
         for _ in range(2):
             with pytest.raises(MatrixObserved):
-                cli.run_fastercap_extraction(extraction_args, mock.Mock(),
-                                             FasterCapDeck(paths=['geometry.lst'], conductor_ids=['A', 'B']),
+                cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(deck_files.scene),
                                              None, mock.Mock())
 
 
@@ -256,6 +262,7 @@ def test_extraction_collects_exactly_the_conductors_of_its_deck(
     # or from the report. A matrix without one of the deck's conductors would leave it without
     # capacitance in the netlist: it must fail before writing any result.
     from packaging.version import Version
+    from kpex import pex25d
     from kpex.kpex_cli import KpexCLI
     from kpex.pex25d.accounting import SceneCapacitanceMap
     from kpex.tool_version_constraints import Tool
@@ -265,6 +272,8 @@ def test_extraction_collects_exactly_the_conductors_of_its_deck(
     from tests.pex25d.pex25d_fixtures import buried_accounting_part_scene
     scene = buried_accounting_part_scene()
     deck = FasterCapSceneExporter().export_deck(scene, output_dir_path=str(tmp_path / 'deck'))
+    scene_path = tmp_path / 'deck' / 'scene.pex25d.scene.pb'
+    pex25d.write(scene, str(scene_path))
     assert len(deck.conductor_ids) == 3, deck.conductor_ids
     solved = deck.conductor_ids if complete else deck.conductor_ids[:-1]
     labels = [f'g{index + 1}_{name}' for index, name in enumerate(solved)]
@@ -295,23 +304,26 @@ def test_extraction_collects_exactly_the_conductors_of_its_deck(
         expected = (MatrixObserved, None) if complete else \
             (FasterCapError, f"lacks conductors of the solver input: \\['{deck.conductor_ids[-1]}'\\]")
         with pytest.raises(expected[0], match=expected[1]):
-            cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, None, SceneCapacitanceMap(scene))
-    assert (tmp_path / 'test_FasterCap_Result_Matrix_Raw.csv').exists() == complete
+            cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(scene_path), None,
+                                         SceneCapacitanceMap(scene))
+    assert (tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv').exists() == complete
 
 
 @pytest.mark.parametrize('failed_exit', [False, True])
 def test_extraction_keeps_failure_report_without_writing_matrix(
-        tmp_path: Path, extraction_args: Namespace, failed_exit: bool):
+        tmp_path: Path, extraction_args: Namespace, deck_files: FasterCapDeckFiles, failed_exit: bool):
     from packaging.version import Version
     from kpex.kpex_cli import KpexCLI
     from kpex.tool_version_constraints import Tool
     from kpex.fastercap.fastercap_runner import FasterCapRunResult
 
+    deck = deck_files.deck(['A'])
+
     def run(**kwargs: Any) -> FasterCapRunResult:
         report = Path(kwargs['report_path'])
         report.write_text('{"schema_version":1,', encoding='utf-8')
         Path(kwargs['log_path']).write_text('Capacitance matrix is:\nDimension 1 x 1\ng1_A 1e-9\n', encoding='utf-8')
-        result = FasterCapRunResult(('FasterCap', 'geometry.lst'), 75 if failed_exit else 0, 0.1, str(report))
+        result = FasterCapRunResult(('FasterCap', deck.list_file), 75 if failed_exit else 0, 0.1, str(report))
         if failed_exit:
             raise FasterCapExecutionError('GMRES failed', result=result)
         return result
@@ -322,13 +334,13 @@ def test_extraction_keeps_failure_report_without_writing_matrix(
          mock.patch('kpex.kpex_cli.run_fastercap', side_effect=run), \
          mock.patch.dict('os.environ', {}):
         with pytest.raises(FasterCapError):
-            cli.run_fastercap_extraction(extraction_args, mock.Mock(),
-                                         FasterCapDeck(paths=['geometry.lst'], conductor_ids=['A']),
+            cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(deck_files.scene),
                                          None, mock.Mock())
-    report = tmp_path / 'test_FasterCap_Report.json'
+    report = tmp_path / f'{CELL_NAME}_FasterCap_Report.json'
     assert report.is_file()
     assert any(call.args[1] == str(report) for call in cli.run_result.add_file.call_args_list)
-    assert not (tmp_path / 'test_FasterCap_Result_Matrix_Raw.csv').exists()
+    assert not (tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv').exists()
+    assert not (tmp_path / f'{CELL_NAME}_FasterCap_Result.pb.json').exists()
 
 
 @pytest.mark.parametrize('input_path', ['plain.lst', 'directory with spaces/geometry.lst', 'tab\tname.lst'])

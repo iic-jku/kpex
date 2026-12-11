@@ -37,11 +37,10 @@ from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
 from ..calibration.validation import CalibrationError
 from ..tool_version_constraints import Tool, effective_version_range
 from .fastercap_error import FasterCapError
-from .result_collection import collect_fastercap_matrix
+from .result_collection import CAPACITANCE_DERIVATION, collect_fastercap_matrix
 from ..calibration.run_artifacts import output_for_role
 from ..common.artifacts import artifact_reference
 from ..common.capacitance_evaluation import select_evaluation
-from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole as Role
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
@@ -206,12 +205,12 @@ class FasterCapCalibrationBackend:
             native, measured = collect_fastercap_matrix(
                 log, list(pattern.measurement.conductor_order), pattern.measurement.reference.profile,
                 numerical_report=report, expected_input=expected_input, expected_version=version)
-            evaluation = record.evaluations.add(derivation=Derivation.SURFACE_CHARGE,
+            evaluation = record.evaluations.add(derivation=CAPACITANCE_DERIVATION,
                                                 native_matrix=native, measured_matrix=measured)
             evaluation.source_artifacts.append(artifact_reference(log, root))
             if report is not None:
                 evaluation.source_artifacts.append(artifact_reference(report, root))
-            record.primary_derivation = Derivation.SURFACE_CHARGE
+            record.primary_derivation = CAPACITANCE_DERIVATION
             record.status = CalibrationCaseResult.COLLECTED
         except FasterCapError as exc:
             record.status = CalibrationCaseResult.INVALID_RESULT
@@ -246,7 +245,7 @@ class FasterCapCalibrationBackend:
             evaluation = select_evaluation(record.evaluations, record.primary_derivation)
         except ValueError as exc:
             raise CalibrationError(f"Invalid capacitance evaluation for '{record.case_id}': {exc}") from exc
-        if (len(record.evaluations) != 1 or record.primary_derivation != Derivation.SURFACE_CHARGE
+        if (len(record.evaluations) != 1 or record.primary_derivation != CAPACITANCE_DERIVATION
                 or list(evaluation.source_artifacts) != [artifact_reference(log, root), artifact_reference(report, root)]
                 or evaluation.native_matrix != native or evaluation.measured_matrix != measured):
             raise CalibrationError(f"Collected matrix for '{record.case_id}' differs from the native report")

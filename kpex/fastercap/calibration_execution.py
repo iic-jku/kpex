@@ -27,12 +27,12 @@
 from dataclasses import dataclass
 import math
 from pathlib import Path
-import platform
 import shutil
 from tempfile import TemporaryDirectory
 from typing import Any, List, Optional, Tuple
 
 from ..common.artifacts import artifact_path, sha256_file
+from ..common.solver_identity import host_solver_identity
 from ..calibration.execution_options import SolveOptions
 from ..calibration.validation import CalibrationError, validate_number
 from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
@@ -120,9 +120,7 @@ def solver_identity(executable: str) -> SolverIdentity:
         raise CalibrationError(f"Calibration requires FasterCap {supported}; '{path}' reported {version or 'unknown'}")
     if sha256_file(path) != before:
         raise CalibrationError('FasterCap executable changed during version detection')
-    return SolverIdentity(name=FASTERCAP_BACKEND_NAME, version=str(version), executable_path=str(path),
-                          executable_sha256=before, operating_system=platform.system(),
-                          architecture=platform.machine(), operating_system_release=platform.release())
+    return host_solver_identity(FASTERCAP_BACKEND_NAME, str(version), path, before)
 
 
 def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions) -> List[Path]:

@@ -1,7 +1,7 @@
 #! /usr/bin/env python3
 #
 # --------------------------------------------------------------------------------
-# SPDX-FileCopyrightText: 2024-2025 Martin Jan Köhler and Harald Pretl
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
 # Johannes Kepler University, Institute for Integrated Circuits.
 #
 # This file is part of KPEX 
@@ -45,6 +45,9 @@ import sys
 from typing import *
 
 if TYPE_CHECKING:
+    from packaging.version import Version
+    from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix
+    from .fastercap.fastercap_runner import FasterCapRunResult
     from .fastercap.pex25d_exporter import FasterCapDeck
     from .pex25d.accounting import SceneCapacitanceMap
 
@@ -52,6 +55,7 @@ import klayout.db as kdb
 import klayout.rdb as rdb
 
 from .klayout import capacitance_matrix_interpreter
+from .common.artifacts import ArtifactError
 from .common.path_validation import validate_files, FileValidationResult
 from .env import EnvVar, Env
 from .extraction_engine import ExtractionEngine
@@ -1223,7 +1227,10 @@ class KpexCLI:
                               args: argparse.Namespace,
                               pex_context: KLayoutExtractionContext,
                               tech_info: TechInfo,
-                              exclusions: Optional[Exclusions]) -> Tuple[FasterCapDeck, SceneCapacitanceMap]:
+                              exclusions: Optional[Exclusions]) -> Tuple[FasterCapDeck, str, SceneCapacitanceMap]:
+        """
+        :return: the solver input, the path of the physical scene that it was exported from, and its capacitance map
+        """
         from dataclasses import replace
         from .fastercap.pex25d_exporter import FasterCapSceneExporter
         from .plugin_api.v1 import ExportError
@@ -1257,17 +1264,19 @@ class KpexCLI:
                 os.replace(path, target)
                 path = target
             paths.append(path)
-        return replace(deck, paths=paths), SceneCapacitanceMap(scene)
+        return replace(deck, paths=paths), scene_path, SceneCapacitanceMap(scene)
 
 
     def run_fastercap_extraction(self,
                                  args: argparse.Namespace,
                                  pex_context: KLayoutExtractionContext,
                                  deck: FasterCapDeck,
+                                 scene_path: str,
                                  exclusions: Optional[Exclusions],
                                  scene_accounting: SceneCapacitanceMap):
         """
         :param deck: the solver input, whose conductors the matrix must have, exactly
+        :param scene_path: of the physical scene that the solver input was exported from
         :param scene_accounting: of the scene of the solver input
         """
         rule('FasterCap Execution')
@@ -1282,6 +1291,7 @@ class KpexCLI:
         expanded_netlist_csv_path = os.path.join(args.output_dir_path,
                                                  f"{args.effective_cell_name}_FasterCap_Expanded_Netlist.csv")
         reduced_netlist_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_FasterCap_Reduced_Netlist.cir")
+        result_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_FasterCap_Result.pb.json")
 
         from .tool_version_constraints import FASTERCAP_NUMERICAL_REPORT
         from .fastercap.fastercap_error import FasterCapExecutionError
@@ -1291,13 +1301,14 @@ class KpexCLI:
         report_path = (os.path.join(args.output_dir_path,
                                    f"{args.effective_cell_name}_FasterCap_Report.json")
                        if version is not None and FASTERCAP_NUMERICAL_REPORT.is_satisfied_by(version) else None)
-        if report_path is not None:
-            # Extraction replaces its named outputs on rerun, like the log and CSV.
-            # Unlink the name, never follow a previous report's symlink.
-            try:
-                os.unlink(report_path)
-            except FileNotFoundError:
-                pass
+        # Extraction replaces its named outputs on rerun, like the log and CSV. Unlink the
+        # name, never follow a previous symlink. A failed rerun leaves no result of an earlier run.
+        for previous_path in (report_path, result_path):
+            if previous_path is not None:
+                try:
+                    os.unlink(previous_path)
+                except FileNotFoundError:
+                    pass
         try:
             solver_result = run_fastercap(exe_path=args.fastercap_exe_path,
                                           lst_file_path=deck.list_file,
@@ -1320,6 +1331,8 @@ class KpexCLI:
             Path(log_path), deck.conductor_ids,
             numerical_report=Path(report_path) if report_path is not None else None,
             expected_input=deck.list_file, expected_version=str(version) if version is not None else None)
+        self.save_fastercap_result(args, deck, scene_path, solver_result, version, native_matrix,
+                                   log_path, report_path, result_path)
 
         # NOTE: the CSV files have the native labels, in the native order
         native_labels = list(native_matrix.native_labels)
@@ -1379,6 +1392,42 @@ class KpexCLI:
                          pex_context.annotated_top_cell.name, reduced=True)
 
         self._fastercap_extracted_csv_path = expanded_netlist_csv_path
+
+    def save_fastercap_result(self,
+                              args: argparse.Namespace,
+                              deck: FasterCapDeck,
+                              scene_path: str,
+                              run: FasterCapRunResult,
+                              version: Optional[Version],
+                              native_matrix: MaxwellCapacitanceMatrix,
+                              log_path: str,
+                              report_path: Optional[str],
+                              result_path: str):
+        """
+        Saves the native matrix of a successful run, with the hashes of the files it derives from.
+        Called before symmetrization: the transient memory of serializing a large matrix is
+        released before the netlist is built.
+        """
+        from .common.artifacts import write_message
+        from .fastercap.extraction_result import fastercap_extraction_result, fastercap_solver_identity
+
+        def absolute(path: str) -> Path:
+            return Path(os.path.abspath(path))
+
+        result = fastercap_extraction_result(
+            cell_name=args.effective_cell_name,
+            root=absolute(args.output_dir_path),
+            scene=absolute(scene_path),
+            inputs=[absolute(path) for path in deck.paths],
+            log=absolute(log_path),
+            report=absolute(report_path) if report_path is not None else None,
+            run=run,
+            solver=fastercap_solver_identity(args.fastercap_exe_path, version),
+            controlled_environment={'OMP_NUM_THREADS': os.environ['OMP_NUM_THREADS']},
+            native_matrix=native_matrix)
+        write_message(Path(result_path), result, replace=True)
+        info(f"Wrote FasterCap result to: {result_path}")
+        self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.FASTERCAP)
 
     def run_magic_extraction(self,
                              args: argparse.Namespace):
@@ -2181,7 +2230,7 @@ class KpexCLI:
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                         except (LVSDBError, RExtractionTechError, CExtractionTechError, DeviceModelError,
                                 RCNetlistCheckError, SpiceReaderError, VacaskWriterError, DSPFNetlistError,
-                                FasterCapError, ExclusionError, DeviceCapacitanceCheckError) as e:
+                                FasterCapError, ArtifactError, ExclusionError, DeviceCapacitanceCheckError) as e:
                             error(str(e))
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
             finally:
@@ -2387,15 +2436,16 @@ class KpexCLI:
                                        args.blackbox_devices, exclusions)
             if exclusions is not None:
                 warn_of_ports_without_nodes(exclusions, "The netlist of a field solver")
-            deck, scene_accounting = self.build_fastercap_input(args=args,
-                                                  pex_context=pex_context,
-                                                  tech_info=tech_info,
-                                                  exclusions=exclusions)
+            deck, scene_path, scene_accounting = self.build_fastercap_input(args=args,
+                                                                            pex_context=pex_context,
+                                                                            tech_info=tech_info,
+                                                                            exclusions=exclusions)
             log_peak_memory('the FasterCap input')
             if args.run_fastercap:
                 self.run_fastercap_extraction(args=args,
                                               pex_context=pex_context,
                                               deck=deck,
+                                              scene_path=scene_path,
                                               exclusions=exclusions,
                                             scene_accounting=scene_accounting)
                 log_peak_memory('FasterCap')
