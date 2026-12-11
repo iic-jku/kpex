@@ -159,10 +159,11 @@ def _id(value: str, what: str):
         raise TechDefError(f"{what} must be a nonempty identifier without whitespace, got {value!r}")
 
 
-def _referenced_message(directory: Path, reference: TechnologyFile, message: Message) -> Message:
+def read_catalog_component(directory: Path, reference: TechnologyFile) -> bytes:
+    """Read the exact digest-checked bytes of a component inside its catalog tree."""
     relative = PurePosixPath(reference.path)
-    if not reference.path or relative.is_absolute() or '..' in relative.parts or '\\' in reference.path \
-            or ':' in reference.path:
+    if (not relative.parts or relative.is_absolute() or '..' in relative.parts
+            or any(character in reference.path for character in ('\\', ':', '\x00'))):
         raise TechDefError(f"Technology file path must be relative and within its catalog: {reference.path!r}")
     path = directory.joinpath(*relative.parts).resolve()
     if not path.is_relative_to(directory.resolve()):
@@ -173,7 +174,11 @@ def _referenced_message(directory: Path, reference: TechnologyFile, message: Mes
     actual = hashlib.sha256(data).hexdigest()
     if actual != reference.sha256:
         raise TechDefError(f"Technology file {path} has SHA256 {actual}, expected {reference.sha256}")
-    return _parse(data, message, path)
+    return data
+
+
+def _referenced_message(directory: Path, reference: TechnologyFile, message: Message) -> Message:
+    return _parse(read_catalog_component(directory, reference), message, directory / reference.path)
 
 
 def _unique(values: List[str], what: str):
