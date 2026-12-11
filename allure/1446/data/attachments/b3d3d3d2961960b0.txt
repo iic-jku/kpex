@@ -1,0 +1,49 @@
+SUBPROCESS __kpex__:kpex_cli.py:2199 main extract --pdk ihp-sg13g2 --mode RC --blackbox n --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/cut_coil.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n --gds /Users/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/cut_coil.gds.gz --exclusion-markers ignore --cut coil=xind --cut-keep-net VDD
+INFO     __kpex__:kpex_cli.py:1058 No explicit top cell specified, using top cell 'cut_coil'
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: /Users/runner/work/kpex/kpex/output_ihp-sg13g2/cut_coil__cut_coil/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2384 Peak memory (resident set size) after preparing the LVSDB: 1016.1 MiB
+INFO     __kpex__:kpex_cli.py:2388 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2388 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:2388 (134, 0) -> (topmetal2_con)
+INFO     __kpex__:kpex_cli.py:2388 (133, 0) -> (topvia2_drw)
+INFO     __kpex__:kpex_cli.py:2388 (134, 2) -> (topmetal2_pin_con)
+INFO     __kpex__:kpex_cli.py:2388 (126, 2) -> (topmetal1_pin_con)
+INFO     __kpex__:kpex_cli.py:2388 (67, 0) -> (metal5_n_cap)
+INFO     __kpex__:kpex_cli.py:2388 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:1705 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:496 LVSDB: found 3pins
+INFO     __kpex__:extractor.py:553 Peak memory (resident set size) after the resistance extraction: 1016.1 MiB
+INFO     __kpex__:extractor.py:623 Peak memory (resident set size) after the capacitance extraction: 1016.2 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1788 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1788 C1;OSCN;OSCP;0.082;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C2;OSCN;sub!;0.999;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C3;OSCN;VCT;0.037;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C4;OSCP;sub!;0.999;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C5;OSCP;VCT;0.037;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C6;sub!;xind__CT;0.852;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C7;sub!;xind__LA;0.638;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C8;sub!;xind__LB;0.638;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C9;VC;sub!;8.489;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C10;VC;VDD;2.106;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C11;VC;xind__CT;0.888;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C12;VC;xind__LA;0.401;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C13;VC;xind__LB;0.401;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C14;VCT;sub!;1.188;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C15;VDD;sub!;29.358;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C16;VDD;xind__CT;0.757;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C17;VDD;xind__LA;0.855;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C18;VDD;xind__LB;0.838;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C19;xind__CT;xind__LA;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C20;xind__CT;xind__LB;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C21;xind__LA;xind__LB;0.074;
+SUBPROCESS __kpex__:kpex_cli.py:1788 R1;OSCN;OSCN,OSCP,VCT;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:1788 R2;OSCN;xind__LB;;0.035
+SUBPROCESS __kpex__:kpex_cli.py:1788 R3;OSCP;xind__LA;;0.035
+SUBPROCESS __kpex__:kpex_cli.py:1788 R4;VCT;xind__CT;;0.085
+SUBPROCESS __kpex__:kpex_cli.py:1791 /Users/runner/work/kpex/kpex/output_ihp-sg13g2/cut_coil__cut_coil/cut_coil_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1819 Wrote expanded netlist to: /Users/runner/work/kpex/kpex/output_ihp-sg13g2/cut_coil__cut_coil/cut_coil_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1853 Peak memory (resident set size) after the netlist: 1016.2 MiB
+INFO     __kpex__:kpex_cli.py:2238 Peak memory (resident set size) after the run: 1016.2 MiB

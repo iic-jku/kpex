@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:2199 kpex calibrate export-candidate --base-catalog /tmp/pytest-of-runner/pytest-0/overlap_evidence0/technology/catalog.pb.json --overlap-fit /tmp/pytest-of-runner/pytest-0/test_report_must_match_the_rec1/edited.pb.json --study /tmp/pytest-of-runner/pytest-0/overlap_evidence0/study.pb.json --qualification /tmp/pytest-of-runner/pytest-0/overlap_evidence0/qualified/qualification.pb.json --out-dir /tmp/pytest-of-runner/pytest-0/test_report_must_match_the_rec1/unused
+ERROR    __kpex__:cli.py:130 Overlap fit report differs from the replayed fit
