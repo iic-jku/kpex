@@ -55,7 +55,7 @@ import klayout.db as kdb
 import klayout.rdb as rdb
 
 from .klayout import capacitance_matrix_interpreter
-from .common.artifacts import ArtifactError
+from .common.artifacts import ArtifactError, ProtobufEncoding
 from .common.path_validation import validate_files, FileValidationResult
 from .env import EnvVar, Env
 from .extraction_engine import ExtractionEngine
@@ -337,6 +337,13 @@ class KpexCLI:
                                                "each net). The SPICE netlist "
                                                "and the one of the format are written into the run directory "
                                                "(default is %(default)s)")
+            group_pex.add_argument('--pex-result-format', dest='pex_result_format',
+                                   choices=[encoding.value for encoding in ProtobufEncoding],
+                                   default=ProtobufEncoding.BINARY.value,
+                                   help="Encoding of the saved extraction result of FasterCap and the 2.5D "
+                                        "engine: 'pb' (binary protobuf, compact and fast to read) or 'json' "
+                                        "(protobuf JSON, readable, for small files kept under version control) "
+                                        "(default is %(default)s)")
 
 
     @staticmethod
@@ -949,6 +956,7 @@ class KpexCLI:
                                                       ('2.5D', args.run_2_5D)) if is_run]
 
             args.netlist_format = NetlistFormat(args.netlist_format)
+            args.pex_result_format = ProtobufEncoding(args.pex_result_format)
             if args.netlist_format != NetlistFormat.SPICE:
                 # NOTE: MAGIC writes its SPICE netlist itself, FasterCap and FastCap2 have no other format (yet)
                 other_engines = [name for name in engine_names if name != '2.5D']
@@ -1291,7 +1299,8 @@ class KpexCLI:
         expanded_netlist_csv_path = os.path.join(args.output_dir_path,
                                                  f"{args.effective_cell_name}_FasterCap_Expanded_Netlist.csv")
         reduced_netlist_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_FasterCap_Reduced_Netlist.cir")
-        result_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_FasterCap_Result.pb.json")
+        result_stem = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_FasterCap_Result")
+        result_path = result_stem + args.pex_result_format.suffix
 
         from .tool_version_constraints import FASTERCAP_NUMERICAL_REPORT
         from .fastercap.fastercap_error import FasterCapExecutionError
@@ -1302,8 +1311,9 @@ class KpexCLI:
                                    f"{args.effective_cell_name}_FasterCap_Report.json")
                        if version is not None and FASTERCAP_NUMERICAL_REPORT.is_satisfied_by(version) else None)
         # Extraction replaces its named outputs on rerun, like the log and CSV. Unlink the
-        # name, never follow a previous symlink. A failed rerun leaves no result of an earlier run.
-        for previous_path in (report_path, result_path):
+        # name, never follow a previous symlink. A failed rerun leaves no result of an earlier run,
+        # in either encoding.
+        for previous_path in (report_path, *(result_stem + encoding.suffix for encoding in ProtobufEncoding)):
             if previous_path is not None:
                 try:
                     os.unlink(previous_path)
@@ -1425,7 +1435,7 @@ class KpexCLI:
             solver=fastercap_solver_identity(args.fastercap_exe_path, version),
             controlled_environment={'OMP_NUM_THREADS': os.environ['OMP_NUM_THREADS']},
             native_matrix=native_matrix)
-        write_message(Path(result_path), result, replace=True)
+        write_message(Path(result_path), result, replace=True, encoding=args.pex_result_format)
         info(f"Wrote FasterCap result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.FASTERCAP)
 

@@ -45,6 +45,7 @@ from .artifact import (
 )
 from .diagnostics import DiagnosticsReport
 from .protobuf import kind_for_message, message_class_for_kind
+from ..util.protobuf_fields import unknown_field_count
 
 
 def load_artifact(spec: ArtifactSpec,
@@ -74,7 +75,7 @@ def load_artifact(spec: ArtifactSpec,
             except DecodeError as e:
                 raise ValueError(f"Not a PEX25D {spec.kind.value} in binary protobuf: {e}") from e
             # NOTE: the fields of the other kind are unknown fields here, rather than an error
-            if _unknown_field_count(message) and _holds_the_other_kind(spec, lambda m: m.ParseFromString(data)):
+            if unknown_field_count(message) and _holds_the_other_kind(spec, lambda m: m.ParseFromString(data)):
                 raise _other_kind_error(spec)
             _check_required_capabilities(message, report)
             return message
@@ -112,20 +113,6 @@ def _check_required_capabilities(message: Any, report: Optional[DiagnosticsRepor
         raise ValueError('; '.join(d.message for d in report.diagnostics[before:]))
 
 
-def _unknown_field_count(message: Any) -> int:
-    """
-    The fields of the message and of those within it that they don't know, which binary protobuf keeps
-    """
-    from google.protobuf import unknown_fields
-    count = len(unknown_fields.UnknownFieldSet(message))
-    for field, value in message.ListFields():
-        if field.message_type is None or field.message_type.GetOptions().map_entry:
-            continue
-        for submessage in (value if field.is_repeated else [value]):
-            count += _unknown_field_count(submessage)
-    return count
-
-
 def _other_kind(spec: ArtifactSpec) -> ArtifactKind:
     return ArtifactKind.SCENE if spec.kind == ArtifactKind.FILE else ArtifactKind.FILE
 
@@ -143,7 +130,7 @@ def _holds_the_other_kind(spec: ArtifactSpec, parse: Callable[[Any], None]) -> b
         parse(other)
     except (DecodeError, ParseError):
         return False
-    return not _unknown_field_count(other)
+    return not unknown_field_count(other)
 
 
 def _other_kind_error(spec: ArtifactSpec) -> ValueError:

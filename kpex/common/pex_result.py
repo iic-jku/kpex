@@ -32,7 +32,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Collection, Final, Optional, TYPE_CHECKING
 
-from .artifacts import ArtifactError, read_message, verify_artifacts
+from .artifacts import ArtifactError, ProtobufEncoding, read_message, verify_artifacts
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.result.pex_result_pb2 import FieldSolverCapacitanceResult, PEXResult
@@ -41,17 +41,31 @@ PEX_RESULT_SCHEMA_VERSION: Final[int] = 1
 
 # The JSON of a matrix of 1,400 conductors has 60 to 75 MiB, so this is enough for about 2,500
 MAX_PEX_RESULT_JSON_BYTES: Final[int] = 256 * 1024 * 1024
+# The largest message that protobuf serializes
+MAX_PEX_RESULT_BINARY_BYTES: Final[int] = 2 ** 31 - 1
+
+
+def pex_result_max_bytes(encoding: ProtobufEncoding) -> int:
+    match encoding:
+        case ProtobufEncoding.JSON:
+            return MAX_PEX_RESULT_JSON_BYTES
+        case ProtobufEncoding.BINARY:
+            return MAX_PEX_RESULT_BINARY_BYTES
+        case _:
+            raise NotImplementedError(f"Size limit of extraction results in protobuf encoding {encoding!r}")
 
 
 def read_pex_result(path: Path, *, conductor_ids: Optional[Collection[str]] = None) -> PEXResult:
     """
-    :param path: of the result; the paths of its artifacts are relative to its directory
+    :param path: of the result, whose suffix names its encoding;
+                 the paths of its artifacts are relative to its directory
     :param conductor_ids: those of the solver input that the matrix must have, exactly, if known
     :raise ArtifactError: for a result that is unreadable or violates its contract,
                           or an artifact that is unsafe, missing or changed
     """
     from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
-    result = read_message(path, PEXResult(), max_bytes=MAX_PEX_RESULT_JSON_BYTES)
+    encoding = ProtobufEncoding.of_path(path)
+    result = read_message(path, PEXResult(), max_bytes=pex_result_max_bytes(encoding), encoding=encoding)
     try:
         capacitance = _validated_field_solver_result(result, conductor_ids)
     except ValueError as exc:

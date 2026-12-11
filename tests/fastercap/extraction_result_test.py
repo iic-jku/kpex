@@ -32,7 +32,7 @@ from unittest import mock
 import allure
 import pytest
 
-from kpex.common.artifacts import ArtifactError, read_message, sha256_file
+from kpex.common.artifacts import ArtifactError, ProtobufEncoding, read_message, sha256_file
 from kpex.common.pex_result import read_pex_result
 from kpex.fastercap.fastercap_error import FasterCapError, FasterCapExecutionError
 from kpex.fastercap.fastercap_runner import FasterCapRunResult
@@ -54,7 +54,7 @@ ROWS = [[3.0e-9, -1.2345678901234567e-9], [-1.25e-9, 2.5e-9]]
 def test_writer_records_native_matrix_and_relative_provenance(tmp_path: Path):
     from kpex.version import __version__
     saved = save_fastercap_result(tmp_path / 'run', ROWS)
-    result = read_message(saved.path, PEXResult())
+    result = read_message(saved.path, PEXResult(), encoding=saved.encoding)
     assert (result.schema_version, result.kpex_version) == (1, __version__)
     assert result.top_cell_extraction_result.c_result.cell_name == CELL_NAME
     capacitance = result.top_cell_extraction_result.c_result.field_solver_result
@@ -81,7 +81,7 @@ def test_writer_records_native_matrix_and_relative_provenance(tmp_path: Path):
 def test_file_outside_the_result_directory_is_rejected(tmp_path: Path):
     # A path that the result can't reference relatively would not survive moving the directory
     saved = save_fastercap_result(tmp_path / 'run', ROWS)
-    result = read_message(saved.path, PEXResult()).top_cell_extraction_result.c_result.field_solver_result
+    result = read_message(saved.path, PEXResult(), encoding=saved.encoding).top_cell_extraction_result.c_result.field_solver_result
     with pytest.raises(ArtifactError, match='is not below'):
         fastercap_extraction_result(
             cell_name=CELL_NAME, root=tmp_path / 'other', scene=saved.scene, inputs=saved.inputs, log=saved.log,
@@ -103,7 +103,8 @@ class MatrixObserved(Exception):
 
 
 def _extract(output: Path, deck: FasterCapDeck, scene: Path, version: str, labels: List[str],
-             rows: List[List[float]], *, fail: bool = False) -> mock.Mock:
+             rows: List[List[float]], *, fail: bool = False,
+             encoding: ProtobufEncoding = ProtobufEncoding.BINARY) -> mock.Mock:
     from packaging.version import Version
     from kpex.kpex_cli import KpexCLI
     from kpex.tool_version_constraints import Tool
@@ -126,13 +127,15 @@ def _extract(output: Path, deck: FasterCapDeck, scene: Path, version: str, label
          mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', observe), \
          mock.patch.dict('os.environ', {}):
         with pytest.raises(FasterCapExecutionError if fail else MatrixObserved):
-            cli.run_fastercap_extraction(fastercap_extraction_args(output), mock.Mock(), deck, str(scene), None,
-                                         mock.Mock())
+            cli.run_fastercap_extraction(fastercap_extraction_args(output, encoding), mock.Mock(), deck, str(scene),
+                                         None, mock.Mock())
     return cli.run_result
 
 
-@pytest.mark.parametrize('version', ['6.2.1', '6.3.0'])
-def test_extraction_saves_and_lists_result_of_its_deck(tmp_path: Path, version: str):
+@pytest.mark.parametrize('version,encoding', [('6.2.1', ProtobufEncoding.BINARY),
+                                              ('6.3.0', ProtobufEncoding.BINARY),
+                                              ('6.3.0', ProtobufEncoding.JSON)])
+def test_extraction_saves_and_lists_result_of_its_deck(tmp_path: Path, version: str, encoding: ProtobufEncoding):
     # The deck has no conductor of the scene's buried part: the saved result must read back
     # with exactly the conductors of the deck, before the netlist derives from the matrix
     from kpex import pex25d
@@ -147,9 +150,9 @@ def test_extraction_saves_and_lists_result_of_its_deck(tmp_path: Path, version: 
     labels = [f'g{index + 1}_{name}' for index, name in enumerate(deck.conductor_ids)]
     rows = [[3e-9 if i == j else -1e-9 - 1e-12 * i for j in range(len(labels))] for i in range(len(labels))]
 
-    run_result = _extract(tmp_path, deck, scene_path, version, labels, rows)
+    run_result = _extract(tmp_path, deck, scene_path, version, labels, rows, encoding=encoding)
 
-    path = tmp_path / f'{CELL_NAME}_FasterCap_Result.pb.json'
+    path = tmp_path / f'{CELL_NAME}_FasterCap_Result{encoding.suffix}'
     assert mock.call(FileKind.PEX_RESULT, str(path), engine=ExtractionEngine.FASTERCAP) \
         in run_result.add_file.call_args_list
     capacitance = read_pex_result(path, conductor_ids=deck.conductor_ids) \
@@ -164,12 +167,18 @@ def test_extraction_saves_and_lists_result_of_its_deck(tmp_path: Path, version: 
     assert capacitance.solver.version == version
 
 
-def test_failed_rerun_leaves_no_result_of_the_earlier_run(tmp_path: Path):
-    # A result that outlived a failed rerun would describe outputs that the rerun replaced
+@pytest.mark.parametrize('earlier,rerun', [(ProtobufEncoding.BINARY, ProtobufEncoding.BINARY),
+                                           (ProtobufEncoding.JSON, ProtobufEncoding.BINARY),
+                                           (ProtobufEncoding.BINARY, ProtobufEncoding.JSON)])
+@pytest.mark.parametrize('fail', [False, True])
+def test_rerun_leaves_no_result_of_the_earlier_run(tmp_path: Path, earlier: ProtobufEncoding,
+                                                   rerun: ProtobufEncoding, fail: bool):
+    # A result that outlived a rerun would describe outputs that the rerun replaced,
+    # also if it was saved in the other encoding
     files = write_fastercap_deck(tmp_path / 'deck')
     deck = files.deck(['A', 'B'])
-    path = tmp_path / f'{CELL_NAME}_FasterCap_Result.pb.json'
-    _extract(tmp_path, deck, files.scene, '6.3.0', ['g1_A', 'g2_B'], ROWS)
-    assert path.is_file()
-    _extract(tmp_path, deck, files.scene, '6.3.0', ['g1_A', 'g2_B'], ROWS, fail=True)
-    assert not path.exists()
+    _extract(tmp_path, deck, files.scene, '6.3.0', ['g1_A', 'g2_B'], ROWS, encoding=earlier)
+    assert (tmp_path / f'{CELL_NAME}_FasterCap_Result{earlier.suffix}').is_file()
+    _extract(tmp_path, deck, files.scene, '6.3.0', ['g1_A', 'g2_B'], ROWS, fail=fail, encoding=rerun)
+    expected = [] if fail else [f'{CELL_NAME}_FasterCap_Result{rerun.suffix}']
+    assert sorted(path.name for path in tmp_path.glob(f'{CELL_NAME}_FasterCap_Result.pb*')) == expected

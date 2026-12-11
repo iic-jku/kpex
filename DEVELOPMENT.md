@@ -569,18 +569,24 @@ Saved `6.3` reports remain collectable offline with their original precision and
 solver identity. Recompute earlier calibration measurements with the corrected
 solver before fitting coefficients.
 
-Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb.json`,
-a `kpex.result.PEXResult` in protobuf JSON with `schema_version` 1, listed as `pex_result`. It has:
+Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb`,
+a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It has:
 - the native matrix, as collected, and its derivation `SURFACE_CHARGE`
 - the solver identity, arguments, return code, duration and `OMP_NUM_THREADS`
 - the physical scene, the files of the solver input (the list file first), the log and the report,
   each with its path relative to the result's directory and the SHA256 of its bytes
 - the log and report that the matrix is collected from
 
+The result is binary protobuf, compact and fast to read. `--pex-result-format json` saves it
+as protobuf JSON instead, `<cell>_FasterCap_Result.pb.json`, which suits small results kept
+under version control. A rerun removes the result of an earlier run in either encoding.
+
 The symmetrized matrix is not saved, as it derives from the native one. The scene pins the
 physical input; the layout, LVS database and technology are not recorded yet.
 `kpex.common.pex_result.read_pex_result` rejects:
-- a file larger than 256 MiB (a matrix of about 2,500 conductors), not UTF-8, or with unknown fields
+- a file name without the suffix of an encoding, `.pb` or `.pb.json`
+- a file that is not a valid message of its encoding, or has fields that the schema lacks
+- protobuf JSON larger than 256 MiB (a matrix of about 2,500 conductors), or binary protobuf larger than 2 GiB
 - another schema version, or a run that did not succeed with return code 0
 - a matrix that is not finite, square and in farads, of all conductors of the solver input,
   with one native label each

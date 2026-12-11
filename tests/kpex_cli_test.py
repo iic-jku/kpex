@@ -282,6 +282,20 @@ def test_halo_that_is_not_positive_is_a_usage_error(halo: str, tmp_path):
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI")
+@pytest.mark.parametrize('value', ['xml', 'PB', 'pb.json', ''])
+def test_unknown_result_encoding_is_a_usage_error_listing_the_encodings(value: str, tmp_path):
+    # NOTE: the suffix and a name of another case are no encoding either
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D',
+                                            f'--pex-result-format={value}',
+                                            '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
+                                            '--out-dir', str(tmp_path)])
+    assert code == ExitCode.USAGE, output
+    assert f"argument --pex-result-format: invalid choice: '{value}' (choose from 'pb', 'json')" in output
+    assert list(tmp_path.iterdir()) == []  # NOTE: before the run, which writes its logs into --out-dir
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
 @pytest.mark.parametrize('command_args', [['extract', '--2.5D'], ['pex25d', '--out-file', 'x.pex25d']],
                          ids=['extract', 'pex25d'])
 @pytest.mark.parametrize('pattern, reason', [

@@ -33,7 +33,7 @@ from pathlib import Path
 import sys
 from typing import Callable, List, Optional, Sequence
 
-from kpex.common.artifacts import read_message, write_message
+from kpex.common.artifacts import ProtobufEncoding, read_message, write_message
 from kpex.fastercap.pex25d_exporter import FasterCapDeck
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 
@@ -53,6 +53,7 @@ class FasterCapDeckFiles:
 @dataclass(frozen=True)
 class SavedFasterCapResult:
     path: Path
+    encoding: ProtobufEncoding
     conductor_ids: List[str]
     scene: Path
     inputs: List[Path]  # the list file first
@@ -60,12 +61,14 @@ class SavedFasterCapResult:
     report: Optional[Path]
 
 
-def fastercap_extraction_args(output_dir: Path) -> Namespace:
+def fastercap_extraction_args(output_dir: Path,
+                              encoding: ProtobufEncoding = ProtobufEncoding.BINARY) -> Namespace:
     """The arguments of run_fastercap_extraction, with an executable that exists, as the result hashes it"""
     return Namespace(num_threads=1, output_dir_path=str(output_dir), effective_cell_name=CELL_NAME,
                      fastercap_exe_path=sys.executable, fastercap_tolerance=0.05, fastercap_d_coeff=0.5,
                      fastercap_ooc_condition=0, fastercap_auto_preconditioner=True,
-                     fastercap_galerkin_scheme=False, fastercap_jacobi_preconditioner=False)
+                     fastercap_galerkin_scheme=False, fastercap_jacobi_preconditioner=False,
+                     pex_result_format=encoding)
 
 
 def write_fastercap_deck(directory: Path) -> FasterCapDeckFiles:
@@ -97,10 +100,12 @@ def write_fastercap_outputs(log: Path, report: Optional[Path], list_file: str,
 
 def save_fastercap_result(directory: Path, rows: Sequence[Sequence[float]], *,
                           conductor_ids: Sequence[str] = ('A', 'B'),
-                          with_report: bool = True) -> SavedFasterCapResult:
+                          with_report: bool = True,
+                          encoding: ProtobufEncoding = ProtobufEncoding.BINARY) -> SavedFasterCapResult:
     """
     :param rows: FasterCap's matrix in its micrometre scale, excitation rows in the order of conductor_ids
     :param with_report: else the matrix is collected from the log, as of a FasterCap without numerical reports
+    :param encoding: of the result, which extraction writes as binary protobuf by default
     """
     from packaging.version import Version
     from kpex.fastercap.extraction_result import fastercap_extraction_result, fastercap_solver_identity
@@ -120,13 +125,13 @@ def save_fastercap_result(directory: Path, rows: Sequence[Sequence[float]], *,
         run=FasterCapRunResult(('FasterCap', str(list_file)), 0, 0.25, str(report) if report else None),
         solver=fastercap_solver_identity(sys.executable, Version(FASTERCAP_VERSION)),
         controlled_environment={'OMP_NUM_THREADS': '1'}, native_matrix=matrix)
-    path = write_message(directory / f'{CELL_NAME}_FasterCap_Result.pb.json', result)
-    return SavedFasterCapResult(path=path, conductor_ids=list(conductor_ids), scene=scene,
+    path = write_message(directory / f'{CELL_NAME}_FasterCap_Result{encoding.suffix}', result, encoding=encoding)
+    return SavedFasterCapResult(path=path, encoding=encoding, conductor_ids=list(conductor_ids), scene=scene,
                                 inputs=[list_file, geometry], log=log, report=report)
 
 
 def rewrite_result(saved: SavedFasterCapResult, change: Callable[[PEXResult], None]):
     """Changes the saved result itself, not the artifacts it references"""
-    result = read_message(saved.path, PEXResult(), max_bytes=1 << 30)
+    result = read_message(saved.path, PEXResult(), max_bytes=1 << 30, encoding=saved.encoding)
     change(result)
-    write_message(saved.path, result, replace=True)
+    write_message(saved.path, result, replace=True, encoding=saved.encoding)

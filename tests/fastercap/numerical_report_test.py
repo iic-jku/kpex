@@ -340,7 +340,7 @@ def test_extraction_keeps_failure_report_without_writing_matrix(
     assert report.is_file()
     assert any(call.args[1] == str(report) for call in cli.run_result.add_file.call_args_list)
     assert not (tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv').exists()
-    assert not (tmp_path / f'{CELL_NAME}_FasterCap_Result.pb.json').exists()
+    assert not list(tmp_path.glob(f'{CELL_NAME}_FasterCap_Result.pb*'))
 
 
 @pytest.mark.parametrize('input_path', ['plain.lst', 'directory with spaces/geometry.lst', 'tab\tname.lst'])
