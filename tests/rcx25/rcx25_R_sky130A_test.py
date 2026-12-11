@@ -23,12 +23,17 @@
 #
 
 from collections import Counter
+import math
+from pathlib import Path
 
 import allure
 import pytest
 from unittest import mock
 
+from kpex.common.pex_result import read_pex_result
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
+from kpex.netlist.netlist_format import NetlistFormat
+from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
@@ -316,10 +321,15 @@ def test_via_without_conductor_below_is_an_error():
 @allure.tag(*tags)
 def test_vias_within_mom_cap_l1m1m2m3m4():
     # via3_vpp and via4_vpp must be on the GDS pairs of via3_ncap and via4_ncap
-    results, _ = pex_whiteboxed.run_rcx25d_single_cell('cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5',
-                                                          'cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5.gds.gz')
-    assert {n.net_name for n in results.r_extraction_result.networks} >= {'C0', 'C1'}
-    assert results.summarize().resistances
+    cell = 'cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5'
+    cli = pex_whiteboxed.run_kpex(cell, f'{cell}.gds.gz')
+    # An infinite resistance made the saved result unreadable and the parallel path to C0's met2 terminal NaN (#754).
+    networks = read_pex_result(Path(cli.rcx25_result_path)).top_cell_extraction_result.r_result.networks
+    assert {n.net_name for n in networks} >= {'C0', 'C1'}
+    circuit, = SpiceReader().read(cli.rcx25_netlist_paths[NetlistFormat.SPICE]).subcircuits
+    resistors = [element for element in circuit.elements if element.kind == 'R']
+    assert all(isinstance(r.value, float) and math.isfinite(r.value) for r in resistors)
+    assert any(r.value == pytest.approx(0.669025596858) for r in resistors if 'C0.P0.met2' in r.nodes)
 
 
 @allure.parent_suite(parent_suite)

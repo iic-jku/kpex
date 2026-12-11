@@ -76,6 +76,14 @@ class RExtractionTechError(Exception):
 IDEAL_LAYER_ID_OFFSET = 1 << 24
 
 
+def _conducting_elements(network: klp.RNetwork) -> Iterator[Tuple[klp.RElement, float]]:
+    """Omit open branches while retaining their nodes, which can still carry capacitance."""
+    for element in network.each_element():
+        resistance = element.resistance()
+        if resistance != math.inf:
+            yield element, resistance
+
+
 def ideal_layer_id(layer_id: int) -> int:
     return layer_id + IDEAL_LAYER_ID_OFFSET
 
@@ -1093,9 +1101,9 @@ class RExtractor:
             return layer_names[rn.layer()], str(rn.type()), -1, p1.x, p1.y, p2.x, p2.y
 
         neighbors: Dict[int, List[Tuple[float, Tuple]]] = defaultdict(list)
-        for el in resistor_network.each_element():
-            neighbors[el.a().object_id()].append((el.resistance(), location(el.b())))
-            neighbors[el.b().object_id()].append((el.resistance(), location(el.a())))
+        for el, resistance in _conducting_elements(resistor_network):
+            neighbors[el.a().object_id()].append((resistance, location(el.b())))
+            neighbors[el.b().object_id()].append((resistance, location(el.a())))
 
         keys = {rn.object_id(): (location(rn), sorted(neighbors[rn.object_id()]))
                 for rn in resistor_network.each_node()
@@ -1309,14 +1317,14 @@ class RExtractor:
                 raise RExtractionTechError(f"Nodes of net {result_network.net_name} have the same name, "
                                            f"as layers of the same name have ports: {', '.join(duplicate_names)}")
 
-            for el in resistor_network.each_element():
+            for el, resistance in _conducting_elements(resistor_network):
                 if el.a().object_id() in isolated_well_node_ids:
                     continue  # NOTE: and so is b, of the same piece
                 r_element = result_network.elements.add()
                 r_element.element_id = el.object_id()
                 r_element.node_a.node_id = el.a().object_id()
                 r_element.node_b.node_id = el.b().object_id()
-                r_element.resistance = el.resistance()
+                r_element.resistance = resistance
 
             for node_id_a, node_id_b in node_id_ties:
                 if node_id_a in isolated_well_node_ids:
@@ -1534,7 +1542,7 @@ class RExtractor:
         """
         nodes = list(resistor_network.each_node())
         node_sets = DisjointSets(n.object_id() for n in nodes)
-        for el in resistor_network.each_element():
+        for el, _ in _conducting_elements(resistor_network):
             node_sets.union(el.a().object_id(), el.b().object_id())
         for node_id_a, node_id_b in node_id_ties:
             node_sets.union(node_id_a, node_id_b)
