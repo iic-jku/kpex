@@ -1,0 +1,5 @@
+SUBPROCESS __kpex__:kpex_cli.py:2199 kpex calibrate fit-overlap --study /tmp/pytest-of-runner/pytest-0/test_cli_keeps_series_and_axis3/study --qualification /tmp/pytest-of-runner/pytest-0/test_cli_keeps_series_and_axis3/qualification --residual-budget-f 1e-17 --out-dir /tmp/pytest-of-runner/pytest-0/test_cli_keeps_series_and_axis3/fit
+INFO     __kpex__:fit_cli.py:147 Overlap fit report: /tmp/pytest-of-runner/pytest-0/test_cli_keeps_series_and_axis3/fit-overlap.pb.json
+INFO     __kpex__:fit_cli.py:149 ADAPTIVE_MESH_REFINEMENT: missing optional evidence
+INFO     __kpex__:fit_cli.py:149 INITIAL_MESH_MAX_AREA: incomplete example
+ERROR    __kpex__:fit_cli.py:152 refit rejected
