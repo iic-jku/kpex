@@ -1,0 +1,29 @@
+SUBPROCESS __kpex__:kpex_cli.py:2565 main extract --pdk gf180mcuD --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\exclusion_rail_between_taps.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_gf180mcuD' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1137 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2750 Peak memory (resident set size) after preparing the LVSDB: 956.3 MiB
+INFO     __kpex__:kpex_cli.py:2754 (22, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:2754 (21, 0) -> (nwell_con)
+INFO     __kpex__:kpex_cli.py:2754 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:2754 (33, 4404) -> (contact_ntap_con)
+INFO     __kpex__:kpex_cli.py:1770 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:496 LVSDB: found 1pins
+INFO     __kpex__:extractor.py:553 Peak memory (resident set size) after the resistance extraction: 956.3 MiB
+INFO     __kpex__:extractor.py:623 Peak memory (resident set size) after the capacitance extraction: 956.3 MiB
+INFO     __kpex__:kpex_cli.py:2039 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\exclusion_rail_between_taps_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:2137 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:2137 C1;A;SUB;14.52;
+SUBPROCESS __kpex__:kpex_cli.py:2137 C2;A,B;SUB;0.026;
+SUBPROCESS __kpex__:kpex_cli.py:2137 C3;A,B.$1.Metal1;SUB;0.026;
+SUBPROCESS __kpex__:kpex_cli.py:2137 C4;B;SUB;14.52;
+SUBPROCESS __kpex__:kpex_cli.py:2137 R1;A;A,B;;0.015
+SUBPROCESS __kpex__:kpex_cli.py:2137 R2;A;B;;44.97
+SUBPROCESS __kpex__:kpex_cli.py:2137 R3;A,B;A,B.$2.Nwell;;6.3
+SUBPROCESS __kpex__:kpex_cli.py:2137 R4;A,B.$1.Metal1;A,B.$3.Nwell;;6.3
+SUBPROCESS __kpex__:kpex_cli.py:2137 R5;A,B.$1.Metal1;B;;0.015
+SUBPROCESS __kpex__:kpex_cli.py:2140 D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\exclusion_rail_between_taps_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:2168 Wrote expanded netlist to: D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\exclusion_rail_between_taps_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:2202 Peak memory (resident set size) after the netlist: 956.3 MiB
+INFO     __kpex__:kpex_cli.py:2604 Peak memory (resident set size) after the run: 956.3 MiB
