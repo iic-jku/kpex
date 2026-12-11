@@ -67,8 +67,10 @@ area varies over `16`, `8` and `4 µm²`, and the GMRES tolerance over `1e-4`,
 FasterCap refinement parameter `-m` stays fixed at `0.0001953125`. The seven
 named runs include a shared reference and require 112 solves across 16 geometries.
 
-The [coarse pilot report](pilot-report.md) records the first resource and
-reciprocity measurements for one geometry.
+The [coarse pilot report](pilot-report.md) records the initial measurements for
+one geometry. The [initial mesh comparison](mesh-comparison.md) reports all
+three mesh levels, the directed coupling changes and an offline qualification
+replay.
 The numerical allowance is the greater of `2 aF` and `2%` of the reference
 entry magnitude. The inherited `10 aF` fit budget limits the per-length
 training and holdout residuals and the distributed-coupling slope error multiplied
@@ -88,9 +90,9 @@ before starting the guard and running the commands below.
 
 The [pilot specification](pilot-patterns.pb.json) selects the shortest wires
 (`4 µm`) at the narrowest gap (`0.28 µm`) from the full study. This keeps the
-first run small while sampling the closest facing sidewalls. From the repository
-root, prepare it and run one solve with the full study's coarse initial mesh
-controls. Preserve the logs and any stopped checkpoint.
+first run small while sampling the closest facing sidewalls. To reproduce the
+saved initial-mesh series from the repository root, prepare the pilot and run
+the coarse solve below. Preserve the logs and any stopped checkpoint.
 
 ```sh
 kpex calibrate prepare --pdk sky130A \
@@ -103,15 +105,20 @@ kpex calibrate solve --manifest met1-sidewall-pilot/manifest.json \
   --fastercap-interaction-ratio 0.5 --out-dir met1-sidewall-pilot-coarse
 ```
 
-The two pilot directories are separate from the generated workflow and its
-qualification inputs. Under the same resource guard, repeat the solve with
-`met1-sidewall-pilot/manifest.json`, changing only `--mesh-max-area-um2` to
-`8`, then `4`, with fresh output directories `met1-sidewall-pilot-mesh-8` and
-`met1-sidewall-pilot-mesh-4`. Keep the `16 µm` physical stack margin and the
-`1e-8` GMRES tolerance. Review the coupling changes and resource use before
-each next solve. After the mesh comparison, vary the physical stack margin and
-GMRES tolerance in separate comparisons on the same geometry, changing only one
-control per series and proceeding only within the guard limits.
+The pilot directories are separate from the generated workflow and its
+qualification inputs. To reproduce the finer levels under the same resource
+guard, reuse `met1-sidewall-pilot/manifest.json`, change only
+`--mesh-max-area-um2` to `8`, then `4`, and write to
+`met1-sidewall-pilot-mesh-8` and `met1-sidewall-pilot-mesh-4`. Keep the
+`16 µm` physical stack margin and the `1e-8` GMRES tolerance. Review the
+coupling changes and resource use before each solve. For the saved results,
+use the [offline mesh replay](mesh-comparison.md#offline-replay).
+
+New numerical work on this geometry starts with four missing settings. Use
+`4 µm²` as the mesh control and reuse the saved reference. Run GMRES tolerances
+`1e-4` and `1e-6` at the `16 µm` margin, then physical stack margins `8` and
+`12 µm` at the `1e-8` tolerance. Change one control per series and retain
+the resource limits above.
 
 If these checks support proceeding, run `make -C met1-sidewall solve-mesh-coarse`
 to apply the coarse controls to all 16 study geometries in serial, including a

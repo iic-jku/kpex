@@ -26,11 +26,17 @@
 
 from itertools import takewhile
 from pathlib import Path
+import shutil
+import tarfile
 
 from kpex.calibration.makefile import generate_makefile
+from kpex.calibration.qualification import evaluate_qualification
 from kpex.common.artifacts import read_message
 from kpex_protobuf.kpex.calibration.coefficients_pb2 import SidewallTarget
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, TRAINING, VALIDATION
+from kpex_protobuf.kpex.calibration.qualification_pb2 import (
+    CalibrationQualificationReport, CalibrationQualificationStatus, CalibrationRefinementAxis,
+)
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowFit, CalibrationWorkflowSpecification
 
 SPECIFICATION = (Path(__file__).resolve().parents[2]
@@ -89,3 +95,35 @@ def test_sidewall_example_separates_length_and_gap_holdouts(tmp_path: Path):
     fit, = (line.split() for line in commands if 'calibrate fit-sidewall ' in line)
     gap_option = fit.index('--validation-gaps-um')
     assert list(takewhile(lambda token: not token.startswith('--'), fit[gap_option + 1:])) == ['0.56']
+
+
+def test_sidewall_pilot_mesh_evidence_replays_offline(tmp_path: Path):
+    root = SPECIFICATION.parent / 'evidence/fastercap-initial-mesh'
+    with tarfile.open(root / 'collections.tar.gz', 'r:gz') as archive:
+        archive.extractall(tmp_path, filter='data')
+    study = tmp_path / 'study.pb.json'
+    shutil.copyfile(root / study.name, study)
+    replayed = evaluate_qualification(study).report
+    archived = read_message(root / 'qualification.pb.json', CalibrationQualificationReport())
+
+    assert replayed.study_sha256 == archived.study_sha256
+    current, = replayed.cases
+    saved, = archived.cases
+    assert current.case_id == saved.case_id == 'met1_g280nm_l4um'
+    assert current.reference_native_matrix == saved.reference_native_matrix
+    # This pilot exercises the initial mesh only. The domain and GMRES series are independent.
+    assert current.status == saved.status == CalibrationQualificationStatus.INCOMPLETE
+    mesh, = current.refinements
+    saved_mesh, = saved.refinements
+    assert mesh.axis == saved_mesh.axis == CalibrationRefinementAxis.INITIAL_MESH_MAX_AREA
+    assert mesh.status == saved_mesh.status == CalibrationQualificationStatus.STABILIZED
+    assert [level.parameter_value for level in mesh.levels] == [16.0, 8.0, 4.0]
+    assert len(mesh.changes) == len(saved_mesh.changes) == 2
+    for change, saved_change in zip(mesh.changes, saved_mesh.changes):
+        assert change == saved_change
+        # The grounded two-wire block alone would discard both wire–substrate couplings.
+        assert {(item.entry.charge_conductor_id, item.entry.excitation_conductor_id)
+                for item in change.entries} == {
+            ('A', 'A'), ('A', 'B'), ('B', 'A'), ('B', 'B'),
+            ('A', 'subs'), ('subs', 'A'), ('B', 'subs'), ('subs', 'B'),
+        }
