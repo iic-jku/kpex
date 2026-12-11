@@ -32,11 +32,12 @@ from pathlib import Path
 import re
 from typing import Dict, List, Optional, Tuple
 
-from .artifacts import (artifact_path, copy_artifact, read_message, sha256_file,
-                        validate_output_directory, verify_artifacts, write_message)
+from ..common.artifacts import (ArtifactError, artifact_path, artifact_reference as reference, copy_artifact,
+                                read_message, sha256_file, validate_output_directory, verify_artifacts,
+                                write_message)
 from .validation import CalibrationError, validate_identifier
 from .backend import calibration_backend
-from .run_artifacts import artifact_reference as reference, validate_output_specifications, verify_checkpoint_outputs, validate_evaluation_sources
+from .run_artifacts import validate_output_specifications, verify_checkpoint_outputs, validate_evaluation_sources
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest, CapacitanceMeasurement
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
     CalibrationRunManifest, CalibrationRunCheckpoint, CalibrationRunCompletion,
@@ -201,7 +202,7 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
                                                manifest.solver.version, record)
                         if record.status == CalibrationCaseResult.COLLECTED:
                             validate_evaluation_sources(record, checkpoint, preparation)
-                    except CalibrationError as exc:
+                    except (CalibrationError, ArtifactError) as exc:
                         record.status = CalibrationCaseResult.INVALID_RESULT
                         record.diagnostics.append(str(exc))
                     except Exception as exc:

@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from kpex.calibration.artifacts import read_message
+from kpex.common.artifacts import read_message
 from kpex.calibration.makefile import generate_makefile
 from kpex_protobuf.kpex.calibration.coefficients_pb2 import SubstrateTarget
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION

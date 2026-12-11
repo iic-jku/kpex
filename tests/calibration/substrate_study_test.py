@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from kpex.calibration.artifacts import read_message, sha256_file
+from kpex.common.artifacts import read_message, sha256_file
 from kpex_protobuf.kpex.calibration.coefficients_pb2 import SubstrateTarget
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (

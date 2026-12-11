@@ -32,7 +32,7 @@ import shutil
 from tempfile import TemporaryDirectory
 from typing import Any, List, Optional, Tuple
 
-from ..calibration.artifacts import artifact_path, sha256_file
+from ..common.artifacts import artifact_path, sha256_file
 from ..calibration.execution_options import SolveOptions
 from ..calibration.validation import CalibrationError, validate_number
 from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME

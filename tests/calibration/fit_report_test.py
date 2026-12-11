@@ -33,7 +33,7 @@ from typing import Any, Dict, Tuple
 import pytest
 from google.protobuf.message import Message
 
-from kpex.calibration import artifacts
+from kpex.common import artifacts
 from kpex.calibration.fit_evidence import RefinementSettings, add_refinement_sensitivity
 from kpex.calibration.fit_report import sensitivity_sample
 from kpex.calibration.qualification import qualify_study

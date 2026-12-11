@@ -31,9 +31,8 @@ from unittest import mock
 import pytest
 from google.protobuf.json_format import MessageToDict
 
-from kpex.calibration.artifacts import artifact_path, read_message
+from kpex.common.artifacts import ArtifactError, artifact_path, read_message
 from kpex.calibration.qualification import qualify_study
-from kpex.calibration.validation import CalibrationError
 from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.patterns_pb2 import (
@@ -104,7 +103,7 @@ def test_synthetic_inputs_preserve_qualification_and_artifact_integrity(
         original = source.read_bytes()
         source.write_bytes(original + b'\n* changed\n')
         try:
-            with pytest.raises(CalibrationError, match='SHA256 mismatch'):
+            with pytest.raises(ArtifactError, match='SHA256 mismatch'):
                 qualify_study(path, root / ('tampered-' + suffix[1:]))
         finally:
             source.write_bytes(original)

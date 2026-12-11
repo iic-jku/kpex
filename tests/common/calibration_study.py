@@ -34,7 +34,7 @@ import pytest
 from tests.common.calibration_solver import install_calibration_solver
 import numpy as np
 
-from kpex.calibration.artifacts import read_message, sha256_file, write_message
+from kpex.common.artifacts import read_message, sha256_file, write_message
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.qualification import qualify_study

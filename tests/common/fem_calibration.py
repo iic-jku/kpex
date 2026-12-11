@@ -29,7 +29,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict
 
-from kpex.calibration.artifacts import read_message, write_message, sha256_file
+from kpex.common.artifacts import read_message, write_message, sha256_file
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.solve import solve_calibration

@@ -30,7 +30,7 @@ from typing import Callable, Tuple
 from google.protobuf.json_format import MessageToDict
 import pytest
 
-from kpex.calibration.artifacts import read_message, write_message
+from kpex.common.artifacts import read_message, write_message
 from kpex.calibration.fit_evidence import qualified_substrate_couplings
 from kpex.calibration.validation import CalibrationError
 from kpex.tech_info import TechInfo

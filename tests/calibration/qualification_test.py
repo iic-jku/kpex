@@ -35,7 +35,7 @@ import numpy as np
 from google.protobuf.json_format import MessageToDict
 
 from kpex.fastercap.calibration_backend import statistics_message
-from kpex.calibration.artifacts import read_message, sha256_file, write_message
+from kpex.common.artifacts import ArtifactError, read_message, sha256_file, write_message
 from kpex.calibration.rectangle_fit import RectangleFit, RectangleObservation, fit_rectangles
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
@@ -527,8 +527,9 @@ def test_changed_raw_collection_is_detected(study: Tuple[CalibrationQualificatio
     if recompute_hash:
         artifact.sha256 = sha256_file(original)
         write_message(path, specification, replace=True)
-    message = 'differs from the native principal submatrix' if recompute_hash else 'SHA256 mismatch'
-    with pytest.raises(CalibrationError, match=message):
+    error, message = ((CalibrationError, 'differs from the native principal submatrix') if recompute_hash
+                      else (ArtifactError, 'SHA256 mismatch'))
+    with pytest.raises(error, match=message):
         qualify_study(path, tmp_path / 'bad')
     assert not (tmp_path / 'bad').exists()
 
@@ -556,7 +557,7 @@ def test_older_solver_report_cannot_qualify(study: Tuple[CalibrationQualificatio
 def test_invalid_study_is_not_written(tmp_path: Path):
     path = tmp_path / 'study.pb.json'
     path.write_text('{"schema_version":1,"unrecognized_key":true}', encoding='utf-8')
-    with pytest.raises(CalibrationError, match='unrecognized_key'):
+    with pytest.raises(ArtifactError, match='unrecognized_key'):
         qualify_study(path, tmp_path / 'bad')
 
 

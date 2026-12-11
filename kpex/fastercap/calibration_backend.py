@@ -38,7 +38,8 @@ from ..calibration.validation import CalibrationError
 from ..tool_version_constraints import Tool, effective_version_range
 from .fastercap_error import FasterCapError
 from .result_collection import collect_fastercap_matrix
-from ..calibration.run_artifacts import output_for_role, artifact_reference
+from ..calibration.run_artifacts import output_for_role
+from ..common.artifacts import artifact_reference
 from ..common.capacitance_evaluation import select_evaluation
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole as Role

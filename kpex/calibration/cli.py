@@ -32,7 +32,7 @@ from google.protobuf.json_format import ParseError
 from rich_argparse import RichHelpFormatter
 
 from .patterns import CalibrationError, read_patterns
-from .artifacts import validate_output_directory
+from ..common.artifacts import ArtifactError, validate_output_directory
 from .prepare import prepare_calibration
 from ..klayout.pex25d_stack import BuildError
 from ..log import error, info, set_log_level
@@ -89,7 +89,7 @@ def run_calibration_command(args: argparse.Namespace):
         from .makefile import generate_makefile
         try:
             paths = generate_makefile(args.specification, args.out_dir)
-        except (CalibrationError, OSError) as exc:
+        except (CalibrationError, ArtifactError, OSError) as exc:
             error(str(exc))
             sys.exit(ExitCode.USAGE)
         info(f'Wrote {len(paths)} workflow files: {args.out_dir / "Makefile"}')
@@ -124,7 +124,7 @@ def run_calibration_command(args: argparse.Namespace):
         tech_info = TechInfo.from_catalog(args.pdk.config.tech_catalog_path, dielectric_filter=None,
                                           scenario_id='nominal', expected_technology=str(args.pdk))
         result = prepare_calibration(tech_info, spec, args.out_dir)
-    except (CalibrationError, OSError, ParseError) as exc:
+    except (CalibrationError, ArtifactError, OSError, ParseError) as exc:
         error(str(exc))
         sys.exit(ExitCode.USAGE)
     except (TechDefError, BuildError, ResolveError) as exc:

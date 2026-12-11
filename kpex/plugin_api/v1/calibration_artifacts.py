@@ -26,9 +26,9 @@
 
 These helpers use strict protobuf JSON, reject symlinks and unsafe relative paths,
 and preserve exact-byte hashes. Import them only when handling saved artifacts.
+They raise ArtifactError, which calibration records like CalibrationError.
 """
 
-from ...calibration.artifacts import artifact_path, read_message, sha256_file, write_message
-from ...calibration.run_artifacts import artifact_reference
+from ...common.artifacts import ArtifactError, artifact_path, artifact_reference, read_message, sha256_file, write_message
 
-__all__ = ['artifact_path', 'artifact_reference', 'read_message', 'sha256_file', 'write_message']
+__all__ = ['ArtifactError', 'artifact_path', 'artifact_reference', 'read_message', 'sha256_file', 'write_message']

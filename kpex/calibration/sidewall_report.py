@@ -30,7 +30,7 @@ import math
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
-from .artifacts import validate_output_directory
+from ..common.artifacts import validate_output_directory
 from .fit_report import sensitivity_sample, write_fit_report
 from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification, validation_coordinates
 from .fit_settings import FitSettingsComparison, require_available_coordinates

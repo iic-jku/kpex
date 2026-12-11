@@ -30,7 +30,7 @@ from typing import Dict, List
 
 import pytest
 
-from kpex.calibration.artifacts import read_message, sha256_file
+from kpex.common.artifacts import read_message, sha256_file
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCaseResult
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation
 from tests.common.numeric_assertions import approx

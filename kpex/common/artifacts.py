@@ -22,7 +22,10 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Portable, hashed protobuf artifacts for calibration execution and collection."""
+"""
+Portable, hashed protobuf artifacts: strict protobuf JSON, safe relative paths
+and SHA256 digests of the exact bytes, for calibration and extraction results.
+"""
 
 from __future__ import annotations
 
@@ -31,15 +34,17 @@ import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
-from typing import Iterable, List, TypeVar
+from typing import Iterable, List, TypeVar, TYPE_CHECKING
 from uuid import uuid4
 
 from google.protobuf.json_format import MessageToJson, ParseError
 from google.protobuf.message import Message
 
-from .validation import CalibrationError
 from ..util.protobuf_json import parse_protobuf_json
 from ..plugin.protobuf_registry import register_protobuf_message
+
+if TYPE_CHECKING:
+    from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 
 MessageType = TypeVar('MessageType', bound=Message)
 MAX_JSON_BYTES = 16 * 1024 * 1024
@@ -47,17 +52,26 @@ _WINDOWS_ERROR_INVALID_FUNCTION = 1
 _WINDOWS_ERROR_NOT_SUPPORTED = 50
 
 
-def read_message(path: Path, message: MessageType) -> MessageType:
+class ArtifactError(Exception):
+    """
+    A saved artifact is unreadable or unsafe, or differs from its recorded bytes or its contract
+    """
+
+
+def read_message(path: Path, message: MessageType, *, max_bytes: int = MAX_JSON_BYTES) -> MessageType:
+    """
+    :param max_bytes: the largest file accepted, which bounds the memory of parsing it
+    """
     try:
         if path.is_symlink():
-            raise CalibrationError(f"Artifact '{path}' must not be a symlink")
+            raise ArtifactError(f"Artifact '{path}' must not be a symlink")
         with path.open('rb') as stream:
-            data = stream.read(MAX_JSON_BYTES + 1)
-        if len(data) > MAX_JSON_BYTES:
-            raise CalibrationError(f"Artifact '{path}' exceeds {MAX_JSON_BYTES} bytes")
+            data = stream.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise ArtifactError(f"Artifact '{path}' exceeds {max_bytes} bytes")
         return parse_protobuf_json(data.decode('utf-8'), message, message_type_resolver=register_protobuf_message)
     except (OSError, UnicodeError, ValueError, ParseError, RecursionError) as exc:
-        raise CalibrationError(f"Cannot read protobuf artifact '{path}': {exc}") from exc
+        raise ArtifactError(f"Cannot read protobuf artifact '{path}': {exc}") from exc
 
 
 def _write_exclusive(path: Path, data: bytes):
@@ -80,7 +94,7 @@ def write_message(path: Path, message: Message, *, replace: bool = False) -> Pat
         _write_exclusive(temporary, data)
         if replace:
             if path.is_symlink():
-                raise CalibrationError(f"Checkpoint '{path}' must not be a symlink")
+                raise ArtifactError(f"Artifact '{path}' must not be a symlink")
             os.replace(temporary, path)
         else:
             # A hard link creates the name exclusively; never overwrite existing evidence.
@@ -100,7 +114,7 @@ def write_message(path: Path, message: Message, *, replace: bool = False) -> Pat
                 _write_exclusive(path, data)
         return path
     except OSError as exc:
-        raise CalibrationError(f"Cannot write protobuf artifact '{path}': {exc}") from exc
+        raise ArtifactError(f"Cannot write protobuf artifact '{path}': {exc}") from exc
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -110,21 +124,33 @@ def sha256_file(path: Path) -> str:
         with path.open('rb') as stream:
             return hashlib.file_digest(stream, 'sha256').hexdigest()
     except OSError as exc:
-        raise CalibrationError(f"Cannot hash artifact '{path}': {exc}") from exc
+        raise ArtifactError(f"Cannot hash artifact '{path}': {exc}") from exc
+
+
+def artifact_reference(path: Path, root: Path) -> ArtifactReference:
+    """
+    :param path: of a file below root
+    """
+    from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
+    try:
+        relative = path.relative_to(root)
+    except ValueError as exc:
+        raise ArtifactError(f"Artifact '{path}' is not below '{root}'") from exc
+    return ArtifactReference(path=relative.as_posix(), sha256=sha256_file(path))
 
 
 def artifact_path(directory: Path, name: str, *, required: bool = True) -> Path:
     if (not name or '\\' in name or ':' in name or '\x00' in name
             or name != PurePosixPath(name).as_posix() or PurePosixPath(name).is_absolute()
             or any(part in ('.', '..') for part in PurePosixPath(name).parts)):
-        raise CalibrationError(f"Invalid relative artifact path {name!r}")
+        raise ArtifactError(f"Invalid relative artifact path {name!r}")
     path = directory
     for part in PurePosixPath(name).parts:
         path = path / part
         if path.is_symlink():
-            raise CalibrationError(f"Artifact path '{name}' must not contain symlinks")
+            raise ArtifactError(f"Artifact path '{name}' must not contain symlinks")
     if required and not path.is_file():
-        raise CalibrationError(f"Artifact '{name}' is missing or is not a regular file")
+        raise ArtifactError(f"Artifact '{name}' is missing or is not a regular file")
     return path
 
 
@@ -134,12 +160,12 @@ def verify_artifacts(directory: Path, records: Iterable[Message]) -> List[Path]:
     for record in records:
         path = artifact_path(directory, record.path)
         if record.path.casefold() in seen:
-            raise CalibrationError(f"Artifact path '{record.path}' repeats ignoring case")
+            raise ArtifactError(f"Artifact path '{record.path}' repeats ignoring case")
         seen.add(record.path.casefold())
         if re.fullmatch(r'[0-9a-f]{64}', record.sha256) is None:
-            raise CalibrationError(f"Artifact '{record.path}' needs a lowercase SHA256 digest")
+            raise ArtifactError(f"Artifact '{record.path}' needs a lowercase SHA256 digest")
         if sha256_file(path) != record.sha256:
-            raise CalibrationError(f"Artifact '{record.path}' has changed (SHA256 mismatch)")
+            raise ArtifactError(f"Artifact '{record.path}' has changed (SHA256 mismatch)")
         paths.append(path)
     return paths
 
@@ -150,12 +176,12 @@ def copy_artifact(source: Path, destination: Path, expected_hash: str) -> Path:
         while chunk := src.read(1024 * 1024):
             dst.write(chunk)
     if sha256_file(destination) != expected_hash:
-        raise CalibrationError(f"Artifact '{source}' changed during copying")
+        raise ArtifactError(f"Artifact '{source}' changed during copying")
     return destination
 
 
 def validate_output_directory(path: Path):
     if path.exists() or path.is_symlink():
-        raise CalibrationError(f"Output path '{path}' already exists; choose a new directory")
+        raise ArtifactError(f"Output path '{path}' already exists; choose a new directory")
     if not path.parent.is_dir():
-        raise CalibrationError(f"Output parent '{path.parent}' must be an existing directory")
+        raise ArtifactError(f"Output parent '{path.parent}' must be an existing directory")

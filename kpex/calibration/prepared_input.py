@@ -31,7 +31,7 @@ from pathlib import Path
 import re
 from typing import List, TYPE_CHECKING
 
-from .artifacts import artifact_path, read_message, sha256_file, verify_artifacts
+from ..common.artifacts import ArtifactError, artifact_path, read_message, sha256_file, verify_artifacts
 from .validation import CalibrationError
 
 if TYPE_CHECKING:
@@ -139,7 +139,7 @@ def validated_scenes(prepared: PreparedInput) -> List[PEX25DScene]:
                 raise CalibrationError(f"Prepared case '{case.id}' geometry differs from its specification")
             scenes.append(scene)
         return scenes
-    except CalibrationError:
+    except (CalibrationError, ArtifactError):
         raise
     except Exception as exc:
         raise CalibrationError(f'Cannot validate prepared geometry: {exc}') from exc

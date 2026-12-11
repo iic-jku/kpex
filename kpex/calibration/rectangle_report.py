@@ -29,7 +29,7 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Dict, List, Tuple, Union
 
-from .artifacts import validate_output_directory
+from ..common.artifacts import validate_output_directory
 from .fit_report import sensitivity_sample, write_fit_report
 from .fit_evidence import (add_refinement_sensitivity, micrometers, qualified_couplings,
                            qualified_substrate_couplings, read_verified_qualification)

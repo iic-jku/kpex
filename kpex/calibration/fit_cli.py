@@ -107,13 +107,14 @@ def run_fit_length_command(args: argparse.Namespace):
     from .length_fit import LengthFitPolicy
     from .length_report import fit_qualified_lengths
     from .fit_report import incomplete_refinement_diagnostics
+    from ..common.artifacts import ArtifactError
     from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitResult
 
     set_log_level(args.log_level)
     try:
         policy = LengthFitPolicy(residual_budget_f=args.residual_budget_f)
         path, report = fit_qualified_lengths(args.study, args.qualification, args.out_dir, policy)
-    except (OSError, CalibrationError) as exc:
+    except (OSError, CalibrationError, ArtifactError) as exc:
         error(str(exc))
         for note in getattr(exc, '__notes__', ()):
             error(note)
@@ -133,11 +134,12 @@ def run_fit_length_command(args: argparse.Namespace):
 def run_fit_overlap_command(args: argparse.Namespace):
     from .overlap_report import fit_qualified_overlap
     from .fit_report import incomplete_refinement_diagnostics
+    from ..common.artifacts import ArtifactError
     from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitResult
 
     try:
         path, report = fit_qualified_overlap(args.study, args.qualification, args.out_dir, args.residual_budget_f)
-    except (OSError, CalibrationError) as exc:
+    except (OSError, CalibrationError, ArtifactError) as exc:
         error(str(exc))
         for note in getattr(exc, '__notes__', ()):
             error(note)
@@ -154,11 +156,12 @@ def run_fit_overlap_command(args: argparse.Namespace):
 def run_fit_substrate_command(args: argparse.Namespace):
     from .substrate_report import fit_qualified_substrate
     from .fit_report import incomplete_refinement_diagnostics
+    from ..common.artifacts import ArtifactError
     from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import CalibrationSubstrateFitResult
 
     try:
         path, report = fit_qualified_substrate(args.study, args.qualification, args.out_dir, args.residual_budget_f)
-    except (OSError, CalibrationError) as exc:
+    except (OSError, CalibrationError, ArtifactError) as exc:
         error(str(exc))
         for note in getattr(exc, '__notes__', ()):
             error(note)
@@ -175,12 +178,13 @@ def run_fit_substrate_command(args: argparse.Namespace):
 def run_fit_sidewall_command(args: argparse.Namespace):
     from .sidewall_report import fit_qualified_sidewall
     from .fit_report import incomplete_refinement_diagnostics
+    from ..common.artifacts import ArtifactError
     from kpex_protobuf.kpex.calibration.sidewall_fit_pb2 import CalibrationSidewallFitResult
 
     try:
         path, report = fit_qualified_sidewall(args.study, args.qualification, args.out_dir,
                                               args.residual_budget_f, args.validation_gaps_um)
-    except (OSError, CalibrationError) as exc:
+    except (OSError, CalibrationError, ArtifactError) as exc:
         error(str(exc))
         for note in getattr(exc, '__notes__', ()):
             error(note)
@@ -197,12 +201,13 @@ def run_fit_sidewall_command(args: argparse.Namespace):
 def run_fit_fringe_command(args: argparse.Namespace):
     from .fringe_report import fit_qualified_fringe
     from .fit_report import incomplete_refinement_diagnostics
+    from ..common.artifacts import ArtifactError
     from kpex_protobuf.kpex.calibration.fringe_fit_pb2 import CalibrationFringeFitResult
 
     try:
         path, report = fit_qualified_fringe(args.study, args.qualification, args.out_dir,
                                            args.residual_budget_f, args.validation_offsets_um)
-    except (OSError, CalibrationError) as exc:
+    except (OSError, CalibrationError, ArtifactError) as exc:
         error(str(exc))
         for note in getattr(exc, '__notes__', ()):
             error(note)

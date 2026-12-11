@@ -32,7 +32,7 @@ from unittest import mock
 import pytest
 
 from kpex.calibration import qualification
-from kpex.calibration.artifacts import write_message
+from kpex.common.artifacts import write_message
 from kpex.calibration.fit_evidence import qualified_couplings
 from kpex.calibration.qualification import _refinement, _validated_study
 from kpex.calibration.qualification_evidence import QualificationMeasurement, read_collection, read_measurement

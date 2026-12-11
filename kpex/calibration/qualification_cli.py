@@ -51,11 +51,12 @@ def add_qualification_subparser(commands: argparse._SubParsersAction):
 
 def run_qualification_command(args: argparse.Namespace):
     from .qualification import qualify_study
+    from ..common.artifacts import ArtifactError
     from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStatus as Status
 
     try:
         result = qualify_study(args.study, args.out_dir)
-    except (OSError, CalibrationError) as exc:
+    except (OSError, CalibrationError, ArtifactError) as exc:
         error(str(exc))
         sys.exit(ExitCode.USAGE)
     stabilized = sum(case.status == Status.STABILIZED for case in result.report.cases)

@@ -34,7 +34,7 @@ import numpy as np
 import pytest
 
 from kpex.calibration import qualification
-from kpex.calibration.artifacts import read_message, sha256_file, write_message
+from kpex.common.artifacts import read_message, sha256_file, write_message
 from kpex.calibration.fit_evidence import read_verified_qualification
 from kpex.calibration.qualification import _tracked_entries, evaluate_qualification, qualify_study
 from kpex.calibration.qualification_evidence import QualificationMeasurement, QualificationRun

@@ -29,7 +29,7 @@ from typing import Dict, Tuple, TYPE_CHECKING
 
 from google.protobuf.message import DecodeError
 
-from .artifacts import artifact_path, read_message, sha256_file, verify_artifacts
+from ..common.artifacts import artifact_path, read_message, sha256_file, verify_artifacts
 from .backend import calibration_backend
 from .prepared_input import read_preparation
 from .validation import CalibrationError

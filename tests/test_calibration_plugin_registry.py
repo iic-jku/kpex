@@ -96,20 +96,33 @@ def test_missing_plugin_names_available_choices(monkeypatch):
         calibration_backend('palace')
 
 
-def test_backend_call_failure_names_provider_and_operation(monkeypatch):
+def _failing_backend(monkeypatch, error: Exception):
     entry = EntryPoint('fails')
     original = entry.load
     def load():
         backend = original()()
         def fail():
-            raise ValueError('bad native options')
+            raise error
         backend.default_options = fail
         return lambda: backend
     monkeypatch.setattr(entry, 'load', load)
     monkeypatch.setattr('kpex.plugin.registry.metadata.entry_points', lambda **kw: [entry])
+
+
+def test_backend_call_failure_names_provider_and_operation(monkeypatch):
+    _failing_backend(monkeypatch, ValueError('bad native options'))
     with pytest.raises(CalibrationError, match='example-plugin:fails.*default_options.*bad native options') as exc:
         calibration_backend('fails').default_options()
     assert isinstance(exc.value.__cause__, ValueError)
+
+
+def test_backend_artifact_failure_is_not_relabelled(monkeypatch):
+    # A saved artifact that a backend rejects is evidence of the run, recorded as it is
+    from kpex.common.artifacts import ArtifactError
+    _failing_backend(monkeypatch, ArtifactError("Artifact 'report.json' has changed (SHA256 mismatch)"))
+    with pytest.raises(ArtifactError, match=r"^Artifact 'report.json' has changed \(SHA256 mismatch\)$") as exc:
+        calibration_backend('fails').default_options()
+    assert exc.value.__cause__ is None
 
 
 @pytest.mark.parametrize('selector', ['example', 'example-plugin:example'])

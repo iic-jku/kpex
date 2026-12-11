@@ -28,7 +28,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
 
-from .artifacts import validate_output_directory
+from ..common.artifacts import validate_output_directory
 from .fit_report import sensitivity_sample, write_fit_report
 from .fit_evidence import add_refinement_sensitivity, micrometers, qualified_couplings, read_verified_qualification
 from .length_fit import LengthFitPolicy, LengthObservation, fit_length_series
