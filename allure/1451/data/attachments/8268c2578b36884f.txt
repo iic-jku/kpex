@@ -1,0 +1,50 @@
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex extract --pdk sky130A --2.5D --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\cut_nfet_finger_beside_top.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\plain6' --mode R --blackbox y --gds 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\cut_nfet_finger_beside_top.gds.gz' --cut block=X
+INFO     __kpex__:kpex_cli.py:1126 No explicit top cell specified, using top cell 'cut_nfet_finger_beside_top'
+INFO     __kpex__:kpex_cli.py:1137 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\plain6\cut_nfet_finger_beside_top__cut_nfet_finger_beside_top\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2750 Peak memory (resident set size) after preparing the LVSDB: 780.6 MiB
+INFO     __kpex__:kpex_cli.py:2754 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:2754 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:2754 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:2754 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2754 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:2754 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:extractor.py:184 The netlist leaves out the 1 devices of the cut cells
+INFO     __kpex__:extractor.py:496 LVSDB: found 5pins
+INFO     __kpex__:extractor.py:553 Peak memory (resident set size) after the resistance extraction: 780.8 MiB
+INFO     __kpex__:kpex_cli.py:2039 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\plain6\cut_nfet_finger_beside_top__cut_nfet_finger_beside_top\cut_nfet_finger_beside_top_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:2137 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:2137 R1;D1;X__S;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:2137 R2;D2;D2.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:2137 R3;G;X__G_0;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:2137 R4;G.P0.poly;X__G_0;;192.8
+SUBPROCESS __kpex__:kpex_cli.py:2137 R5;S;X__D;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:2140 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\plain6\cut_nfet_finger_beside_top__cut_nfet_finger_beside_top\cut_nfet_finger_beside_top_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:2168 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\plain6\cut_nfet_finger_beside_top__cut_nfet_finger_beside_top\cut_nfet_finger_beside_top_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:2202 Peak memory (resident set size) after the netlist: 781.0 MiB
+INFO     __kpex__:kpex_cli.py:2604 Peak memory (resident set size) after the run: 781.0 MiB
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex extract --pdk sky130A --2.5D --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\cut_nfet_finger_beside_top.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_netlists_written_again_ar10\again' --mode R --blackbox y --gds 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\cut_nfet_finger_beside_top.gds.gz' --cut block=X --from-result 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\plain6\cut_nfet_finger_beside_top__cut_nfet_finger_beside_top\cut_nfet_finger_beside_top_k25d_pex_result.pb'
+INFO     __kpex__:kpex_cli.py:1126 No explicit top cell specified, using top cell 'cut_nfet_finger_beside_top'
+INFO     __kpex__:kpex_cli.py:1137 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_netlists_written_again_ar10\again\cut_nfet_finger_beside_top__cut_nfet_finger_beside_top\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2750 Peak memory (resident set size) after preparing the LVSDB: 781.2 MiB
+INFO     __kpex__:kpex_cli.py:2754 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:2754 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:2754 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:2754 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2754 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:2754 (66, 4401) -> (licon_nsd_con)
+SUBPROCESS __kpex__:kpex_cli.py:2137 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:2137 R1;D1;X__S;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:2137 R2;D2;D2.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:2137 R3;G;X__G_0;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:2137 R4;G.P0.poly;X__G_0;;192.8
+SUBPROCESS __kpex__:kpex_cli.py:2137 R5;S;X__D;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:2140 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_netlists_written_again_ar10\again\cut_nfet_finger_beside_top__cut_nfet_finger_beside_top\cut_nfet_finger_beside_top_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:2168 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_netlists_written_again_ar10\again\cut_nfet_finger_beside_top__cut_nfet_finger_beside_top\cut_nfet_finger_beside_top_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:2202 Peak memory (resident set size) after the netlist: 781.2 MiB
+INFO     __kpex__:kpex_cli.py:2604 Peak memory (resident set size) after the run: 781.2 MiB

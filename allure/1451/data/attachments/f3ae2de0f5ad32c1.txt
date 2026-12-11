@@ -1,0 +1,6 @@
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_other_arguments_are_check0/again --mode RC --cut-keep-net D --from-result /tmp/pytest-of-runner/pytest-0/test_other_arguments_are_check0/nfet_li1_k25d_pex_result.pb
+ERROR    __kpex__:kpex_cli.py:971 --cut-keep-net D needs --cut
+INFO     __kpex__:kpex_cli.py:1137 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_other_arguments_are_check0/again/nfet_li1__nfet_li1/kpex_result.json
