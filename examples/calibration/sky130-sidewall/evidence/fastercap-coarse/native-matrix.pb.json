@@ -1,0 +1,44 @@
+{
+  "boundary_conditions": {
+    "outer_boundary": "OPEN_DOMAIN"
+  },
+  "conductor_ids": [
+    "subs",
+    "A",
+    "B"
+  ],
+  "conductor_selection": "ALL_CONDUCTORS",
+  "grounded_conductor_ids": [],
+  "index_convention": "EXCITATION_ROWS",
+  "native_labels": [
+    "g1_subs",
+    "g2_A",
+    "g3_B"
+  ],
+  "reference_potential_v": 0.0,
+  "rows": [
+    {
+      "values": [
+        5.2651387098091355e-15,
+        -4.339932668403074e-16,
+        -4.3368475002538343e-16
+      ]
+    },
+    {
+      "values": [
+        -4.3604380691350887e-16,
+        8.434548948458521e-16,
+        -3.9214523450257364e-16
+      ]
+    },
+    {
+      "values": [
+        -4.3584569485437673e-16,
+        -3.9212662469929514e-16,
+        8.433401454541321e-16
+      ]
+    }
+  ],
+  "source_value_scale_to_farads": 1e-06,
+  "unit": "FARAD"
+}

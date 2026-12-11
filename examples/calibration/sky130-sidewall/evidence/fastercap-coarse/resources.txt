@@ -1,0 +1,27 @@
+UTC 2026-12-11T20:47:27.066864+00:00
+Command python -m kpex calibrate solve --manifest met1-sidewall-pilot/manifest.json --solver fastercap --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --mesh-max-area-um2 16 --mesh-min-angle-deg 30 --fastercap-mesh-refinement 0.0001953125 --fastercap-gmres-tolerance 1e-8 --fastercap-interaction-ratio 0.5 --out-dir met1-sidewall-pilot-coarse
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 250.711s
+Peak sampled process-tree RSS 2019.7 MiB
+Peak sampled cgroup memory 4863.8 MiB
+Peak sampled cgroup working set 3724.1 MiB
+Whole-tree cgroup membership 0::/
+Native samples 1204, peak native processes 1, peak native threads 1
+Guard none
+Before:
+low 0
+high 0
+max 5566172
+oom 2
+oom_kill 2
+oom_group_kill 0
+sock_throttled 2
+After:
+low 0
+high 0
+max 5566172
+oom 2
+oom_kill 2
+oom_group_kill 0
+sock_throttled 2

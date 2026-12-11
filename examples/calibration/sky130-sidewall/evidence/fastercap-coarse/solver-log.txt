@@ -1,0 +1,70 @@
+Running FasterCap version 6.4.0
+Copyright 2019 FastFieldSolvers S.R.L. http://www.fastfieldsolvers.com, All Rights reserved
+Starting capacitance extraction with the following parameters:
+Input file: /tmp/kpex-684-sidewall-native.7AAteA/source/met1-sidewall-pilot-coarse/cases/met1_g280nm_l4um/inputs/geometry.lst
+Warning: dummy dielectric-dielectric interface found in the input file, skipping
+         Dummy interface defined at line 10 of the input file "/tmp/kpex-684-sidewall-native.7AAteA/source/met1-sidewall-pilot-coarse/cases/met1_g280nm_l4um/inputs/geometry.lst"
+         Dielectric constants are: inperm 4.100000-j0.000000, outperm 4.100000-j0.000000; differing less than 0.100000%
+Warning: dummy dielectric-dielectric interface found in the input file, skipping
+         Dummy interface defined at line 12 of the input file "/tmp/kpex-684-sidewall-native.7AAteA/source/met1-sidewall-pilot-coarse/cases/met1_g280nm_l4um/inputs/geometry.lst"
+         Dielectric constants are: inperm 4.000000-j0.000000, outperm 4.000000-j0.000000; differing less than 0.100000%
+
+3D Solver Engine invoked
+Solution scheme (-g): Collocation, GMRES tolerance (-t): 1e-08
+Out-of-core free memory to link memory condition (-f): 0
+Potential interaction coefficient to mesh refinement ratio (-d): 0.5
+Mesh curvature (-mc): 3
+Mesh refinement (-m): 0.000195313
+Precond Type(s) (-p): Jacobi 
+Number of input panels to solver engine: 9958
+
+***************************************
+Refining the geometry.. 
+Refinement completed
+***************************************
+Computing the links.. 
+Number of panels after refinement: 47185
+Number of links to be computed: 119150436
+Done computing links
+***************************************
+GMRES Iteration: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 
+GMRES Iteration: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 
+GMRES Iteration: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 
+Capacitance matrix is:
+Dimension 3 x 3
+g1_subs  5.26514e-09 -4.33993e-10 -4.33685e-10 
+g2_A  -4.36044e-10 8.43455e-10 -3.92145e-10 
+g3_B  -4.35846e-10 -3.92127e-10 8.4334e-10 
+
+
+Solve statistics:
+Number of input panels: 9958 of which 708 conductors and 9250 dielectric
+Number of input panels to solver engine: 9958
+Number of panels after refinement: 47185
+Number of potential estimates: 119150436
+Number of links: 119197621 (uncompressed 2226424225, compression ratio is 94.6%)
+Max recursion level: 37
+Max Mesh relative refinement value: 0.000195312
+Time for reading input file: 0.011166s
+Time for building super hierarchy: 0.004381s
+Time for discretization: 2.510904s
+Time for building potential matrix: 11.106015s
+Time for precond calculation: 0.002210s
+Time for gmres solving: 236.153305s
+Hierarchical products: 221
+Hierarchy charge/moments wall time: 0.741157837s
+Hierarchy links wall time (includes I/O): 233.672746s
+Hierarchy downward field wall time: 0.916607295s
+Hierarchy link loading wall time: 0s
+Memory allocated for panel hierarchy: 41559425 bytes
+Memory allocated for links structure: 1912981928 bytes
+Memory allocated for conductor list: 118080 bytes
+Memory allocated for Gmres: 32912192 bytes
+Memory allocated for preconditioner: 0 bytes
+Memory allocated for charge vectors: 0 bytes
+Memory allocated for hierarchical multiplication: 0 bytes
+
+Total allocated memory: 1940987 kilobytes
+Total time: 249.908493s (0 days, 0 hours, 4 mins, 9 s)
+
+
