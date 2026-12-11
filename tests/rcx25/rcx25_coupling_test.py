@@ -24,6 +24,7 @@
 
 """Written netlists and simulations of deliberate capacitance approximations."""
 
+import argparse
 import math
 import shutil
 from pathlib import Path
@@ -31,6 +32,7 @@ from typing import Callable, Dict, List, Sequence, Tuple
 from unittest import mock
 
 import allure
+import klayout.db as kdb
 import numpy as np
 import pytest
 
@@ -249,7 +251,7 @@ def test_multi_engine_run_changes_only_analytical_capacitance(
     lvsdb = extraction.read_lvsdb('test_patterns', PLATES)
     cli = KpexCLI()
 
-    def run_lvs(args):
+    def run_lvs(args: argparse.Namespace) -> kdb.LayoutVsSchematic:
         # NOTE: as LVS, which writes the LVS database into the run directory, where the saved result refers to it
         shutil.copyfile(extraction.lvsdb_fixture('test_patterns', PLATES).up_to_date_lvsdb_path(),
                         cli.run_lvs_database_path(args))

@@ -580,6 +580,7 @@ a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It ha
 The result is binary protobuf, compact and fast to read. `--pex-result-format json` saves it
 as protobuf JSON instead, `<cell>_FasterCap_Result.pb.json`, which suits small results kept
 under version control. A rerun removes the result of an earlier run in either encoding.
+A result larger than the reader accepts in its encoding (see below) fails the run, and is not written.
 
 The symmetrized matrix is not saved, as it derives from the native one. The scene pins the
 physical input; the layout, LVS database and technology are not recorded yet.
@@ -743,10 +744,12 @@ as saved. It has:
 - the LVS database: the one the run's LVS wrote, as an artifact of the result's directory, or the
   `--lvsdb` file, by its SHA256
 
-A capacitance is between two node references: a net with the ID of a node of its resistor network,
-or a net alone where it has no network, e.g. in modes `C` and `CC` and for the substrate.
+A capacitance is between two node references, one per netlist node: a net with the ID of a node
+of its resistor network, or a net alone where no node of its network carries the name of the net.
+That is a net without network, e.g. in modes `C` and `CC` and for the substrate, or with a network
+without nodes or whose nodes are all pins, which is tied to the net.
 Of a netlist node that several network nodes form, e.g. the ports of a device terminal,
-it names the lowest node ID.
+it names the lowest node ID. Writing the netlists rejects any other reference.
 
 The netlist node names, label ties, ports, the merge of small capacitances, `--coupling`, `--reduce`
 and the netlist formats derive from the result when the netlist is written. A fix of a netlist writer

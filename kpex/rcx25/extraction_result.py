@@ -29,14 +29,15 @@ and the summary that the netlists derive from it, also when they are written aga
 
 from __future__ import annotations
 
-from collections import defaultdict
-from typing import Dict, List, Optional, Sequence, TYPE_CHECKING
+import math
+from typing import Dict, Final, List, Optional, Sequence, TYPE_CHECKING
 
 from .extraction_results import (
-    ExtractionSummary, NetCoupleKey, NetworkNodeNames, add_capacitance, label_port_names, summarize_networks,
+    ExtractionSummary, NetCoupleKey, NetworkNodeNames, label_port_names, summarize_networks,
 )
 from .exclusion import ExclusionMarkerMode, Exclusions
 from .pex_mode import PEXMode
+from ..common.artifacts import ArtifactError
 from ..common.pex_result import PEX_RESULT_SCHEMA_VERSION
 from ..klayout.lvs_cache import file_fingerprint
 from ..types import NetName
@@ -56,7 +57,7 @@ if TYPE_CHECKING:
 # NOTE: the extraction has the capacitances in fF, the saved result in F, and the summary that the netlists
 #       derive from it in fF again. The constant is exact, but each conversion rounds once: read back,
 #       a capacitance differs from the extraction's by at most one unit in the last place
-FEMTOFARADS_PER_FARAD = 1e15
+FEMTOFARADS_PER_FARAD: Final[float] = 1e15
 
 
 def mode_setting(pex_mode: PEXMode) -> RCX25ExtractionSettings.Mode:
@@ -110,7 +111,7 @@ def rcx25_extraction_settings(*,
                               dielectric_filter: str,
                               exclusion_marker_mode: ExclusionMarkerMode,
                               exclusion_marker_layers: Sequence[str],
-                              cuts: Sequence[str],
+                              cut_specifications: Sequence[str],
                               cut_kept_net_patterns: Sequence[str],
                               excluded_net_patterns: Sequence[str]) -> RCX25ExtractionSettings:
     """
@@ -125,7 +126,7 @@ def rcx25_extraction_settings(*,
                                    dielectric_filter=dielectric_filter,
                                    exclusion_marker_mode=exclusion_marker_mode_setting(exclusion_marker_mode),
                                    exclusion_marker_layers=exclusion_marker_layers,
-                                   cuts=cuts,
+                                   cut_specifications=cut_specifications,
                                    cut_kept_net_patterns=cut_kept_net_patterns,
                                    excluded_net_patterns=excluded_net_patterns)
 
@@ -192,14 +193,14 @@ def rcx25_pex_result(*,
                      substrate_net_name: Optional[NetName],
                      settings: RCX25ExtractionSettings,
                      exclusions: Optional[Exclusions],
-                     location_unit_um: float,
+                     database_unit_um: float,
                      inputs: ExtractionInputs) -> PEXResult:
     """
     :param r_result: the resistor networks, empty without resistances (C and CC modes)
     :param capacitances: on the nodes of the netlist (in fF), before small ones are merged
                          (see CellExtractionResults.distributed_capacitances), None without capacitances (R mode)
     :param substrate_net_name: the net of the capacitances to the substrate
-    :param location_unit_um: of the locations of the nodes of the resistor networks (the DBU)
+    :param database_unit_um: of the locations of the nodes of the resistor networks (the DBU)
     """
     result = PEXResult(schema_version=PEX_RESULT_SCHEMA_VERSION, kpex_version=__version__, inputs=inputs)
     cell = result.top_cell_extraction_result
@@ -208,7 +209,7 @@ def rcx25_pex_result(*,
     extraction = cell.rcx25_extraction
     extraction.settings.CopyFrom(settings)
     extraction.exclusion_outcome.CopyFrom(exclusion_outcome(exclusions))
-    extraction.location_unit_um = location_unit_um
+    extraction.database_unit_um = database_unit_um
     if capacitances is not None:
         references = node_references(r_result.networks)
 
@@ -237,17 +238,39 @@ def rcx25_result_summary(result: PEXResult) -> ExtractionSummary:
     The summary of a saved result of the 2.5D engine, which its netlists derive from
 
     :param result: as read_pex_result validated it
+    :raise ArtifactError: for a capacitance of a reference other than its netlist node's (see node_references),
+                          or too large to be finite in fF
     """
     cell = result.top_cell_extraction_result
     networks = cell.r_result.networks
     names = node_names_by_network(networks)
-    capacitances: Dict[NetCoupleKey, float] = defaultdict(float)
+    references = node_references(networks)
+
+    def netlist_node(reference: NodeReference) -> NetName:
+        # NOTE: the reader can't name the nodes of the netlist, as several network nodes may form one
+        node_name = node_name_of(reference, names)
+        expected = references.get(node_name, None) or NodeReference(net_name=node_name)
+        if reference != expected:
+            raise ArtifactError(f"Invalid extraction result: a capacitance is on the netlist node {node_name} "
+                                f"as {_shown(reference)}, not as {_shown(expected)}")
+        return node_name
+
+    # NOTE: as each netlist node has one reference, the reader's rejection of a capacitance between
+    #       a reference and itself, or between a pair of references twice, holds for the netlist nodes
+    capacitances: Dict[NetCoupleKey, float] = {}
     for capacitance in cell.c_result.analytical_result.capacitances:
-        add_capacitance(capacitances,
-                        node_name_of(capacitance.node_a, names),
-                        node_name_of(capacitance.node_b, names),
-                        capacitance.capacitance * FEMTOFARADS_PER_FARAD)
+        key = NetCoupleKey(netlist_node(capacitance.node_a), netlist_node(capacitance.node_b)).normed()
+        value = capacitance.capacitance * FEMTOFARADS_PER_FARAD
+        if not math.isfinite(value):
+            raise ArtifactError(f"Invalid extraction result: the capacitance between the netlist nodes "
+                                f"{key.net1} and {key.net2} of {capacitance.capacitance} F is not finite in fF")
+        capacitances[key] = value
     return summarize_networks(networks, capacitances)
+
+
+def _shown(reference: NodeReference) -> str:
+    return f"{reference.net_name}, node {reference.node_id}" if reference.HasField('node_id') \
+        else f"{reference.net_name} alone"
 
 
 def network_net_names(result: PEXResult) -> List[NetName]:

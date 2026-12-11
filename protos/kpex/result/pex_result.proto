@@ -55,7 +55,8 @@ message FieldSolverCapacitanceResult {
 
 // A node of the netlist that a capacitance is on.
 message NodeReference {
-    // The net, which is the node without node_id: of a net without resistor network, or of the substrate
+    // The net, which is the node without node_id: where no node of the resistor network of the net
+    // carries its name, e.g. of a net without resistor network, or of the substrate
     string net_name = 10;
     // A node of the resistor network of the net. Of nodes that the netlist joins into one
     // (the ports of a device terminal, nodes without resistance between them), the lowest node ID
@@ -112,7 +113,7 @@ message RCX25ExtractionSettings {
     string dielectric_filter = 60; // --diel
     ExclusionMarkerMode exclusion_marker_mode = 70;
     repeated string exclusion_marker_layers = 80; // --exclusion-marker-layer, as given
-    repeated string cuts = 90; // --cut, as given
+    repeated string cut_specifications = 90; // --cut, as given
     repeated string cut_kept_net_patterns = 100; // --cut-keep-net
     repeated string excluded_net_patterns = 110; // --exclude-net
 }
@@ -128,7 +129,7 @@ message ExclusionOutcome {
 message RCX25Extraction {
     RCX25ExtractionSettings settings = 10;
     ExclusionOutcome exclusion_outcome = 20;
-    double location_unit_um = 30; // of the locations of the nodes of the resistor networks
+    double database_unit_um = 30; // of the locations of the nodes of the resistor networks
 }
 
 message CellExtractionResult {

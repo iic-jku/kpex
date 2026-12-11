@@ -225,9 +225,9 @@ class NodeLocations:
     by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation]
 
     @classmethod
-    def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], location_unit_um: float) -> NodeLocations:
+    def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], database_unit_um: float) -> NodeLocations:
         """
-        :param location_unit_um: of the locations of the nodes (the DBU of the extraction)
+        :param database_unit_um: of the locations of the nodes (the DBU of the extraction)
 
         NOTE: a node of the netlist that is several nodes of the resistor network (e.g. the ports of a device terminal)
               is at its pin if it has one, otherwise at its first node by name
@@ -236,7 +236,7 @@ class NodeLocations:
 
         def location(node: r_network_pb2.RNode) -> Optional[DSPFLocation]:
             site = NodeSite.from_node(node, node_name='')
-            return None if site is None else DSPFLocation(site.x * location_unit_um, site.y * location_unit_um)
+            return None if site is None else DSPFLocation(site.x * database_unit_um, site.y * database_unit_um)
 
         by_node_name: Dict[NetName, DSPFLocation] = {}
         by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation] = {}

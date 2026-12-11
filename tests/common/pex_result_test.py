@@ -36,7 +36,7 @@ import allure
 import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding, sha256_file
-from kpex.common.pex_result import read_pex_result
+from kpex.common.pex_result import read_pex_result, write_pex_result
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
     CapacitanceDerivation as Derivation, ElectrostaticBoundaryConditions as Boundary,
     MaxwellCapacitanceMatrix as Matrix,
@@ -299,6 +299,29 @@ def test_each_encoding_has_its_own_size_limit(tmp_path: Path, encoding: Protobuf
         else:
             with pytest.raises(ArtifactError, match=f'exceeds {limit} bytes'):
                 read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('encoding, limit_name', [
+    (ProtobufEncoding.JSON, 'MAX_PEX_RESULT_JSON_BYTES'),
+    (ProtobufEncoding.BINARY, 'MAX_PEX_RESULT_BINARY_BYTES'),
+])
+@pytest.mark.parametrize('limit_offset, written', [(0, True), (-1, False)])
+def test_result_larger_than_its_reader_accepts_is_not_written(tmp_path: Path, encoding: ProtobufEncoding,
+                                                              limit_name: str, limit_offset: int, written: bool):
+    # Written, a result must read back: e.g. that of a large layout as JSON, which the reader would refuse
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
+    result = read_pex_result(saved.path)
+    path = saved.path.with_name('again' + encoding.suffix)
+    limit = saved.path.stat().st_size + limit_offset
+    with mock.patch(f'kpex.common.pex_result.{limit_name}', limit):
+        if written:
+            assert write_pex_result(path, result) == path
+            assert path.read_bytes() == saved.path.read_bytes()
+        else:
+            before = sorted(path.parent.iterdir())
+            with pytest.raises(ArtifactError, match=f'its reader accepts {limit}'):
+                write_pex_result(path, result)
+            assert sorted(path.parent.iterdir()) == before  # NOTE: nor a temporary file
 
 
 @pytest.mark.parametrize('path', ['../outside.txt', '/absolute.txt', 'FasterCap_Input_Files\\FasterCap_Input_1.txt'])

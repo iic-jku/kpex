@@ -56,8 +56,8 @@ import klayout.db as kdb
 import klayout.rdb as rdb
 
 from .klayout import capacitance_matrix_interpreter
-from .common.artifacts import ArtifactError, ProtobufEncoding, artifact_reference, write_message
-from .common.pex_result import read_pex_result
+from .common.artifacts import ArtifactError, ProtobufEncoding, artifact_reference
+from .common.pex_result import read_pex_result, remove_pex_result, write_pex_result
 from .common.path_validation import validate_files, FileValidationResult
 from .env import EnvVar, Env
 from .extraction_engine import ExtractionEngine
@@ -1359,14 +1359,10 @@ class KpexCLI:
                                    f"{args.effective_cell_name}_FasterCap_Report.json")
                        if version is not None and FASTERCAP_NUMERICAL_REPORT.is_satisfied_by(version) else None)
         # Extraction replaces its named outputs on rerun, like the log and CSV. Unlink the
-        # name, never follow a previous symlink. A failed rerun leaves no result of an earlier run,
-        # in either encoding.
-        for previous_path in (report_path, *(result_stem + encoding.suffix for encoding in ProtobufEncoding)):
-            if previous_path is not None:
-                try:
-                    os.unlink(previous_path)
-                except FileNotFoundError:
-                    pass
+        # name, never follow a previous symlink.
+        if report_path is not None:
+            Path(report_path).unlink(missing_ok=True)
+        remove_pex_result(result_stem)
         try:
             solver_result = run_fastercap(exe_path=args.fastercap_exe_path,
                                           lst_file_path=deck.list_file,
@@ -1482,7 +1478,7 @@ class KpexCLI:
             solver=fastercap_solver_identity(args.fastercap_exe_path, version),
             controlled_environment={'OMP_NUM_THREADS': os.environ['OMP_NUM_THREADS']},
             native_matrix=native_matrix)
-        write_message(Path(result_path), result, replace=True, encoding=args.pex_result_format)
+        write_pex_result(Path(result_path), result)
         info(f"Wrote FasterCap result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.FASTERCAP)
 
@@ -1863,7 +1859,7 @@ class KpexCLI:
                                          dielectric_filter=args.dielectric_filter.pattern,
                                          exclusion_marker_mode=args.exclusion_marker_mode,
                                          exclusion_marker_layers=args.exclusion_marker_layers or [],
-                                         cuts=args.cut_specifications or [],
+                                         cut_specifications=args.cut_specifications or [],
                                          cut_kept_net_patterns=args.cut_kept_net_patterns or [],
                                          excluded_net_patterns=args.excluded_net_patterns or [])
 
@@ -1898,7 +1894,7 @@ class KpexCLI:
                                                              for mode in ExclusionMarkerMode}[value]
             case 'exclusion_marker_layers':
                 return '--exclusion-marker-layer', names
-            case 'cuts':
+            case 'cut_specifications':
                 return '--cut', names
             case 'cut_kept_net_patterns':
                 return '--cut-keep-net', names
@@ -2027,10 +2023,10 @@ class KpexCLI:
             substrate_net_name=pex_context.substrate_net_name,
             settings=self.rcx25_extraction_settings_of(args),
             exclusions=exclusions,
-            location_unit_um=pex_context.dbu,
+            database_unit_um=pex_context.dbu,
             inputs=self.kpex_2_5d_extraction_inputs(args, tech_info))
         result_path = self.kpex_2_5d_result_stem(args) + args.pex_result_format.suffix
-        write_message(Path(result_path), result, replace=True, encoding=args.pex_result_format)
+        write_pex_result(Path(result_path), result)
         info(f"Wrote 2.5D extraction result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.K25D)
         self._rcx25_result_path = result_path
@@ -2266,7 +2262,7 @@ class KpexCLI:
                         summary=summary,
                         node_locations=NodeLocations.from_networks(
                             result.top_cell_extraction_result.r_result.networks,
-                            result.top_cell_extraction_result.rcx25_extraction.location_unit_um),
+                            result.top_cell_extraction_result.rcx25_extraction.database_unit_um),
                         device_models=tech_info.device_models,
                         ground_net_name=pex_context.substrate_net_name,
                         program='KPEX',
@@ -2827,12 +2823,7 @@ class KpexCLI:
             report_path = self.kpex_2_5d_output_path(args, 'report.rdb.gz')
             netlist_csv_path = self.kpex_2_5d_output_path(args, 'netlist.csv')
             netlist_spice_path = self.kpex_2_5d_output_path(args, 'netlist.spice')
-            # NOTE: like the FasterCap result, a rerun leaves no result of an earlier run, in either encoding
-            for encoding in ProtobufEncoding:
-                try:
-                    os.unlink(self.kpex_2_5d_result_stem(args) + encoding.suffix)
-                except FileNotFoundError:
-                    pass
+            remove_pex_result(self.kpex_2_5d_result_stem(args))
 
             self._rcx25_extraction_results = self.run_kpex_2_5d_engine(  # NOTE: store for test case
                 args=args,

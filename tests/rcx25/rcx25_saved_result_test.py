@@ -33,9 +33,10 @@ import math
 import os
 from pathlib import Path
 import re
-from typing import Callable
+from typing import Callable, Union
 
 import allure
+from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
 import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding
@@ -44,8 +45,9 @@ from kpex.rcx25.extraction_result import FEMTOFARADS_PER_FARAD, node_name_of, no
     rcx25_result_summary
 from kpex.rcx25.extraction_results import NetCoupleKey
 from kpex.rcx25.pex_mode import PEXMode
-from kpex_protobuf.kpex.r.r_network_pb2 import RNodeRef
-from kpex_protobuf.kpex.result.pex_result_pb2 import NodeReference, PEXResult, RCX25ExtractionSettings as Settings
+from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNodeRef
+from kpex_protobuf.kpex.result.pex_result_pb2 import NodeCapacitance, NodeReference, PEXResult, \
+    RCX25ExtractionSettings as Settings
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.saved_pex_result import rewrite_result
@@ -62,11 +64,11 @@ def saved(tmp_path: Path) -> SavedRCX25Result:
     return save_rcx25_result(tmp_path / 'run')
 
 
-def network(result: PEXResult, net_name: str):
+def network(result: PEXResult, net_name: str) -> RNetwork:
     return next(n for n in result.top_cell_extraction_result.r_result.networks if n.net_name == net_name)
 
 
-def capacitances(result: PEXResult):
+def capacitances(result: PEXResult) -> RepeatedCompositeFieldContainer[NodeCapacitance]:
     return result.top_cell_extraction_result.c_result.analytical_result.capacitances
 
 
@@ -81,15 +83,15 @@ def test_saved_result_reads_back_unchanged(tmp_path: Path, mode: Settings.Mode, 
     assert read_pex_result(saved.path) == rcx25_result(saved.path.parent, saved.lvs_database, mode)
 
 
-def _set(field: str, value) -> Callable[[PEXResult], None]:
+def _set(field: str, value: Union[int, float]) -> Callable[[PEXResult], None]:
     def change(result: PEXResult):
         setattr(settings(result), field, value)
     return change
 
 
-def _location_unit(value: float) -> Callable[[PEXResult], None]:
+def _database_unit(value: float) -> Callable[[PEXResult], None]:
     def change(result: PEXResult):
-        result.top_cell_extraction_result.rcx25_extraction.location_unit_um = value
+        result.top_cell_extraction_result.rcx25_extraction.database_unit_um = value
     return change
 
 
@@ -134,8 +136,8 @@ def _changed_mode(mode: Settings.Mode) -> Callable[[PEXResult], None]:
     (_set('side_halo_um', -8.0), 'side halo must be finite and > 0'),
     (_set('side_halo_um', math.inf), 'side halo must be finite and > 0'),
     (_set('side_halo_um', math.nan), 'side halo must be finite and > 0'),
-    (_location_unit(0.0), 'unit of the locations must be finite and > 0'),
-    (_location_unit(math.inf), 'unit of the locations must be finite and > 0'),
+    (_database_unit(0.0), 'the database unit must be finite and > 0'),
+    (_database_unit(math.inf), 'the database unit must be finite and > 0'),
     # Content of another mode: a netlist from it would silently lack R or C
     (_changed_mode(Settings.MODE_CC), 'a result of mode MODE_CC has no resistor networks'),
     (_changed_mode(Settings.MODE_R), 'a result of mode MODE_R has no capacitances'),
@@ -193,7 +195,7 @@ def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[P
 @pytest.mark.parametrize('change', [
     # Just inside the bounds that the rejections above are just outside of
     _set('side_halo_um', 5e-324),
-    _location_unit(5e-324),
+    _database_unit(5e-324),
     _resistance(0.0),
     _resistance(-0.0),
     _resistance(1.7976931348623157e308),
@@ -204,6 +206,42 @@ def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[P
 def test_values_at_their_bounds_are_accepted(saved: SavedRCX25Result, change: Callable[[PEXResult], None]):
     rewrite_result(saved.path, change)
     read_pex_result(saved.path)
+
+
+def test_summary_keeps_the_resistors_of_the_networks(saved: SavedRCX25Result):
+    # Each node of the networks is a netlist node of its own, the first of a network that of its net:
+    # none of their resistors is shorted
+    summary = rcx25_result_summary(read_pex_result(saved.path))
+    assert summary.resistances == {NetCoupleKey('A', 'A.n2').normed(): 1.5, NetCoupleKey('B', 'B.n6').normed(): 1.5}
+
+
+def _joined_nodes_of_a(result: PEXResult):
+    # An element without resistance makes the two nodes of A one netlist node, of the lowest node ID 1
+    network(result, 'A').elements[0].resistance = 0.0
+
+
+@pytest.mark.parametrize('change,message', [
+    # A capacitance on node 2 would be summed with those of node 1, or dropped as on a single node
+    (_joined_nodes_of_a, 'on the netlist node A as A, node 2, not as A, node 1'),
+    # The net alone is the node of the network that carries the name of the net, if any
+    (lambda result: capacitances(result)[0].node_a.ClearField('node_id'),
+     'on the netlist node A as A alone, not as A, node 1'),
+    # The next value after the largest that is finite in fF
+    (_capacitance(1.797693134862316e+293), 'is not finite in fF'),
+])
+def test_capacitance_the_netlist_cannot_have_is_rejected(saved: SavedRCX25Result,
+                                                         change: Callable[[PEXResult], None], message: str):
+    # The reader can't name the netlist nodes: each reference of a capacitance must be that of its netlist node
+    rewrite_result(saved.path, change)
+    result = read_pex_result(saved.path)
+    with pytest.raises(ArtifactError, match=message):
+        rcx25_result_summary(result)
+
+
+def test_largest_capacitance_finite_in_ff_is_accepted(saved: SavedRCX25Result):
+    rewrite_result(saved.path, _capacitance(1.7976931348623157e+293))
+    summary = rcx25_result_summary(read_pex_result(saved.path))
+    assert math.isfinite(max(summary.capacitances.values()))
 
 
 def test_result_of_the_2_5d_engine_has_no_solver_conductors(saved: SavedRCX25Result):

@@ -35,7 +35,7 @@ import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
-from typing import Iterable, List, TypeVar, TYPE_CHECKING
+from typing import Iterable, List, Optional, TypeVar, TYPE_CHECKING
 from uuid import uuid4
 
 from google.protobuf.json_format import MessageToJson, ParseError
@@ -145,8 +145,15 @@ def serialize_message(message: Message, encoding: ProtobufEncoding = ProtobufEnc
 
 def write_message(path: Path, message: Message, *,
                   replace: bool = False,
-                  encoding: ProtobufEncoding = ProtobufEncoding.JSON) -> Path:
+                  encoding: ProtobufEncoding = ProtobufEncoding.JSON,
+                  max_bytes: Optional[int] = None) -> Path:
+    """
+    :param max_bytes: the largest file that its reader accepts, if limited (see read_message):
+                      a larger message is not written
+    """
     data = serialize_message(message, encoding)
+    if max_bytes is not None and len(data) > max_bytes:
+        raise ArtifactError(f"Artifact '{path}' would have {len(data)} bytes, its reader accepts {max_bytes}")
     temporary = path.with_name(path.name + '.' + uuid4().hex + '.tmp')
     try:
         _write_exclusive(temporary, data)

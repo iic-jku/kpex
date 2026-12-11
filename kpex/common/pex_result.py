@@ -33,7 +33,7 @@ import math
 from pathlib import Path
 from typing import Collection, Dict, Final, Iterable, List, Optional, Set, TYPE_CHECKING
 
-from .artifacts import ArtifactError, ProtobufEncoding, is_sha256_digest, read_message, verify_artifacts
+from .artifacts import ArtifactError, ProtobufEncoding, is_sha256_digest, read_message, verify_artifacts, write_message
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
@@ -58,6 +58,26 @@ def pex_result_max_bytes(encoding: ProtobufEncoding) -> int:
             return MAX_PEX_RESULT_BINARY_BYTES
         case _:
             raise NotImplementedError(f"Size limit of extraction results in protobuf encoding {encoding!r}")
+
+
+def remove_pex_result(stem: str):
+    """
+    Removes the result of an earlier run in either encoding, so that a failed rerun leaves none.
+    Like os.unlink, it never follows a symlink.
+
+    :param stem: the path of the result without the suffix of its encoding
+    """
+    for encoding in ProtobufEncoding:
+        Path(stem + encoding.suffix).unlink(missing_ok=True)
+
+
+def write_pex_result(path: Path, result: PEXResult) -> Path:
+    """
+    :param path: of the result, whose suffix names its encoding; an earlier result there is replaced
+    :raise ArtifactError: for a result larger than read_pex_result accepts in that encoding, which is not written
+    """
+    encoding = ProtobufEncoding.of_path(path)
+    return write_message(path, result, replace=True, encoding=encoding, max_bytes=pex_result_max_bytes(encoding))
 
 
 def read_pex_result(path: Path, *, conductor_ids: Optional[Collection[str]] = None) -> PEXResult:
@@ -170,8 +190,8 @@ def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
                              f'{", ".join(key for key, number in enum.items() if number != 0)}')
     if not (math.isfinite(settings.side_halo_um) and settings.side_halo_um > 0):
         raise ValueError(f'the side halo must be finite and > 0 µm, not {settings.side_halo_um}')
-    if not (math.isfinite(extraction.location_unit_um) and extraction.location_unit_um > 0):
-        raise ValueError(f'the unit of the locations must be finite and > 0 µm, not {extraction.location_unit_um}')
+    if not (math.isfinite(extraction.database_unit_um) and extraction.database_unit_um > 0):
+        raise ValueError(f'the database unit must be finite and > 0 µm, not {extraction.database_unit_um}')
 
     mode = Settings.Mode.Name(settings.mode)
     node_ids_by_net = _validated_networks(cell.r_result.networks)

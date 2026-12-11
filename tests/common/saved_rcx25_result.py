@@ -64,13 +64,14 @@ def rcx25_result(root: Path, lvs_database: Path, mode: Settings.Mode = Settings.
     extraction.settings.CopyFrom(Settings(mode=mode, blackbox_devices=True, side_halo_um=8.0,
                                           port_label_policy=Settings.PORT_LABEL_POLICY_AUTO,
                                           exclusion_marker_mode=Settings.EXCLUSION_MARKER_MODE_IGNORE))
-    extraction.location_unit_um = 0.001
+    extraction.database_unit_um = 0.001
     has_networks = mode in (Settings.MODE_R, Settings.MODE_RC)
     if has_networks:
         for net_name, first_node_id in (('A', 1), ('B', 5)):
             network = cell.r_result.networks.add(net_name=net_name)
             for node_id in (first_node_id, first_node_id + 1):
-                network.nodes.add(node_id=node_id, node_name=f'{net_name}.{node_id}', net_name=net_name,
+                # NOTE: as the R extractor names them, each a netlist node of its own
+                network.nodes.add(node_id=node_id, node_name=f'n{node_id}', net_name=f'{net_name}.n{node_id}',
                                   node_kind=RNode.KIND_WIRE_JUNCTION)
             network.elements.add(element_id=1, node_a=RNodeRef(node_id=first_node_id),
                                  node_b=RNodeRef(node_id=first_node_id + 1), resistance=1.5)
