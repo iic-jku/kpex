@@ -141,9 +141,9 @@ jobs:
               || echo "::warning::Could not clone kpex-plugin-$plugin"
             # Same source commits as the plugin tests in ci-cd.yml.
             case "$plugin" in
-              gmsh) ref=7c929f8ff9e7694c884664a345183f4371534670 ;;
-              palace) ref=af087f26c5bca1ff13dfc8189f94125f1cd46f5b ;;
-              kqcircuits) ref=506eb3dbb31e5baeaf2fe571d0e50b97425712fd ;;
+              gmsh) ref=67d7648e1ff40936d4fbe0cdbcba081187072b07 ;;
+              palace) ref=fdf7ec8c4c202c12425a68197be615ceefcf77f9 ;;
+              kqcircuits) ref=8f142c608d34cac817969356391c4713b9767226 ;;
               *) ref= ;;
             esac
             if [ -n "$ref" ]; then

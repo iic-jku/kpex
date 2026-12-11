@@ -225,8 +225,8 @@ jobs:
           # KQCircuits retains its separately reviewed pending backend revision.
           case "$plugin" in
             gmsh) ref=67d7648e1ff40936d4fbe0cdbcba081187072b07 ;;
-            palace) ref=9633f15275ee19ed522b178a85a3f2f45fa98832 ;;
-            kqcircuits) ref=506eb3dbb31e5baeaf2fe571d0e50b97425712fd ;;
+            palace) ref=fdf7ec8c4c202c12425a68197be615ceefcf77f9 ;;
+            kqcircuits) ref=8f142c608d34cac817969356391c4713b9767226 ;;
             *) ref= ;;
           esac
           if [ -n "$ref" ]; then
