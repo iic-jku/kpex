@@ -1,0 +1,33 @@
+SUBPROCESS __kpex__:kpex_cli.py:2199 main extract --pdk ihp-sg13g2 --mode CC --blackbox n --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/cap_rfcmim_w7u_l7u_over_m4_wire.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: /Users/runner/work/kpex/kpex/output_ihp-sg13g2/cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2384 Peak memory (resident set size) after preparing the LVSDB: 613.3 MiB
+INFO     __kpex__:kpex_cli.py:2388 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2388 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:2388 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:2388 (36, 0) -> (rfmim_top)
+INFO     __kpex__:kpex_cli.py:2388 (125, 10) -> (mim_via)
+INFO     __kpex__:kpex_cli.py:2388 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:2388 (67, 0) -> (metal5_rfcap_feed metal5_rfcap metal5_n_cap)
+INFO     __kpex__:kpex_cli.py:2388 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:2388 (50, 0) -> (metal4_n_mom)
+INFO     __kpex__:kpex_cli.py:2388 (126, 2) -> (topmetal1_pin_con)
+INFO     __kpex__:kpex_cli.py:2388 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:2388 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:2388 (50, 2) -> (metal4_pin_con)
+INFO     __kpex__:kpex_cli.py:1705 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 613.3 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1788 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1788 C1;D;MINUS;1.255;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C2;D;PLUS;0.078;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C3;D;sub!;1.715;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C4;MINUS;PLUS;75.266;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C5;MINUS;sub!;1.855;
+SUBPROCESS __kpex__:kpex_cli.py:1788 C6;PLUS;sub!;1.414;
+SUBPROCESS __kpex__:kpex_cli.py:1791 /Users/runner/work/kpex/kpex/output_ihp-sg13g2/cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire/cap_rfcmim_w7u_l7u_over_m4_wire_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:87 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:1819 Wrote expanded netlist to: /Users/runner/work/kpex/kpex/output_ihp-sg13g2/cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire/cap_rfcmim_w7u_l7u_over_m4_wire_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1853 Peak memory (resident set size) after the netlist: 613.3 MiB
+INFO     __kpex__:kpex_cli.py:2238 Peak memory (resident set size) after the run: 613.3 MiB
