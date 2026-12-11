@@ -23,6 +23,7 @@
 #
 from __future__ import annotations
 
+import math
 import os
 from typing import *
 import unittest
@@ -242,6 +243,20 @@ class RExtractorWellTest(unittest.TestCase):
             "  - PWell (LVS pwell)\n"
             "  - PWell (LVS pwell_sub)"
         ], [c.args[0] for c in warning_mock.call_args_list])
+
+
+@allure.parent_suite("Unit Tests")
+def test_open_resistor_keeps_its_nodes_in_separate_network_pieces():
+    network = klp.RNetwork()
+    pin = network.create_node(klp.RNodeType.VertexPort, 0)
+    junction = network.create_node(klp.RNodeType.Internal, 0)
+    floating = network.create_node(klp.RNodeType.Internal, 1)
+    network.create_element(0.0, pin, junction)
+    network.create_element(math.inf, junction, floating)
+
+    # The short still joins its endpoints, and the isolated node can carry capacitance.
+    pieces = {frozenset(n.object_id() for n in piece) for piece in RExtractor.network_pieces(network)}
+    assert pieces == {frozenset((pin.object_id(), junction.object_id())), frozenset((floating.object_id(),))}
 
 
 def network_of_metal_and_well(joined_by_via: bool, with_metal: bool = True) -> klp.RNetwork:
