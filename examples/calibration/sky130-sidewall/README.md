@@ -67,15 +67,14 @@ area varies over `16`, `8` and `4 µm²`, and the GMRES tolerance over `1e-4`,
 FasterCap refinement parameter `-m` stays fixed at `0.0001953125`. The seven
 named runs include a shared reference and require 112 solves across 16 geometries.
 
-These controls have no sidewall convergence or resource-use evidence yet. Inspect
-the coarse panel counts and numerical reports before attempting finer runs.
+The [coarse pilot report](pilot-report.md) records the first resource and
+reciprocity measurements for one geometry.
 The numerical allowance is the greater of `2 aF` and `2%` of the reference
 entry magnitude. The inherited `10 aF` fit budget limits the per-length
 training and holdout residuals and the distributed-coupling slope error multiplied
 by the longest sampled length at each gap. The same budget applies when
 refitting the coupling values at the recent shared refinement settings. Parameter
 sensitivity checks whether budget-sized changes leave both parameters resolved.
-No sidewall solve or fit has been evaluated against these limits.
 
 ## Pilot and full run
 
@@ -105,9 +104,18 @@ kpex calibrate solve --manifest met1-sidewall-pilot/manifest.json \
 ```
 
 The two pilot directories are separate from the generated workflow and its
-qualification inputs. Once the pilot supports proceeding, run
-`make -C met1-sidewall solve-mesh-coarse` to apply the coarse controls to all 16
-study geometries in serial, including a fresh solve of the pilot geometry.
+qualification inputs. Under the same resource guard, repeat the solve with
+`met1-sidewall-pilot/manifest.json`, changing only `--mesh-max-area-um2` to
+`8`, then `4`, with fresh output directories `met1-sidewall-pilot-mesh-8` and
+`met1-sidewall-pilot-mesh-4`. Keep the `16 µm` physical stack margin and the
+`1e-8` GMRES tolerance. Review the coupling changes and resource use before
+each next solve. After the mesh comparison, vary the physical stack margin and
+GMRES tolerance in separate comparisons on the same geometry, changing only one
+control per series and proceeding only within the guard limits.
+
+If these checks support proceeding, run `make -C met1-sidewall solve-mesh-coarse`
+to apply the coarse controls to all 16 study geometries in serial, including a
+fresh solve of the pilot geometry.
 `make -C met1-sidewall all` completes the study and reuses successful stamped
 stages. Qualification checks the collected native matrices before fitting.
 The workflow writes evidence and fit reports without editing technology data.
