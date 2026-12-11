@@ -338,6 +338,32 @@ as are instances whose terminals are on other nets than in the schematic.
 
 The devices keep the parameters of the schematic, without those of the layout (e.g. `AS`, `AD`, `PS`, `PD`).
 
+## Netlists of a saved extraction result
+
+Before it writes any netlist, the 2.5D engine saves its result into the run directory as
+`<cell>_k25d_pex_result.pb`, or with `--pex-result-format json` as protobuf JSON, `<cell>_k25d_pex_result.pb.json`.
+`--from-result` writes the netlists of such a result again, without extracting,
+e.g. in another format or after a fix of a netlist writer:
+
+```bash
+kpex extract --pdk sky130A --2.5D --mode RC --gds inv.gds --schematic inv.spice \
+    --from-result output/inv__inv/inv_k25d_pex_result.pb --netlist-format dspf
+```
+
+- Give the inputs, technology and extraction options of the extraction: `--gds`, `--lvsdb`, `--schematic`,
+  `--corner`, `--tech-catalog`, `--mode`, `--blackbox`, `--halo`, `--scale`, `--port-labels`, `--diel`
+  and the exclusion options. A difference is an error that lists each saved and given value,
+  before the layout or the LVS database is read
+- The netlist options may differ, e.g. `--netlist-format`, `--coupling`, `--reduce`, `--check`
+  and `--out-netlist`
+- Without `--lvsdb`, it reads the LVS database that the LVS of the extraction wrote next to the result,
+  instead of running LVS
+- The LVS netlist is prepared again. A result of nets or device terminals that it lacks, e.g. after
+  an update of kpex that names nets otherwise, is stale: extract again
+- The netlists are those of the extraction with the same options, byte for byte apart from the date
+- It writes neither the report nor the result, and takes neither `--magic`, `--fastercap`, `--fastcap`,
+  `--check-device-caps` nor `--report-caps`
+
 ## Acknowledgements
 
 This project is funded by the JKU/SAL [IWS Lab](https://research.jku.at/de/projects/jku-lit-sal-intelligent-wireless-systems-lab-iws-lab/), a collaboration of [Johannes Kepler University](https://jku.at) and [Silicon Austria Labs](https://silicon-austria-labs.com).

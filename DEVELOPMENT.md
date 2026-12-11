@@ -702,7 +702,8 @@ Keys (`format_version` 1, which goes up when a key is removed or changes its mea
   before runtime overrides such as `--halo`; the effective halo is recorded separately
 - `engines`: e.g. `["KPEX/2.5D"]`, as the netlists name them, `mode`: the `--mode` of the 2.5D engine
 - `inputs`: `gds`, `lvsdb` and `schematic`, each a path or `null`, and
-  `device_capacitance_references` when `--check-device-caps` is requested
+  `device_capacitance_references` when `--check-device-caps` is requested,
+  `pex_result` with `--from-result`
 - `stage`: the stage the run was in when it ended or was killed: `arguments`, `magic`, `lvs`,
   `fastercap`, `fastcap2`, `2.5d` or `pex25d`, and `done` after exit code 0
 - `exit_code`: `null` until the run ends, so also of a run that is killed or interrupted
@@ -755,6 +756,19 @@ A rerun removes the result of an earlier run in either encoding.
 
 The node IDs of the resistor networks are those of the extraction, which differ from run to run:
 two extractions of the same inputs give the same netlists, but not the same result bytes.
+
+`kpex extract --2.5D --from-result PATH` writes the netlists of a result again (see the README).
+Before it reads the layout or the LVS database, it compares the result with the run:
+- the SHA256 of the resolved technology
+- each extraction setting, by its option
+- the SHA256 of `--lvsdb`, `--gds` and `--schematic`, and that the run has the inputs the result has
+- the cell, once the inputs name it
+
+It reads the LVS database of `--lvsdb`, or else the result's artifact, and prepares the LVS netlist again.
+A result is stale if this LVS netlist lacks a net of its resistor networks or capacitances, a device or
+device terminal of its nodes, or a device that the exclusions removed, or has another substrate net.
+Then it writes no netlist. It skips the layer dumps, the exclusions, the extraction and the report,
+and keeps the result.
 
 `read_pex_result` rejects a result of the 2.5D engine:
 - with an unknown mode, port-label policy or exclusion marker mode
