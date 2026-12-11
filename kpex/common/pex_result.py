@@ -213,6 +213,12 @@ def _validated_networks(networks: Iterable[RNetwork]) -> Dict[str, Set[int]]:
     """
     :return: the node IDs of the resistor network of each net
     """
+    from kpex_protobuf.kpex.r.r_network_pb2 import RNode
+    parameter_by_kind = {
+        RNode.KIND_PIN: 'pin', RNode.KIND_DEVICE_TERMINAL: 'device_terminal',
+        RNode.KIND_WIRE_JUNCTION: 'wire_junction', RNode.KIND_VIA_JUNCTION: 'via',
+        RNode.KIND_EXCLUSION_PORT: None,
+    }
     node_ids_by_net: Dict[str, Set[int]] = {}
     for network in networks:
         net_name = network.net_name
@@ -224,6 +230,15 @@ def _validated_networks(networks: Iterable[RNetwork]) -> Dict[str, Set[int]]:
         for node in network.nodes:
             if node.node_id in node_ids:
                 raise ValueError(f"the resistor network of '{net_name}' has the node ID {node.node_id} twice")
+            kind = node.node_kind
+            if kind not in parameter_by_kind:
+                raise ValueError(f"node {node.node_id} of '{net_name}' has unsupported node kind {kind}")
+            if kind == RNode.KIND_DEVICE_TERMINAL and not node.HasField('device_terminal'):
+                raise ValueError(f"node {node.node_id} of '{net_name}' has a missing device terminal")
+            parameter = parameter_by_kind[kind]
+            if node.HasField('parameters') and (parameter is None or not node.HasField(parameter)):
+                raise ValueError(f"node {node.node_id} of '{net_name}' has inconsistent node parameters "
+                                 f"for {RNode.Kind.Name(kind)}")
             node_ids.add(node.node_id)
         for element in network.elements:
             for reference in (element.node_a, element.node_b):

@@ -452,6 +452,19 @@ def _terminal_node(result: PEXResult) -> RNode:
 
 
 @pytest.mark.parametrize('change,message', [
+    (lambda node: node.ClearField('device_terminal'), 'missing device terminal'),
+    (lambda node: setattr(node, 'node_kind', RNode.KIND_UNSPECIFIED), 'unsupported node kind'),
+    (lambda node: setattr(node, 'node_kind', 999), 'unsupported node kind'),
+    (lambda node: setattr(node, 'node_kind', RNode.KIND_WIRE_JUNCTION), 'inconsistent node parameters'),
+])
+def test_invalid_terminal_cannot_bypass_extracted_resistance(tmp_path: Path, nfet_result: Path,
+                                                             change: Callable[[RNode], None], message: str):
+    # Losing a terminal silently reconnects the transistor to its external net instead of its RC node.
+    path = saved_copy(tmp_path, nfet_result, lambda result: change(_terminal_node(result)))
+    assert message in rejected(tmp_path, path, '--mode', 'RC')
+
+
+@pytest.mark.parametrize('change,message', [
     (lambda result: _renamed_net(result, 'D', 'GHOST'), 'the LVS netlist has no net GHOST of a resistor network'),
     (lambda result: _capacitance_on_net(result, 'GHOST'), 'the LVS netlist has no net GHOST of a capacitance'),
     (lambda result: setattr(_terminal_node(result).device_terminal, 'device_id', 99),
