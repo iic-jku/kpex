@@ -28,6 +28,7 @@ The kpex command line tool, run more than once in a process (e.g. by tests or by
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -43,17 +44,20 @@ import pytest
 import klayout.db as kdb
 import klayout.rdb as rdb
 
+from kpex.common.pex_result import read_pex_result
 from kpex.fastercap.fastercap_error import FasterCapError
 from kpex.kpex_cli import ArgumentValidationError, KpexCLI, halo_default_help, side_halo_by_pdk
 from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.pex25d.reader import read_pex25d_text
-from kpex.rcx25.extraction_results import ExtractionResults, ExtractionSummary
+from kpex.rcx25.extraction_result import rcx25_result_summary
+from kpex.rcx25.extraction_results import ExtractionSummary
 from kpex.rcx25.r.r_extractor import RExtractionTechError
 from kpex.run_result import RESULT_FILE_NAME
 from kpex.tech_info import TechDefError, TechInfo
 from kpex.version import __version__
+from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 from tests.common.cli_runner import run_cli
 from tests.common.device_model_mappings import NMOS, device_models
@@ -157,23 +161,24 @@ def test_written_netlist_csv_is_logged_as_written(tmp_path):
 @allure.tag("CLI", "PEX", "2.5D")
 @pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
 def test_extraction_summary_is_computed_once_for_all_netlist_outputs(mode: str, tmp_path: Path):
-    summarize = ExtractionResults.summarize
     summaries: List[ExtractionSummary] = []
 
-    def record_summary(results: ExtractionResults) -> ExtractionSummary:
-        summary = summarize(results)
+    def record_summary(result: PEXResult) -> ExtractionSummary:
+        summary = rcx25_result_summary(result)
         summaries.append(summary)
         return summary
 
     cli = KpexCLI()
-    with mock.patch.object(ExtractionResults, 'summarize', autospec=True, side_effect=record_summary) as summarize_mock:
+    with mock.patch('kpex.kpex_cli.rcx25_result_summary', side_effect=record_summary) as summarize_mock:
         code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
                                          '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
                                          '--out-dir', str(tmp_path)])
     assert code == 0, output
     assert summarize_mock.call_count == 1
-    # NOTE: CSV writing, expansion and checks leave the shared summary's values unchanged, bit for bit
-    assert summaries[0] == cli.rcx25_extraction_results.summarize()
+    # NOTE: CSV writing, expansion and checks leave the shared summary's values unchanged, bit for bit,
+    #       which is that of the result as saved
+    saved = read_pex_result(tmp_path / 'nfet_li1__nfet_li1' / 'nfet_li1_k25d_pex_result.pb')
+    assert summaries[0] == rcx25_result_summary(saved)
 
 
 @allure.parent_suite("Unit Tests")
@@ -802,12 +807,39 @@ def test_result_file_names_the_outputs_and_ports_of_the_run(mode: str, tmp_path)
             for written in result['files']] == [
         ('log', None, 'kpex_plain.log'), ('log', None, 'kpex.log'),
         ('report', 'KPEX/2.5D', 'nfet_li1_k25d_pex_report.rdb.gz'),
+        ('pex_result', 'KPEX/2.5D', 'nfet_li1_k25d_pex_result.pb'),
         ('netlist_csv', 'KPEX/2.5D', 'nfet_li1_k25d_pex_netlist.csv'),
         ('netlist', 'KPEX/2.5D', 'nfet_li1_k25d_pex_netlist.spice')]
     assert all(os.path.isfile(written['path']) for written in result['files'])
     netlist = result['files'][-1]
     assert (netlist['format'], netlist['reduced']) == ('spice', False)
     assert netlist['ports'] == spice_netlist_ports(netlist['path']) == ['D', 'G', 'S', 'sky130_gnd']
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "PEX", "2.5D")
+@pytest.mark.parametrize('earlier,rerun', [('pb', 'json'), ('json', 'pb')])
+@pytest.mark.parametrize('fail', [False, True])
+def test_2_5d_rerun_leaves_no_result_of_the_earlier_run(tmp_path: Path, earlier: str, rerun: str, fail: bool):
+    # A result that outlived a rerun would describe netlists that the rerun replaced,
+    # also if it was saved in the other encoding, and also if the rerun failed before saving its own
+    run_dir = tmp_path / 'nfet_li1__nfet_li1'
+
+    def extract(encoding: str) -> Tuple[int, str]:
+        return run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D',
+                                        '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
+                                        '--pex-result-format', encoding, '--out-dir', str(tmp_path)])
+
+    code, output = extract(earlier)
+    assert code == 0, output
+    assert [path.name for path in run_dir.glob('nfet_li1_k25d_pex_result.pb*')] == [
+        f'nfet_li1_k25d_pex_result.{"pb" if earlier == "pb" else "pb.json"}']
+    failure = RExtractionTechError("the tech info has no sheet resistance of li1")
+    with mock.patch('kpex.kpex_cli.RCX25Extractor.extract', side_effect=failure) if fail else contextlib.nullcontext():
+        code, output = extract(rerun)
+    assert code == (ExitCode.DIAGNOSTIC_ERRORS if fail else 0), output
+    expected = [] if fail else [f'nfet_li1_k25d_pex_result.{"pb" if rerun == "pb" else "pb.json"}']
+    assert [path.name for path in run_dir.glob('nfet_li1_k25d_pex_result.pb*')] == expected
 
 
 @allure.parent_suite("Unit Tests")

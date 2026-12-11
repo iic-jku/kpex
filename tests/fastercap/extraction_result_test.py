@@ -56,7 +56,7 @@ def test_writer_records_native_matrix_and_relative_provenance(tmp_path: Path):
     saved = save_fastercap_result(tmp_path / 'run', ROWS)
     result = read_message(saved.path, PEXResult(), encoding=saved.encoding)
     assert (result.schema_version, result.kpex_version) == (1, __version__)
-    assert result.top_cell_extraction_result.c_result.cell_name == CELL_NAME
+    assert result.top_cell_extraction_result.cell_name == CELL_NAME
     capacitance = result.top_cell_extraction_result.c_result.field_solver_result
     root = saved.path.parent
     assert capacitance.scene.path == 'FasterCap_Input_Files/FasterCap_Input.pex25d.scene.pb'

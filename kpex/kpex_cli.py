@@ -47,6 +47,7 @@ from typing import *
 if TYPE_CHECKING:
     from packaging.version import Version
     from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix
+    from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputs, PEXResult, RCX25ExtractionSettings
     from .fastercap.fastercap_runner import FasterCapRunResult
     from .fastercap.pex25d_exporter import FasterCapDeck
     from .pex25d.accounting import SceneCapacitanceMap
@@ -55,7 +56,7 @@ import klayout.db as kdb
 import klayout.rdb as rdb
 
 from .klayout import capacitance_matrix_interpreter
-from .common.artifacts import ArtifactError, ProtobufEncoding
+from .common.artifacts import ArtifactError, ProtobufEncoding, artifact_reference, write_message
 from .common.path_validation import validate_files, FileValidationResult
 from .env import EnvVar, Env
 from .extraction_engine import ExtractionEngine
@@ -149,6 +150,9 @@ from .rcx25.netlist_checks import (
     RCNetlistCheckError,
     undriven_nets,
     undriven_nets_warning,
+)
+from .rcx25.extraction_result import (
+    extraction_inputs, network_net_names, rcx25_extraction_settings, rcx25_pex_result, rcx25_result_summary,
 )
 from .rcx25.netlist_expander import RCX25NetlistExpander
 from .rcx25.pex_mode import PEXMode
@@ -1418,7 +1422,6 @@ class KpexCLI:
         Called before symmetrization: the transient memory of serializing a large matrix is
         released before the netlist is built.
         """
-        from .common.artifacts import write_message
         from .fastercap.extraction_result import fastercap_extraction_result, fastercap_solver_identity
 
         def absolute(path: str) -> Path:
@@ -1689,21 +1692,14 @@ class KpexCLI:
                              netlist_csv_path: Optional[str],
                              expanded_netlist_path: Optional[str],
                              exclusions: Optional[Exclusions],
-                             schematic: Optional[SpiceNetlist] = None):
+                             schematic: Optional[SpiceNetlist] = None) -> ExtractionResults:
         """
+        Extracts, saves the result before any netlist, and writes the netlists from the saved result
+
         :param schematic: of --schematic, read (see read_schematic), for the port order and the device names
         """
-        # White-boxing removes intentional capacitor models. Their extracted plate
-        # coupling cannot be separated from the remaining parasitics afterward.
-        if args.coupling_policy != CouplingPolicy.COUPLED and not args.blackbox_devices:
-            removed = set(exclusions.removed_device_blocks) if exclusions is not None else set()
-            whiteboxed = [d.name or d.expanded_name() for d in pex_context.top_circuit.each_device()
-                           if d.id() not in removed and
-                           RCX25NetlistExpander.is_whiteboxed(d.device_class(), tech_info.device_models)]
-            if whiteboxed:
-                raise CouplingPolicyError(
-                    f'--coupling {args.coupling_policy} cannot approximate white-boxed capacitor devices '
-                    f'({", ".join(whiteboxed)}); use --blackbox y to keep their models and terminal coupling')
+        removed_device_ids = set(exclusions.removed_device_blocks) if exclusions is not None else set()
+        self.check_coupling_policy(args, pex_context, tech_info, removed_device_ids)
 
         # TODO: make this separatly configurable
         #       for now we use 0
@@ -1752,21 +1748,154 @@ class KpexCLI:
                     info(message)
             self.run_result.check_problems = device_capacitance_problems
         self.run_result.add_file(FileKind.REPORT, report_path, engine=ExtractionEngine.K25D)
-        removed_device_ids = set(exclusions.removed_device_blocks) if exclusions is not None else set()
-        summary = extraction_results.summarize() \
-            if netlist_csv_path is not None or expanded_netlist_path is not None else None
+        # NOTE: there was a KLayout bug that some of the categories were lost,
+        #       so that the marker browser could not load the report file
+        try:
+            report = rdb.ReportDatabase('')
+            report.load(report_path)  # try loading rdb
+        except Exception as e:
+            rule("Repair broken marker DB")
+            warning(f"Detected KLayout bug: RDB can't be loaded due to exception {e}")
+            repair_rdb(report_path)
+
+        result = self.save_kpex_2_5d_result(args, pex_context, tech_info, extraction_results, exclusions)
+        self.write_kpex_2_5d_netlists(args=args,
+                                      pex_context=pex_context,
+                                      tech_info=tech_info,
+                                      result=result,
+                                      netlist_csv_path=netlist_csv_path,
+                                      expanded_netlist_path=expanded_netlist_path,
+                                      schematic=schematic,
+                                      device_capacitance_problems=device_capacitance_problems)
+        return extraction_results
+
+    @staticmethod
+    def check_coupling_policy(args: argparse.Namespace,
+                              pex_context: KLayoutExtractionContext,
+                              tech_info: TechInfo,
+                              removed_device_ids: Collection[int]):
+        """
+        :param removed_device_ids: of the devices that the netlist leaves out (of cut cells)
+        """
+        # White-boxing removes intentional capacitor models. Their extracted plate
+        # coupling cannot be separated from the remaining parasitics afterward.
+        if args.coupling_policy != CouplingPolicy.COUPLED and not args.blackbox_devices:
+            whiteboxed = [d.name or d.expanded_name() for d in pex_context.top_circuit.each_device()
+                           if d.id() not in removed_device_ids and
+                           RCX25NetlistExpander.is_whiteboxed(d.device_class(), tech_info.device_models)]
+            if whiteboxed:
+                raise CouplingPolicyError(
+                    f'--coupling {args.coupling_policy} cannot approximate white-boxed capacitor devices '
+                    f'({", ".join(whiteboxed)}); use --blackbox y to keep their models and terminal coupling')
+
+    @staticmethod
+    def kpex_2_5d_result_stem(args: argparse.Namespace) -> str:
+        """
+        :return: the path of the saved result of the 2.5D engine, without the suffix of its encoding
+        """
+        return os.path.join(args.output_dir_path, f"{args.effective_cell_name}_k25d_pex_result")
+
+    @staticmethod
+    def rcx25_extraction_settings_of(args: argparse.Namespace) -> RCX25ExtractionSettings:
+        """
+        :return: the settings of the 2.5D engine that its result depends on, from the arguments
+                 (also before run_extraction applies --halo to the tech info)
+        """
+        side_halo = args.halo if args.halo is not None else args.tech_info.tech.process_parasitics.side_halo
+        return rcx25_extraction_settings(pex_mode=args.pex_mode,
+                                         blackbox_devices=args.blackbox_devices,
+                                         side_halo_um=side_halo,
+                                         scale_ratio_to_fit_halo=args.scale_ratio_to_fit_halo,
+                                         port_labels=args.port_labels,
+                                         dielectric_filter=args.dielectric_filter.pattern,
+                                         exclusion_marker_mode=args.exclusion_marker_mode,
+                                         exclusion_marker_layers=args.exclusion_marker_layers or [],
+                                         cuts=args.cut_specifications or [],
+                                         cut_kept_net_patterns=args.cut_kept_net_patterns or [],
+                                         excluded_net_patterns=args.excluded_net_patterns or [])
+
+    @staticmethod
+    def run_lvs_database_path(args: argparse.Namespace) -> str:
+        """
+        :return: of the LVS database that the LVS of the run writes (input mode GDS)
+        """
+        return os.path.join(args.output_dir_path, f"{args.effective_cell_name}.lvsdb.gz")
+
+    def kpex_2_5d_extraction_inputs(self, args: argparse.Namespace, tech_info: TechInfo) -> ExtractionInputs:
+        if tech_info.selection is None:
+            raise TechDefError("The saved result of the 2.5D engine records the technology selection, "
+                               "which this tech info has none of")
+        lvs_database = {}
+        match args.input_mode:
+            case InputMode.LVSDB:
+                lvs_database = {'lvs_database_path': args.lvsdb_path}
+            case InputMode.GDS:
+                lvs_database = {'lvs_database_artifact': artifact_reference(
+                    Path(os.path.abspath(self.run_lvs_database_path(args))),
+                    Path(os.path.abspath(args.output_dir_path)))}
+            case _:
+                raise NotImplementedError(f"Inputs of the saved result of input mode {args.input_mode!r}")
+        return extraction_inputs(technology=tech_info.selection.to_proto(),
+                                 layout_path=args.gds_path or None,
+                                 schematic_path=args.schematic_path or None,
+                                 **lvs_database)
+
+    def save_kpex_2_5d_result(self,
+                              args: argparse.Namespace,
+                              pex_context: KLayoutExtractionContext,
+                              tech_info: TechInfo,
+                              extraction_results: ExtractionResults,
+                              exclusions: Optional[Exclusions]) -> PEXResult:
+        """
+        Saves the result before any netlist derives from it (see write_kpex_2_5d_netlists)
+
+        :return: the result as saved
+        """
+        cell_results, = extraction_results.cell_extraction_results.values()
+        result = rcx25_pex_result(
+            cell_name=pex_context.annotated_top_cell.name,
+            r_result=cell_results.r_extraction_result,
+            capacitances=cell_results.distributed_capacitances() if args.pex_mode.need_capacitance() else None,
+            substrate_net_name=pex_context.substrate_net_name,
+            settings=self.rcx25_extraction_settings_of(args),
+            exclusions=exclusions,
+            location_unit_um=pex_context.dbu,
+            inputs=self.kpex_2_5d_extraction_inputs(args, tech_info))
+        result_path = self.kpex_2_5d_result_stem(args) + args.pex_result_format.suffix
+        write_message(Path(result_path), result, replace=True, encoding=args.pex_result_format)
+        info(f"Wrote 2.5D extraction result to: {result_path}")
+        self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.K25D)
+        self._rcx25_result_path = result_path
+        return result
+
+    def write_kpex_2_5d_netlists(self,
+                                 args: argparse.Namespace,
+                                 pex_context: KLayoutExtractionContext,
+                                 tech_info: TechInfo,
+                                 result: PEXResult,
+                                 netlist_csv_path: Optional[str],
+                                 expanded_netlist_path: Optional[str],
+                                 schematic: Optional[SpiceNetlist],
+                                 device_capacitance_problems: List[str]):
+        """
+        Writes the netlists of a result of the 2.5D engine, as saved
+
+        :param schematic: of --schematic, read (see read_schematic), for the port order and the device names
+        :param device_capacitance_problems: of the extraction, which fail the run with those of the netlists
+        """
+        outcome = result.top_cell_extraction_result.rcx25_extraction.exclusion_outcome
+        removed_device_ids = set(outcome.removed_device_ids)
+        summary = rcx25_result_summary(result)
         capacitance_by_undriven_net = undriven_nets(
             lvs_netlist=pex_context.lvsdb.netlist(),
             top_cell_name=pex_context.annotated_top_cell.name,
             summary=summary,
-            network_net_names={network.net_name
-                               for results in extraction_results.cell_extraction_results.values()
-                               for network in results.r_extraction_result.networks},
+            network_net_names=set(network_net_names(result)),
             substrate_net_name=pex_context.substrate_net_name,
             removed_device_ids=removed_device_ids,
-            floating_net_names=exclusions.floating_net_names if exclusions is not None else ()
-        ) if summary is not None else {}
-        if summary is not None and args.coupling_policy != CouplingPolicy.COUPLED:
+            floating_net_names=set(outcome.floating_net_names)
+        )
+        if args.coupling_policy != CouplingPolicy.COUPLED:
             summary = apply_coupling_policy(summary, args.coupling_policy,
                                             reference_net_name=pex_context.substrate_net_name,
                                             floating_net_names=capacitance_by_undriven_net)
@@ -1807,12 +1936,12 @@ class KpexCLI:
             expanded_netlist = netlist_expander.expand(
                 extracted_netlist=pex_context.lvsdb.netlist(),
                 top_cell_name=pex_context.annotated_top_cell.name,
-                extraction_results=extraction_results,
+                summary=summary,
                 blackbox_devices=args.blackbox_devices,
                 device_models=tech_info.device_models,
                 substrate_net_name=pex_context.substrate_net_name,
                 removed_device_ids=removed_device_ids,
-                summary=summary,
+                nets_only_named_by_cut_cells=outcome.nets_only_named_by_cut_cells,
                 schematic=schematic
             )
 
@@ -1931,7 +2060,9 @@ class KpexCLI:
                         rc_netlist=expanded_netlist,
                         top_cell_name=pex_context.annotated_top_cell.name,
                         summary=summary,
-                        node_locations=NodeLocations.from_extraction_results(extraction_results, pex_context.dbu),
+                        node_locations=NodeLocations.from_networks(
+                            result.top_cell_extraction_result.r_result.networks,
+                            result.top_cell_extraction_result.rcx25_extraction.location_unit_um),
                         device_models=tech_info.device_models,
                         ground_net_name=pex_context.substrate_net_name,
                         program='KPEX',
@@ -1954,16 +2085,6 @@ class KpexCLI:
                     raise NotImplementedError(f"2.5D netlist output: unsupported netlist format "
                                               f"{args.netlist_format!r}")
 
-        # NOTE: there was a KLayout bug that some of the categories were lost,
-        #       so that the marker browser could not load the report file
-        try:
-            report = rdb.ReportDatabase('')
-            report.load(report_path)  # try loading rdb
-        except Exception as e:
-            rule("Repair broken marker DB")
-            warning(f"Detected KLayout bug: RDB can't be loaded due to exception {e}")
-            repair_rdb(report_path)
-
         failed_checks: List[str] = []
         if expanded_netlist_path is not None and self._rcx25_netlist_problems and check_fails_run:
             failed_checks.append("The extracted netlist is inconsistent with the LVS netlist "
@@ -1977,8 +2098,6 @@ class KpexCLI:
                                  '\n'.join(f"  - {problem}" for problem in reduction_problems))
         if failed_checks:
             raise RCNetlistCheckError('\n'.join(failed_checks))
-
-        return extraction_results
 
     def setup_logging(self,
                       args: argparse.Namespace,
@@ -2054,7 +2173,7 @@ class KpexCLI:
                 lvsdb.read(args.lvsdb_path)
             case InputMode.GDS:
                 lvs_log_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_lvs.log")
-                lvsdb_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}.lvsdb.gz")
+                lvsdb_path = self.run_lvs_database_path(args)
                 lvs_netlist_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_extracted.cir")
                 lvs_cache_entry = LVSCacheEntry(
                     dir_path=os.path.join(args.cache_dir_path, args.pdk,
@@ -2476,6 +2595,12 @@ class KpexCLI:
                                                             f"{args.effective_cell_name}_k25d_pex_netlist.csv"))
             netlist_spice_path = os.path.abspath(os.path.join(args.output_dir_path,
                                                               f"{args.effective_cell_name}_k25d_pex_netlist.spice"))
+            # NOTE: like the FasterCap result, a rerun leaves no result of an earlier run, in either encoding
+            for encoding in ProtobufEncoding:
+                try:
+                    os.unlink(self.kpex_2_5d_result_stem(args) + encoding.suffix)
+                except FileNotFoundError:
+                    pass
 
             self._rcx25_extraction_results = self.run_kpex_2_5d_engine(  # NOTE: store for test case
                 args=args,
@@ -2518,6 +2643,15 @@ class KpexCLI:
         if not hasattr(self, '_rcx25_netlist_paths'):
             raise Exception('rcx25_netlist_paths is not initialized, was run_kpex_2_5d_engine called?')
         return self._rcx25_netlist_paths
+
+    @property
+    def rcx25_result_path(self) -> str:
+        """
+        The path of the result of the 2.5D engine, saved before any netlist
+        """
+        if not hasattr(self, '_rcx25_result_path'):
+            raise Exception('rcx25_result_path is not initialized, was run_kpex_2_5d_engine called?')
+        return self._rcx25_result_path
 
     @property
     def rcx25_netlist_problems(self) -> List[str]:

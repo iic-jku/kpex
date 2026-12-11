@@ -37,7 +37,7 @@ from typing import *
 import klayout.db as kdb
 
 from .capacitance_distributor import NodeSite
-from .extraction_results import DeviceTerminalKey, ExtractionResults, ExtractionSummary, NetworkNodeNames
+from .extraction_results import DeviceTerminalKey, ExtractionSummary, NetworkNodeNames, label_port_names
 from ..device_models import DeviceModels
 from ..klayout.netlist_printer import mapped_device_line
 from ..klayout import parasitic_device_classes
@@ -225,8 +225,10 @@ class NodeLocations:
     by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation]
 
     @classmethod
-    def from_extraction_results(cls, extraction_results: ExtractionResults, dbu: float) -> NodeLocations:
+    def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], location_unit_um: float) -> NodeLocations:
         """
+        :param location_unit_um: of the locations of the nodes (the DBU of the extraction)
+
         NOTE: a node of the netlist that is several nodes of the resistor network (e.g. the ports of a device terminal)
               is at its pin if it has one, otherwise at its first node by name
         """
@@ -234,25 +236,24 @@ class NodeLocations:
 
         def location(node: r_network_pb2.RNode) -> Optional[DSPFLocation]:
             site = NodeSite.from_node(node, node_name='')
-            return None if site is None else DSPFLocation(site.x * dbu, site.y * dbu)
+            return None if site is None else DSPFLocation(site.x * location_unit_um, site.y * location_unit_um)
 
         by_node_name: Dict[NetName, DSPFLocation] = {}
         by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation] = {}
-        for results in extraction_results.cell_extraction_results.values():
-            port_names_by_net = results.label_port_names()
-            for network in results.r_extraction_result.networks:
-                names = NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
-                nodes_by_id = {node.node_id: node for node in network.nodes}
-                for node in sorted(network.nodes,
-                                   key=lambda n: (n.node_kind not in (K.KIND_PIN, K.KIND_EXCLUSION_PORT),
-                                                  n.node_name)):
-                    node_location = location(node)
-                    if node_location is not None:
-                        by_node_name.setdefault(names.by_node_id[node.node_id], node_location)
-                for key, node_ids in names.terminal_node_ids.items():
-                    node_location = location(nodes_by_id[node_ids[0]])
-                    if node_location is not None:
-                        by_device_terminal[key] = node_location
+        port_names_by_net = label_port_names(networks)
+        for network in networks:
+            names = NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
+            nodes_by_id = {node.node_id: node for node in network.nodes}
+            for node in sorted(network.nodes,
+                               key=lambda n: (n.node_kind not in (K.KIND_PIN, K.KIND_EXCLUSION_PORT),
+                                              n.node_name)):
+                node_location = location(node)
+                if node_location is not None:
+                    by_node_name.setdefault(names.by_node_id[node.node_id], node_location)
+            for key, node_ids in names.terminal_node_ids.items():
+                node_location = location(nodes_by_id[node_ids[0]])
+                if node_location is not None:
+                    by_device_terminal[key] = node_location
         return cls(by_node_name=by_node_name, by_device_terminal=by_device_terminal)
 
 

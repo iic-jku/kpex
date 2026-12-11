@@ -31,11 +31,10 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import sys
-from typing import Callable, List, Optional, Sequence
+from typing import List, Optional, Sequence
 
-from kpex.common.artifacts import ProtobufEncoding, read_message, write_message
+from kpex.common.artifacts import ProtobufEncoding, write_message
 from kpex.fastercap.pex25d_exporter import FasterCapDeck
-from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 
 CELL_NAME = 'cell'
 FASTERCAP_VERSION = '6.3.0'  # as tests.common.fastercap_report.numerical_report names it
@@ -128,10 +127,3 @@ def save_fastercap_result(directory: Path, rows: Sequence[Sequence[float]], *,
     path = write_message(directory / f'{CELL_NAME}_FasterCap_Result{encoding.suffix}', result, encoding=encoding)
     return SavedFasterCapResult(path=path, encoding=encoding, conductor_ids=list(conductor_ids), scene=scene,
                                 inputs=[list_file, geometry], log=log, report=report)
-
-
-def rewrite_result(saved: SavedFasterCapResult, change: Callable[[PEXResult], None]):
-    """Changes the saved result itself, not the artifacts it references"""
-    result = read_message(saved.path, PEXResult(), max_bytes=1 << 30, encoding=saved.encoding)
-    change(result)
-    write_message(saved.path, result, replace=True, encoding=saved.encoding)

@@ -724,6 +724,50 @@ Keys (`format_version` 1, which goes up when a key is removed or changes its mea
 - `warnings`, `errors`: as logged (`--log-level error` leaves out the warnings)
 - the keys of what a run didn't get to, e.g. `devices` before LVS, or `halo_um` of MAGIC, are `null`
 
+### Saved result of the `KPEX/2.5D` engine
+
+Before any netlist, the 2.5D engine saves its result as `<cell>_k25d_pex_result.pb`, or with
+`--pex-result-format json` as `<cell>_k25d_pex_result.pb.json`. It is a `kpex.result.PEXResult`
+with `schema_version` 1, listed as `pex_result`. The netlists of the run are written from the result
+as saved. It has:
+- the resistor networks of the nets, with their nodes, node locations, device terminals and resistances
+  (modes `R` and `RC`)
+- the capacitances distributed onto the nodes, in farads, before small capacitances are merged
+  (modes `C`, `CC` and `RC`)
+- the extraction settings: mode, black-boxing, side halo, scaling to fit the halo, port-label policy,
+  dielectric filter and the exclusion options
+- what the exclusions removed: the IDs of the devices, the floating nets, the nets only cut cells name
+- the inputs: the technology selection with its `resolved_technology_sha256`, and the SHA256 of the
+  `--gds` and `--schematic` files
+- the LVS database: the one the run's LVS wrote, as an artifact of the result's directory, or the
+  `--lvsdb` file, by its SHA256
+
+A capacitance is between two node references: a net with the ID of a node of its resistor network,
+or a net alone where it has no network, e.g. in modes `C` and `CC` and for the substrate.
+Of a netlist node that several network nodes form, e.g. the ports of a device terminal,
+it names the lowest node ID.
+
+The netlist node names, label ties, ports, the merge of small capacitances, `--coupling`, `--reduce`
+and the netlist formats derive from the result when the netlist is written. A fix of a netlist writer
+thus applies to saved results too. The extraction computes capacitances in femtofarads: read back,
+a saved capacitance differs from them by at most one unit in the last place.
+A rerun removes the result of an earlier run in either encoding.
+
+The node IDs of the resistor networks are those of the extraction, which differ from run to run:
+two extractions of the same inputs give the same netlists, but not the same result bytes.
+
+`read_pex_result` rejects a result of the 2.5D engine:
+- with an unknown mode, port-label policy or exclusion marker mode
+- with a side halo or location unit that is not finite and > 0
+- whose content does not match its mode: networks in mode `C` or `CC`, capacitances in mode `R`,
+  or none in the other modes
+- with two networks of a net, a node ID twice in a network, a resistor or join on a node its network
+  lacks, or a resistance that is not finite and ≥ 0
+- with a capacitance on a node that the network of its net lacks, between a node and itself,
+  twice between the same nodes, or not finite and ≥ 0
+- without its inputs, or a SHA256 of the technology, LVS database, layout or schematic
+- whose LVS database artifact is missing, a symlink, outside the result's directory or changed
+
 ### Top-level port order
 
 The `KPEX/2.5D` interface follows a defined order:

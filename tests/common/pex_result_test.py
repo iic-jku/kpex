@@ -43,7 +43,8 @@ from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
 from tests.common.protobuf_binary import unknown_varint_field
-from tests.common.saved_fastercap_result import SavedFasterCapResult, rewrite_result, save_fastercap_result
+from tests.common.saved_fastercap_result import SavedFasterCapResult, save_fastercap_result
+from tests.common.saved_pex_result import rewrite_result
 
 pytestmark = allure.parent_suite('Unit Tests')
 
@@ -175,9 +176,9 @@ def _failed(result: PEXResult):
 
 
 @pytest.mark.parametrize('change,message', [
-    (lambda result: setattr(result.top_cell_extraction_result.c_result, 'cell_name', ''), 'cell name is empty'),
+    (lambda result: setattr(result.top_cell_extraction_result, 'cell_name', ''), 'cell name is empty'),
     (lambda result: result.top_cell_extraction_result.c_result.ClearField('field_solver_result'),
-     'no field-solver capacitance result'),
+     'neither a field-solver capacitance result nor a 2.5D extraction'),
     (lambda result: setattr(capacitance(result).solver, 'name', ''), 'solver has no name'),
     (_failed, 'did not succeed'),
     (lambda result: capacitance(result).execution.ClearField('return_code'), 'did not succeed'),

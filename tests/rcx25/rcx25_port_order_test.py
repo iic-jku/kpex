@@ -39,7 +39,7 @@ from kpex.netlist.netlist_reduction import reduce_spice_netlist
 from kpex.netlist.rc_reduction import ReductionOptions
 from kpex.netlist.spice_netlist import SpiceNetlist
 from kpex.netlist.spice_reader import SpiceReader
-from kpex.rcx25.extraction_results import ExtractionResults, ExtractionSummary, NetCoupleKey
+from kpex.rcx25.extraction_results import ExtractionSummary, NetCoupleKey, summarize_networks
 from kpex.rcx25.netlist_checks import check_schematic_pins
 from kpex.rcx25.netlist_expander import RCX25NetlistExpander
 from tests.common.ngspice import ngspice_operating_point, requires_ngspice
@@ -64,8 +64,9 @@ def expand_ports(order: Sequence[str], schematic: Optional[SpiceNetlist] = None,
         if connections[name] is not None:
             circuit.connect_pin(pin, nets[connections[name]])
     expanded = RCX25NetlistExpander.expand(
-        source, 'chip', ExtractionResults({}), blackbox_devices=True, device_models=MODELS,
-        substrate_net_name='bulk', summary=summary, schematic=schematic)
+        source, 'chip', summary if summary is not None else summarize_networks([], {}),
+        blackbox_devices=True, device_models=MODELS,
+        substrate_net_name='bulk', schematic=schematic)
     return source, expanded
 
 

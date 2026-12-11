@@ -183,6 +183,13 @@ def sha256_file(path: Path) -> str:
         raise ArtifactError(f"Cannot hash artifact '{path}': {exc}") from exc
 
 
+def is_sha256_digest(text: str) -> bool:
+    """
+    :return: whether the text is a SHA256 digest in lowercase hex, as sha256_file gives it
+    """
+    return re.fullmatch(r'[0-9a-f]{64}', text) is not None
+
+
 def artifact_reference(path: Path, root: Path) -> ArtifactReference:
     """
     :param path: of a file below root
@@ -218,7 +225,7 @@ def verify_artifacts(directory: Path, records: Iterable[Message]) -> List[Path]:
         if record.path.casefold() in seen:
             raise ArtifactError(f"Artifact path '{record.path}' repeats ignoring case")
         seen.add(record.path.casefold())
-        if re.fullmatch(r'[0-9a-f]{64}', record.sha256) is None:
+        if not is_sha256_digest(record.sha256):
             raise ArtifactError(f"Artifact '{record.path}' needs a lowercase SHA256 digest")
         if sha256_file(path) != record.sha256:
             raise ArtifactError(f"Artifact '{record.path}' has changed (SHA256 mismatch)")

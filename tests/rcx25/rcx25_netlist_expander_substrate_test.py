@@ -33,17 +33,6 @@ from kpex.rcx25.netlist_expander import RCX25NetlistExpander
 import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
 
 
-class Results:
-    """
-    Extraction results of a given summary
-    """
-    def __init__(self, summary: ExtractionSummary):
-        self.summary = summary
-
-    def summarize(self) -> ExtractionSummary:
-        return self.summary
-
-
 def netlist() -> kdb.Netlist:
     """
     The nets D and B, with a pin each
@@ -73,7 +62,7 @@ def expand(lvs_netlist: kdb.Netlist, substrate_net_name: str,
         summary = ExtractionSummary(capacitances={NetCoupleKey('D', substrate_net_name): 1.0,
                                                   NetCoupleKey('B', substrate_net_name): 2.0},
                                     resistances={})
-    return RCX25NetlistExpander.expand(lvs_netlist, 'chip', Results(summary), blackbox_devices=True,
+    return RCX25NetlistExpander.expand(lvs_netlist, 'chip', summary, blackbox_devices=True,
                                        device_models=DeviceModels(device_models_pb2.DeviceModelsInfo()),
                                        substrate_net_name=substrate_net_name)
 
