@@ -25,6 +25,7 @@
 """Reproducible substrate study with algebraically independent fit terms and serial solves."""
 
 from pathlib import Path
+import re
 
 import numpy as np
 import pytest
@@ -35,6 +36,7 @@ from kpex_protobuf.kpex.calibration.coefficients_pb2 import SubstrateTarget
 from kpex_protobuf.kpex.calibration.patterns_pb2 import TRAINING, VALIDATION
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementAxis as Axis
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowFit, CalibrationWorkflowSpecification
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import ElectrostaticBoundaryConditions as Boundary
 from tests.common.numeric_assertions import approx
 
 ROOT = Path(__file__).resolve().parents[2] / 'examples/calibration/sky130-substrate'
@@ -80,6 +82,21 @@ def test_substrate_workflow_selects_explicit_pair_and_independent_rectangle_term
     assert all(r.options.jobs == r.options.threads_per_job == 1 for r in specification.runs)
     assert all(r.options.solver_timeout_seconds == 900 for r in specification.runs)
     runs = {run.id: run for run in specification.runs}
+    # Check the formal workflow statements, excluding the archived results and
+    # the separate surface-placement probes from the count.
+    readme = ' '.join((ROOT / 'README.md').read_text(encoding='utf-8').replace('**', '').split())
+    solve_counts = re.findall(r'The formal workflow\b[^.]*?\b(\d+) (?:solves|solver invocations)\b', readme)
+    assert len(solve_counts) == 1, 'README must state the formal workflow solve count'
+    solve_count = len(specification.cases) * len(runs)
+    assert int(solve_counts[0]) == solve_count
+    boundaries = re.findall(r'The outer boundary (?:is|has) (grounded|zero normal flux)\.', readme)
+    assert len(boundaries) == 1, 'README must state the current outer boundary condition'
+    boundary_conditions = {'grounded': Boundary.GROUND, 'zero normal flux': Boundary.ZERO_NORMAL_FLUX}
+    expected_boundary = boundary_conditions[boundaries[0]]
+    for run in runs.values():
+        controls = controls_type()
+        assert run.options.solver_controls.Unpack(controls)
+        assert controls.outer_boundary == expected_boundary, run.id
     for refinement in specification.cases[0].refinements:
         margins = [runs[name].domain_margin_um for name in refinement.collection_ids]
         assert margins == (['8', '12', '16', '24'] if refinement.axis == Axis.DOMAIN_MARGIN
