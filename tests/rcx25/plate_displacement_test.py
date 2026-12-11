@@ -23,6 +23,7 @@
 #
 """Finite-plate capacitances and changes near coincident edges (issue #729)."""
 
+import math
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,10 +51,13 @@ ALIGNED_3X9 = (ROOT / 'examples/calibration/sky130-overlap/evidence/palace-eight
 EDGE_MOTION = {'aligned': (0, 0), 'extended': (0, 1), 'retracted': (0, -1), 'translated': (1, 1)}
 PAIRS = (('A', 'B'), ('A', 'subs'), ('B', 'subs'))
 BUDGET_AF = 10.0  # Absolute model error budget used in the two finite-plate studies.
+NOMINAL_HALO_UM = 8.0
+# MAGIC defaultareacap (aF/µm²) and defaultperimeter (aF/µm) for the implicit substrate.
+MAGIC_SUBSTRATE = {'met1': (25.78, 40.57), 'met2': (17.50, 37.76)}
 
 
-def extract_plate_capacitances_ff(tech: TechInfo, width: int, shift: int, motion: str, report_path: Path, *,
-                                 scale_ratio_to_fit_halo: bool) -> Tuple[Dict[NetCoupleKey, float], str]:
+def extract_pairs_af(tech: TechInfo, width: int, shift: int, motion: str, report_path: Path, *,
+                     scale_ratio_to_fit_halo: bool) -> np.ndarray:
     """Extract two isolated nets at 1 nm DBU with the actual substrate and fringe halo."""
     layout = kdb.Layout()
     layout.dbu = 0.001
@@ -78,12 +82,8 @@ def extract_plate_capacitances_ff(tech: TechInfo, width: int, shift: int, motion
                                scale_ratio_to_fit_halo=scale_ratio_to_fit_halo,
                                delaunay_amax=0.0, delaunay_b=0.5, tech_info=tech,
                                report_path=str(report_path), report_caps=False)
-    return extractor.extract().summarize().capacitances, context.substrate_net_name
-
-
-def extract_pairs_af(tech: TechInfo, width: int, shift: int, motion: str, report_path: Path) -> np.ndarray:
-    measured_ff, substrate = extract_plate_capacitances_ff(tech, width, shift, motion, report_path,
-                                                          scale_ratio_to_fit_halo=True)
+    measured_ff = extractor.extract().summarize().capacitances
+    substrate = context.substrate_net_name
     keys = [NetCoupleKey(a, substrate if b == 'subs' else b).normed() for a, b in PAIRS]
     assert set(measured_ff) == set(keys)
     values = np.array([1000 * measured_ff[key] for key in keys])
@@ -133,12 +133,16 @@ def nominal_technology() -> TechInfo:
     return TechInfo.from_catalog(PDK.SKY130A.config.tech_catalog_path, None, scenario_id='nominal')
 
 
-@pytest.fixture(scope='module')
-def magic_plate_technology(nominal_technology: TechInfo) -> TechInfo:
+@pytest.fixture(scope='module', params=[NOMINAL_HALO_UM, 200_000.0], ids=['8um', '200000um'])
+def magic_plate_technology(request: pytest.FixtureRequest, nominal_technology: TechInfo) -> TechInfo:
     # Freeze the inputs to the MAGIC run independently of subsequent PDK calibration.
     tech = deepcopy(nominal_technology.tech)
-    tech.process_parasitics.side_halo = 8.0
+    tech.process_parasitics.side_halo = request.param
     caps = tech.process_parasitics.capacitance
+    substrate = {r.layer_name: r for r in caps.substrates}
+    for layer, (area, perimeter) in MAGIC_SUBSTRATE.items():
+        substrate[layer].area_capacitance = area
+        substrate[layer].perimeter_capacitance = perimeter
     overlap = {(r.top_layer_name, r.bottom_layer_name): r for r in caps.overlaps}
     fringe = {(r.in_layer_name, r.out_layer_name): r for r in caps.sideoverlaps}
     overlap['met2', 'met1'].capacitance = 147.570
@@ -147,35 +151,51 @@ def magic_plate_technology(nominal_technology: TechInfo) -> TechInfo:
     return TechInfo(tech, dielectric_filter=None)
 
 
-# Mutual capacitances in aF from MAGIC .ext records. Single-edge cases exercise
-# each directional coefficient separately. Mirroring catches a missing edge.
+def substrate_fringe_beyond_halo_af(layer: str, width_nm: int) -> float:
+    # All shielding ends within 540 nm. Beyond 8 µm the entire perimeter sees
+    # bare substrate. MAGIC retains this fraction of the perimeter capacitance.
+    area, perimeter = MAGIC_SUBSTRATE[layer]
+    fraction = 1 - (2 / math.pi) * math.atan(0.02 * area * NOMINAL_HALO_UM)
+    return 2 * (9 + width_nm / 1000) * perimeter * fraction
+
+
+# MAGIC .ext records in aF, in PAIRS order (cap A–B, node A, node B).
+# Single-edge cases exercise each directional coefficient and change B's
+# perimeter. Translation preserves both perimeters but changes B's shielding.
 @pytest.mark.parametrize('width,shift,motion,magic_af', [
-    (1000, 0, 'aligned', 1328.13),
-    (1000, 540, 'extended', 1601.61),
-    (1000, 540, 'retracted', 942.574),
-    (1000, 540, 'translated', 1216.06),
-    (1000, -540, 'translated', 1216.06),
-    (3000, 0, 'aligned', 3984.39),
-    (3000, 5, 'translated', 3986.59),
-    (3000, -5, 'translated', 3986.59),
-    (3000, 200, 'extended', 4128.72),
-    (3000, 200, 'retracted', 3893.78),
-    (3000, 200, 'translated', 4038.10),
-    (3000, -200, 'translated', 4038.10),
-    (6000, 0, 'aligned', 7968.78),
-    (6000, 540, 'extended', 8242.26),
-    (6000, 540, 'retracted', 7583.22),
-    (6000, 540, 'translated', 7856.71),
-    (6000, -540, 'translated', 7856.71),
+    (1000, 0, 'aligned', (1328.13, 1043.42, 755.2)),
+    (1000, 540, 'extended', (1601.61, 1043.42, 881.031)),
+    (1000, 540, 'retracted', (942.574, 1043.42, 674.007)),
+    (1000, 540, 'translated', (1216.06, 1043.42, 799.838)),
+    (1000, -540, 'translated', (1216.06, 1043.42, 799.838)),
+    (3000, 0, 'aligned', (3984.39, 1669.74, 906.24)),
+    (3000, 5, 'translated', (3986.59, 1669.74, 906.649)),
+    (3000, -5, 'translated', (3986.59, 1669.74, 906.649)),
+    (3000, 200, 'extended', (4128.72, 1669.74, 952.844)),
+    (3000, 200, 'retracted', (3893.78, 1669.74, 876.017)),
+    (3000, 200, 'translated', (4038.10, 1669.74, 922.621)),
+    (3000, -200, 'translated', (4038.10, 1669.74, 922.621)),
+    (6000, 0, 'aligned', (7968.78, 2609.22, 1132.8)),
+    (6000, 540, 'extended', (8242.26, 2609.22, 1258.63)),
+    (6000, 540, 'retracted', (7583.22, 2609.22, 1051.61)),
+    (6000, 540, 'translated', (7856.71, 2609.22, 1177.44)),
+    (6000, -540, 'translated', (7856.71, 2609.22, 1177.44)),
 ])
-def test_mutual_plate_capacitance_matches_magic(magic_plate_technology: TechInfo, tmp_path: Path,
-                                               width: int, shift: int, motion: str, magic_af: float):
-    measured_ff, _ = extract_plate_capacitances_ff(magic_plate_technology, width, shift, motion,
-                                                  tmp_path / 'plate.rdb', scale_ratio_to_fit_halo=False)
-    mutual_af = 1000 * measured_ff[NetCoupleKey('A', 'B').normed()]
-    # MAGIC uses 0.6366 for 2/pi (under 0.019 aF on the largest fringe term
-    # here) and prints six significant digits (up to 0.005 aF of rounding).
-    assert mutual_af == pytest.approx(magic_af, rel=0, abs=0.025)
+def test_plate_capacitance_matches_magic(magic_plate_technology: TechInfo, tmp_path: Path,
+                                         width: int, shift: int, motion: str, magic_af: Tuple[float, float, float]):
+    actual = extract_pairs_af(magic_plate_technology, width, shift, motion, tmp_path / 'plate.rdb',
+                              scale_ratio_to_fit_halo=False)
+    expected = np.array(magic_af)
+    if magic_plate_technology.tech.process_parasitics.side_halo == NOMINAL_HALO_UM:
+        left, right = EDGE_MOTION[motion]
+        expected[1] -= substrate_fringe_beyond_halo_af('met1', width)
+        expected[2] -= substrate_fringe_beyond_halo_af('met2', width + (right - left) * shift)
+
+    # MAGIC rounds by up to 0.005 aF and uses 0.6366 for 2/pi (under 0.019 aF
+    # for A–B, 0.002 aF for shielding). On a recessed edge, two extra DBU
+    # add <0.0172 aF at 8 µm (#739). At 200000 µm the tail is <0.011 aF.
+    for pair, measured, reference in zip(PAIRS, actual, expected):
+        assert measured == pytest.approx(reference, rel=0, abs=0.025), pair
 
 
 @pytest.fixture(scope='module', params=[(1000, 540), (3000, 200), (6000, 540)],
@@ -185,7 +205,8 @@ def plates(request: pytest.FixtureRequest, nominal_technology: TechInfo,
     width, shift = request.param
     directory = EVIDENCE / f'w{width}'
     reports = tmp_path_factory.mktemp(f'plates_{width}')
-    extracted = {motion: extract_pairs_af(nominal_technology, width, shift, motion, reports / f'{motion}.rdb')
+    extracted = {motion: extract_pairs_af(nominal_technology, width, shift, motion, reports / f'{motion}.rdb',
+                                          scale_ratio_to_fit_halo=True)
                  for motion in EDGE_MOTION}
     palace = {motion: palace_pairs_af(ALIGNED_3X9 if (width, motion) == (3000, 'aligned')
                                       else directory / f'{motion}.csv') for motion in EDGE_MOTION}
@@ -197,7 +218,7 @@ def plates(request: pytest.FixtureRequest, nominal_technology: TechInfo,
     offsets = (-shift, -50, -5, 5, 50) if width == 3000 else (-shift,)
     for offset in offsets:
         translations[offset] = extract_pairs_af(nominal_technology, width, offset, 'translated',
-                                                 reports / f'shift_{offset}.rdb')
+                                                 reports / f'shift_{offset}.rdb', scale_ratio_to_fit_halo=True)
     return PlateStudy(width, extracted, palace, cartesian, translations)
 
 

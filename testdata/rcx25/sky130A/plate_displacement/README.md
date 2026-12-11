@@ -22,16 +22,31 @@ Run the production comparisons with `poetry run pytest tests/rcx25/plate_displac
 
 ## `MAGIC` compatibility
 
-`test_mutual_plate_capacitance_matches_magic` compares the production extractor with the mutual capacitance in each `MAGIC` output record (`cap "A" "B"`, in aF). It runs with `--scale false` and an 8 µm halo. At 3 µm width, the 200 nm translation changes the `MAGIC` result from 3984.39 to 4038.10 aF. The 5 nm translations probe the first grid step on each side of alignment. Only the three interlayer coefficients were matched for this comparison.
+`test_plate_capacitance_matches_magic` compares all three couplings with `MAGIC` using `--scale false`. In these `.ext` files the fourth field of `cap "A" "B"` gives mutual capacitance. The fourth fields of `node "A"` and `node "B"` give the respective capacitances to the implicit substrate. All three are in aF.
 
-To reproduce the references, copy the `sky130A.tech` deck from `open_pdks` revision `792ef67037d74c8c51811eab3ce23cf793491296` and set the three nominal `ngspice()` rows as shown below.
+For the 3 × 9 µm plates, translating `met2` by 200 nm changes the `MAGIC` mutual capacitance from 3984.39 to 4038.10 aF. The `met1`–substrate capacitance stays at 1669.74 aF and the `met2`–substrate capacitance rises from 906.24 to 922.621 aF. The 5 nm translations probe the first grid step on each side of alignment.
+
+`MAGIC` starts with the full substrate perimeter capacitance and subtracts the shielded part. With `--scale false`, `KPEX/2.5D` integrates the visible fringe out to the halo. At 8 µm this leaves the raw substrate capacitances 7.1–11.8% lower for `met1` and 19.7–23.1% lower for `met2` across these geometries. [Perimeter contribution](https://github.com/RTimothyEdwards/magic/blob/6d316aa60e5aa61e6b2bfe884223d0a1c8dc8c6b/extract/ExtBasic.c#L5869-L5871) · [Shield subtraction](https://github.com/RTimothyEdwards/magic/blob/6d316aa60e5aa61e6b2bfe884223d0a1c8dc8c6b/extract/ExtCouple.c#L1888-L1908)
+
+The test uses the same 0.025 aF absolute tolerance for each pair at both halo distances.
+
+- At 8 µm it compares mutual capacitance directly. For each substrate reference it subtracts the unshielded fringe beyond the halo, $P c_p [1 - (2/\pi) \arctan(0.02\,c_a h)]$. Here $P$ is the actual plate perimeter in µm, $c_p$ and $c_a$ are its substrate coefficients in aF/µm and aF/µm², and $h$ is the halo in µm. All fringe shielding in these isolated layouts ends within 0.54 µm. Extension and retraction change the perimeter of `B`, while translation preserves it
+- At 200,000 µm it compares all three raw capacitances directly. Even the largest omitted substrate contribution is below 0.011 aF
+
+`MAGIC` rounds to six significant digits (up to 0.005 aF here) and uses 0.6366 for $2/\pi$ (under 0.019 aF on mutual capacitance and 0.002 aF on substrate shielding). At 8 µm the edge search can reach two extra 1 nm database units on a recessed edge, contributing less than 0.0172 aF to its substrate capacitance. The reference uses the requested 8 µm boundary. [Halo clipping issue #739](https://github.com/iic-jku/kpex/issues/739)
+
+To reproduce the references, copy the `sky130A.tech` deck from `open_pdks` revision `792ef67037d74c8c51811eab3ce23cf793491296`. Check the four substrate coefficients and set the three interlayer coefficients in the nominal `ngspice()` style to match the following rows.
 
 ```text
+defaultareacap     allm1 metal1 25.78
+defaultperimeter   allm1 metal1 40.57
+defaultareacap     allm2 metal2 17.50
+defaultperimeter   allm2 metal2 37.76
 defaultoverlap     allm2 metal2 allm1 metal1 147.570
 defaultsideoverlap allm2 metal2 allm1 metal1 57.285
 defaultsideoverlap allm1 metal1 allm2 metal2 47.240
 ```
 
-In an empty directory, run `magic -dnull -noconsole -rcfile /dev/null -T /path/to/sky130A.tech /path/to/magic_plates.tcl` and read the mutual records with `grep -H '^cap ' plate_*.ext`. The two reference versions, `MAGIC 8.3.486` and `8.3.712`, give the same printed mutual capacitances. The `8.3.712` defaults use `fringehalo` with `corners` disabled. [Reference layout script](magic_plates.tcl)
+In an empty directory, run `magic -dnull -noconsole -rcfile /dev/null -T /path/to/sky130A.tech /path/to/magic_plates.tcl` and read the records with `grep -HE '^(cap|node) ' plate_*.ext`. For the large halo, insert `extract halo 40000000i` after `extract no resistance` in a copy of the script and rerun in a fresh directory. One internal unit is 5 nm. Both `MAGIC 8.3.486` and `8.3.712` give identical printed capacitances for both halos across all 17 geometries. The `8.3.712` defaults use `fringehalo` with `corners` disabled. [Reference layout script](magic_plates.tcl)
 
 Run the standalone compatibility check with `poetry run pytest tests/rcx25/plate_displacement_test.py -k matches_magic`. It uses the recorded values and requires neither a `MAGIC` executable nor a field solver.
