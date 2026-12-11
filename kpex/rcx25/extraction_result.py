@@ -51,7 +51,6 @@ from kpex_protobuf.kpex.result.pex_result_pb2 import (
 )
 
 if TYPE_CHECKING:
-    from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
 # NOTE: the extraction has the capacitances in fF, the saved result in F, and the summary that the netlists
@@ -146,20 +145,15 @@ def exclusion_outcome(exclusions: Optional[Exclusions]) -> ExclusionOutcome:
 
 def extraction_inputs(*,
                       technology: TechnologySelectionRecord,
-                      lvs_database_artifact: Optional[ArtifactReference] = None,
                       lvs_database_path: Optional[str] = None,
                       layout_path: Optional[str] = None,
                       schematic_path: Optional[str] = None) -> ExtractionInputs:
     """
-    :param lvs_database_artifact: of the LVS database that the LVS of the run wrote
-    :param lvs_database_path: of the LVS database given to the run instead (--lvsdb)
+    Fingerprint the supplied inputs before they are read. When LVS runs, the caller adds
+    the generated database to these inputs after LVS finishes and before reading it.
     """
-    if (lvs_database_artifact is None) == (lvs_database_path is None):
-        raise ValueError("An extraction starts from one LVS database, written by its LVS or given to it")
     inputs = ExtractionInputs(technology=technology)
-    if lvs_database_artifact is not None:
-        inputs.lvs_database_artifact.CopyFrom(lvs_database_artifact)
-    else:
+    if lvs_database_path is not None:
         inputs.lvs_database_input.CopyFrom(file_fingerprint(lvs_database_path))
     if layout_path is not None:
         inputs.layout.CopyFrom(file_fingerprint(layout_path))

@@ -356,6 +356,9 @@ kpex extract --pdk sky130A --2.5D --mode RC --gds inv.gds --schematic inv.spice 
   before the layout or the LVS database is read
 - The netlist options may differ, e.g. `--netlist-format`, `--coupling`, `--reduce`, `--check`
   and `--out-netlist`
+- Choose output paths distinct from the saved result, including when using links to the same file.
+- KPEX fingerprints the layout, schematic and LVS database before reading them. It checks them again
+  before saving the extraction or writing replayed netlists, and reports an error if an input changed.
 - A result of an extraction without `--lvsdb` reads the LVS database that its LVS wrote next to it,
   instead of running LVS: keep it there
 - The LVS netlist is prepared again. A result of nets or device terminals that it lacks, e.g. after

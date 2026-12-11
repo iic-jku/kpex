@@ -56,7 +56,7 @@ import klayout.db as kdb
 import klayout.rdb as rdb
 
 from .klayout import capacitance_matrix_interpreter
-from .common.artifacts import ArtifactError, ProtobufEncoding, artifact_reference
+from .common.artifacts import ArtifactError, ProtobufEncoding, artifact_reference, sha256_file, verify_artifacts
 from .common.pex_result import read_pex_result, remove_pex_result, write_pex_result
 from .common.path_validation import FileValidationResult, same_file, validate_files
 from .env import EnvVar, Env
@@ -876,6 +876,7 @@ class KpexCLI:
     def validate_args(args: argparse.Namespace):
         found_errors = False
         args.saved_result = None
+        args.rcx25_inputs = None
 
         pdk_config: PDKConfig = args.pdk.config
         args.tech_pbjson_path = pdk_config.tech_pb_json_path
@@ -1065,6 +1066,16 @@ class KpexCLI:
                 warning("--schematic supplies matched names of nets without a label, and device names and port order "
                         "for 2.5D output. --check checks device classes, totals and top pins. "
                         "Use regular LVS for full verification")
+
+        if args.command == 'extract' and args.run_2_5D and args.saved_result is None and not found_errors:
+            try:
+                args.rcx25_inputs = extraction_inputs(technology=args.tech_info.selection.to_proto(),
+                                                      layout_path=args.gds_path or None,
+                                                      lvs_database_path=args.lvsdb_path or None,
+                                                      schematic_path=args.schematic_path or None)
+            except OSError as exc:
+                error(f"Cannot fingerprint extraction input: {exc}")
+                found_errors = True
 
         # input mode: LVS or existing LVSDB?
         if args.gds_path:
@@ -1806,7 +1817,7 @@ class KpexCLI:
             warning(f"Detected KLayout bug: RDB can't be loaded due to exception {e}")
             repair_rdb(report_path)
 
-        result = self.save_kpex_2_5d_result(args, pex_context, tech_info, extraction_results, exclusions)
+        result = self.save_kpex_2_5d_result(args, pex_context, extraction_results, exclusions)
         self.write_kpex_2_5d_netlists(args=args,
                                       pex_context=pex_context,
                                       tech_info=tech_info,
@@ -1992,29 +2003,19 @@ class KpexCLI:
         """
         return os.path.join(args.output_dir_path, f"{args.effective_cell_name}.lvsdb.gz")
 
-    def kpex_2_5d_extraction_inputs(self, args: argparse.Namespace, tech_info: TechInfo) -> ExtractionInputs:
-        if tech_info.selection is None:
-            raise TechDefError("The saved result of the 2.5D engine records the technology selection, "
-                               "which this tech info has none of")
-        lvs_database = {}
-        match args.input_mode:
-            case InputMode.LVSDB:
-                lvs_database = {'lvs_database_path': args.lvsdb_path}
-            case InputMode.GDS:
-                lvs_database = {'lvs_database_artifact': artifact_reference(
-                    Path(os.path.abspath(self.run_lvs_database_path(args))),
-                    Path(os.path.abspath(args.output_dir_path)))}
-            case _:
-                raise NotImplementedError(f"Inputs of the saved result of input mode {args.input_mode!r}")
-        return extraction_inputs(technology=tech_info.selection.to_proto(),
-                                 layout_path=args.gds_path or None,
-                                 schematic_path=args.schematic_path or None,
-                                 **lvs_database)
+    @staticmethod
+    def verify_rcx25_inputs(args: argparse.Namespace, inputs: ExtractionInputs, artifact_dir: Path):
+        """Check the files used in this run again before publishing its result or replayed netlists."""
+        for path, fingerprint in ((args.gds_path, inputs.layout), (args.schematic_path, inputs.schematic),
+                                  (args.lvsdb_path, inputs.lvs_database_input)):
+            if path and sha256_file(Path(path)) != fingerprint.sha256:
+                raise ArtifactError(f"Extraction input '{path}' changed during the run (SHA256 mismatch)")
+        if inputs.HasField('lvs_database_artifact'):
+            verify_artifacts(artifact_dir, [inputs.lvs_database_artifact])
 
     def save_kpex_2_5d_result(self,
                               args: argparse.Namespace,
                               pex_context: KLayoutExtractionContext,
-                              tech_info: TechInfo,
                               extraction_results: ExtractionResults,
                               exclusions: Optional[Exclusions]) -> PEXResult:
         """
@@ -2022,6 +2023,7 @@ class KpexCLI:
 
         :return: the result as saved
         """
+        self.verify_rcx25_inputs(args, args.rcx25_inputs, Path(args.output_dir_path))
         cell_results, = extraction_results.cell_extraction_results.values()
         result = rcx25_pex_result(
             cell_name=pex_context.annotated_top_cell.name,
@@ -2031,7 +2033,7 @@ class KpexCLI:
             settings=self.rcx25_extraction_settings_of(args),
             exclusions=exclusions,
             database_unit_um=pex_context.dbu,
-            inputs=self.kpex_2_5d_extraction_inputs(args, tech_info))
+            inputs=args.rcx25_inputs)
         result_path = self.kpex_2_5d_result_stem(args) + args.pex_result_format.suffix
         write_pex_result(Path(result_path), result)
         info(f"Wrote 2.5D extraction result to: {result_path}")
@@ -2048,6 +2050,7 @@ class KpexCLI:
         Writes the netlists of the saved result of --from-result again, without extracting
         """
         result: PEXResult = args.saved_result
+        self.verify_rcx25_inputs(args, result.inputs, Path(args.from_result_path).parent)
         extraction = result.top_cell_extraction_result.rcx25_extraction
         removed_device_ids = set(extraction.exclusion_outcome.removed_device_ids)
         self.run_result.devices = self.device_counts(pex_context, tech_info.device_models, args.blackbox_devices,
@@ -2444,6 +2447,9 @@ class KpexCLI:
                         lvs_cache_entry.store(lvsdb_path=lvsdb_path, fingerprint=lvs_fingerprint)
 
                 self.run_result.add_file(FileKind.LVSDB, lvsdb_path)
+                if getattr(args, 'rcx25_inputs', None) is not None:
+                    args.rcx25_inputs.lvs_database_artifact.CopyFrom(
+                        artifact_reference(Path(lvsdb_path).absolute(), Path(args.output_dir_path).absolute()))
                 lvsdb.read(lvsdb_path)
         return lvsdb
 

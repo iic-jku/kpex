@@ -30,7 +30,6 @@ the result was extracted with.
 
 from __future__ import annotations
 
-import argparse
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -121,6 +120,67 @@ def extract_again(out_dir: Path, design: Design, result_path: Path, *arguments: 
         return extract(out_dir, design, *arguments, '--from-result', str(result_path), lvsdb_path=lvsdb_path)
 
 
+@pytest.mark.parametrize('input_option', ['--lvsdb', '--gds', '--schematic'])
+def test_changed_input_cannot_be_attributed_to_extracted_values(tmp_path: Path, input_option: str):
+    source = {'--lvsdb': A21O.lvsdb_path, '--gds': A21O.gds_path, '--schematic': A21O_SCHEMATIC}[input_option]
+    changed = tmp_path / Path(source).name
+    shutil.copyfile(source, changed)
+    lvsdb_path = str(changed) if input_option == '--lvsdb' else A21O.lvsdb_path
+    options = [] if input_option == '--lvsdb' else [input_option, str(changed)]
+    save_result = KpexCLI.save_kpex_2_5d_result
+
+    def replace_before_save(*args, **kwargs):
+        changed.write_bytes(b'changed after extraction')
+        return save_result(*args, **kwargs)
+
+    with mock.patch.object(KpexCLI, 'save_kpex_2_5d_result', replace_before_save):
+        run = extract(tmp_path / 'output', A21O, '--mode', 'RC', *options, lvsdb_path=lvsdb_path)
+
+    assert run.code == ExitCode.DIAGNOSTIC_ERRORS, run.output
+    assert changed.name in run.output and 'changed' in run.output, run.output
+    assert not run.written() and not any(f.kind == FileKind.PEX_RESULT for f in run.cli.run_result.files)
+
+
+def test_changed_companion_database_cannot_be_attributed_to_extracted_values(tmp_path: Path, monkeypatch):
+    executable = tmp_path / 'klayout'
+    executable.touch()
+    monkeypatch.setenv('KPEX_KLAYOUT_EXE', str(executable))
+    save_result = KpexCLI.save_kpex_2_5d_result
+
+    def run_lvs(*, lvsdb_path: str, **kwargs):
+        shutil.copyfile(NFET.lvsdb_path, lvsdb_path)
+
+    def replace_before_save(cli, args, *rest, **kwargs):
+        Path(cli.run_lvs_database_path(args)).write_bytes(b'changed companion')
+        return save_result(cli, args, *rest, **kwargs)
+
+    cli = KpexCLI()
+    with mock.patch('kpex.kpex_cli.LVSRunner.run_klayout_lvs', side_effect=run_lvs), \
+            mock.patch.object(KpexCLI, 'save_kpex_2_5d_result', replace_before_save):
+        code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', 'sky130A', '--gds', NFET.gds_path,
+                                         '--2.5D', '--mode', 'RC', '--tool-version-checks', 'off',
+                                         '--cache-lvs', 'n', '--out-dir', str(tmp_path / 'output')])
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    assert 'nfet_li1.lvsdb.gz' in output and 'changed' in output, output
+    assert not Run(cli, code, output).written() and not any(f.kind == FileKind.PEX_RESULT for f in cli.run_result.files)
+
+
+def test_replay_rechecks_the_supplied_database_after_preparing_the_netlist(tmp_path: Path, nfet_result: Path):
+    relocated = tmp_path / 'relocated.lvsdb.gz'
+    shutil.copyfile(NFET.lvsdb_path, relocated)
+    rewrite = KpexCLI.rewrite_kpex_2_5d_netlists
+
+    def replace_before_write(*args, **kwargs):
+        relocated.write_bytes(b'changed during replay')
+        return rewrite(*args, **kwargs)
+
+    with mock.patch.object(KpexCLI, 'rewrite_kpex_2_5d_netlists', replace_before_write):
+        run = extract_again(tmp_path / 'again', NFET, nfet_result, '--mode', 'RC', lvsdb_path=str(relocated))
+    assert run.code == ExitCode.DIAGNOSTIC_ERRORS, run.output
+    assert relocated.name in run.output and 'changed' in run.output, run.output
+    assert not run.written()
+
+
 def text_without_date(path: str) -> str:
     with open(path, encoding='utf-8') as f:
         return ''.join(line for line in f if not DATE_LINE.match(line))
@@ -204,24 +264,18 @@ def test_result_of_the_lvs_of_its_run_reads_its_lvs_database(tmp_path: Path, mon
     # The GDS mode: the result refers to the LVS database that the LVS of its run wrote, next to it.
     # Written again into the run directory, the result and that database stay as they are.
     # Without LVS, the netlists are written again without the KLayout executable (as in CI)
-    from klayout import db as kdb
-
     executable = tmp_path / 'tools' / 'klayout'
     executable.parent.mkdir()
     executable.touch()
     monkeypatch.setenv('KPEX_KLAYOUT_EXE', str(executable))
     cli = KpexCLI()
 
-    def run_lvs(args: argparse.Namespace) -> kdb.LayoutVsSchematic:
-        # NOTE: as LVS, which needs the KLayout executable, writes the LVS database into the run directory
-        shutil.copyfile(NFET.lvsdb_path, cli.run_lvs_database_path(args))
-        lvsdb = kdb.LayoutVsSchematic()
-        lvsdb.read(NFET.lvsdb_path)
-        return lvsdb
+    def run_lvs(*, lvsdb_path: str, **kwargs):
+        shutil.copyfile(NFET.lvsdb_path, lvsdb_path)
 
     arguments = ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'RC', '--gds', NFET.gds_path,
-                 '--out-dir', str(tmp_path / 'output')]
-    with mock.patch.object(cli, 'create_lvsdb', side_effect=run_lvs):
+                 '--cache-lvs', 'n', '--out-dir', str(tmp_path / 'output')]
+    with mock.patch('kpex.kpex_cli.LVSRunner.run_klayout_lvs', side_effect=run_lvs):
         code, output = run_cli(cli.main, [*arguments, '--tool-version-checks', 'off'])
     direct = Run(cli, code, output)
     assert code == 0, output
