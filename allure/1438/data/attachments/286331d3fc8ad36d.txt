@@ -1,0 +1,98 @@
+SUBPROCESS __kpex__:kpex_cli.py:2199 main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/r_ptap_ring_via_stack.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n --gds /Users/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/r_ptap_ring_via_stack.gds.gz --exclusion-markers ignore --out-dir /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/baseline
+INFO     __kpex__:kpex_cli.py:1058 No explicit top cell specified, using top cell 'r_ptap_ring_via_stack'
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/baseline/r_ptap_ring_via_stack__r_ptap_ring_via_stack/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2384 Peak memory (resident set size) after preparing the LVSDB: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:2388 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:2388 (29, 0) -> (via2_drw)
+INFO     __kpex__:kpex_cli.py:2388 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2388 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:2388 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:2388 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:2388 (10, 0) -> (metal2_n_mom)
+INFO     __kpex__:kpex_cli.py:2388 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:2388 (10, 2) -> (metal2_pin_con)
+INFO     __kpex__:extractor.py:496 LVSDB: found 1pins
+WARNING  __kpex__:extractor.py:550 Only the substrate, a well or a tap joins pieces of the metal of these nets, which the resistance network has no resistance for, so the pieces are ideally on their nets: VSS
+INFO     __kpex__:extractor.py:553 Peak memory (resident set size) after the resistance extraction: 1.1 GiB
+SUBPROCESS __kpex__:kpex_cli.py:1788 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1788 R1;VSS;VSS.$1.Metal1;;3.232
+SUBPROCESS __kpex__:kpex_cli.py:1788 R2;VSS;VSS.$12.Metal2;;0.587
+SUBPROCESS __kpex__:kpex_cli.py:1788 R3;VSS;VSS.$13.Metal2;;0.587
+SUBPROCESS __kpex__:kpex_cli.py:1788 R4;VSS;VSS.$5.Metal1;;3.265
+SUBPROCESS __kpex__:kpex_cli.py:1788 R5;VSS;VSS.$6.Metal2;;0.018
+SUBPROCESS __kpex__:kpex_cli.py:1788 R6;VSS.$1.Metal1;VSS.$2.Metal1;;3.199
+SUBPROCESS __kpex__:kpex_cli.py:1788 R7;VSS.$1.Metal1;VSS.$8.Metal2;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R8;VSS.$10.Metal2;VSS.$14.Metal2;;2.586
+SUBPROCESS __kpex__:kpex_cli.py:1788 R9;VSS.$10.Metal2;VSS.$18.Metal3;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R10;VSS.$10.Metal2;VSS.$2.Metal1;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R11;VSS.$10.Metal2;VSS.$8.Metal2;;2.56
+SUBPROCESS __kpex__:kpex_cli.py:1788 R12;VSS.$12.Metal2;VSS.$3.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:1788 R13;VSS.$13.Metal2;VSS.$4.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:1788 R14;VSS.$14.Metal2;VSS.$19.Metal3;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R15;VSS.$14.Metal2;VSS.$5.Metal1;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R16;VSS.$14.Metal2;VSS.$6.Metal2;;2.612
+SUBPROCESS __kpex__:kpex_cli.py:1788 R17;VSS.$16.Metal3;VSS.$17.Metal3;;2.586
+SUBPROCESS __kpex__:kpex_cli.py:1788 R18;VSS.$16.Metal3;VSS.$19.Metal3;;2.612
+SUBPROCESS __kpex__:kpex_cli.py:1788 R19;VSS.$16.Metal3;VSS.$6.Metal2;;0.018
+SUBPROCESS __kpex__:kpex_cli.py:1788 R20;VSS.$17.Metal3;VSS.$18.Metal3;;2.56
+SUBPROCESS __kpex__:kpex_cli.py:1788 R21;VSS.$17.Metal3;VSS.$8.Metal2;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R22;VSS.$18.Metal3;VSS.$19.Metal3;;2.586
+SUBPROCESS __kpex__:kpex_cli.py:1788 R23;VSS.$2.Metal1;VSS.$5.Metal1;;3.232
+SUBPROCESS __kpex__:kpex_cli.py:1788 R24;VSS.$3.Metal1;VSS.$4.Metal1;;1.467
+SUBPROCESS __kpex__:kpex_cli.py:1788 R25;VSS.$6.Metal2;VSS.$8.Metal2;;2.586
+SUBPROCESS __kpex__:kpex_cli.py:1791 /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/baseline/r_ptap_ring_via_stack__r_ptap_ring_via_stack/r_ptap_ring_via_stack_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1819 Wrote expanded netlist to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/baseline/r_ptap_ring_via_stack__r_ptap_ring_via_stack/r_ptap_ring_via_stack_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1853 Peak memory (resident set size) after the netlist: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:2238 Peak memory (resident set size) after the run: 1.1 GiB
+SUBPROCESS __kpex__:kpex_cli.py:2199 main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/r_ptap_ring_via_stack.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n --gds /Users/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/r_ptap_ring_via_stack.gds.gz --exclusion-markers ports --gds /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/marker_in_hole.gds --out-dir /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/marked
+INFO     __kpex__:kpex_cli.py:1058 No explicit top cell specified, using top cell 'r_ptap_ring_via_stack'
+INFO     __kpex__:kpex_cli.py:1069 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/marked/r_ptap_ring_via_stack__r_ptap_ring_via_stack/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2384 Peak memory (resident set size) after preparing the LVSDB: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:2388 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:2388 (29, 0) -> (via2_drw)
+INFO     __kpex__:kpex_cli.py:2388 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2388 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:2388 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:2388 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:2388 (10, 0) -> (metal2_n_mom)
+INFO     __kpex__:kpex_cli.py:2388 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:2388 (10, 2) -> (metal2_pin_con)
+INFO     __kpex__:extractor.py:496 LVSDB: found 1pins
+WARNING  __kpex__:extractor.py:550 Only the substrate, a well or a tap joins pieces of the metal of these nets, which the resistance network has no resistance for, so the pieces are ideally on their nets: VSS
+INFO     __kpex__:extractor.py:553 Peak memory (resident set size) after the resistance extraction: 1.1 GiB
+SUBPROCESS __kpex__:kpex_cli.py:1788 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1788 R1;VSS;VSS.$1.Metal1;;3.232
+SUBPROCESS __kpex__:kpex_cli.py:1788 R2;VSS;VSS.$12.Metal2;;0.587
+SUBPROCESS __kpex__:kpex_cli.py:1788 R3;VSS;VSS.$13.Metal2;;0.587
+SUBPROCESS __kpex__:kpex_cli.py:1788 R4;VSS;VSS.$5.Metal1;;3.265
+SUBPROCESS __kpex__:kpex_cli.py:1788 R5;VSS;VSS.$6.Metal2;;0.018
+SUBPROCESS __kpex__:kpex_cli.py:1788 R6;VSS.$1.Metal1;VSS.$2.Metal1;;3.199
+SUBPROCESS __kpex__:kpex_cli.py:1788 R7;VSS.$1.Metal1;VSS.$8.Metal2;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R8;VSS.$10.Metal2;VSS.$14.Metal2;;2.586
+SUBPROCESS __kpex__:kpex_cli.py:1788 R9;VSS.$10.Metal2;VSS.$18.Metal3;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R10;VSS.$10.Metal2;VSS.$2.Metal1;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R11;VSS.$10.Metal2;VSS.$8.Metal2;;2.56
+SUBPROCESS __kpex__:kpex_cli.py:1788 R12;VSS.$12.Metal2;VSS.$3.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:1788 R13;VSS.$13.Metal2;VSS.$4.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:1788 R14;VSS.$14.Metal2;VSS.$19.Metal3;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R15;VSS.$14.Metal2;VSS.$5.Metal1;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R16;VSS.$14.Metal2;VSS.$6.Metal2;;2.612
+SUBPROCESS __kpex__:kpex_cli.py:1788 R17;VSS.$16.Metal3;VSS.$17.Metal3;;2.586
+SUBPROCESS __kpex__:kpex_cli.py:1788 R18;VSS.$16.Metal3;VSS.$19.Metal3;;2.612
+SUBPROCESS __kpex__:kpex_cli.py:1788 R19;VSS.$16.Metal3;VSS.$6.Metal2;;0.018
+SUBPROCESS __kpex__:kpex_cli.py:1788 R20;VSS.$17.Metal3;VSS.$18.Metal3;;2.56
+SUBPROCESS __kpex__:kpex_cli.py:1788 R21;VSS.$17.Metal3;VSS.$8.Metal2;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:1788 R22;VSS.$18.Metal3;VSS.$19.Metal3;;2.586
+SUBPROCESS __kpex__:kpex_cli.py:1788 R23;VSS.$2.Metal1;VSS.$5.Metal1;;3.232
+SUBPROCESS __kpex__:kpex_cli.py:1788 R24;VSS.$3.Metal1;VSS.$4.Metal1;;1.467
+SUBPROCESS __kpex__:kpex_cli.py:1788 R25;VSS.$6.Metal2;VSS.$8.Metal2;;2.586
+SUBPROCESS __kpex__:kpex_cli.py:1791 /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/marked/r_ptap_ring_via_stack__r_ptap_ring_via_stack/r_ptap_ring_via_stack_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1819 Wrote expanded netlist to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_marker_in_ring_via_hole_k2/marked/r_ptap_ring_via_stack__r_ptap_ring_via_stack/r_ptap_ring_via_stack_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1853 Peak memory (resident set size) after the netlist: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:2238 Peak memory (resident set size) after the run: 1.1 GiB
