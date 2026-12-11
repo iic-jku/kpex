@@ -58,7 +58,7 @@ import klayout.rdb as rdb
 from .klayout import capacitance_matrix_interpreter
 from .common.artifacts import ArtifactError, ProtobufEncoding, artifact_reference
 from .common.pex_result import read_pex_result, remove_pex_result, write_pex_result
-from .common.path_validation import validate_files, FileValidationResult
+from .common.path_validation import FileValidationResult, same_file, validate_files
 from .env import EnvVar, Env
 from .extraction_engine import ExtractionEngine
 from .fastercap.fastercap_input_builder import FasterCapInputBuilder
@@ -833,6 +833,13 @@ class KpexCLI:
                 if extracting:
                     parser_extract.error(f'--from-result writes netlists without extracting, '
                                          f'not with {", ".join(extracting)}')
+                # --out-result is written before the result is read, even for an unsuccessful run.
+                for option, destination in (('--out-result', args.out_result_path),
+                                            ('--out-netlist', args.output_netlist_path),
+                                            ('--out_spice', args.output_spice_path)):
+                    if destination and same_file(Path(args.from_result_path), Path(destination)):
+                        parser_extract.error(f'{option} {destination} would overwrite '
+                                             f'--from-result {args.from_result_path}')
                 try:
                     ProtobufEncoding.of_path(Path(args.from_result_path))
                 except ArtifactError as exc:

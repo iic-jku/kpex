@@ -275,6 +275,21 @@ def test_options_that_extract_are_a_usage_error(tmp_path: Path, arguments: Seque
     assert not (tmp_path / name).exists()
 
 
+@pytest.mark.parametrize('option', ['--out-result', '--out-netlist', '--out_spice'])
+@pytest.mark.parametrize('alias', [False, True], ids=['same-path', 'hard-link'])
+def test_replay_preserves_input_when_output_aliases_it(tmp_path: Path, nfet_result: Path, option: str, alias: bool):
+    source = tmp_path / 'saved.pb'
+    original = nfet_result.read_bytes()
+    source.write_bytes(original)
+    destination = tmp_path / 'other' if alias else source
+    if alias:
+        os.link(source, destination)
+    run = extract_again(tmp_path / 'output', NFET, source, '--mode', 'RC', option, str(destination))
+    assert run.code == ExitCode.USAGE, run.output
+    assert option in run.output and '--from-result' in run.output
+    assert source.read_bytes() == destination.read_bytes() == original
+
+
 def test_other_arguments_are_checked_before_the_result_is_read(tmp_path: Path):
     # Reading the result and hashing the inputs takes long for a large layout: an error that the arguments
     # alone show comes first, and alone
