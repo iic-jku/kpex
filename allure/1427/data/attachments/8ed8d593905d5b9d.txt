@@ -1,0 +1,41 @@
+SUBPROCESS __kpex__:kpex_cli.py:2150 main extract --pdk ihp-sg13g2 --mode CC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\schottky_sealring\schottky_hierarchical_sealring.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1065 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:235 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\schottky_hierarchical_sealring__schottky_hierarchical_sealring\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2335 Peak memory (resident set size) after preparing the LVSDB: 799.5 MiB
+INFO     __kpex__:kpex_cli.py:2339 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:2339 (29, 0) -> (via2_drw)
+INFO     __kpex__:kpex_cli.py:2339 (66, 0) -> (via4_drw)
+INFO     __kpex__:kpex_cli.py:2339 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:2339 (32, 0) -> (nbulay_drw)
+INFO     __kpex__:kpex_cli.py:2339 (49, 0) -> (via3_drw)
+INFO     __kpex__:kpex_cli.py:2339 (46, 0) -> (pwell iso_pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2339 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:2339 (134, 0) -> (topmetal2_con)
+INFO     __kpex__:kpex_cli.py:2339 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:2339 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:2339 (10, 0) -> (metal2_n_mom)
+INFO     __kpex__:kpex_cli.py:2339 (67, 0) -> (metal5_n_cap)
+INFO     __kpex__:kpex_cli.py:2339 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:2339 (50, 0) -> (metal4_n_mom)
+INFO     __kpex__:kpex_cli.py:2339 (125, 0) -> (topvia1_n_cap)
+INFO     __kpex__:kpex_cli.py:2339 (133, 0) -> (topvia2_drw)
+INFO     __kpex__:kpex_cli.py:2339 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:2339 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:2339 (10, 2) -> (metal2_pin_con)
+INFO     __kpex__:kpex_cli.py:1656 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:620 Peak memory (resident set size) after the capacitance extraction: 799.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:1739 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:1739 C1;$I4;A;0.074;
+SUBPROCESS __kpex__:kpex_cli.py:1739 C2;$I4;K;0.169;
+SUBPROCESS __kpex__:kpex_cli.py:1739 C3;$I5;A;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:1739 C4;$I5;K;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:1739 C5;A;K;0.251;
+SUBPROCESS __kpex__:kpex_cli.py:1739 C6;A;VSS;0.474;
+SUBPROCESS __kpex__:kpex_cli.py:1739 C7;K;VSS;0.666;
+SUBPROCESS __kpex__:kpex_cli.py:1742 D:\a\kpex\kpex\output_ihp-sg13g2\schottky_hierarchical_sealring__schottky_hierarchical_sealring\schottky_hierarchical_sealring_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:1770 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\schottky_hierarchical_sealring__schottky_hierarchical_sealring\schottky_hierarchical_sealring_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:1804 Peak memory (resident set size) after the netlist: 799.5 MiB
+WARNING  __kpex__:kpex_cli.py:1810 Nothing drives these nets, as they have no device terminal and no port (e.g. a rail under a wrong net name, or fill), so simulators stop on them: $I4 (0.243 fF), $I5 (0.053 fF)
+INFO     __kpex__:kpex_cli.py:2189 Peak memory (resident set size) after the run: 799.5 MiB
