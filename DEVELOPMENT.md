@@ -586,7 +586,7 @@ physical input; the layout, LVS database and technology are not recorded yet.
 `kpex.common.pex_result.read_pex_result` rejects:
 - a file name without the suffix of an encoding, `.pb` or `.pb.json`
 - a file that is not a valid message of its encoding, or has fields that the schema lacks
-- protobuf JSON larger than 256 MiB (a matrix of about 2,500 conductors), or binary protobuf larger than 2 GiB
+- protobuf JSON larger than 256 MiB (a matrix of about 2,500 conductors), or binary protobuf of 2 GiB or more
 - another schema version, or a run that did not succeed with return code 0
 - a matrix that is not finite, square and in farads, of all conductors of the solver input,
   with one native label each

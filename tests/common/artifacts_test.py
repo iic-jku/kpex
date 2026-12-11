@@ -28,7 +28,8 @@ from contextlib import contextmanager
 import errno
 import os
 from pathlib import Path
-from typing import Any, BinaryIO, Iterator, List
+import tracemalloc
+from typing import Any, BinaryIO, Iterator, List, TYPE_CHECKING
 from unittest import mock
 
 import pytest
@@ -36,6 +37,9 @@ import pytest
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding, read_message, serialize_message, write_message
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
 from tests.common.protobuf_binary import unknown_varint_field
+
+if TYPE_CHECKING:
+    from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
 
 
 @pytest.mark.parametrize('error', sorted({errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP}))
@@ -185,7 +189,23 @@ def test_read_limit_includes_a_file_of_exactly_that_size(tmp_path: Path, limit_o
             read_message(path, CalibrationQualificationStudy(), max_bytes=max_bytes)
 
 
-def _fit_report(case_names: List[str]):
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+def test_reading_a_small_file_does_not_reserve_its_limit(tmp_path: Path, encoding: ProtobufEncoding):
+    # read(n) reserves n bytes before it reads: bounded by the limit only, every read of a binary
+    # extraction result reserved 2 GiB, which a tight commit limit (e.g. on Windows) refuses
+    message = CalibrationQualificationStudy(schema_version=1)
+    path = write_message(tmp_path / f'small{encoding.suffix}', message, encoding=encoding)
+    tracemalloc.start()
+    try:
+        read = read_message(path, CalibrationQualificationStudy(), max_bytes=2 ** 31 - 1, encoding=encoding)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert read == message
+    assert peak < 1024 * 1024
+
+
+def _fit_report(case_names: List[str]) -> 'CalibrationOverlapFitReport':
     from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
     message = CalibrationOverlapFitReport(schema_version=1, kpex_version='0.12.0-β')
     for name in case_names:

@@ -30,6 +30,7 @@ import re
 import shutil
 import struct
 from typing import Callable, List
+from unittest import mock
 
 import allure
 import pytest
@@ -249,6 +250,7 @@ def _unknown_nested_field(data: bytes) -> bytes:
 @pytest.mark.parametrize('change,message', [
     (_truncated, 'Cannot read protobuf artifact'),
     (lambda data: b'{"schema_version": 1}', 'Cannot read protobuf artifact'),
+    (lambda data: b'', 'unsupported schema version 0'),  # NOTE: the empty message is valid binary protobuf
     (_unknown_top_level_field, 'it has 1 fields unknown to kpex.result.PEXResult'),
     (_unknown_nested_field, 'it has 1 fields unknown to kpex.result.PEXResult'),
 ])
@@ -274,6 +276,29 @@ def test_json_named_as_binary_is_rejected(tmp_path: Path):
     with pytest.raises(ArtifactError, match='Cannot read protobuf artifact'):
         read_pex_result(renamed)
 
+
+def test_binary_named_as_json_is_rejected(saved: SavedFasterCapResult):
+    renamed = saved.path.rename(saved.path.with_name(saved.path.name.removesuffix('.pb') + '.pb.json'))
+    with pytest.raises(ArtifactError, match='Cannot read protobuf artifact'):
+        read_pex_result(renamed)
+
+
+@pytest.mark.parametrize('encoding, limit_name', [
+    (ProtobufEncoding.JSON, 'MAX_PEX_RESULT_JSON_BYTES'),
+    (ProtobufEncoding.BINARY, 'MAX_PEX_RESULT_BINARY_BYTES'),
+])
+@pytest.mark.parametrize('limit_offset, accepted', [(0, True), (-1, False)])
+def test_each_encoding_has_its_own_size_limit(tmp_path: Path, encoding: ProtobufEncoding, limit_name: str,
+                                              limit_offset: int, accepted: bool):
+    # The suffix selects the limit: with the limits swapped or left out, the other limit lets the file through
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
+    limit = saved.path.stat().st_size + limit_offset
+    with mock.patch(f'kpex.common.pex_result.{limit_name}', limit):
+        if accepted:
+            read_pex_result(saved.path)
+        else:
+            with pytest.raises(ArtifactError, match=f'exceeds {limit} bytes'):
+                read_pex_result(saved.path)
 
 
 @pytest.mark.parametrize('path', ['../outside.txt', '/absolute.txt', 'FasterCap_Input_Files\\FasterCap_Input_1.txt'])

@@ -70,7 +70,7 @@ class ProtobufEncoding(StrEnum):
 
     @property
     def suffix(self) -> str:
-        """That of the file names of the encoding, which names the encoding of a saved extraction result"""
+        """That of the file names of the encoding"""
         match self:
             case ProtobufEncoding.BINARY:
                 return '.pb'
@@ -96,13 +96,15 @@ def read_message(path: Path, message: MessageType, *,
                  encoding: ProtobufEncoding = ProtobufEncoding.JSON) -> MessageType:
     """
     :param max_bytes: the largest file accepted, which bounds the memory of parsing it
-    :param encoding: either rejects fields that the schema doesn't know
+    :param encoding: either rejects fields that the schema doesn't know;
+                     binary protobuf not within the payloads of google.protobuf.Any
     """
     try:
         if path.is_symlink():
             raise ArtifactError(f"Artifact '{path}' must not be a symlink")
         with path.open('rb') as stream:
-            data = stream.read(max_bytes + 1)
+            # NOTE: read(n) reserves n bytes before it reads, so not more than the file has
+            data = stream.read(min(os.fstat(stream.fileno()).st_size, max_bytes) + 1)
         if len(data) > max_bytes:
             raise ArtifactError(f"Artifact '{path}' exceeds {max_bytes} bytes")
         match encoding:

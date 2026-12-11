@@ -24,7 +24,7 @@
 
 """Artifact helpers for calibration backends and offline result readers.
 
-These helpers use strict protobuf JSON, reject symlinks and unsafe relative paths,
+These helpers use strict protobuf JSON by default, reject symlinks and unsafe relative paths,
 and preserve exact-byte hashes. Import them only when handling saved artifacts.
 They raise ArtifactError, which calibration records like CalibrationError.
 """
