@@ -25,6 +25,7 @@
 """Written netlists and simulations of deliberate capacitance approximations."""
 
 import math
+import shutil
 from pathlib import Path
 from typing import Callable, Dict, List, Sequence, Tuple
 from unittest import mock
@@ -245,16 +246,19 @@ def test_multi_engine_run_changes_only_analytical_capacitance(
     monkeypatch.setenv('KPEX_MAGIC_EXE', str(executable))
     monkeypatch.setenv('KPEX_KLAYOUT_EXE', str(executable))
     extraction = RCX25Extraction(PDK, mode, blackbox=True)
-    lvsdb = extraction.read_lvsdb('test_patterns', PLATES)
     cli = KpexCLI()
-    with mock.patch.object(cli, 'create_lvsdb', return_value=lvsdb), \
+
+    def run_lvs(*, lvsdb_path: str, **kwargs):
+        shutil.copyfile(extraction.lvsdb_fixture('test_patterns', PLATES).up_to_date_lvsdb_path(), lvsdb_path)
+
+    with mock.patch('kpex.kpex_cli.LVSRunner.run_klayout_lvs', side_effect=run_lvs), \
             mock.patch('kpex.kpex_cli.run_magic') as run_magic, \
             mock.patch('kpex.kpex_cli.parse_magic_pex_run'):
         code, output = run_cli(cli.main, [
             'kpex', 'extract', '--pdk', PDK.name, '--gds', PDK.gds_path('test_patterns', PLATES),
             '--2.5D', '--mode', mode.value, *arguments, '--blackbox', 'y', '--halo', '10000', '--scale', 'n',
             '--magic', '--magicrc', str(magicrc), '--magic-analyze', 'n',
-            '--tool-version-checks', 'off', '--out-dir', str(tmp_path / 'output')])
+            '--tool-version-checks', 'off', '--cache-lvs', 'n', '--out-dir', str(tmp_path / 'output')])
     assert code == 0, output
     run_magic.assert_called_once()
     script = Path(run_magic.call_args.kwargs['script_path']).read_text(encoding='utf-8')

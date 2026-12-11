@@ -569,18 +569,25 @@ Saved `6.3` reports remain collectable offline with their original precision and
 solver identity. Recompute earlier calibration measurements with the corrected
 solver before fitting coefficients.
 
-Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb.json`,
-a `kpex.result.PEXResult` in protobuf JSON with `schema_version` 1, listed as `pex_result`. It has:
+Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb`,
+a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It has:
 - the native matrix, as collected, and its derivation `SURFACE_CHARGE`
 - the solver identity, arguments, return code, duration and `OMP_NUM_THREADS`
 - the physical scene, the files of the solver input (the list file first), the log and the report,
   each with its path relative to the result's directory and the SHA256 of its bytes
 - the log and report that the matrix is collected from
 
+The result is binary protobuf, compact and fast to read. `--pex-result-format json` saves it
+as protobuf JSON instead, `<cell>_FasterCap_Result.pb.json`, which suits small results kept
+under version control. A rerun removes the result of an earlier run in either encoding.
+A result larger than the reader accepts in its encoding (see below) fails the run, and is not written.
+
 The symmetrized matrix is not saved, as it derives from the native one. The scene pins the
 physical input; the layout, LVS database and technology are not recorded yet.
 `kpex.common.pex_result.read_pex_result` rejects:
-- a file larger than 256 MiB (a matrix of about 2,500 conductors), not UTF-8, or with unknown fields
+- a file name without the suffix of an encoding, `.pb` or `.pb.json`
+- a file that is not a valid message of its encoding, or has fields that the schema lacks
+- protobuf JSON larger than 256 MiB (a matrix of about 2,500 conductors), or binary protobuf of 2 GiB or more
 - another schema version, or a run that did not succeed with return code 0
 - a matrix that is not finite, square and in farads, of all conductors of the solver input,
   with one native label each
@@ -696,7 +703,8 @@ Keys (`format_version` 1, which goes up when a key is removed or changes its mea
   before runtime overrides such as `--halo`; the effective halo is recorded separately
 - `engines`: e.g. `["KPEX/2.5D"]`, as the netlists name them, `mode`: the `--mode` of the 2.5D engine
 - `inputs`: `gds`, `lvsdb` and `schematic`, each a path or `null`, and
-  `device_capacitance_references` when `--check-device-caps` is requested
+  `device_capacitance_references` when `--check-device-caps` is requested,
+  `pex_result` with `--from-result`
 - `stage`: the stage the run was in when it ended or was killed: `arguments`, `magic`, `lvs`,
   `fastercap`, `fastcap2`, `2.5d` or `pex25d`, and `done` after exit code 0
 - `exit_code`: `null` until the run ends, so also of a run that is killed or interrupted
@@ -717,6 +725,65 @@ Keys (`format_version` 1, which goes up when a key is removed or changes its mea
   - not the intermediate files, e.g. the layout dumps and the solver input
 - `warnings`, `errors`: as logged (`--log-level error` leaves out the warnings)
 - the keys of what a run didn't get to, e.g. `devices` before LVS, or `halo_um` of MAGIC, are `null`
+
+### Saved result of the `KPEX/2.5D` engine
+
+Before any netlist, the 2.5D engine saves its result as `<cell>_k25d_pex_result.pb`, or with
+`--pex-result-format json` as `<cell>_k25d_pex_result.pb.json`. It is a `kpex.result.PEXResult`
+with `schema_version` 1, listed as `pex_result`. The netlists of the run are written from the result
+as saved. It has:
+- the resistor networks of the nets, with their nodes, node locations, device terminals and resistances
+  (modes `R` and `RC`)
+- the capacitances distributed onto the nodes, in farads, before small capacitances are merged
+  (modes `C`, `CC` and `RC`)
+- the extraction settings: mode, black-boxing, side halo, scaling to fit the halo, port-label policy,
+  dielectric filter and the exclusion options
+- what the exclusions removed: the IDs of the devices, the floating nets, the nets only cut cells name
+- the inputs: the technology selection with its `resolved_technology_sha256`, and the SHA256 of the
+  `--gds` and `--schematic` files
+- the LVS database: the one the run's LVS wrote, as an artifact of the result's directory, or the
+  `--lvsdb` file, by its SHA256
+
+A capacitance is between two node references, one per netlist node: a net with the ID of a node
+of its resistor network, or a net alone where no node of its network carries the name of the net.
+That is a net without network, e.g. in modes `C` and `CC` and for the substrate, or with a network
+without nodes or whose nodes are all pins, which is tied to the net.
+Of a netlist node that several network nodes form, e.g. the ports of a device terminal,
+it names the lowest node ID. Writing the netlists rejects any other reference.
+
+The netlist node names, label ties, ports, the merge of small capacitances, `--coupling`, `--reduce`
+and the netlist formats derive from the result when the netlist is written. A fix of a netlist writer
+thus applies to saved results too. The extraction computes capacitances in femtofarads: read back,
+a saved capacitance differs from them by at most one unit in the last place.
+A rerun removes the result of an earlier run in either encoding.
+
+The node IDs of the resistor networks are those of the extraction, which differ from run to run:
+two extractions of the same inputs give the same netlists, but not the same result bytes.
+
+`kpex extract --2.5D --from-result PATH` writes the netlists of a result again (see the README).
+Before it reads the layout or the LVS database, it compares the result with the run:
+- the SHA256 of the resolved technology
+- each extraction setting, by its option
+- the SHA256 of `--lvsdb`, `--gds` and `--schematic`, and that the run has the same inputs as the result
+- the cell, once the inputs name it
+
+It reads the LVS database of `--lvsdb`, or else the result's artifact, and prepares the LVS netlist again.
+A result is stale if this LVS netlist lacks a net of its resistor networks or capacitances, a device or
+device terminal of its nodes, or a device that the exclusions removed, or has another substrate net.
+Then it writes no netlist. It skips the layer dumps, the exclusions, the extraction and the report,
+and keeps the result.
+
+`read_pex_result` rejects a result of the 2.5D engine:
+- with an unknown mode, port-label policy or exclusion marker mode
+- with a side halo or location unit that is not finite and > 0
+- whose content does not match its mode: networks in mode `C` or `CC`, capacitances in mode `R`,
+  or none in the other modes
+- with two networks of a net, a node ID twice in a network, a resistor or join on a node its network
+  lacks, or a resistance that is not finite and ≥ 0
+- with a capacitance on a node that the network of its net lacks, between a node and itself,
+  twice between the same nodes, or not finite and ≥ 0
+- without its inputs, or a SHA256 of the technology, LVS database, layout or schematic
+- whose LVS database artifact is missing, a symlink, outside the result's directory or changed
 
 ### Top-level port order
 

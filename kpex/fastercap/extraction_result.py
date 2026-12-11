@@ -84,9 +84,8 @@ def fastercap_extraction_result(*,
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
 
     result = PEXResult(schema_version=PEX_RESULT_SCHEMA_VERSION, kpex_version=__version__)
-    c_result = result.top_cell_extraction_result.c_result
-    c_result.cell_name = cell_name
-    capacitance = c_result.field_solver_result
+    result.top_cell_extraction_result.cell_name = cell_name
+    capacitance = result.top_cell_extraction_result.c_result.field_solver_result
     capacitance.solver.CopyFrom(solver)
     execution = capacitance.execution
     execution.status = SolverExecution.SUCCEEDED

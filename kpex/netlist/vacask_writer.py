@@ -53,6 +53,7 @@ from pathlib import Path
 import re
 from typing import *
 
+from ..common.path_validation import same_file
 from .expression.nodes import Expression, NumberOrExpression
 from .spice_netlist import SpiceElement, SpiceNetlist, SpiceSource, SpiceSubcircuit
 
@@ -74,7 +75,7 @@ def vacask_output_paths(output_path: str | Path) -> Tuple[str, str]:
 def check_distinct_paths(*paths: str | Path):
     """Reject overwriting another input/output, including symbolic and hard-link aliases."""
     for first, second in combinations((Path(path) for path in paths), 2):
-        if first.resolve() == second.resolve() or (first.exists() and second.exists() and first.samefile(second)):
+        if same_file(first, second):
             raise VacaskWriterError(f"The paths {str(first)!r} and {str(second)!r} refer to the same file")
 
 

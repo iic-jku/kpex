@@ -23,23 +23,25 @@
 #
 
 """
-Portable, hashed protobuf artifacts: strict protobuf JSON, safe relative paths
+Portable, hashed protobuf artifacts: binary protobuf or strict protobuf JSON, safe relative paths
 and SHA256 digests of the exact bytes, for calibration and extraction results.
 """
 
 from __future__ import annotations
 
+from enum import StrEnum
 import errno
 import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
-from typing import Iterable, List, TypeVar, TYPE_CHECKING
+from typing import Iterable, List, Optional, TypeVar, TYPE_CHECKING
 from uuid import uuid4
 
 from google.protobuf.json_format import MessageToJson, ParseError
-from google.protobuf.message import Message
+from google.protobuf.message import DecodeError, Message
 
+from ..util.protobuf_fields import unknown_field_count
 from ..util.protobuf_json import parse_protobuf_json
 from ..plugin.protobuf_registry import register_protobuf_message
 
@@ -47,7 +49,7 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 
 MessageType = TypeVar('MessageType', bound=Message)
-MAX_JSON_BYTES = 16 * 1024 * 1024
+MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 _WINDOWS_ERROR_INVALID_FUNCTION = 1
 _WINDOWS_ERROR_NOT_SUPPORTED = 50
 
@@ -58,19 +60,67 @@ class ArtifactError(Exception):
     """
 
 
-def read_message(path: Path, message: MessageType, *, max_bytes: int = MAX_JSON_BYTES) -> MessageType:
+class ProtobufEncoding(StrEnum):
+    """
+    The encodings of a saved message. Binary protobuf is compact and fast to read,
+    protobuf JSON is readable and suits small files kept under version control.
+    """
+    BINARY = 'pb'
+    JSON = 'json'
+
+    @property
+    def suffix(self) -> str:
+        """That of the file names of the encoding"""
+        match self:
+            case ProtobufEncoding.BINARY:
+                return '.pb'
+            case ProtobufEncoding.JSON:
+                return '.pb.json'
+            case _:
+                raise NotImplementedError(f"File name suffix of protobuf encoding {self!r}")
+
+    @classmethod
+    def of_path(cls, path: Path) -> ProtobufEncoding:
+        """
+        :raise ArtifactError: for a file name without the suffix of an encoding
+        """
+        for encoding in cls:
+            if path.name.endswith(encoding.suffix):
+                return encoding
+        raise ArtifactError(f"Artifact '{path}' has no suffix of a protobuf encoding, valid are: "
+                            f"{', '.join(f'{encoding.suffix} ({encoding.value})' for encoding in cls)}")
+
+
+def read_message(path: Path, message: MessageType, *,
+                 max_bytes: int = MAX_MESSAGE_BYTES,
+                 encoding: ProtobufEncoding = ProtobufEncoding.JSON) -> MessageType:
     """
     :param max_bytes: the largest file accepted, which bounds the memory of parsing it
+    :param encoding: either rejects fields that the schema doesn't know;
+                     binary protobuf not within the payloads of google.protobuf.Any
     """
     try:
         if path.is_symlink():
             raise ArtifactError(f"Artifact '{path}' must not be a symlink")
         with path.open('rb') as stream:
-            data = stream.read(max_bytes + 1)
+            # NOTE: read(n) reserves n bytes before it reads, so not more than the file has
+            data = stream.read(min(os.fstat(stream.fileno()).st_size, max_bytes) + 1)
         if len(data) > max_bytes:
             raise ArtifactError(f"Artifact '{path}' exceeds {max_bytes} bytes")
-        return parse_protobuf_json(data.decode('utf-8'), message, message_type_resolver=register_protobuf_message)
-    except (OSError, UnicodeError, ValueError, ParseError, RecursionError) as exc:
+        match encoding:
+            case ProtobufEncoding.JSON:
+                return parse_protobuf_json(data.decode('utf-8'), message,
+                                           message_type_resolver=register_protobuf_message)
+            case ProtobufEncoding.BINARY:
+                message.ParseFromString(data)
+                unknown = unknown_field_count(message)
+                if unknown:
+                    raise ArtifactError(f"Cannot read protobuf artifact '{path}': it has {unknown} fields "
+                                        f"unknown to {message.DESCRIPTOR.full_name}")
+                return message
+            case _:
+                raise NotImplementedError(f"Reading protobuf encoding {encoding!r}")
+    except (OSError, UnicodeError, ValueError, ParseError, DecodeError, RecursionError) as exc:
         raise ArtifactError(f"Cannot read protobuf artifact '{path}': {exc}") from exc
 
 
@@ -81,14 +131,29 @@ def _write_exclusive(path: Path, data: bytes):
         os.fsync(stream.fileno())
 
 
-def serialize_message(message: Message) -> bytes:
-    """Encode protobuf JSON consistently for both hashing and artifact writing."""
-    return (MessageToJson(message, preserving_proto_field_name=True, sort_keys=True,
-                          ensure_ascii=False, always_print_fields_with_no_presence=True) + '\n').encode('utf-8')
+def serialize_message(message: Message, encoding: ProtobufEncoding = ProtobufEncoding.JSON) -> bytes:
+    """Encode consistently for both hashing and artifact writing."""
+    match encoding:
+        case ProtobufEncoding.JSON:
+            return (MessageToJson(message, preserving_proto_field_name=True, sort_keys=True, ensure_ascii=False,
+                                  always_print_fields_with_no_presence=True) + '\n').encode('utf-8')
+        case ProtobufEncoding.BINARY:
+            return message.SerializeToString(deterministic=True)
+        case _:
+            raise NotImplementedError(f"Writing protobuf encoding {encoding!r}")
 
 
-def write_message(path: Path, message: Message, *, replace: bool = False) -> Path:
-    data = serialize_message(message)
+def write_message(path: Path, message: Message, *,
+                  replace: bool = False,
+                  encoding: ProtobufEncoding = ProtobufEncoding.JSON,
+                  max_bytes: Optional[int] = None) -> Path:
+    """
+    :param max_bytes: the largest file that its reader accepts, if limited (see read_message):
+                      a larger message is not written
+    """
+    data = serialize_message(message, encoding)
+    if max_bytes is not None and len(data) > max_bytes:
+        raise ArtifactError(f"Artifact '{path}' would have {len(data)} bytes, its reader accepts {max_bytes}")
     temporary = path.with_name(path.name + '.' + uuid4().hex + '.tmp')
     try:
         _write_exclusive(temporary, data)
@@ -127,6 +192,13 @@ def sha256_file(path: Path) -> str:
         raise ArtifactError(f"Cannot hash artifact '{path}': {exc}") from exc
 
 
+def is_sha256_digest(text: str) -> bool:
+    """
+    :return: whether the text is a SHA256 digest in lowercase hex, as sha256_file gives it
+    """
+    return re.fullmatch(r'[0-9a-f]{64}', text) is not None
+
+
 def artifact_reference(path: Path, root: Path) -> ArtifactReference:
     """
     :param path: of a file below root
@@ -162,7 +234,7 @@ def verify_artifacts(directory: Path, records: Iterable[Message]) -> List[Path]:
         if record.path.casefold() in seen:
             raise ArtifactError(f"Artifact path '{record.path}' repeats ignoring case")
         seen.add(record.path.casefold())
-        if re.fullmatch(r'[0-9a-f]{64}', record.sha256) is None:
+        if not is_sha256_digest(record.sha256):
             raise ArtifactError(f"Artifact '{record.path}' needs a lowercase SHA256 digest")
         if sha256_file(path) != record.sha256:
             raise ArtifactError(f"Artifact '{record.path}' has changed (SHA256 mismatch)")

@@ -28,12 +28,24 @@ from unittest.mock import patch
 import allure
 import pytest
 
-from kpex.common.path_validation import validate_files
+from kpex.common.path_validation import same_file, validate_files
 
 
 @allure.parent_suite('Unit Tests')
 @allure.tag('File Validation')
 class TestFileValidation:
+    def test_same_destination_before_creation(self, tmp_path: Path):
+        destination = tmp_path / 'saved.pb'
+        assert same_file(destination, tmp_path / 'future' / '..' / destination.name)
+        assert not same_file(destination, tmp_path / 'netlist.spice')
+
+    def test_identical_contents_in_distinct_files_are_distinct_destinations(self, tmp_path: Path):
+        saved = tmp_path / 'saved.pb'
+        copy = tmp_path / 'copy.pb'
+        saved.write_bytes(b'capacitance')
+        copy.write_bytes(saved.read_bytes())
+        assert not same_file(saved, copy)
+
     def test_mixed_paths_report_all_failures_and_keep_working_files(self, tmp_path: Path):
         first = tmp_path / 'first.bin'
         first.write_bytes(b'\x00\xff')

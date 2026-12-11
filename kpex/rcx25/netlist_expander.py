@@ -32,7 +32,8 @@ from ..log import (
     info,
     warning,
 )
-from .extraction_results import ExtractionResults, ExtractionSummary
+from .extraction_results import ExtractionSummary
+from ..types import NetName
 from ..device_models import DeviceModels
 from ..netlist.spice_hierarchy import SpiceHierarchy
 from ..netlist.spice_netlist import SpiceNetlist
@@ -57,12 +58,12 @@ class RCX25NetlistExpander:
     @staticmethod
     def expand(extracted_netlist: kdb.Netlist,
                top_cell_name: str,
-               extraction_results: ExtractionResults,
+               summary: ExtractionSummary,
                blackbox_devices: bool,
                device_models: DeviceModels,
                substrate_net_name: Optional[str] = None,
                removed_device_ids: Collection[int] = (),
-               summary: Optional[ExtractionSummary] = None,
+               nets_only_named_by_cut_cells: Collection[NetName] = (),
                schematic: Optional[SpiceNetlist] = None) -> kdb.Netlist:
         """
         :param device_models: the device models of the tech info, which tell the whiteboxed devices
@@ -70,9 +71,11 @@ class RCX25NetlistExpander:
                                    (see KLayoutExtractionContext.substrate_net_name),
                                    created if the netlist has none, and a port if it has no pin
         :param removed_device_ids: the devices to leave out, as a model has them (of cut cells)
+        :param nets_only_named_by_cut_cells: the nets whose labels are all labels of the cut cells
+                                             (see Exclusions.is_only_named_by_cut_cells)
         :param schematic: preferred top-level port order, with unmatched ports sorted afterward
                           (without one, sort by name, ignoring case then comparing exact spelling)
-        :param summary: already computed from `extraction_results`, shared with other netlist outputs and checks
+        :param summary: of the extraction result, shared with other netlist outputs and checks
         """
         expanded_netlist: kdb.Netlist = extracted_netlist.dup()
         top_circuit: kdb.Circuit = expanded_netlist.circuit_by_name(top_cell_name)
@@ -103,8 +106,6 @@ class RCX25NetlistExpander:
 
         fc_gnd_net = top_circuit.create_net('FC_GND')  # create GROUND net
 
-        if summary is None:
-            summary = extraction_results.summarize()
         cap_items = sorted(summary.capacitances.items())
         res_items = sorted(summary.resistances.items())
 
@@ -161,9 +162,7 @@ class RCX25NetlistExpander:
                 if pin.name() not in port_names and \
                         set(port_names) <= set(summary.exclusion_ports.get(net.expanded_name(), ())) and \
                         (net.expanded_name() == substrate_net_name
-                         or not any(results.exclusions is not None
-                                    and results.exclusions.is_only_named_by_cut_cells(net.expanded_name())
-                                    for results in extraction_results.cell_extraction_results.values())):
+                         or net.expanded_name() not in nets_only_named_by_cut_cells):
                     ports.append((pin.name(), net))
                 for port_name in port_names:
                     add_net_if_needed(port_name)

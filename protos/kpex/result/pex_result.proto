@@ -24,10 +24,12 @@ syntax = "proto3";
 package kpex.result;
 
 import "kpex/c/capacitance.proto";
+import "kpex/klayout/lvs_input_fingerprint.proto";
 import "kpex/r/r_network.proto";
 import "kpex/result/artifact.proto";
 import "kpex/result/capacitance_matrix.proto";
 import "kpex/result/solver_execution.proto";
+import "kpex/tech/tech_selection.proto";
 
 message RExtractionResult {
     repeated kpex.r.RNetwork networks = 10;
@@ -51,19 +53,109 @@ message FieldSolverCapacitanceResult {
     repeated ArtifactReference source_artifacts = 90;
 }
 
+// A node of the netlist that a capacitance is on.
+message NodeReference {
+    // The net, which is the node without node_id: where no node of the resistor network of the net
+    // carries its name, e.g. of a net without resistor network, or of the substrate
+    string net_name = 10;
+    // A node of the resistor network of the net. Of nodes that the netlist joins into one
+    // (the ports of a device terminal, nodes without resistance between them), the lowest node ID
+    optional uint64 node_id = 20;
+}
+
+message NodeCapacitance {
+    NodeReference node_a = 10;
+    NodeReference node_b = 20;
+    double capacitance = 30; // in F
+}
+
+// The capacitances of the 2.5D engine, from its analytical capacitance models, distributed onto the nodes of
+// the netlist. One per pair of nodes, the coupling between nets included, before small ones are merged.
+message AnalyticalCapacitanceResult {
+    string substrate_net_name = 10; // The net of the capacitances to the substrate
+    repeated NodeCapacitance capacitances = 20;
+}
+
 message CExtractionResult {
-    string cell_name = 10;
-    FieldSolverCapacitanceResult field_solver_result = 20;
+    oneof result {
+        FieldSolverCapacitanceResult field_solver_result = 20;
+        AnalyticalCapacitanceResult analytical_result = 30;
+    }
+}
+
+// The options of the 2.5D engine (RCX25) that its result depends on, as the netlists from it need them.
+// The netlist options (format, reduction, coupling policy, checks) are not among them.
+message RCX25ExtractionSettings {
+    enum Mode {
+        MODE_UNSPECIFIED = 0;
+        MODE_C = 1;  // capacitance with grounded coupling
+        MODE_CC = 2; // coupled capacitance
+        MODE_RC = 3; // resistance and coupled capacitance
+        MODE_R = 4;  // resistance only
+    }
+    enum PortLabelPolicy {
+        PORT_LABEL_POLICY_UNSPECIFIED = 0;
+        PORT_LABEL_POLICY_AUTO = 1;
+        PORT_LABEL_POLICY_TOP = 2;
+    }
+    enum ExclusionMarkerMode {
+        EXCLUSION_MARKER_MODE_UNSPECIFIED = 0;
+        EXCLUSION_MARKER_MODE_IGNORE = 1;
+        EXCLUSION_MARKER_MODE_TIE = 2;
+        EXCLUSION_MARKER_MODE_PORTS = 3;
+    }
+
+    Mode mode = 10;
+    bool blackbox_devices = 20;
+    double side_halo_um = 30; // That of the technology, or of --halo
+    bool scale_ratio_to_fit_halo = 40;
+    PortLabelPolicy port_label_policy = 50;
+    string dielectric_filter = 60; // --diel
+    ExclusionMarkerMode exclusion_marker_mode = 70;
+    repeated string exclusion_marker_layers = 80; // --exclusion-marker-layer, as given
+    repeated string cut_specifications = 90; // --cut, as given
+    repeated string cut_kept_net_patterns = 100; // --cut-keep-net
+    repeated string excluded_net_patterns = 110; // --exclude-net
+}
+
+// What the exclusions of the extraction left to models or to the substrate, as the netlists from it need it
+message ExclusionOutcome {
+    repeated uint64 removed_device_ids = 10; // of the LVS netlist, the devices the netlist leaves out (of cut cells)
+    repeated string floating_net_names = 20; // the nets within the blocks that nothing connects to the netlist
+    repeated string nets_only_named_by_cut_cells = 30; // nets whose labels are all labels of the cut cells
+}
+
+// The 2.5D extraction of a cell, besides its R and C results.
+message RCX25Extraction {
+    RCX25ExtractionSettings settings = 10;
+    ExclusionOutcome exclusion_outcome = 20;
+    double database_unit_um = 30; // of the locations of the nodes of the resistor networks
 }
 
 message CellExtractionResult {
+    string cell_name = 5;
     CExtractionResult c_result = 10;
     RExtractionResult r_result = 20;
+    RCX25Extraction rcx25_extraction = 30; // For a result of the 2.5D engine
 }
 
-// A saved extraction result, written as protobuf JSON.
+// The inputs that an extraction result derives from, to tell a stale result.
+message ExtractionInputs {
+    oneof lvs_database {
+        // Written by the LVS of the extraction run, relative to the result's directory
+        ArtifactReference lvs_database_artifact = 10;
+        // Given to the extraction (--lvsdb), which reads it from where it is
+        kpex.klayout.FileFingerprint lvs_database_input = 20;
+    }
+    kpex.klayout.FileFingerprint layout = 30;    // --gds, if given
+    kpex.klayout.FileFingerprint schematic = 40; // --schematic, if given
+    kpex.tech.TechnologySelectionRecord technology = 50;
+}
+
+// A saved extraction result, in binary protobuf (.pb) or protobuf JSON (.pb.json).
 message PEXResult {
     uint32 schema_version = 1; // Currently 1; other versions are rejected.
     string kpex_version = 2;
     CellExtractionResult top_cell_extraction_result = 10;
+    ExtractionInputs inputs = 20; // Of a result of the 2.5D engine
 }

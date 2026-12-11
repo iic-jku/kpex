@@ -1,0 +1,328 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""
+The saved result of the 2.5D engine: what the reader accepts and rejects, without KLayout,
+and that the netlists of an extraction derive from the result as saved.
+"""
+
+from collections import Counter
+from dataclasses import fields
+import math
+import os
+from pathlib import Path
+import re
+from typing import Callable, Union
+
+import allure
+from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
+import pytest
+
+from kpex.common.artifacts import ArtifactError, ProtobufEncoding
+from kpex.common.pex_result import read_pex_result
+from kpex.rcx25.extraction_result import FEMTOFARADS_PER_FARAD, node_name_of, node_names_by_network, \
+    rcx25_result_summary
+from kpex.rcx25.extraction_results import NetCoupleKey
+from kpex.rcx25.pex_mode import PEXMode
+from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode, RNodeRef
+from kpex_protobuf.kpex.result.pex_result_pb2 import NodeCapacitance, NodeReference, PEXResult, \
+    RCX25ExtractionSettings as Settings
+from tests.common.numeric_assertions import approx
+from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.common.saved_pex_result import rewrite_result
+from tests.common.saved_rcx25_result import SavedRCX25Result, rcx25_result, save_rcx25_result
+from tests.rcx25.rcx25_test_helpers import RCX25Extraction
+
+pytestmark = allure.parent_suite('Unit Tests')
+
+MODES = [Settings.MODE_R, Settings.MODE_C, Settings.MODE_CC, Settings.MODE_RC]
+
+
+@pytest.fixture
+def saved(tmp_path: Path) -> SavedRCX25Result:
+    return save_rcx25_result(tmp_path / 'run')
+
+
+def network(result: PEXResult, net_name: str) -> RNetwork:
+    return next(n for n in result.top_cell_extraction_result.r_result.networks if n.net_name == net_name)
+
+
+def capacitances(result: PEXResult) -> RepeatedCompositeFieldContainer[NodeCapacitance]:
+    return result.top_cell_extraction_result.c_result.analytical_result.capacitances
+
+
+def settings(result: PEXResult) -> Settings:
+    return result.top_cell_extraction_result.rcx25_extraction.settings
+
+
+@pytest.mark.parametrize('mode,encoding', [*((mode, ProtobufEncoding.BINARY) for mode in MODES),
+                                           (Settings.MODE_RC, ProtobufEncoding.JSON)])
+def test_saved_result_reads_back_unchanged(tmp_path: Path, mode: Settings.Mode, encoding: ProtobufEncoding):
+    saved = save_rcx25_result(tmp_path / 'run', mode=mode, encoding=encoding)
+    assert read_pex_result(saved.path) == rcx25_result(saved.path.parent, saved.lvs_database, mode)
+
+
+def _set(field: str, value: Union[int, float]) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        setattr(settings(result), field, value)
+    return change
+
+
+def _database_unit(value: float) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        result.top_cell_extraction_result.rcx25_extraction.database_unit_um = value
+    return change
+
+
+def _resistance(value: float) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        network(result, 'A').elements[0].resistance = value
+    return change
+
+
+def _capacitance(value: float) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        capacitances(result)[0].capacitance = value
+    return change
+
+
+def _second_network_of_a(result: PEXResult):
+    result.top_cell_extraction_result.r_result.networks.add().CopyFrom(network(result, 'A'))
+
+
+def _repeated_pair(result: PEXResult, reversed_ends: bool):
+    first = capacitances(result)[0]
+    capacitances(result).add(node_a=first.node_b if reversed_ends else first.node_a,
+                             node_b=first.node_a if reversed_ends else first.node_b, capacitance=1e-18)
+
+
+def _node_on_net_without_network(result: PEXResult):
+    capacitances(result)[1].node_b.node_id = 1
+
+
+def _changed_mode(mode: Settings.Mode) -> Callable[[PEXResult], None]:
+    return _set('mode', mode)
+
+
+@pytest.mark.parametrize('change,message', [
+    # Settings that no extraction has: an unset or unknown enum value
+    (_set('mode', Settings.MODE_UNSPECIFIED), 'unsupported mode 0, supported: MODE_C, MODE_CC, MODE_RC, MODE_R'),
+    (_set('mode', 99), 'unsupported mode 99'),
+    (_set('port_label_policy', Settings.PORT_LABEL_POLICY_UNSPECIFIED), 'unsupported port-label policy 0'),
+    (_set('exclusion_marker_mode', 7), 'unsupported exclusion marker mode 7'),
+    # Lengths: zero is the boundary, as are the non-finite values
+    (_set('side_halo_um', 0.0), 'side halo must be finite and > 0'),
+    (_set('side_halo_um', -8.0), 'side halo must be finite and > 0'),
+    (_set('side_halo_um', math.inf), 'side halo must be finite and > 0'),
+    (_set('side_halo_um', math.nan), 'side halo must be finite and > 0'),
+    (_database_unit(0.0), 'the database unit must be finite and > 0'),
+    (_database_unit(math.inf), 'the database unit must be finite and > 0'),
+    # Content of another mode: a netlist from it would silently lack R or C
+    (_changed_mode(Settings.MODE_CC), 'a result of mode MODE_CC has no resistor networks'),
+    (_changed_mode(Settings.MODE_R), 'a result of mode MODE_R has no capacitances'),
+    (lambda result: result.top_cell_extraction_result.c_result.ClearField('analytical_result'),
+     'a result of mode MODE_RC needs its capacitances'),
+    (lambda result: result.top_cell_extraction_result.c_result.field_solver_result.SetInParent(),
+     'a result of the 2.5D engine has no field-solver capacitance result'),
+    # Resistor networks
+    (lambda result: setattr(network(result, 'A').nodes[0], 'node_kind', RNode.KIND_DEVICE_TERMINAL),
+     'missing device terminal'),
+    (lambda result: network(result, 'A').nodes[0].via.SetInParent(),
+     'inconsistent node parameters for KIND_WIRE_JUNCTION'),
+    (lambda result: setattr(network(result, 'B'), 'net_name', ''), 'a resistor network has no net name'),
+    (_second_network_of_a, "the net 'A' has more than one resistor network"),
+    (lambda result: setattr(network(result, 'A').nodes[1], 'node_id', 1),
+     "the resistor network of 'A' has the node ID 1 twice"),
+    (lambda result: network(result, 'A').elements[0].node_b.CopyFrom(RNodeRef(node_id=5)),
+     "a resistor of the network of 'A' is on the node 5, which the network lacks"),
+    (_resistance(-5e-324), 'not a finite value ≥ 0'),
+    (_resistance(math.inf), 'not a finite value ≥ 0'),
+    (_resistance(math.nan), 'not a finite value ≥ 0'),
+    (lambda result: network(result, 'A').substrate_joined_node_ids.append(3),
+     "the resistor network of 'A' joins the node 3, which it lacks"),
+    (lambda result: network(result, 'B').model_joins.add(node_ids=[5, 7]),
+     "the resistor network of 'B' joins the node 7, which it lacks"),
+    # Capacitances
+    (lambda result: setattr(result.top_cell_extraction_result.c_result.analytical_result, 'substrate_net_name', ''),
+     'the net of the capacitances to the substrate is missing'),
+    (lambda result: setattr(capacitances(result)[0].node_b, 'node_id', 7),
+     "a capacitance is on the node 7 of the resistor network of 'B', which the network lacks"),
+    (_node_on_net_without_network,
+     "a capacitance is on the node 1 of the resistor network of 'VSUBS', which the network lacks"),
+    (lambda result: setattr(capacitances(result)[0].node_a, 'net_name', ''), 'a capacitance is on a node without net'),
+    (lambda result: capacitances(result)[0].node_b.CopyFrom(NodeReference(net_name='A', node_id=1)),
+     "between the node \\('A', 1\\) and itself"),
+    (lambda result: _repeated_pair(result, reversed_ends=False), 'repeats'),
+    (lambda result: _repeated_pair(result, reversed_ends=True), 'repeats'),
+    (_capacitance(-5e-324), 'not a finite value ≥ 0'),
+    (_capacitance(math.inf), 'not a finite value ≥ 0'),
+    (_capacitance(math.nan), 'not a finite value ≥ 0'),
+    # Inputs: without them, a netlist written again from the result could be of other inputs
+    (lambda result: result.ClearField('inputs'), 'the inputs it derives from are missing'),
+    (lambda result: setattr(result.inputs.technology, 'resolved_technology_sha256', ''),
+     'the technology needs the SHA256 digest'),
+    (lambda result: setattr(result.inputs.technology, 'resolved_technology_sha256', 'AB' * 32),
+     'the technology needs the SHA256 digest'),
+    (lambda result: result.inputs.ClearField('lvs_database_artifact'), 'the LVS database it derives from is missing'),
+    (lambda result: setattr(result.inputs.lvs_database_input, 'sha256', 'a' * 63),
+     'the LVS database needs a lowercase SHA256 digest'),
+    (lambda result: setattr(result.inputs.layout, 'path', 'cell.gds'), 'the layout needs a lowercase SHA256'),
+    (lambda result: setattr(result.inputs.schematic, 'sha256', 'a' * 65), 'the schematic needs a lowercase SHA256'),
+])
+def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[PEXResult], None], message: str):
+    rewrite_result(saved.path, change)
+    with pytest.raises(ArtifactError, match=f"Invalid extraction result '{re.escape(str(saved.path))}': .*{message}"):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('change', [
+    # Just inside the bounds that the rejections above are just outside of
+    lambda result: network(result, 'A').nodes[0].wire_junction.SetInParent(),
+    lambda result: setattr(network(result, 'A').nodes[0], 'node_kind', RNode.KIND_EXCLUSION_PORT),
+    _set('side_halo_um', 5e-324),
+    _database_unit(5e-324),
+    _resistance(0.0),
+    _resistance(-0.0),
+    _resistance(1.7976931348623157e308),
+    _capacitance(0.0),
+    _capacitance(1.7976931348623157e308),
+    lambda result: setattr(result.inputs.layout, 'sha256', '0' * 64),
+])
+def test_values_at_their_bounds_are_accepted(saved: SavedRCX25Result, change: Callable[[PEXResult], None]):
+    rewrite_result(saved.path, change)
+    read_pex_result(saved.path)
+
+
+def test_summary_keeps_the_resistors_of_the_networks(saved: SavedRCX25Result):
+    # Each node of the networks is a netlist node of its own, the first of a network that of its net:
+    # none of their resistors is shorted
+    summary = rcx25_result_summary(read_pex_result(saved.path))
+    assert summary.resistances == {NetCoupleKey('A', 'A.n2').normed(): 1.5, NetCoupleKey('B', 'B.n6').normed(): 1.5}
+
+
+def _joined_nodes_of_a(result: PEXResult):
+    # An element without resistance makes the two nodes of A one netlist node, of the lowest node ID 1
+    network(result, 'A').elements[0].resistance = 0.0
+
+
+@pytest.mark.parametrize('change,message', [
+    # A capacitance on node 2 would be summed with those of node 1, or dropped as on a single node
+    (_joined_nodes_of_a, 'on the netlist node A as A, node 2, not as A, node 1'),
+    # The net alone is the node of the network that carries the name of the net, if any
+    (lambda result: capacitances(result)[0].node_a.ClearField('node_id'),
+     'on the netlist node A as A alone, not as A, node 1'),
+    # The next value after the largest that is finite in fF
+    (_capacitance(1.797693134862316e+293), 'is not finite in fF'),
+])
+def test_capacitance_the_netlist_cannot_have_is_rejected(saved: SavedRCX25Result,
+                                                         change: Callable[[PEXResult], None], message: str):
+    # The reader can't name the netlist nodes: each reference of a capacitance must be that of its netlist node
+    rewrite_result(saved.path, change)
+    result = read_pex_result(saved.path)
+    with pytest.raises(ArtifactError, match=message):
+        rcx25_result_summary(result)
+
+
+def test_largest_capacitance_finite_in_ff_is_accepted(saved: SavedRCX25Result):
+    rewrite_result(saved.path, _capacitance(1.7976931348623157e+293))
+    summary = rcx25_result_summary(read_pex_result(saved.path))
+    assert math.isfinite(max(summary.capacitances.values()))
+
+
+def test_result_of_the_2_5d_engine_has_no_solver_conductors(saved: SavedRCX25Result):
+    with pytest.raises(ArtifactError, match='a result of the 2.5D engine, without conductors of a solver input'):
+        read_pex_result(saved.path, conductor_ids=['A', 'B'])
+
+
+def test_changed_lvs_database_is_a_stale_result(saved: SavedRCX25Result):
+    saved.lvs_database.write_bytes(b'LVS database of another run')
+    with pytest.raises(ArtifactError, match=re.escape(f"Artifact '{saved.lvs_database.name}' has changed")):
+        read_pex_result(saved.path)
+
+
+def test_missing_lvs_database_is_rejected(saved: SavedRCX25Result):
+    saved.lvs_database.unlink()
+    with pytest.raises(ArtifactError, match='missing or is not a regular file'):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='creating symlinks needs a privilege on Windows')
+def test_lvs_database_symlink_is_rejected(saved: SavedRCX25Result, tmp_path: Path):
+    # NOTE: a link could make an LVS database outside the result's directory pass as its artifact
+    target = tmp_path / 'elsewhere.lvsdb.gz'
+    target.write_bytes(saved.lvs_database.read_bytes())
+    saved.lvs_database.unlink()
+    saved.lvs_database.symlink_to(target)
+    with pytest.raises(ArtifactError, match='symlink'):
+        read_pex_result(saved.path)
+
+
+@allure.parent_suite('Integration Tests')
+@pytest.mark.parametrize('pex_mode', [PEXMode.R, PEXMode.C, PEXMode.CC, PEXMode.RC])
+def test_netlists_derive_from_the_saved_result(pex_mode: PEXMode):
+    # A cell with device terminals of several network nodes and nets coupled to the substrate
+    extraction = RCX25Extraction(PDKTestConfig(PDKName.IHP_SG13G2), pex_mode, blackbox=True)
+    cli = extraction.run_kpex('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+    result = read_pex_result(Path(cli.rcx25_result_path))
+    from_result = rcx25_result_summary(result)
+    from_extraction = cli.rcx25_extraction_results.summarize()
+
+    for field in fields(from_result):
+        if field.name != 'capacitances':
+            assert getattr(from_result, field.name) == getattr(from_extraction, field.name), field.name
+    assert bool(from_result.capacitances) == pex_mode.need_capacitance()
+    assert bool(from_result.resistances) == pex_mode.need_resistance()
+
+    # Each saved capacitance (F) differs from the extraction's (fF) by the rounding of the conversion only:
+    # at most one unit in the last place
+    cell_results, = cli.rcx25_extraction_results.cell_extraction_results.values()
+    extracted = cell_results.distributed_capacitances()
+    names = node_names_by_network(result.top_cell_extraction_result.r_result.networks)
+    saved = {NetCoupleKey(node_name_of(c.node_a, names), node_name_of(c.node_b, names)).normed():
+             c.capacitance * FEMTOFARADS_PER_FARAD for c in capacitances(result)}
+    assert saved.keys() == extracted.keys()
+    for key, capacitance in saved.items():
+        assert abs(capacitance - extracted[key]) <= math.ulp(extracted[key]), key
+
+    # The merge of small capacitances sums the saved ones between a pair of nets in the same order.
+    # As each is positive and at most 2**-52 off relatively, a sum of n is at most n * 2**-52 off
+    def nets(key: NetCoupleKey) -> NetCoupleKey:
+        return NetCoupleKey(from_extraction.net_by_node.get(key.net1, key.net1),
+                            from_extraction.net_by_node.get(key.net2, key.net2)).normed()
+
+    count_by_nets = Counter(nets(key) for key in extracted)
+    assert from_result.capacitances.keys() == from_extraction.capacitances.keys()
+    for key, capacitance in from_result.capacitances.items():
+        assert capacitance == approx(from_extraction.capacitances[key], rel=count_by_nets[nets(key)] * 2 ** -52), key
+
+    # The capacitances are on the lowest node ID of a netlist node that several network nodes form
+    lowest_node_ids = {}
+    for node_names in names.values():
+        for node_id, node_name in node_names.by_node_id.items():
+            lowest_node_ids[node_name] = min(node_id, lowest_node_ids.get(node_name, node_id))
+    references = [reference for capacitance in capacitances(result)
+                  for reference in (capacitance.node_a, capacitance.node_b) if reference.HasField('node_id')]
+    assert bool(references) == (pex_mode == PEXMode.RC)
+    for reference in references:
+        assert reference.node_id == lowest_node_ids[names[reference.net_name].by_node_id[reference.node_id]]

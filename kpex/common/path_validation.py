@@ -39,6 +39,11 @@ class FileValidationResult:
     failures: List[Failure] = field(default_factory=list)
 
 
+def same_file(first: Path, second: Path) -> bool:
+    """Compare destinations even before creation, and recognize existing hard links."""
+    return first.resolve() == second.resolve() or (first.exists() and second.exists() and first.samefile(second))
+
+
 def validate_files(file_paths: List[str | Path],
                    read_bytes: int = 4) -> FileValidationResult:
     """

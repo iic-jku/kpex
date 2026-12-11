@@ -28,13 +28,18 @@ from contextlib import contextmanager
 import errno
 import os
 from pathlib import Path
-from typing import Any, BinaryIO, Iterator
+import tracemalloc
+from typing import Any, BinaryIO, Iterator, List, TYPE_CHECKING
 from unittest import mock
 
 import pytest
 
-from kpex.common.artifacts import ArtifactError, read_message, serialize_message, write_message
+from kpex.common.artifacts import ArtifactError, ProtobufEncoding, read_message, serialize_message, write_message
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
+from tests.common.protobuf_binary import unknown_varint_field
+
+if TYPE_CHECKING:
+    from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
 
 
 @pytest.mark.parametrize('error', sorted({errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP}))
@@ -182,3 +187,47 @@ def test_read_limit_includes_a_file_of_exactly_that_size(tmp_path: Path, limit_o
     else:
         with pytest.raises(ArtifactError, match=f'exceeds {max_bytes} bytes'):
             read_message(path, CalibrationQualificationStudy(), max_bytes=max_bytes)
+
+
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+def test_reading_a_small_file_does_not_reserve_its_limit(tmp_path: Path, encoding: ProtobufEncoding):
+    # read(n) reserves n bytes before it reads: bounded by the limit only, every read of a binary
+    # extraction result reserved 2 GiB, which a tight commit limit (e.g. on Windows) refuses
+    message = CalibrationQualificationStudy(schema_version=1)
+    path = write_message(tmp_path / f'small{encoding.suffix}', message, encoding=encoding)
+    tracemalloc.start()
+    try:
+        read = read_message(path, CalibrationQualificationStudy(), max_bytes=2 ** 31 - 1, encoding=encoding)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert read == message
+    assert peak < 1024 * 1024
+
+
+def _fit_report(case_names: List[str]) -> 'CalibrationOverlapFitReport':
+    from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
+    message = CalibrationOverlapFitReport(schema_version=1, kpex_version='0.12.0-β')
+    for name in case_names:
+        message.case_technologies[name].resolved_technology_sha256 = name * 64
+    return message
+
+
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+def test_encoding_does_not_depend_on_map_insertion_order(tmp_path: Path, encoding: ProtobufEncoding):
+    # Saved artifacts are hashed: the same message must always give the same bytes
+    first, second = _fit_report(['a', 'b', 'c']), _fit_report(['c', 'a', 'b'])
+    assert serialize_message(first, encoding) == serialize_message(second, encoding)
+    path = write_message(tmp_path / f'report{encoding.suffix}', second, encoding=encoding)
+    assert path.read_bytes() == serialize_message(first, encoding)
+    assert read_message(path, type(first)(), encoding=encoding) == first
+
+
+def test_binary_artifact_with_unknown_field_in_a_map_value_is_rejected(tmp_path: Path):
+    # Protobuf JSON rejects fields that the schema lacks; binary protobuf keeps them, also in the
+    # messages that a map holds, so the reader must find them there to reject them likewise
+    message = _fit_report(['a', 'b'])
+    message.case_technologies['b'].MergeFromString(unknown_varint_field(999))
+    path = write_message(tmp_path / 'report.pb', message, encoding=ProtobufEncoding.BINARY)
+    with pytest.raises(ArtifactError, match='it has 1 fields unknown to kpex.calibration.CalibrationOverlapFitReport'):
+        read_message(path, type(message)(), encoding=ProtobufEncoding.BINARY)

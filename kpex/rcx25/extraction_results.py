@@ -439,6 +439,35 @@ class NetworkNodeNames:
                    joined_by_substrate=joined_by_substrate)
 
 
+def label_port_names(networks: Iterable[r_network_pb2.RNetwork]) -> Dict[NetName, Dict[str, NetName]]:
+    """
+    The port names of the nets of several labels, by label
+
+    NOTE: KLayout names a net of several labels after all of them (e.g. "A,B"),
+          but each label is a port of its own (#211 §11), named after the label,
+          unless a net or another port is, regardless of case (e.g. A$1, like KLayout's SPICE writer)
+    """
+    K = r_network_pb2.RNode.Kind
+    networks = sorted(networks, key=lambda n: n.net_name)
+    taken_names: Set[NetName] = {network.net_name.casefold() for network in networks}  # NOTE: case-folded
+    port_names_by_net: Dict[NetName, Dict[str, NetName]] = {}
+    for network in networks:
+        labels = {n.node_name for n in network.nodes if n.node_kind == K.KIND_PIN}
+        exclusion_ports = {n.node_name for n in network.nodes if n.node_kind == K.KIND_EXCLUSION_PORT}
+        if len(labels) < 2 and not exclusion_ports:
+            continue
+        port_names: Dict[str, NetName] = {}
+        for label in sorted(labels | exclusion_ports):
+            # NOTE: the one label of a net with ports at exclusion markers names the net too
+            if label == network.net_name:
+                port_names[label] = label
+                continue
+            port_names[label] = unique_name(label, taken_names)
+            taken_names.add(port_names[label].casefold())
+        port_names_by_net[network.net_name] = port_names
+    return port_names_by_net
+
+
 @dataclass
 class CellExtractionResults:
     cell_name: CellName
@@ -630,31 +659,9 @@ class CellExtractionResults:
 
     def label_port_names(self) -> Dict[NetName, Dict[str, NetName]]:
         """
-        The port names of the nets of several labels, by label
-
-        NOTE: KLayout names a net of several labels after all of them (e.g. "A,B"),
-              but each label is a port of its own (#211 §11), named after the label,
-              unless a net or another port is, regardless of case (e.g. A$1, like KLayout's SPICE writer)
+        The port names of the nets of several labels, by label (see label_port_names)
         """
-        K = r_network_pb2.RNode.Kind
-        networks = sorted(self.r_extraction_result.networks, key=lambda n: n.net_name)
-        taken_names: Set[NetName] = {network.net_name.casefold() for network in networks}  # NOTE: case-folded
-        port_names_by_net: Dict[NetName, Dict[str, NetName]] = {}
-        for network in networks:
-            labels = {n.node_name for n in network.nodes if n.node_kind == K.KIND_PIN}
-            exclusion_ports = {n.node_name for n in network.nodes if n.node_kind == K.KIND_EXCLUSION_PORT}
-            if len(labels) < 2 and not exclusion_ports:
-                continue
-            port_names: Dict[str, NetName] = {}
-            for label in sorted(labels | exclusion_ports):
-                # NOTE: the one label of a net with ports at exclusion markers names the net too
-                if label == network.net_name:
-                    port_names[label] = label
-                    continue
-                port_names[label] = unique_name(label, taken_names)
-                taken_names.add(port_names[label].casefold())
-            port_names_by_net[network.net_name] = port_names
-        return port_names_by_net
+        return label_port_names(self.r_extraction_result.networks)
 
     def nets_joined_by_substrate(self) -> List[NetName]:
         """
@@ -681,18 +688,21 @@ class CellExtractionResults:
             add_capacitance(capacitance_table, self.net_of_capacitance(node_a), self.net_of_capacitance(node_b),
                             cap_value * fraction)
 
-    def summarize(self) -> ExtractionSummary:
-        port_names_by_net = self.label_port_names()
+    def distributed_capacitances(self) -> Dict[NetCoupleKey, float]:
+        """
+        :return: the capacitances on the nodes of the netlist (in fF), one per pair of nodes, before small ones
+                 are merged (see summarize_networks): of a net with a resistor network on its nodes nearest to them
+                 (#211 §8), otherwise on the net
+        """
+        networks = self.r_extraction_result.networks
+        port_names_by_net = label_port_names(networks)
         node_names_by_net: Dict[NetName, NetworkNodeNames] = {
             network.net_name: NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
-            for network in self.r_extraction_result.networks
+            for network in networks
         }
 
-        # NOTE: the capacitances of a net with a resistor network go to its nodes nearest to them,
-        #       rather than to the net (#211 §8)
         distributor = CapacitanceDistributor.from_networks(
-            ((network, node_names_by_net[network.net_name].by_node_id)
-             for network in self.r_extraction_result.networks),
+            ((network, node_names_by_net[network.net_name].by_node_id) for network in networks),
             substrate_layer_name=self.substrate_layer_name,
             substrate_net_name=self.substrate_net_name,
             substrate_well_layer_names=self.substrate_well_layer_names
@@ -709,8 +719,6 @@ class CellExtractionResults:
                 continue
             self.add_distributed_capacitance(normalized_overlap_table, sum((e.cap_value for e in entries)),
                                              {(key.net_bot, key.net_top): 1.0})
-        overlap_summary = ExtractionSummary(capacitances=normalized_overlap_table,
-                                            resistances={})
 
         normalized_sidewall_table: Dict[NetCoupleKey, float] = defaultdict(float)
         for key, entries in self.sidewall_table.items():
@@ -723,8 +731,6 @@ class CellExtractionResults:
                 continue
             self.add_distributed_capacitance(normalized_sidewall_table, sum((e.cap_value for e in entries)),
                                              {(key.net1, key.net2): 1.0})
-        sidewall_summary = ExtractionSummary(capacitances=normalized_sidewall_table,
-                                             resistances={})
 
         normalized_sideoverlap_table: Dict[NetCoupleKey, float] = defaultdict(float)
         for key, entries in self.sideoverlap_table.items():
@@ -738,69 +744,92 @@ class CellExtractionResults:
                 continue
             self.add_distributed_capacitance(normalized_sideoverlap_table, sum((e.cap_value for e in entries)),
                                              {(key.net_inside, key.net_outside): 1.0})
-        sideoverlap_summary = ExtractionSummary(capacitances=normalized_sideoverlap_table,
-                                                resistances={})
 
-        normalized_resistance_table: Dict[NetCoupleKey, float] = {}
-        device_terminal_nodes: Dict[DeviceTerminalKey, NetName] = {}
-        exclusion_ports: Dict[NetName, List[NetName]] = {}
+        # NOTE: each kind summed up on its own first, as the sum of floating-point numbers depends on their order
+        return ExtractionSummary.merged([
+            ExtractionSummary(capacitances=table, resistances={})
+            for table in (normalized_overlap_table, normalized_sidewall_table, normalized_sideoverlap_table)
+        ]).capacitances
 
-        for network in self.r_extraction_result.networks:
-            port_names = port_names_by_net.get(network.net_name, {})
-            node_names = node_names_by_net[network.net_name]
-            for terminal_key, node_ids in node_names.terminal_node_ids.items():
-                device_terminal_nodes[terminal_key] = node_names.by_node_id[node_ids[0]]
+    def summarize(self) -> ExtractionSummary:
+        return summarize_networks(self.r_extraction_result.networks, self.distributed_capacitances())
 
-            K = r_network_pb2.RNode.Kind
-            net_exclusion_ports = sorted({port_names[n.node_name] for n in network.nodes
-                                          if n.node_kind == K.KIND_EXCLUSION_PORT})
-            if net_exclusion_ports:
-                exclusion_ports[network.net_name] = net_exclusion_ports
 
-            # NOTE: the port of a label on the node of another label (e.g. both on one via) is tied to it
-            ties = {NetCoupleKey(port_names[n.node_name], node_names.by_node_id[n.node_id]).normed()
-                    for n in network.nodes
-                    if n.node_kind in (K.KIND_PIN, K.KIND_EXCLUSION_PORT)
-                    and n.node_name in port_names
-                    and port_names[n.node_name] != node_names.by_node_id[n.node_id]}
-            ties.update(NetCoupleKey(network.net_name, node_names.by_node_id[node_id]).normed()
-                        for node_id in node_names.net_tie_node_ids)
-            for key in sorted(ties):
-                add_resistance(normalized_resistance_table, key, LABEL_TIE_RESISTANCE)
+def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
+                       capacitances: Dict[NetCoupleKey, float]) -> ExtractionSummary:
+    """
+    The netlist of the resistor networks and the capacitances on their nodes, which needs no geometry:
+    the resistances between the nodes, the ties of the labels and the ports, and the small capacitances
+    merged into larger ones (see merged_small_capacitances)
 
-            for element in network.elements:
-                resistance = element.resistance
-                normalized_key = NetCoupleKey(node_names.by_node_id[element.node_a.node_id],
-                                              node_names.by_node_id[element.node_b.node_id]).normed()
-                # NOTE: different nodes can have the same name, e.g. pins with the same label,
-                #       which are one node in the netlist, so their elements are in parallel,
-                #       and an element between two of them is shorted
-                if normalized_key.net1 == normalized_key.net2:
-                    debug(f"Skipping resistor between nodes of the same name {normalized_key.net1} "
-                          f"with value {'%.12g' % resistance}")
-                    continue
-                add_resistance(normalized_resistance_table, normalized_key, resistance)
+    :param capacitances: on the nodes of the netlist (in fF), one per pair of nodes (see distributed_capacitances)
+    """
+    port_names_by_net = label_port_names(networks)
+    node_names_by_net: Dict[NetName, NetworkNodeNames] = {
+        network.net_name: NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
+        for network in networks
+    }
 
-        resistance_summary = ExtractionSummary(capacitances={},
-                                               resistances=normalized_resistance_table,
-                                               device_terminal_nodes=device_terminal_nodes,
-                                               label_ports={net_name: [port_names[label] for label in sorted(port_names)]
-                                                            for net_name, port_names in port_names_by_net.items()},
-                                               exclusion_ports=exclusion_ports)
+    normalized_resistance_table: Dict[NetCoupleKey, float] = {}
+    device_terminal_nodes: Dict[DeviceTerminalKey, NetName] = {}
+    exclusion_ports: Dict[NetName, List[NetName]] = {}
 
-        summary = ExtractionSummary.merged([
-            overlap_summary, sidewall_summary, sideoverlap_summary,
-            resistance_summary
-        ])
+    for network in networks:
+        port_names = port_names_by_net.get(network.net_name, {})
+        node_names = node_names_by_net[network.net_name]
+        for terminal_key, node_ids in node_names.terminal_node_ids.items():
+            device_terminal_nodes[terminal_key] = node_names.by_node_id[node_ids[0]]
 
-        if node_names_by_net:
-            net_by_node = {node_name: net_name
-                           for net_name, node_names in node_names_by_net.items()
-                           for node_name in node_names.by_node_id.values()}
-            summary.capacitances = merged_small_capacitances(summary.capacitances, net_by_node, MIN_NODE_CAPACITANCE)
-            summary.net_by_node = net_by_node
+        K = r_network_pb2.RNode.Kind
+        net_exclusion_ports = sorted({port_names[n.node_name] for n in network.nodes
+                                      if n.node_kind == K.KIND_EXCLUSION_PORT})
+        if net_exclusion_ports:
+            exclusion_ports[network.net_name] = net_exclusion_ports
 
-        return summary
+        # NOTE: the port of a label on the node of another label (e.g. both on one via) is tied to it
+        ties = {NetCoupleKey(port_names[n.node_name], node_names.by_node_id[n.node_id]).normed()
+                for n in network.nodes
+                if n.node_kind in (K.KIND_PIN, K.KIND_EXCLUSION_PORT)
+                and n.node_name in port_names
+                and port_names[n.node_name] != node_names.by_node_id[n.node_id]}
+        ties.update(NetCoupleKey(network.net_name, node_names.by_node_id[node_id]).normed()
+                    for node_id in node_names.net_tie_node_ids)
+        for key in sorted(ties):
+            add_resistance(normalized_resistance_table, key, LABEL_TIE_RESISTANCE)
+
+        for element in network.elements:
+            resistance = element.resistance
+            normalized_key = NetCoupleKey(node_names.by_node_id[element.node_a.node_id],
+                                          node_names.by_node_id[element.node_b.node_id]).normed()
+            # NOTE: different nodes can have the same name, e.g. pins with the same label,
+            #       which are one node in the netlist, so their elements are in parallel,
+            #       and an element between two of them is shorted
+            if normalized_key.net1 == normalized_key.net2:
+                debug(f"Skipping resistor between nodes of the same name {normalized_key.net1} "
+                      f"with value {'%.12g' % resistance}")
+                continue
+            add_resistance(normalized_resistance_table, normalized_key, resistance)
+
+    resistance_summary = ExtractionSummary(capacitances={},
+                                           resistances=normalized_resistance_table,
+                                           device_terminal_nodes=device_terminal_nodes,
+                                           label_ports={net_name: [port_names[label] for label in sorted(port_names)]
+                                                        for net_name, port_names in port_names_by_net.items()},
+                                           exclusion_ports=exclusion_ports)
+
+    summary = ExtractionSummary.merged([
+        ExtractionSummary(capacitances=capacitances, resistances={}),
+        resistance_summary
+    ])
+
+    if node_names_by_net:
+        net_by_node = {node_name: net_name
+                       for net_name, node_names in node_names_by_net.items()
+                       for node_name in node_names.by_node_id.values()}
+        summary.capacitances = merged_small_capacitances(summary.capacitances, net_by_node, MIN_NODE_CAPACITANCE)
+        summary.net_by_node = net_by_node
+
+    return summary
 
 
 @dataclass

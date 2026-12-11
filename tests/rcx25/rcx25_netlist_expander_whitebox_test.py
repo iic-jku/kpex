@@ -28,7 +28,7 @@ import unittest
 import klayout.db as kdb
 
 from kpex.device_models import DeviceModels
-from kpex.rcx25.extraction_results import CellExtractionResults, ExtractionResults
+from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.rcx25.netlist_expander import RCX25NetlistExpander
 import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
 
@@ -42,8 +42,7 @@ def device_models(*metal_capacitor_class_names: str) -> DeviceModels:
 
 
 def whiteboxed_device_names(netlist: kdb.Netlist, device_models: DeviceModels) -> list:
-    expanded = RCX25NetlistExpander.expand(netlist, 'chip',
-                                           ExtractionResults({'chip': CellExtractionResults(cell_name='chip')}),
+    expanded = RCX25NetlistExpander.expand(netlist, 'chip', CellExtractionResults(cell_name='chip').summarize(),
                                            blackbox_devices=False,
                                            device_models=device_models)
     device_class_names = {dc.name for dc in netlist.each_device_class()}

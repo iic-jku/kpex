@@ -30,19 +30,22 @@ import re
 import shutil
 import struct
 from typing import Callable, List
+from unittest import mock
 
 import allure
 import pytest
 
-from kpex.common.artifacts import ArtifactError, sha256_file
-from kpex.common.pex_result import read_pex_result
+from kpex.common.artifacts import ArtifactError, ProtobufEncoding, sha256_file
+from kpex.common.pex_result import read_pex_result, write_pex_result
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
     CapacitanceDerivation as Derivation, ElectrostaticBoundaryConditions as Boundary,
     MaxwellCapacitanceMatrix as Matrix,
 )
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
-from tests.common.saved_fastercap_result import SavedFasterCapResult, rewrite_result, save_fastercap_result
+from tests.common.protobuf_binary import unknown_varint_field
+from tests.common.saved_fastercap_result import SavedFasterCapResult, save_fastercap_result
+from tests.common.saved_pex_result import rewrite_result
 
 pytestmark = allure.parent_suite('Unit Tests')
 
@@ -63,7 +66,9 @@ def bits(values: List[float]) -> List[bytes]:
     return [struct.pack('<d', value) for value in values]
 
 
-def test_saved_result_reads_back_unchanged(saved: SavedFasterCapResult):
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+def test_saved_result_reads_back_unchanged(tmp_path: Path, encoding: ProtobufEncoding):
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
     result = read_pex_result(saved.path, conductor_ids=['B', 'A'])
     matrix = capacitance(result).native_matrix
     assert list(matrix.conductor_ids) == ['A', 'B']
@@ -71,15 +76,17 @@ def test_saved_result_reads_back_unchanged(saved: SavedFasterCapResult):
     assert matrix.rows[0].values[1] != matrix.rows[1].values[0]
 
 
-def test_extreme_values_round_trip_bit_exactly(saved: SavedFasterCapResult):
-    # The JSON encoding must neither round nor flush the smallest subnormal, the largest finite
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+def test_extreme_values_round_trip_bit_exactly(tmp_path: Path, encoding: ProtobufEncoding):
+    # Neither encoding may round or flush the smallest subnormal, the largest finite
     # double or a negative zero: the result keeps the native evidence exactly
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
     values = [[5e-324, -1.7976931348623157e308], [-0.0, math.nextafter(1e-15, 1.0)]]
 
     def change(result: PEXResult):
         for row, new in zip(capacitance(result).native_matrix.rows, values):
             row.values[:] = new
-    rewrite_result(saved, change)
+    rewrite_result(saved.path, change)
     matrix = capacitance(read_pex_result(saved.path)).native_matrix
     assert [bits(list(row.values)) for row in matrix.rows] == [bits(row) for row in values]
 
@@ -93,7 +100,7 @@ def test_result_of_console_log_reads_back_with_log_as_only_source(tmp_path: Path
 
 @pytest.mark.parametrize('version,accepted', [(0, False), (1, True), (2, False)])
 def test_only_schema_version_1_is_read(saved: SavedFasterCapResult, version: int, accepted: bool):
-    rewrite_result(saved, lambda result: setattr(result, 'schema_version', version))
+    rewrite_result(saved.path, lambda result: setattr(result, 'schema_version', version))
     if accepted:
         read_pex_result(saved.path)
     else:
@@ -146,7 +153,7 @@ def _grounded(matrix: Matrix):
     (lambda matrix: matrix.native_labels.pop(), 'one native label per conductor'),
 ])
 def test_invalid_native_matrix_is_rejected(saved: SavedFasterCapResult, change: Callable[[Matrix], None], message: str):
-    rewrite_result(saved, lambda result: change(capacitance(result).native_matrix))
+    rewrite_result(saved.path, lambda result: change(capacitance(result).native_matrix))
     with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': .*{message}"):
         read_pex_result(saved.path)
 
@@ -170,9 +177,9 @@ def _failed(result: PEXResult):
 
 
 @pytest.mark.parametrize('change,message', [
-    (lambda result: setattr(result.top_cell_extraction_result.c_result, 'cell_name', ''), 'cell name is empty'),
+    (lambda result: setattr(result.top_cell_extraction_result, 'cell_name', ''), 'cell name is empty'),
     (lambda result: result.top_cell_extraction_result.c_result.ClearField('field_solver_result'),
-     'no field-solver capacitance result'),
+     'neither a field-solver capacitance result nor a 2.5D extraction'),
     (lambda result: setattr(capacitance(result).solver, 'name', ''), 'solver has no name'),
     (_failed, 'did not succeed'),
     (lambda result: capacitance(result).execution.ClearField('return_code'), 'did not succeed'),
@@ -191,7 +198,7 @@ def _failed(result: PEXResult):
 ])
 def test_incomplete_provenance_is_rejected(saved: SavedFasterCapResult, change: Callable[[PEXResult], None],
                                            message: str):
-    rewrite_result(saved, change)
+    rewrite_result(saved.path, change)
     with pytest.raises(ArtifactError, match=message):
         read_pex_result(saved.path)
 
@@ -217,15 +224,109 @@ def test_missing_report_is_rejected(saved: SavedFasterCapResult):
 
 
 @pytest.mark.parametrize('content', [b'', b'{"schema_version": 1, "top_cell', b'{"schema_version": 1, "invented": 2}'])
-def test_unreadable_result_is_rejected(saved: SavedFasterCapResult, content: bytes):
+def test_unreadable_json_result_is_rejected(tmp_path: Path, content: bytes):
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=ProtobufEncoding.JSON)
     saved.path.write_bytes(content)
     with pytest.raises(ArtifactError, match='Cannot read protobuf artifact'):
         read_pex_result(saved.path)
 
 
+def _truncated(data: bytes) -> bytes:
+    return data[:-1]
+
+
+def _unknown_top_level_field(data: bytes) -> bytes:
+    return data + unknown_varint_field(999)
+
+
+def _unknown_nested_field(data: bytes) -> bytes:
+    # A field that a newer schema might add to the matrix must not be dropped silently, at any depth
+    result = PEXResult()
+    result.ParseFromString(data)
+    capacitance(result).native_matrix.MergeFromString(unknown_varint_field(999))
+    return result.SerializeToString()
+
+
+@pytest.mark.parametrize('change,message', [
+    (_truncated, 'Cannot read protobuf artifact'),
+    (lambda data: b'{"schema_version": 1}', 'Cannot read protobuf artifact'),
+    (lambda data: b'', 'unsupported schema version 0'),  # NOTE: the empty message is valid binary protobuf
+    (_unknown_top_level_field, 'it has 1 fields unknown to kpex.result.PEXResult'),
+    (_unknown_nested_field, 'it has 1 fields unknown to kpex.result.PEXResult'),
+])
+def test_unreadable_binary_result_is_rejected(saved: SavedFasterCapResult, change: Callable[[bytes], bytes],
+                                              message: str):
+    saved.path.write_bytes(change(saved.path.read_bytes()))
+    with pytest.raises(ArtifactError, match=message):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('name', ['cell_FasterCap_Result.json', 'cell_FasterCap_Result.pb.gz',
+                                  'cell_FasterCap_Result', 'cell_FasterCap_Result.PB'])
+def test_result_name_must_name_its_encoding(saved: SavedFasterCapResult, name: str):
+    # The suffix selects the parser and its size limit, before any byte is read
+    renamed = saved.path.rename(saved.path.with_name(name))
+    with pytest.raises(ArtifactError, match=re.escape('valid are: .pb (pb), .pb.json (json)')):
+        read_pex_result(renamed)
+
+
+def test_json_named_as_binary_is_rejected(tmp_path: Path):
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=ProtobufEncoding.JSON)
+    renamed = saved.path.rename(saved.path.with_name(saved.path.name.removesuffix('.json')))
+    with pytest.raises(ArtifactError, match='Cannot read protobuf artifact'):
+        read_pex_result(renamed)
+
+
+def test_binary_named_as_json_is_rejected(saved: SavedFasterCapResult):
+    renamed = saved.path.rename(saved.path.with_name(saved.path.name.removesuffix('.pb') + '.pb.json'))
+    with pytest.raises(ArtifactError, match='Cannot read protobuf artifact'):
+        read_pex_result(renamed)
+
+
+@pytest.mark.parametrize('encoding, limit_name', [
+    (ProtobufEncoding.JSON, 'MAX_PEX_RESULT_JSON_BYTES'),
+    (ProtobufEncoding.BINARY, 'MAX_PEX_RESULT_BINARY_BYTES'),
+])
+@pytest.mark.parametrize('limit_offset, accepted', [(0, True), (-1, False)])
+def test_each_encoding_has_its_own_size_limit(tmp_path: Path, encoding: ProtobufEncoding, limit_name: str,
+                                              limit_offset: int, accepted: bool):
+    # The suffix selects the limit: with the limits swapped or left out, the other limit lets the file through
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
+    limit = saved.path.stat().st_size + limit_offset
+    with mock.patch(f'kpex.common.pex_result.{limit_name}', limit):
+        if accepted:
+            read_pex_result(saved.path)
+        else:
+            with pytest.raises(ArtifactError, match=f'exceeds {limit} bytes'):
+                read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('encoding, limit_name', [
+    (ProtobufEncoding.JSON, 'MAX_PEX_RESULT_JSON_BYTES'),
+    (ProtobufEncoding.BINARY, 'MAX_PEX_RESULT_BINARY_BYTES'),
+])
+@pytest.mark.parametrize('limit_offset, written', [(0, True), (-1, False)])
+def test_result_larger_than_its_reader_accepts_is_not_written(tmp_path: Path, encoding: ProtobufEncoding,
+                                                              limit_name: str, limit_offset: int, written: bool):
+    # Written, a result must read back: e.g. that of a large layout as JSON, which the reader would refuse
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
+    result = read_pex_result(saved.path)
+    path = saved.path.with_name('again' + encoding.suffix)
+    limit = saved.path.stat().st_size + limit_offset
+    with mock.patch(f'kpex.common.pex_result.{limit_name}', limit):
+        if written:
+            assert write_pex_result(path, result) == path
+            assert path.read_bytes() == saved.path.read_bytes()
+        else:
+            before = sorted(path.parent.iterdir())
+            with pytest.raises(ArtifactError, match=f'its reader accepts {limit}'):
+                write_pex_result(path, result)
+            assert sorted(path.parent.iterdir()) == before  # NOTE: nor a temporary file
+
+
 @pytest.mark.parametrize('path', ['../outside.txt', '/absolute.txt', 'FasterCap_Input_Files\\FasterCap_Input_1.txt'])
 def test_artifact_path_must_stay_below_the_result(saved: SavedFasterCapResult, path: str):
-    rewrite_result(saved, lambda result: setattr(capacitance(result).inputs[1], 'path', path))
+    rewrite_result(saved.path, lambda result: setattr(capacitance(result).inputs[1], 'path', path))
     with pytest.raises(ArtifactError, match='Invalid relative artifact path'):
         read_pex_result(saved.path)
 
@@ -243,13 +344,13 @@ def test_symlinked_artifact_is_rejected(saved: SavedFasterCapResult, tmp_path: P
 
 
 def test_repeated_artifact_is_rejected(saved: SavedFasterCapResult):
-    rewrite_result(saved, lambda result: capacitance(result).inputs[1].CopyFrom(capacitance(result).inputs[0]))
+    rewrite_result(saved.path, lambda result: capacitance(result).inputs[1].CopyFrom(capacitance(result).inputs[0]))
     with pytest.raises(ArtifactError, match='repeats ignoring case'):
         read_pex_result(saved.path)
 
 
 def test_digest_must_be_lowercase(saved: SavedFasterCapResult):
-    rewrite_result(saved, lambda result: setattr(capacitance(result).inputs[0], 'sha256',
+    rewrite_result(saved.path, lambda result: setattr(capacitance(result).inputs[0], 'sha256',
                                                  capacitance(result).inputs[0].sha256.upper()))
     with pytest.raises(ArtifactError, match='lowercase SHA256'):
         read_pex_result(saved.path)
