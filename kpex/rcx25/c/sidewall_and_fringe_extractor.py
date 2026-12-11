@@ -45,7 +45,7 @@ from kpex.rcx25.c.capacitance_integrals import (
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.extraction_results import *
 from kpex.rcx25.extraction_reporter import ExtractionReporter
-from kpex.rcx25.c.polygon_utils import find_polygon_with_nearest_edge, nearest_edge, vertical_trapezoids
+from kpex.rcx25.c.polygon_utils import Trapezoid, find_polygon_with_nearest_edge, nearest_edge, vertical_trapezoids
 from kpex.rcx25.types import EdgeInterval, EdgeNeighborhood
 from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
 
@@ -121,7 +121,8 @@ class SidewallAndFringeExtractor:
             en_children.append(kdb.CompoundRegionOperationNode.new_primary()) # opposing structures of the same polygon
 
             side_halo_um = self.tech_info.tech.process_parasitics.side_halo
-            side_halo_dbu = int(side_halo_um / self.dbu) + 1  # add 1 nm to halo
+            # Pad the search by one DBU. The fringe integral stops at the physical halo.
+            side_halo_dbu = int(side_halo_um / self.dbu) + 1
 
             en_node = kdb.CompoundRegionOperationNode.new_edge_neighborhood(
                 children=en_children,
@@ -521,14 +522,20 @@ class SidewallAndFringeExtractor:
 
             alpha = fringe_alpha(overlap_cap_spec.capacitance)
             normalization = fringe_normalization(alpha, self.side_halo, self.scale_ratio_to_fit_halo)
+            halo_dbu = self.side_halo / self.dbu
             for outside_net_name, polygons in polygons_by_net.items():
                 key = SideOverlapKey(inside_layer_name, inside_net_name, outside_layer_name, outside_net_name)
                 for p in polygons:
                     if p.is_box():
                         bbox = p.bbox()
-                        near, far = max(0, bbox.bottom), max(0, bbox.top)
+                        near, far = max(0, bbox.bottom), min(halo_dbu, bbox.top)
+                        if near >= far:
+                            continue
                         cap_femto = self.fringe_cap(bbox.width(), near, far, overlap_cap_spec, sideoverlap_cap_spec)
                         if cap_femto > 0.0001:
+                            if bbox.top > far:
+                                bbox.top = round(far)
+                                p = kdb.PolygonWithProperties(bbox, p.properties())
                             middle = (near + far) // 2
                             self._record_fringe(key, edge, cap_femto, p, (bbox.left, bbox.right),
                                                 kdb.Edge(bbox.left, near, bbox.right, near),
@@ -539,7 +546,7 @@ class SidewallAndFringeExtractor:
                     # Shield subtraction can leave concave polygons and holes.
                     # Keep the cutoff on each original polygon, not on its pieces.
                     parts = []
-                    for trapezoid in vertical_trapezoids(p):
+                    for trapezoid in vertical_trapezoids(p, max_y=halo_dbu):
                         integral = partial(fringe_capacitance,
                                            (trapezoid.right - trapezoid.left) * self.dbu,
                                            trapezoid.near_left * self.dbu, trapezoid.near_right * self.dbu,
@@ -561,7 +568,25 @@ class SidewallAndFringeExtractor:
                                       trapezoid.right, trapezoid.near_right),
                             kdb.Edge(trapezoid.left, (trapezoid.near_left + trapezoid.far_left) / 2,
                                       trapezoid.right, (trapezoid.near_right + trapezoid.far_right) / 2),
-                            profile, lateral_shield, geometry_restorer)
+                            profile, lateral_shield, geometry_restorer,
+                            self._fringe_exclusion_span(trapezoid, geometry_restorer)
+                            if self.results.exclusions is not None else None)
+
+        @staticmethod
+        def _fringe_exclusion_span(trapezoid: Trapezoid, restorer: GeometryRestorer) -> Optional[FringeExclusionSpan]:
+            # Intersect markers with grid-aligned endpoints on the two supporting lines.
+            # A one-DBU span can still round to a point when rotated back to layout coordinates.
+            left, right = math.floor(trapezoid.left), math.ceil(trapezoid.right)
+            if right - left == 1:
+                right += 1
+            elif left == trapezoid.left and right == trapezoid.right:
+                return None
+            slope = (trapezoid.near_right - trapezoid.near_left) / (trapezoid.right - trapezoid.left)
+            facing = kdb.Edge(left, trapezoid.near_left + (left - trapezoid.left) * slope,
+                              right, trapezoid.near_right + (right - trapezoid.right) * slope)
+            width = right - left
+            return FringeExclusionSpan(restorer.restore_edge_interval((left, right)), restorer.restore_edge(facing),
+                                       ((trapezoid.left - left) / width, (trapezoid.right - left) / width))
 
         @staticmethod
         def _full_width_shield_intervals(shield: kdb.Region,
@@ -599,7 +624,7 @@ class SidewallAndFringeExtractor:
                            cap_femto: float, polygon: kdb.PolygonWithProperties,
                            interval: EdgeInterval, near_edge: kdb.Edge, outside_edge: kdb.Edge,
                            profile: Optional[EdgeCapacitanceProfile], lateral_shield: Optional[kdb.Polygon],
-                           geometry_restorer: GeometryRestorer):
+                           geometry_restorer: GeometryRestorer, fringe_span: Optional[FringeExclusionSpan] = None):
             if self.device_capacitor_plates.is_plate_edge_of_a_device(edge, key.net_inside, key.net_outside):
                 checks = self.device_capacitor_plates.checks
                 if checks is not None:
@@ -609,7 +634,7 @@ class SidewallAndFringeExtractor:
             cap = SideOverlapCap(key=key, cap_value=cap_femto, inside_edge=inside_edge,
                                  outside_edge=geometry_restorer.restore_edge(outside_edge),
                                  near_edge=geometry_restorer.restore_edge(near_edge), profile=profile)
-            self.results.add_sideoverlap_cap(cap)
+            self.results.add_sideoverlap_cap(cap, fringe_span)
             self.report.output_sideoverlap(
                 sideoverlap_cap=cap, inside_edge=inside_edge,
                 outside_polygon=geometry_restorer.restore_polygon(polygon),

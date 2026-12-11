@@ -38,6 +38,7 @@ from kpex.rcx25.c.device_capacitance_checks import (
 )
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor, sidewall_separation
+from kpex.rcx25.exclusion import Exclusions
 from kpex.rcx25.extraction_reporter import ExtractionReporter
 from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.rcx25.types import EdgeNeighborhood
@@ -256,6 +257,65 @@ class FringeCapTest(unittest.TestCase):
                     cap, = [cap for caps in visitor.results.sideoverlap_table.values() for cap in caps]
                     self.assertAlmostEqual(cap.profile.between(0.0, 0.5),
                                            integrate_strips(contribution, 0, 2000), delta=expected * 1e-11)
+
+    def test_rectangular_fringe_stops_at_halo(self):
+        # A target that starts at the halo has no coupled width, even if the
+        # search supplied enough material beyond it to exceed the cutoff.
+        for near, far in ((0, 7999), (0, 8000), (0, 8001), (8000, 9000), (8001, 9000)):
+            with self.subTest(near=near, far=far):
+                visitor = fringe_visitor(30.0, False)
+                visitor.results.keep_capacitance_geometry = True
+                actual = emitted_fringe(visitor, kdb.Polygon(kdb.Box(0, near, 4000, far)))
+                if near >= 8000:
+                    self.assertEqual(actual, 0.0)
+                    visitor.report.output_sideoverlap.assert_not_called()
+                    continue
+                end = min(far, 8000)
+                expected = 4 * SIDE_OVERLAP_CAPACITANCE / 1000 * (2 / math.pi) * math.atan(0.6 * end * DBU)
+                self.assertAlmostEqual(actual, expected, delta=expected * 1e-12)
+                report = visitor.report.output_sideoverlap.call_args.kwargs
+                self.assertEqual(report['outside_polygon'].bbox().top, end)
+                self.assertEqual(report['sideoverlap_cap'].outside_edge.p1.y, end // 2)
+
+    def test_slanted_fringe_crossing_halo_preserves_partial_integrals(self):
+        # Both crossings fall between grid points. The far edge reaches the
+        # halo at x = 2/3 µm and the near edge leaves it at x = 8/3 µm.
+        polygon = kdb.Polygon([kdb.Point(0, 4000), kdb.Point(0, 7000),
+                               kdb.Point(4000, 13000), kdb.Point(4000, 10000)])
+        visitor = fringe_visitor(30.0, True)
+        visitor.results.keep_capacitance_geometry = True
+
+        def strip(x: float) -> float:
+            near = 4 + 1.5 * x
+            far = min(SIDE_HALO, 7 + 1.5 * x)
+            fraction = (math.atan(0.6 * far) - math.atan(0.6 * near)) / math.atan(0.6 * SIDE_HALO)
+            return SIDE_OVERLAP_CAPACITANCE / 1000 * fraction
+
+        expected = integrate_strips(strip, 0, 2 / 3) + integrate_strips(strip, 2 / 3, 8 / 3)
+        actual = emitted_fringe(visitor, polygon)
+        self.assertAlmostEqual(actual, expected, delta=expected * 1e-11)
+        first, last = [call.kwargs for call in visitor.report.output_sideoverlap.call_args_list]
+        for report in (first, last):
+            self.assertEqual(report['outside_polygon'].bbox().top, 8000)
+        self.assertAlmostEqual(last['sideoverlap_cap'].profile.between(0.0, 0.5),
+                               integrate_strips(strip, 2 / 3, 5 / 3), delta=expected * 1e-11)
+
+    def test_partial_marker_at_fractional_halo_crossing(self):
+        # The far edge crosses the halo at x = 1/3 DBU. The marker covers the first DBU,
+        # including the strip that vanishes if its endpoints are snapped to the grid.
+        polygon = kdb.Polygon([kdb.Point(0, 200), kdb.Point(0, 8001),
+                               kdb.Point(2000, 2001), kdb.Point(2000, 200)])
+        visitor = fringe_visitor(30.0, True)
+        visitor.results.exclusions = Exclusions.from_region(kdb.Region(kdb.Box(-100, -100, 1, 9000)))
+        actual = emitted_fringe(visitor, polygon)
+
+        def strip(x_um: float) -> float:
+            far_um = 8.001 - 3 * x_um
+            fraction = (math.atan(0.6 * far_um) - math.atan(0.6 * 0.2)) / math.atan(0.6 * SIDE_HALO)
+            return SIDE_OVERLAP_CAPACITANCE / 1000 * fraction
+
+        expected = integrate_strips(strip, DBU, 2.0)
+        self.assertAlmostEqual(actual, expected, delta=expected * 1e-11)
 
     def test_slanted_shield_shortens_the_coupled_part_of_the_edge(self):
         # The shield crosses both horizontal boundaries within one interval.

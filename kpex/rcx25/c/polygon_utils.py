@@ -81,10 +81,16 @@ class Trapezoid:
                             kdb.Point(self.right, self.near_right)])
 
 
-def vertical_trapezoids(polygon: kdb.Polygon) -> Iterator[Trapezoid]:
-    """Partition a polygon, including holes, without rounding new intersections."""
+def vertical_trapezoids(polygon: kdb.Polygon, max_y: float = math.inf) -> Iterator[Trapezoid]:
+    """Partition the polygon below max_y, including holes, without rounding intersections."""
     edges = [edge for edge in polygon.each_edge() if edge.p1.x != edge.p2.x]
-    xs = sorted({point.x for edge in edges for point in (edge.p1, edge.p2)})
+    cuts: Set[float] = {point.x for edge in edges for point in (edge.p1, edge.p2)}
+    # Split at each crossing so the clipped boundaries stay linear on each interval.
+    for edge in edges:
+        a, b = edge.p1, edge.p2
+        if min(a.y, b.y) < max_y < max(a.y, b.y):
+            cuts.add(a.x + (max_y - a.y) * (b.x - a.x) / (b.y - a.y))
+    xs = sorted(cuts)
     for left, right in zip(xs, xs[1:]):
         middle = (left + right) / 2.0
         boundaries = []
@@ -97,4 +103,10 @@ def vertical_trapezoids(polygon: kdb.Polygon) -> Iterator[Trapezoid]:
         boundaries.sort(key=lambda pair: pair[0] + pair[1])
         # Even/odd fill pairs both the hull and holes at this vertical slice.
         for near, far in zip(boundaries[::2], boundaries[1::2]):
+            # Classify at the midpoint. Roundoff at a crossing can otherwise
+            # leave a thin strip on the wrong side of the cut.
+            if near[0] + near[1] >= 2 * max_y:
+                break
+            if far[0] + far[1] > 2 * max_y:
+                far = (max_y, max_y)
             yield Trapezoid(left, right, near[0], near[1], far[0], far[1])

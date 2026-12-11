@@ -18,6 +18,8 @@ For the 3D comparisons, the production extractor uses a 1 nm database unit, the 
 
 The field-solver comparisons use the interval between the two 3D values plus the study's 10 aF absolute model-error budget on either side. For changes, each solver supplies its own aligned baseline. The interval accounts for observed numerical spread. For example, at 6 µm width the coarse tetrahedral and trilinear translation changes are −383.50 and −367.58 aF. When the solvers agree on the sign of a change, the extracted change must also have that sign. These checks cover isolated plates in the nominal stack.
 
+For a 200 nm translation at 3 µm width, the two 3D solutions predict increases of 3.058 and 3.142 aF in `met1`–substrate capacitance. The `MAGIC` model predicts zero change because `met2` lies above both conductors. Integrating past the halo previously added 0.013878 aF, enough to pass the direction check within the 10 aF budget. [Halo clipping issue #739](https://github.com/iic-jku/kpex/issues/739)
+
 Run the production comparisons with `poetry run pytest tests/rcx25/plate_displacement_test.py --runxfail` to see each discrepancy. The default run treats the known numerical misses individually as strict expected failures. An improved entry produces a strict unexpected pass so its mark can be removed.
 
 ## `MAGIC` compatibility
@@ -33,7 +35,9 @@ The test uses the same 0.025 aF absolute tolerance for each pair at both halo di
 - At 8 µm it compares mutual capacitance directly. For each substrate reference it subtracts the unshielded fringe beyond the halo, $P c_p [1 - (2/\pi) \arctan(0.02\,c_a h)]$. Here $P$ is the actual plate perimeter in µm, $c_p$ and $c_a$ are its substrate coefficients in aF/µm and aF/µm², and $h$ is the halo in µm. All fringe shielding in these isolated layouts ends within 0.54 µm. Extension and retraction change the perimeter of `B`, while translation preserves it
 - At 200,000 µm it compares all three raw capacitances directly. Even the largest omitted substrate contribution is below 0.011 aF
 
-`MAGIC` rounds to six significant digits (up to 0.005 aF here) and uses 0.6366 for $2/\pi$ (under 0.019 aF on mutual capacitance and 0.002 aF on substrate shielding). At 8 µm the edge search can reach two extra 1 nm database units on a recessed edge, contributing less than 0.0172 aF to its substrate capacitance. The reference uses the requested 8 µm boundary. [Halo clipping issue #739](https://github.com/iic-jku/kpex/issues/739)
+`MAGIC` rounds to six significant digits (up to 0.005 aF here) and uses 0.6366 for $2/\pi$ (under 0.019 aF on mutual capacitance and 0.002 aF on substrate shielding).
+
+`KPEX/2.5D` integrates fringe up to the requested halo even when the edge search returns geometry beyond it. Extending `met2` enlarges the substrate bounding box, but the fixed `met1` plate still sees the same area and perimeter contributions with either setting of `--scale`.
 
 To reproduce the references, copy the `sky130A.tech` deck from `open_pdks` revision `792ef67037d74c8c51811eab3ce23cf793491296`. Check the four substrate coefficients and set the three interlayer coefficients in the nominal `ngspice()` style to match the following rows.
 

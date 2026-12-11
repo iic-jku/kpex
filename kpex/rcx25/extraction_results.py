@@ -31,7 +31,7 @@ import klayout.db as kdb
 
 from .capacitance_distributor import CapacitanceDistributor, NodePair
 from .c.capacitance_integrals import EdgeCapacitanceProfile
-from .exclusion import Exclusions, edge_part
+from .exclusion import Exclusions, Interval, edge_part
 from ..types import CellName, LayerName, NetName
 from ..klayout.lvsdb_extractor import unique_name
 from ..log import debug, error
@@ -112,6 +112,14 @@ class SideOverlapKey:
             raise ValueError("layer_outside cannot be None")
         if self.net_outside is None:
             raise ValueError("net_outside cannot be None")
+
+
+@dataclass(frozen=True)
+class FringeExclusionSpan:
+    """Grid edges used for marker intersection and the fringe strip's fractional interval on them."""
+    inside_edge: kdb.Edge
+    facing_edge: kdb.Edge
+    interval: Interval
 
 
 @dataclass
@@ -551,7 +559,9 @@ class CellExtractionResults:
                        inside_layer_name: LayerName,
                        outside_net_name: NetName,
                        outside_layer_name: LayerName,
-                       facing_edge: kdb.Edge) -> List[Tuple[SidewallCap | SideOverlapCap, NetName, NetName]]:
+                       facing_edge: kdb.Edge,
+                       fringe_span: Optional[FringeExclusionSpan] = None
+                       ) -> List[Tuple[SidewallCap | SideOverlapCap, NetName, NetName]]:
         """
         :param facing_edge: of the outside net, facing the inside edge (same direction), which tells its part
         :return: the parts of the capacitance between two edges that the exclusion markers don't leave out,
@@ -566,17 +576,25 @@ class CellExtractionResults:
             cap.cap_value = 0.0
             return []
 
-        inside_parts = exclusions.edge_parts(cap.inside_edge, -1, inside_net_name, inside_layer_name)
+        inside_edge = cap.inside_edge
+        start, stop = 0.0, 1.0
+        if fringe_span is not None:
+            inside_edge, facing_edge = fringe_span.inside_edge, fringe_span.facing_edge
+            start, stop = fringe_span.interval
+        inside_parts = exclusions.edge_parts(inside_edge, -1, inside_net_name, inside_layer_name)
         outside_parts = exclusions.edge_parts(facing_edge, 1, outside_net_name, outside_layer_name)
 
         parts: List[Tuple[SidewallCap | SideOverlapCap, NetName, NetName]] = []
-        for kept in exclusions.kept_edge_parts(cap.inside_edge, inside_layer_name, facing_edge, outside_layer_name):
+        for kept in exclusions.kept_edge_parts(inside_edge, inside_layer_name, facing_edge, outside_layer_name):
             for inside, part_inside in inside_parts:
                 for outside, part_outside in outside_parts:
-                    interval = max(kept[0], inside[0], outside[0]), min(kept[1], inside[1], outside[1])
-                    if interval[0] < interval[1] and \
+                    left = max(start, kept[0], inside[0], outside[0])
+                    right = min(stop, kept[1], inside[1], outside[1])
+                    if left < right and \
                             self.are_apart(inside_net_name, part_inside, inside_layer_name,
                                            outside_net_name, part_outside, outside_layer_name):
+                        # The capacitance profile uses the strip's own coordinates.
+                        interval = (left - start) / (stop - start), (right - start) / (stop - start)
                         parts.append((replace(cap,
                                               cap_value=cap.profile.between(*interval) if cap.profile is not None else
                                               cap.cap_value * (interval[1] - interval[0]),
@@ -597,11 +615,11 @@ class CellExtractionResults:
                 part.profile = None
             self.sidewall_table[part.key].append(part)
 
-    def add_sideoverlap_cap(self, cap: SideOverlapCap):
+    def add_sideoverlap_cap(self, cap: SideOverlapCap, fringe_span: Optional[FringeExclusionSpan] = None):
         for part, part_inside, part_outside in self.kept_edge_caps(cap,
                                                                    cap.key.net_inside, cap.key.layer_inside,
                                                                    cap.key.net_outside, cap.key.layer_outside,
-                                                                   cap.near_edge):
+                                                                   cap.near_edge, fringe_span):
             if self.exclusions is not None:
                 part.key = replace(part.key, net_inside=part_inside, net_outside=part_outside)
             part.near_edge = None

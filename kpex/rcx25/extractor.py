@@ -23,6 +23,8 @@
 # --------------------------------------------------------------------------------
 #
 
+import math
+
 import klayout.db as kdb
 
 from ..klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY, KLayoutExtractionContext
@@ -347,7 +349,8 @@ class RCX25Extractor:
         """
         dbu = self.pex_context.dbu
         side_halo_um = self.tech_info.tech.process_parasitics.side_halo
-        rest = kdb.Region(self.pex_context.top_cell_bbox().enlarged(side_halo_um / dbu))  # e.g. 8 µm halo
+        # Cover the full fringe interval even when the halo ends between grid points.
+        rest = kdb.Region(self.pex_context.top_cell_bbox().enlarged(math.ceil(side_halo_um / dbu)))
 
         # NOTE: the channels of the transistors aren't substrate the gate poly couples to,
         #       their capacitances are the transistor models' (#290)
