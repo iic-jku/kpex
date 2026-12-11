@@ -1,0 +1,38 @@
+{
+  "domain_margin_um": "16",
+  "fixed_inputs": [],
+  "fringe_scale_mode": "HALO_NORMALIZED",
+  "grid_um": "0.0001",
+  "patterns": [
+    {
+      "fixed_input_ids": [],
+      "id": "met1_g280nm_l4um",
+      "length_um": "4",
+      "parallel_wires": {
+        "gap_um": "0.28",
+        "layer": "met1"
+      },
+      "role": "TRAINING",
+      "target_ids": [
+        "met1_sidewall"
+      ],
+      "width_um": "1"
+    }
+  ],
+  "schema_version": 1,
+  "targets": [
+    {
+      "id": "met1_sidewall",
+      "sidewall": {
+        "layer": {
+          "canonical_layer": "met1",
+          "process_profile": "met1"
+        },
+        "parameters": [
+          "COEFFICIENT",
+          "OFFSET"
+        ]
+      }
+    }
+  ]
+}
