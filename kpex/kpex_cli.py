@@ -833,6 +833,10 @@ class KpexCLI:
                 if extracting:
                     parser_extract.error(f'--from-result writes netlists without extracting, '
                                          f'not with {", ".join(extracting)}')
+                try:
+                    ProtobufEncoding.of_path(Path(args.from_result_path))
+                except ArtifactError as exc:
+                    parser_extract.error(f'--from-result: {exc}')
             if args.device_capacitance_reference_path is not None:
                 if not args.run_2_5D or not args.blackbox_devices or not args.pex_mode.need_capacitance() or not args.gds_path:
                     parser_extract.error('--check-device-caps needs --gds, --2.5D, --blackbox y and --mode C, CC or RC')
@@ -1015,8 +1019,9 @@ class KpexCLI:
                       f"or take their netlists from the run directory")
                 found_errors = True
 
-            # NOTE: before the layout or the LVS database is read, which takes long for a large layout
-            if args.from_result_path is not None:
+            # NOTE: before the layout or the LVS database is read, which takes long for a large layout,
+            #       but after the cheap checks, as it reads the result and hashes the inputs
+            if args.from_result_path is not None and not found_errors:
                 problems = KpexCLI.saved_result_problems(args)
                 for problem in problems:
                     error(problem)
@@ -1920,6 +1925,9 @@ class KpexCLI:
             return [f"--from-result {path}: the result is of a field solver, not of the 2.5D engine"]
 
         problems: List[str] = []
+        if args.gds_path and args.cell_name and args.cell_name != cell.cell_name:
+            # NOTE: a cell found in the layout is compared once it is read
+            problems.append(f"--cell {args.cell_name}: the result is of the cell {cell.cell_name}")
         selection = args.tech_info.selection
         saved_technology = result.inputs.technology
         if selection is None or selection.resolved_technology_sha256 != saved_technology.resolved_technology_sha256:
@@ -1941,9 +1949,19 @@ class KpexCLI:
         inputs = result.inputs
         saved_lvs_database = inputs.lvs_database_artifact if inputs.HasField('lvs_database_artifact') \
             else inputs.lvs_database_input
+        def sha256_of(option: str, given_path: str) -> Optional[str]:
+            try:
+                return file_fingerprint(given_path).sha256 if os.path.isfile(given_path) else None
+            except OSError as exc:
+                problems.append(f"{option} {given_path}: can't be read: {exc}")
+                return None
+
         if args.lvsdb_path is not None:
-            if os.path.isfile(args.lvsdb_path) and \
-                    file_fingerprint(args.lvsdb_path).sha256 != saved_lvs_database.sha256:
+            if inputs.HasField('lvs_database_artifact'):
+                # NOTE: the LVS database is an artifact of the result, verified next to it
+                problems.append(f"--lvsdb {args.lvsdb_path}: the result was extracted without --lvsdb, "
+                                f"from the LVS database of its run next to it, {saved_lvs_database.path}")
+            elif sha256_of('--lvsdb', args.lvsdb_path) not in (None, saved_lvs_database.sha256):
                 problems.append(f"--lvsdb {args.lvsdb_path}: the result was extracted from another LVS database "
                                 f"(SHA256 {saved_lvs_database.sha256})")
         elif not inputs.HasField('lvs_database_artifact'):
@@ -1957,8 +1975,7 @@ class KpexCLI:
             elif not given_path and saved_file is not None:
                 problems.append(f"--from-result {path}: the result was extracted with {option} {saved_file.path}, "
                                 f"give it")
-            elif given_path and os.path.isfile(given_path) and \
-                    file_fingerprint(given_path).sha256 != saved_file.sha256:
+            elif given_path and sha256_of(option, given_path) not in (None, saved_file.sha256):
                 problems.append(f"{option} {given_path}: the result was extracted from another file "
                                 f"(SHA256 {saved_file.sha256}), {saved_file.path}")
         if not problems:
@@ -2368,7 +2385,10 @@ class KpexCLI:
             case _:
                 raise NotImplementedError(f"LVS database of a saved result in input mode {args.input_mode!r}")
         lvsdb = kdb.LayoutVsSchematic()
-        lvsdb.read(lvsdb_path)
+        try:
+            lvsdb.read(lvsdb_path)
+        except RuntimeError as exc:
+            raise LVSDBError(f"Can't read the LVS database {lvsdb_path} of the saved result: {exc}") from exc
         return lvsdb
 
     def create_lvsdb(self, args: argparse.Namespace) -> kdb.LayoutVsSchematic:

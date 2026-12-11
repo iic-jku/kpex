@@ -185,7 +185,7 @@ def _changed_mode(mode: Settings.Mode) -> Callable[[PEXResult], None]:
     (lambda result: setattr(result.inputs.schematic, 'sha256', 'a' * 65), 'the schematic needs a lowercase SHA256'),
 ])
 def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[PEXResult], None], message: str):
-    rewrite_result(saved, change)
+    rewrite_result(saved.path, change)
     with pytest.raises(ArtifactError, match=f"Invalid extraction result '{re.escape(str(saved.path))}': .*{message}"):
         read_pex_result(saved.path)
 
@@ -202,7 +202,7 @@ def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[P
     lambda result: setattr(result.inputs.layout, 'sha256', '0' * 64),
 ])
 def test_values_at_their_bounds_are_accepted(saved: SavedRCX25Result, change: Callable[[PEXResult], None]):
-    rewrite_result(saved, change)
+    rewrite_result(saved.path, change)
     read_pex_result(saved.path)
 
 

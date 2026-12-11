@@ -86,7 +86,7 @@ def test_extreme_values_round_trip_bit_exactly(tmp_path: Path, encoding: Protobu
     def change(result: PEXResult):
         for row, new in zip(capacitance(result).native_matrix.rows, values):
             row.values[:] = new
-    rewrite_result(saved, change)
+    rewrite_result(saved.path, change)
     matrix = capacitance(read_pex_result(saved.path)).native_matrix
     assert [bits(list(row.values)) for row in matrix.rows] == [bits(row) for row in values]
 
@@ -100,7 +100,7 @@ def test_result_of_console_log_reads_back_with_log_as_only_source(tmp_path: Path
 
 @pytest.mark.parametrize('version,accepted', [(0, False), (1, True), (2, False)])
 def test_only_schema_version_1_is_read(saved: SavedFasterCapResult, version: int, accepted: bool):
-    rewrite_result(saved, lambda result: setattr(result, 'schema_version', version))
+    rewrite_result(saved.path, lambda result: setattr(result, 'schema_version', version))
     if accepted:
         read_pex_result(saved.path)
     else:
@@ -153,7 +153,7 @@ def _grounded(matrix: Matrix):
     (lambda matrix: matrix.native_labels.pop(), 'one native label per conductor'),
 ])
 def test_invalid_native_matrix_is_rejected(saved: SavedFasterCapResult, change: Callable[[Matrix], None], message: str):
-    rewrite_result(saved, lambda result: change(capacitance(result).native_matrix))
+    rewrite_result(saved.path, lambda result: change(capacitance(result).native_matrix))
     with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': .*{message}"):
         read_pex_result(saved.path)
 
@@ -198,7 +198,7 @@ def _failed(result: PEXResult):
 ])
 def test_incomplete_provenance_is_rejected(saved: SavedFasterCapResult, change: Callable[[PEXResult], None],
                                            message: str):
-    rewrite_result(saved, change)
+    rewrite_result(saved.path, change)
     with pytest.raises(ArtifactError, match=message):
         read_pex_result(saved.path)
 
@@ -303,7 +303,7 @@ def test_each_encoding_has_its_own_size_limit(tmp_path: Path, encoding: Protobuf
 
 @pytest.mark.parametrize('path', ['../outside.txt', '/absolute.txt', 'FasterCap_Input_Files\\FasterCap_Input_1.txt'])
 def test_artifact_path_must_stay_below_the_result(saved: SavedFasterCapResult, path: str):
-    rewrite_result(saved, lambda result: setattr(capacitance(result).inputs[1], 'path', path))
+    rewrite_result(saved.path, lambda result: setattr(capacitance(result).inputs[1], 'path', path))
     with pytest.raises(ArtifactError, match='Invalid relative artifact path'):
         read_pex_result(saved.path)
 
@@ -321,13 +321,13 @@ def test_symlinked_artifact_is_rejected(saved: SavedFasterCapResult, tmp_path: P
 
 
 def test_repeated_artifact_is_rejected(saved: SavedFasterCapResult):
-    rewrite_result(saved, lambda result: capacitance(result).inputs[1].CopyFrom(capacitance(result).inputs[0]))
+    rewrite_result(saved.path, lambda result: capacitance(result).inputs[1].CopyFrom(capacitance(result).inputs[0]))
     with pytest.raises(ArtifactError, match='repeats ignoring case'):
         read_pex_result(saved.path)
 
 
 def test_digest_must_be_lowercase(saved: SavedFasterCapResult):
-    rewrite_result(saved, lambda result: setattr(capacitance(result).inputs[0], 'sha256',
+    rewrite_result(saved.path, lambda result: setattr(capacitance(result).inputs[0], 'sha256',
                                                  capacitance(result).inputs[0].sha256.upper()))
     with pytest.raises(ArtifactError, match='lowercase SHA256'):
         read_pex_result(saved.path)

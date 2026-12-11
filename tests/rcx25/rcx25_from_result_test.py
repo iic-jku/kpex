@@ -30,6 +30,7 @@ the result was extracted with.
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -39,18 +40,20 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import allure
+from google.protobuf.descriptor import FieldDescriptor
 import pytest
 
-from kpex.common.artifacts import ProtobufEncoding
 from kpex.common.pex_result import read_pex_result
 from kpex.kpex_cli import KpexCLI
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.rcx25.extraction_result import rcx25_result_summary
 from kpex.run_result import NETLIST_KINDS, FileKind
-from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
+from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
+from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult, RCX25ExtractionSettings
 from tests.common.cli_runner import run_cli
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.common.saved_fastercap_result import save_fastercap_result
 from tests.common.saved_pex_result import rewrite_result
 
 pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX', '2.5D')]
@@ -209,7 +212,7 @@ def test_result_of_the_lvs_of_its_run_reads_its_lvs_database(tmp_path: Path, mon
     monkeypatch.setenv('KPEX_KLAYOUT_EXE', str(executable))
     cli = KpexCLI()
 
-    def run_lvs(args) -> kdb.LayoutVsSchematic:
+    def run_lvs(args: argparse.Namespace) -> kdb.LayoutVsSchematic:
         # NOTE: as LVS, which needs the KLayout executable, writes the LVS database into the run directory
         shutil.copyfile(NFET.lvsdb_path, cli.run_lvs_database_path(args))
         lvsdb = kdb.LayoutVsSchematic()
@@ -237,6 +240,11 @@ def test_result_of_the_lvs_of_its_run_reads_its_lvs_database(tmp_path: Path, mon
     assert (direct.result_path.read_bytes(), lvs_database.read_bytes()) == saved
     assert again_cli.run_result.inputs['pex_result'] == str(direct.result_path)
 
+    # Its LVS database is an artifact of the result, not an input: --lvsdb, even with that database, is another run
+    output = rejected(tmp_path, direct.result_path, '--mode', 'RC', '--gds', NFET.gds_path,
+                      lvsdb_path=str(lvs_database))
+    assert f'--lvsdb {lvs_database}: the result was extracted without --lvsdb' in output, output
+
 
 # -------------------------------------------------------------------------------------------------------------------
 # Rejected before the layout or the LVS database is read
@@ -247,19 +255,35 @@ def nfet_result(plain_extraction: Callable[..., Run]) -> Path:
     return plain_extraction(NFET, '--mode', 'RC').result_path
 
 
-@pytest.mark.parametrize('arguments,message', [
-    ((), '--from-result writes the netlists of a saved result of the 2.5D engine, it needs --2.5D'),
-    (('--2.5D', '--magic'), '--from-result writes netlists without extracting, not with --magic'),
-    (('--2.5D', '--fastercap', '--fastcap'), 'not with --fastercap, --fastcap'),
-    (('--2.5D', '--report-caps', 'y'), 'not with --report-caps'),
-    (('--2.5D', '--check-device-caps'), 'not with --check-device-caps'),
+@pytest.mark.parametrize('arguments,name,message', [
+    ((), 'nfet_li1_k25d_pex_result.pb', '--from-result writes the netlists of a saved result of the 2.5D engine, '
+                                        'it needs --2.5D'),
+    (('--2.5D', '--magic'), 'nfet_li1_k25d_pex_result.pb',
+     '--from-result writes netlists without extracting, not with --magic'),
+    (('--2.5D', '--fastercap', '--fastcap'), 'nfet_li1_k25d_pex_result.pb', 'not with --fastercap, --fastcap'),
+    (('--2.5D', '--report-caps', 'y'), 'nfet_li1_k25d_pex_result.pb', 'not with --report-caps'),
+    (('--2.5D', '--check-device-caps'), 'nfet_li1_k25d_pex_result.pb', 'not with --check-device-caps'),
+    (('--2.5D',), 'nfet_li1_k25d_pex_result.json', 'valid are: .pb (pb), .pb.json (json)'),
 ])
-def test_options_that_extract_are_a_usage_error(tmp_path: Path, nfet_result: Path, arguments: Sequence[str],
-                                                message: str):
+def test_options_that_extract_are_a_usage_error(tmp_path: Path, arguments: Sequence[str], name: str, message: str):
+    # NOTE: no result exists, as none is read
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--lvsdb', NFET.lvsdb_path,
-                                            '--out-dir', str(tmp_path), *arguments, '--from-result', str(nfet_result)])
+                                            '--out-dir', str(tmp_path), *arguments,
+                                            '--from-result', str(tmp_path / name)])
     assert code == ExitCode.USAGE, output
     assert message in ' '.join(output.split()), output
+    assert not (tmp_path / name).exists()
+
+
+def test_other_arguments_are_checked_before_the_result_is_read(tmp_path: Path):
+    # Reading the result and hashing the inputs takes long for a large layout: an error that the arguments
+    # alone show comes first, and alone
+    result_path = tmp_path / 'nfet_li1_k25d_pex_result.pb'
+    with mock.patch('kpex.kpex_cli.read_pex_result', side_effect=AssertionError('reads the result')):
+        run = extract_again(tmp_path / 'again', NFET, result_path, '--mode', 'RC', '--cut-keep-net', 'D')
+    output = ' '.join(run.output.split())
+    assert run.code == 1, output
+    assert '--cut-keep-net D needs --cut' in output and 'reads the result' not in output, output
 
 
 def rejected(tmp_path: Path, result_path: Path, *arguments: str, design: Design = NFET,
@@ -302,6 +326,13 @@ def test_other_lvs_database_is_rejected(tmp_path: Path, nfet_result: Path):
     assert f'--lvsdb {other}: the result was extracted from another LVS database' in output, output
 
 
+def test_unreadable_input_is_rejected(tmp_path: Path, nfet_result: Path):
+    # NOTE: as a file without read permission, which os.path.isfile still finds, also on Windows
+    with mock.patch('kpex.kpex_cli.file_fingerprint', side_effect=PermissionError(13, 'Permission denied')):
+        output = rejected(tmp_path, nfet_result, '--mode', 'RC')
+    assert f"--lvsdb {NFET.lvsdb_path}: can't be read: [Errno 13] Permission denied" in output, output
+
+
 def test_input_left_out_is_rejected(tmp_path: Path, plain_extraction: Callable[..., Run]):
     result_path = plain_extraction(A21O, '--mode', 'R', '--schematic', A21O_SCHEMATIC).result_path
     output = rejected(tmp_path, result_path, '--mode', 'R', design=A21O)
@@ -309,25 +340,55 @@ def test_input_left_out_is_rejected(tmp_path: Path, plain_extraction: Callable[.
 
 
 def test_other_technology_is_rejected(tmp_path: Path, nfet_result: Path):
-    copy = tmp_path / 'saved' / nfet_result.name
-    copy.parent.mkdir()
-    shutil.copyfile(nfet_result, copy)
-    saved = type('Saved', (), {'path': copy, 'encoding': ProtobufEncoding.BINARY})
-    rewrite_result(saved, lambda result: setattr(result.inputs.technology, 'resolved_technology_sha256', '0' * 64))
+    copy = saved_copy(tmp_path, nfet_result,
+                      lambda result: setattr(result.inputs.technology, 'resolved_technology_sha256', '0' * 64))
     output = rejected(tmp_path, copy, '--mode', 'RC')
     assert f'the result was extracted with the technology' in output and '(SHA256 ' + '0' * 64 in output, output
 
 
 @pytest.mark.parametrize('name,message', [
     ('missing_k25d_pex_result.pb', 'missing_k25d_pex_result.pb'),
-    ('nfet_li1_k25d_pex_result.json', 'valid are: .pb (pb), .pb.json (json)'),
 ])
 def test_unreadable_result_is_rejected(tmp_path: Path, name: str, message: str):
-    path = tmp_path / name
-    if path.suffix == '.json':
-        path.write_text('{}', encoding='utf-8')
-    output = rejected(tmp_path, path, '--mode', 'RC')
+    output = rejected(tmp_path, tmp_path / name, '--mode', 'RC')
     assert message in output, output
+
+
+def test_result_of_a_field_solver_is_rejected(tmp_path: Path):
+    saved = save_fastercap_result(tmp_path / 'run', [[2e-15, -1e-15], [-1e-15, 2e-15]])
+    output = rejected(tmp_path, saved.path, '--mode', 'RC')
+    assert 'the result is of a field solver, not of the 2.5D engine' in output, output
+
+
+def test_lvs_database_left_out_is_rejected(tmp_path: Path, nfet_result: Path):
+    # A result of --lvsdb has no LVS database next to it: without --lvsdb, the run would have to run LVS
+    with mock.patch('kpex.kpex_cli.RCX25Extractor', side_effect=AssertionError('extracts')), \
+            mock.patch.object(KpexCLI, 'create_lvsdb', side_effect=AssertionError('runs LVS')):
+        code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'RC',
+                                                '--gds', NFET.gds_path, '--out-dir', str(tmp_path / 'again'),
+                                                '--from-result', str(nfet_result)])
+    output = ' '.join(output.split())
+    assert code == 1, output
+    assert f'the result was extracted from the LVS database {NFET.lvsdb_path}, give it with --lvsdb' in output, \
+        output
+
+
+def test_other_cell_is_rejected_before_the_layout_is_read(tmp_path: Path, nfet_result: Path):
+    output = rejected(tmp_path, nfet_result, '--mode', 'RC', '--gds', NFET.gds_path, '--cell', 'other')
+    assert '--cell other: the result is of the cell nfet_li1' in output, output
+    assert 'Could not find cell other' not in output, output
+
+
+@pytest.mark.parametrize('field', list(RCX25ExtractionSettings.DESCRIPTOR.fields), ids=lambda field: field.name)
+def test_each_saved_setting_names_its_option(field: FieldDescriptor):
+    # A difference of any setting is reported by its option: a setting or a value added to the schema needs one.
+    # The unspecified value of an enum is no setting of an extraction
+    option, shown = KpexCLI.saved_setting_option(field.name)
+    assert option.startswith('--'), option
+    values = [value.number for value in field.enum_type.values if value.number != 0] if field.enum_type \
+        else [getattr(RCX25ExtractionSettings(), field.name)]
+    for value in values:
+        assert isinstance(shown(value), str), value
 
 
 # -------------------------------------------------------------------------------------------------------------------
@@ -341,11 +402,11 @@ def saved_copy(tmp_path: Path, result_path: Path, change: Callable[[PEXResult], 
     copy = tmp_path / 'saved' / result_path.name
     copy.parent.mkdir()
     shutil.copyfile(result_path, copy)
-    rewrite_result(type('Saved', (), {'path': copy, 'encoding': ProtobufEncoding.BINARY}), change)
+    rewrite_result(copy, change)
     return copy
 
 
-def _network(result: PEXResult, net_name: str):
+def _network(result: PEXResult, net_name: str) -> RNetwork:
     return next(network for network in result.top_cell_extraction_result.r_result.networks
                 if network.net_name == net_name)
 
@@ -364,12 +425,19 @@ def _renamed_net(result: PEXResult, net_name: str, new_name: str):
                 reference.net_name = new_name
 
 
-def _terminal_node(result: PEXResult):
+def _capacitance_on_net(result: PEXResult, net_name: str):
+    node = result.top_cell_extraction_result.c_result.analytical_result.capacitances[0].node_a
+    node.net_name = net_name
+    node.ClearField('node_id')  # NOTE: a node of a network on that net would be another contract violation
+
+
+def _terminal_node(result: PEXResult) -> RNode:
     return next(node for node in _network(result, 'D').nodes if node.HasField('device_terminal'))
 
 
 @pytest.mark.parametrize('change,message', [
     (lambda result: _renamed_net(result, 'D', 'GHOST'), 'the LVS netlist has no net GHOST of a resistor network'),
+    (lambda result: _capacitance_on_net(result, 'GHOST'), 'the LVS netlist has no net GHOST of a capacitance'),
     (lambda result: setattr(_terminal_node(result).device_terminal, 'device_id', 99),
      'the device 99 of the LVS netlist has no terminal'),
     (lambda result: setattr(_terminal_node(result).device_terminal, 'terminal_id', 1),

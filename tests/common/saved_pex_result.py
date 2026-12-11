@@ -27,19 +27,15 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Callable
 
 from kpex.common.artifacts import ProtobufEncoding, read_message, write_message
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 
 
-class SavedPEXResult(Protocol):
-    path: Path
-    encoding: ProtobufEncoding
-
-
-def rewrite_result(saved: SavedPEXResult, change: Callable[[PEXResult], None]):
-    """Changes the saved result itself, not the artifacts it references"""
-    result = read_message(saved.path, PEXResult(), max_bytes=1 << 30, encoding=saved.encoding)
+def rewrite_result(path: Path, change: Callable[[PEXResult], None]):
+    """Changes the saved result itself, in the encoding of its suffix, not the artifacts it references"""
+    encoding = ProtobufEncoding.of_path(path)
+    result = read_message(path, PEXResult(), max_bytes=1 << 30, encoding=encoding)
     change(result)
-    write_message(saved.path, result, replace=True, encoding=saved.encoding)
+    write_message(path, result, replace=True, encoding=encoding)

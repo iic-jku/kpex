@@ -356,8 +356,8 @@ kpex extract --pdk sky130A --2.5D --mode RC --gds inv.gds --schematic inv.spice 
   before the layout or the LVS database is read
 - The netlist options may differ, e.g. `--netlist-format`, `--coupling`, `--reduce`, `--check`
   and `--out-netlist`
-- Without `--lvsdb`, it reads the LVS database that the LVS of the extraction wrote next to the result,
-  instead of running LVS
+- A result of an extraction without `--lvsdb` reads the LVS database that its LVS wrote next to it,
+  instead of running LVS: keep it there
 - The LVS netlist is prepared again. A result of nets or device terminals that it lacks, e.g. after
   an update of kpex that names nets otherwise, is stale: extract again
 - The netlists are those of the extraction with the same options, byte for byte apart from the date
