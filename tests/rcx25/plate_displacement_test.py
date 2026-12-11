@@ -133,6 +133,27 @@ def nominal_technology() -> TechInfo:
     return TechInfo.from_catalog(PDK.SKY130A.config.tech_catalog_path, None, scenario_id='nominal')
 
 
+@pytest.mark.parametrize('scale', [False, True])
+@pytest.mark.parametrize('halo_um', [NOMINAL_HALO_UM, 1.00025])
+def test_lower_plate_substrate_fringe_stops_at_halo(nominal_technology: TechInfo, tmp_path: Path,
+                                                    halo_um: float, scale: bool):
+    # Extending met2 enlarges the substrate bounding box but cannot shield met1
+    # from below. A fractional DBU halo also tests the extent at aligned edges.
+    tech = deepcopy(nominal_technology.tech)
+    tech.process_parasitics.side_halo = halo_um
+    technology = TechInfo(tech, dielectric_filter=None)
+    substrate = technology.substrate_cap_by_layer_name['met1']
+    fraction = 1.0 if scale else (2 / math.pi) * math.atan(0.02 * substrate.area_capacitance * halo_um)
+    expected_af = 27 * substrate.area_capacitance + 24 * substrate.perimeter_capacitance * fraction
+
+    # Probe the first two extra DBU returned by the edge search and a full process grid step.
+    for extension_nm in (0, 1, 2, 5):
+        _, lower_af, _ = extract_pairs_af(technology, 3000, extension_nm, 'extended',
+                                          tmp_path / f'extension_{extension_nm}.rdb',
+                                          scale_ratio_to_fit_halo=scale)
+        assert lower_af == approx(expected_af), extension_nm
+
+
 @pytest.fixture(scope='module', params=[NOMINAL_HALO_UM, 200_000.0], ids=['8um', '200000um'])
 def magic_plate_technology(request: pytest.FixtureRequest, nominal_technology: TechInfo) -> TechInfo:
     # Freeze the inputs to the MAGIC run independently of subsequent PDK calibration.
@@ -192,8 +213,7 @@ def test_plate_capacitance_matches_magic(magic_plate_technology: TechInfo, tmp_p
         expected[2] -= substrate_fringe_beyond_halo_af('met2', width + (right - left) * shift)
 
     # MAGIC rounds by up to 0.005 aF and uses 0.6366 for 2/pi (under 0.019 aF
-    # for A–B, 0.002 aF for shielding). On a recessed edge, two extra DBU
-    # add <0.0172 aF at 8 µm (#739). At 200000 µm the tail is <0.011 aF.
+    # for A–B, 0.002 aF for shielding). At 200000 µm the tail is <0.011 aF.
     for pair, measured, reference in zip(PAIRS, actual, expected):
         assert measured == pytest.approx(reference, rel=0, abs=0.025), pair
 
@@ -241,8 +261,8 @@ KNOWN_TOTAL_MISSES = {
 KNOWN_CHANGE_MISSES = {
     'extended': ALL_STUDIED_PAIRS,
     'retracted': ALL_STUDIED_PAIRS,
-    'translated': {1000: (('A', 'B'), ('A', 'subs')), 3000: (('A', 'B'),),
-                   6000: (('A', 'B'), ('A', 'subs'))},
+    # At 3 µm the search margin used to give A–substrate a spurious positive change (#739).
+    'translated': {width: (('A', 'B'), ('A', 'subs')) for width in ALL_STUDIED_PAIRS},
 }
 
 
@@ -282,6 +302,13 @@ def test_upper_plate_gains_coupling_on_extension_and_loses_it_on_retraction(plat
     index = PAIRS.index(pair)
     assert (plates.extracted['retracted'][index] < plates.extracted['aligned'][index]
             < plates.extracted['extended'][index])
+
+
+def test_translation_preserves_lower_plate_substrate_capacitance(plates: PlateStudy):
+    # The MAGIC model only considers shields between the two conductors.
+    index = PAIRS.index(('A', 'subs'))
+    for offset, values in plates.signed_translations.items():
+        assert values[index] == approx(plates.extracted['aligned'][index]), offset
 
 
 def test_mirrored_translations_preserve_all_three_couplings(plates: PlateStudy):

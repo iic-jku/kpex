@@ -121,7 +121,8 @@ class SidewallAndFringeExtractor:
             en_children.append(kdb.CompoundRegionOperationNode.new_primary()) # opposing structures of the same polygon
 
             side_halo_um = self.tech_info.tech.process_parasitics.side_halo
-            side_halo_dbu = int(side_halo_um / self.dbu) + 1  # add 1 nm to halo
+            # Pad the search by one DBU. The fringe integral stops at the physical halo.
+            side_halo_dbu = int(side_halo_um / self.dbu) + 1
 
             en_node = kdb.CompoundRegionOperationNode.new_edge_neighborhood(
                 children=en_children,
@@ -521,14 +522,20 @@ class SidewallAndFringeExtractor:
 
             alpha = fringe_alpha(overlap_cap_spec.capacitance)
             normalization = fringe_normalization(alpha, self.side_halo, self.scale_ratio_to_fit_halo)
+            halo_dbu = self.side_halo / self.dbu
             for outside_net_name, polygons in polygons_by_net.items():
                 key = SideOverlapKey(inside_layer_name, inside_net_name, outside_layer_name, outside_net_name)
                 for p in polygons:
                     if p.is_box():
                         bbox = p.bbox()
-                        near, far = max(0, bbox.bottom), max(0, bbox.top)
+                        near, far = max(0, bbox.bottom), min(halo_dbu, bbox.top)
+                        if near >= far:
+                            continue
                         cap_femto = self.fringe_cap(bbox.width(), near, far, overlap_cap_spec, sideoverlap_cap_spec)
                         if cap_femto > 0.0001:
+                            if bbox.top > far:
+                                bbox.top = round(far)
+                                p = kdb.PolygonWithProperties(bbox, p.properties())
                             middle = (near + far) // 2
                             self._record_fringe(key, edge, cap_femto, p, (bbox.left, bbox.right),
                                                 kdb.Edge(bbox.left, near, bbox.right, near),
@@ -539,7 +546,7 @@ class SidewallAndFringeExtractor:
                     # Shield subtraction can leave concave polygons and holes.
                     # Keep the cutoff on each original polygon, not on its pieces.
                     parts = []
-                    for trapezoid in vertical_trapezoids(p):
+                    for trapezoid in vertical_trapezoids(p, max_y=halo_dbu):
                         integral = partial(fringe_capacitance,
                                            (trapezoid.right - trapezoid.left) * self.dbu,
                                            trapezoid.near_left * self.dbu, trapezoid.near_right * self.dbu,
