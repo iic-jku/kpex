@@ -45,7 +45,7 @@ from kpex.rcx25.c.capacitance_integrals import (
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.extraction_results import *
 from kpex.rcx25.extraction_reporter import ExtractionReporter
-from kpex.rcx25.c.polygon_utils import find_polygon_with_nearest_edge, nearest_edge, vertical_trapezoids
+from kpex.rcx25.c.polygon_utils import Trapezoid, find_polygon_with_nearest_edge, nearest_edge, vertical_trapezoids
 from kpex.rcx25.types import EdgeInterval, EdgeNeighborhood
 from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
 
@@ -568,7 +568,25 @@ class SidewallAndFringeExtractor:
                                       trapezoid.right, trapezoid.near_right),
                             kdb.Edge(trapezoid.left, (trapezoid.near_left + trapezoid.far_left) / 2,
                                       trapezoid.right, (trapezoid.near_right + trapezoid.far_right) / 2),
-                            profile, lateral_shield, geometry_restorer)
+                            profile, lateral_shield, geometry_restorer,
+                            self._fringe_exclusion_span(trapezoid, geometry_restorer)
+                            if self.results.exclusions is not None else None)
+
+        @staticmethod
+        def _fringe_exclusion_span(trapezoid: Trapezoid, restorer: GeometryRestorer) -> Optional[FringeExclusionSpan]:
+            # Intersect markers with grid-aligned endpoints on the two supporting lines.
+            # A one-DBU span can still round to a point when rotated back to layout coordinates.
+            left, right = math.floor(trapezoid.left), math.ceil(trapezoid.right)
+            if right - left == 1:
+                right += 1
+            elif left == trapezoid.left and right == trapezoid.right:
+                return None
+            slope = (trapezoid.near_right - trapezoid.near_left) / (trapezoid.right - trapezoid.left)
+            facing = kdb.Edge(left, trapezoid.near_left + (left - trapezoid.left) * slope,
+                              right, trapezoid.near_right + (right - trapezoid.right) * slope)
+            width = right - left
+            return FringeExclusionSpan(restorer.restore_edge_interval((left, right)), restorer.restore_edge(facing),
+                                       ((trapezoid.left - left) / width, (trapezoid.right - left) / width))
 
         @staticmethod
         def _full_width_shield_intervals(shield: kdb.Region,
@@ -606,7 +624,7 @@ class SidewallAndFringeExtractor:
                            cap_femto: float, polygon: kdb.PolygonWithProperties,
                            interval: EdgeInterval, near_edge: kdb.Edge, outside_edge: kdb.Edge,
                            profile: Optional[EdgeCapacitanceProfile], lateral_shield: Optional[kdb.Polygon],
-                           geometry_restorer: GeometryRestorer):
+                           geometry_restorer: GeometryRestorer, fringe_span: Optional[FringeExclusionSpan] = None):
             if self.device_capacitor_plates.is_plate_edge_of_a_device(edge, key.net_inside, key.net_outside):
                 checks = self.device_capacitor_plates.checks
                 if checks is not None:
@@ -616,7 +634,7 @@ class SidewallAndFringeExtractor:
             cap = SideOverlapCap(key=key, cap_value=cap_femto, inside_edge=inside_edge,
                                  outside_edge=geometry_restorer.restore_edge(outside_edge),
                                  near_edge=geometry_restorer.restore_edge(near_edge), profile=profile)
-            self.results.add_sideoverlap_cap(cap)
+            self.results.add_sideoverlap_cap(cap, fringe_span)
             self.report.output_sideoverlap(
                 sideoverlap_cap=cap, inside_edge=inside_edge,
                 outside_polygon=geometry_restorer.restore_polygon(polygon),

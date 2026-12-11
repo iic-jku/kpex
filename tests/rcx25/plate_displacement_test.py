@@ -149,16 +149,20 @@ def nominal_technology() -> TechInfo:
     return TechInfo.from_catalog(PDK.SKY130A.config.tech_catalog_path, None, scenario_id='nominal')
 
 
-@pytest.mark.parametrize('marked', [False, True], ids=['unmarked', 'fully-marked'])
+@pytest.mark.parametrize(('marked', 'angle'), [(False, 0), (True, 0), (True, 45)],
+                         ids=['unmarked', 'fully-marked', 'fully-marked-diagonal'])
 def test_fringe_at_fractional_halo_crossing_respects_exclusion(nominal_technology: TechInfo, tmp_path: Path,
-                                                                marked: bool):
+                                                               marked: bool, angle: int):
     # All vertices are on a 5 nm grid. The slanted met2 edge crosses the 8 µm halo
     # between grid points, leaving a contributing strip less than one DBU wide.
     a = kdb.Polygon(kdb.Box(0, -100, 2000, 0))
     b = kdb.Polygon([kdb.Point(0, 200), kdb.Point(0, 8005), kdb.Point(2000, 500), kdb.Point(2000, 200)])
     marker = kdb.Box(-10000, -10000, 15000, 15000) if marked else None
-    capacitances, _ = extract_two_plates(nominal_technology, (a, b), (kdb.Point(1000, -50), kdb.Point(1000, 300)),
-                                         tmp_path / 'fringe.rdb', scale_ratio_to_fit_halo=True, marker=marker)
+    rotation = kdb.ICplxTrans(1.0, angle, False, 0, 0)
+    plates = (a.transformed(rotation), b.transformed(rotation))
+    pins = (rotation * kdb.Point(1000, -50), rotation * kdb.Point(1000, 300))
+    capacitances, _ = extract_two_plates(nominal_technology, plates, pins, tmp_path / 'fringe.rdb',
+                                         scale_ratio_to_fit_halo=True, marker=marker)
     coupling_af = 1000 * capacitances.get(NetCoupleKey('A', 'B').normed(), 0.0)
 
     # The unmarked reference includes the strip. A marker covering both pinned plates excludes their entire coupling.
