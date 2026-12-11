@@ -30,7 +30,7 @@ from typing import Dict, List, Tuple
 
 import pytest
 
-from kpex.calibration.artifacts import read_message
+from kpex.common.artifacts import read_message
 from kpex.calibration.qualification import charge_rows
 from kpex.calibration.rectangle_fit import RectangleFit, RectangleObservation, fit_rectangles
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSpecification

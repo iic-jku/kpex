@@ -562,11 +562,33 @@ the extraction. A charge-accounting part without panels is no conductor of the i
 The native report is listed with the run's log artifacts. The raw CSV file has the
 native matrix. The netlist and the averaged CSV file have its symmetrization
 `(C + Cᵀ) / 2`, a derivation for the netlist rather than a solver result.
-Reusing an extraction output directory replaces its named report, log and CSV outputs.
+Reusing an extraction output directory replaces its named report, log, result and CSV outputs.
+A failed rerun leaves no result of the earlier run.
 The integration workflow pins the `6.4.0` package and verifies its SHA256 checksum.
 Saved `6.3` reports remain collectable offline with their original precision and
 solver identity. Recompute earlier calibration measurements with the corrected
 solver before fitting coefficients.
+
+Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb.json`,
+a `kpex.result.PEXResult` in protobuf JSON with `schema_version` 1, listed as `pex_result`. It has:
+- the native matrix, as collected, and its derivation `SURFACE_CHARGE`
+- the solver identity, arguments, return code, duration and `OMP_NUM_THREADS`
+- the physical scene, the files of the solver input (the list file first), the log and the report,
+  each with its path relative to the result's directory and the SHA256 of its bytes
+- the log and report that the matrix is collected from
+
+The symmetrized matrix is not saved, as it derives from the native one. The scene pins the
+physical input; the layout, LVS database and technology are not recorded yet.
+`kpex.common.pex_result.read_pex_result` rejects:
+- a file larger than 256 MiB (a matrix of about 2,500 conductors), not UTF-8, or with unknown fields
+- another schema version, or a run that did not succeed with return code 0
+- a matrix that is not finite, square and in farads, of all conductors of the solver input,
+  with one native label each
+- other conductors than the expected ones, listing the missing and unexpected ones
+- an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
+- a matrix without the log or report it is collected from
+
+The result's directory can be moved or copied as a whole.
 
 ### Qualifying collected measurements
 
@@ -691,7 +713,7 @@ Keys (`format_version` 1, which goes up when a key is removed or changes its mea
   of the run, e.g. its log), the netlists also with `format` (`spice`, `vacask` or `dspf`), `reduced` and
   `ports`, as the `.SUBCKT` line of the cell has them (`null` for VACASK, which names them differently)
   - kinds: `netlist`, `out_netlist` (`--out-netlist`), `netlist_csv`, `capacitance_matrix`, `report`,
-    `lvsdb`, `log`, `pex25d_file` and `pex25d_scene`
+    `lvsdb`, `log`, `pex25d_file`, `pex25d_scene` and `pex_result` (the saved electrical result)
   - not the intermediate files, e.g. the layout dumps and the solver input
 - `warnings`, `errors`: as logged (`--log-level error` leaves out the warnings)
 - the keys of what a run didn't get to, e.g. `devices` before LVS, or `halo_um` of MAGIC, are `null`

@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from kpex.calibration.artifacts import read_message, sha256_file, write_message
+from kpex.common.artifacts import read_message, sha256_file, write_message
 from kpex_protobuf.kpex.calibration.length_fit_pb2 import CalibrationLengthFitReport
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibratedTechnology

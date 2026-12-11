@@ -28,7 +28,7 @@ from typing import Iterable, Iterator, Tuple, TypeVar, Union, TYPE_CHECKING
 
 from google.protobuf.message import Message
 
-from .artifacts import sha256_file, write_message
+from ..common.artifacts import ArtifactError, sha256_file, write_message
 from .validation import CalibrationError
 from kpex_protobuf.kpex.calibration.fit_pb2 import (
     CalibrationFitRefinementCoverage as Coverage, CalibrationFitSensitivitySample,
@@ -64,7 +64,7 @@ def write_fit_report(path: Path, report: ReportType, qualification_path: Path,
     path.parent.mkdir()
     try:
         return write_message(path, report), report
-    except CalibrationError:
+    except ArtifactError:
         try:
             path.parent.rmdir()
         except OSError:

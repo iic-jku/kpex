@@ -32,7 +32,7 @@ from typing import (
     Callable, Dict, Iterable, Iterator, MutableSequence, Optional, Sequence, Tuple, Union, TYPE_CHECKING,
 )
 
-from .artifacts import read_message, sha256_file
+from ..common.artifacts import read_message, sha256_file
 from .backend import calibration_backend
 from .qualification import QualificationEvaluation, charge_rows, evaluate_qualification
 from .validation import CalibrationError

@@ -99,6 +99,7 @@ def add_execution_subparsers(commands: argparse._SubParsersAction):
 
 def run_execution_command(args: argparse.Namespace):
     from .collect import collect_calibration
+    from ..common.artifacts import ArtifactError
     from .solve import solve_calibration
     from ..fastercap.calibration_execution import FasterCapSolveOptions
     import os
@@ -117,7 +118,7 @@ def run_execution_command(args: argparse.Namespace):
             if backend.solver_name() != FASTERCAP_BACKEND_NAME and (args.fastercap_exe or any(value is not None for value in numerical)):
                 raise CalibrationError('FasterCap numerical flags and --fastercap-exe require the fastercap backend')
             if args.solver_options or backend.solver_name() != FASTERCAP_BACKEND_NAME:
-                from .artifacts import read_message
+                from ..common.artifacts import read_message
                 from google.protobuf.message_factory import GetMessageClass
                 from google.protobuf.descriptor_pool import Default
                 saved = backend.options_message(backend.default_options())
@@ -151,7 +152,7 @@ def run_execution_command(args: argparse.Namespace):
             path = result.manifest_path
         else:
             raise NotImplementedError(f'Calibration execution command {args.calibration_command!r}')
-    except (CalibrationError, OSError) as exc:
+    except (CalibrationError, ArtifactError, OSError) as exc:
         error(str(exc))
         sys.exit(ExitCode.USAGE)
     info(f'Raw collection: {result.successful_cases} collected, {result.failed_cases} failed or incomplete: {path}')

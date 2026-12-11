@@ -31,7 +31,7 @@ import re
 import shutil
 from typing import List
 
-from kpex.calibration.artifacts import artifact_path, read_message, sha256_file, write_message, verify_artifacts
+from kpex.common.artifacts import ArtifactError, artifact_path, read_message, sha256_file, write_message, verify_artifacts
 from kpex.calibration.validation import CalibrationError
 from kpex.version import __version__
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
@@ -167,7 +167,7 @@ def main():
             write_study(args.source, args.destination)
         else:
             raise NotImplementedError(args.command)
-    except (CalibrationError, OSError, ValueError) as exc:
+    except (CalibrationError, ArtifactError, OSError, ValueError) as exc:
         parser.exit(2, f'{exc}\n')
 
 

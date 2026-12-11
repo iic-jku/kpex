@@ -33,15 +33,16 @@ from pathlib import Path
 import threading
 from typing import List, Optional, Tuple
 
-from .artifacts import (artifact_path, copy_artifact, read_message, sha256_file, validate_output_directory,
-                        verify_artifacts, write_message)
+from ..common.artifacts import (ArtifactError, artifact_path, artifact_reference as reference, copy_artifact,
+                                read_message, sha256_file, validate_output_directory, verify_artifacts,
+                                write_message)
 from .validation import CalibrationError
 from .execution_options import SolveOptions
 from .backend import calibration_backend
 from ..plugin_api.v1.calibration import CalibrationBackend
 from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
 from ..common.solver_runner import run_solver, SolverExecutionError, SolverTimeoutError, SolverCancelledError
-from .run_artifacts import capture_outputs, validate_output_specifications, artifact_reference as reference
+from .run_artifacts import capture_outputs, validate_output_specifications
 from .prepared_input import PreparedInput, read_preparation, validated_scenes
 from ..version import __version__
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
@@ -118,7 +119,7 @@ def _execute(case: CalibrationRunCase, manifest: CalibrationRunManifest, output:
         checkpoint.log.CopyFrom(reference(log, output))
     try:
         capture_outputs(case, checkpoint, output)
-    except (CalibrationError, OSError) as exc:
+    except (CalibrationError, ArtifactError, OSError) as exc:
         checkpoint.execution.status = SolverExecution.FAILED
         checkpoint.execution.diagnostic += f' Cannot preserve declared solver outputs: {exc}'
     write_message(path, checkpoint, replace=True)

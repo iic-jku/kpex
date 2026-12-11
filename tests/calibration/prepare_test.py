@@ -36,6 +36,7 @@ from google.protobuf.json_format import MessageToJson, Parse, ParseError
 import pytest
 
 from kpex.calibration.patterns import CalibrationError, read_patterns
+from kpex.common.artifacts import ArtifactError
 from kpex.calibration.prepare import prepare_calibration
 from kpex.klayout.pex25d_stack import BuilderOptions, GeometryScope, build_pex25d_stack
 from kpex.klayout.pex25d_builder import PEX25DBuilder
@@ -202,7 +203,7 @@ def test_existing_output_paths_are_preserved(tmp_path: Path, specification: Path
             output.symlink_to(tmp_path / 'missing')
         except OSError as exc:
             pytest.skip(f'Symlinks unavailable: {exc}')
-    with pytest.raises(CalibrationError, match='already exists'):
+    with pytest.raises(ArtifactError, match='already exists'):
         prepare_calibration(tech_info, read_patterns(specification), output)
     assert output.exists() or output.is_symlink()
     if kind != 'broken_symlink':

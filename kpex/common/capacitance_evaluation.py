@@ -41,8 +41,11 @@ SUPPORTED_CAPACITANCE_DERIVATIONS: Final[FrozenSet[int]] = frozenset({
 
 
 def charge_rows(matrix: Matrix) -> np.ndarray:
-    values = np.array([list(row.values) for row in matrix.rows], dtype=float)
     names = matrix.conductor_ids
+    # NOTE: checked before conversion, which fails differently for rows of unequal lengths
+    if len(matrix.rows) != len(names) or any(len(row.values) != len(names) for row in matrix.rows):
+        raise ValueError('Expected a finite square Maxwell matrix in farads')
+    values = np.array([list(row.values) for row in matrix.rows], dtype=float)
     if (matrix.unit != Matrix.FARAD or not names or any(not name for name in names)
             or len(set(names)) != len(names) or values.shape != (len(names), len(names))
             or not np.isfinite(values).all()):

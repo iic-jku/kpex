@@ -30,7 +30,7 @@ from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 
-from .artifacts import read_message, sha256_file, validate_output_directory, verify_artifacts, write_message
+from ..common.artifacts import read_message, sha256_file, validate_output_directory, verify_artifacts, write_message
 from .qualification_evidence import QualificationMeasurement, QualificationRun, read_collection, read_measurement
 from .validation import CalibrationError, validate_identifier
 from .backend import calibration_backend

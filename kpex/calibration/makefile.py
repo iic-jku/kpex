@@ -27,7 +27,7 @@
 from pathlib import Path
 from typing import Dict, Tuple
 
-from .artifacts import read_message, serialize_message, validate_output_directory, write_message
+from ..common.artifacts import read_message, serialize_message, validate_output_directory, write_message
 from .backend import calibration_backend
 from .fit_settings import require_available_coordinates
 from .patterns import validate_patterns, _decimal_quantity

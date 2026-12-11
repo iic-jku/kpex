@@ -32,7 +32,8 @@ from .fastercap_error import FasterCapError
 from .fastercap_runner import fastercap_parse_capacitance_matrix
 from ..common.capacitance_matrix import CapacitanceMatrix
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
-    MaxwellCapacitanceMatrix as Matrix, ElectrostaticBoundaryConditions as Boundary,
+    CapacitanceDerivation as Derivation, MaxwellCapacitanceMatrix as Matrix,
+    ElectrostaticBoundaryConditions as Boundary,
 )
 
 # FasterCap labels each conductor of its input g<group>_<name>, the name as the input file gives it
@@ -40,6 +41,9 @@ NATIVE_LABEL: Final[Pattern[str]] = re.compile(r'g[0-9]+_(.+)')
 
 # FasterCap computes in the micrometre coordinates of its input
 SOURCE_VALUE_SCALE_TO_FARADS: Final[float] = 1e-6
+
+# FasterCap's matrix is the charge on the panels of each conductor per excitation, without symmetrization
+CAPACITANCE_DERIVATION: Final[int] = Derivation.SURFACE_CHARGE
 
 
 def native_fastercap_matrix(parsed: CapacitanceMatrix, conductor_ids: Collection[str]) -> Matrix:

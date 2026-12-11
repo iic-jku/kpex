@@ -27,16 +27,11 @@
 from pathlib import Path
 from typing import List, Optional
 
-from .artifacts import artifact_path, sha256_file, verify_artifacts
+from ..common.artifacts import artifact_path, artifact_reference, verify_artifacts
 from .validation import CalibrationError
-from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverOutputSpecification, SolverArtifactRole as Role
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCase, CalibrationRunCheckpoint, CalibrationCaseResult
-
-
-def artifact_reference(path: Path, root: Path) -> ArtifactReference:
-    return ArtifactReference(path=path.relative_to(root).as_posix(), sha256=sha256_file(path))
 
 
 def validate_output_specifications(case: CalibrationRunCase):

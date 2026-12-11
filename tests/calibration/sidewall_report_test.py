@@ -31,7 +31,7 @@ from typing import Callable, Optional, Tuple, List
 from google.protobuf.json_format import MessageToDict
 import pytest
 
-from kpex.calibration.artifacts import read_message, write_message
+from kpex.common.artifacts import read_message, write_message
 from kpex.calibration.qualification import qualify_study
 from kpex.calibration.fit_evidence import read_verified_qualification
 from kpex.calibration.sidewall_report import _observations, fit_qualified_sidewall, validation_gaps

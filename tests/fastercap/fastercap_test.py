@@ -1,6 +1,6 @@
 #
 # --------------------------------------------------------------------------------
-# SPDX-FileCopyrightText: 2024-2025 Martin Jan Köhler and Harald Pretl
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
 # Johannes Kepler University, Institute for Integrated Circuits.
 #
 # This file is part of KPEX 
@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import allure
+from pathlib import Path
 import pytest
 from typing import *
 
@@ -44,7 +45,7 @@ tags = ("PEX", "FasterCap", "Maxwell")
 sky130a = PDKTestConfig(PDKName.SKY130A)
 
 
-def _extract_single_cell(*path_components) -> str:
+def _extract_single_cell(*path_components) -> KpexCLI:
     cli = KpexCLI()
     cli.main(['main', 'extract',
               '--pdk', sky130a.name,
@@ -54,14 +55,38 @@ def _extract_single_cell(*path_components) -> str:
               '--ooc', '0',
               '--diel', 'none'])
     assert cli.fastercap_extracted_csv_path is not None
-    return cli.fastercap_extracted_csv_path
+    return cli
+
+
+def assert_saved_result_is_raw_matrix(cli: KpexCLI, deck_dir: Path):
+    # The saved result must read back with exactly the conductors of a deck exported anew
+    # from its scene, and hold the matrix that the raw CSV prints with 12 significant digits
+    from kpex import pex25d
+    from kpex.common.capacitance_matrix import CapacitanceMatrix
+    from kpex.common.pex_result import read_pex_result
+    from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter
+    from kpex.run_result import FileKind
+    from tests.common.numeric_assertions import approx
+    saved, = [Path(written.path) for written in cli.run_result.files if written.kind == FileKind.PEX_RESULT]
+    unchecked = read_pex_result(saved).top_cell_extraction_result.c_result.field_solver_result
+    scene = pex25d.read(str(saved.parent / unchecked.scene.path))
+    deck = FasterCapSceneExporter().export_deck(scene, output_dir_path=str(deck_dir))
+    result = read_pex_result(saved, conductor_ids=deck.conductor_ids) \
+        .top_cell_extraction_result.c_result.field_solver_result
+    raw, = [written.path for written in cli.run_result.files
+            if written.kind == FileKind.CAPACITANCE_MATRIX and written.path.endswith('_Raw.csv')]
+    csv = CapacitanceMatrix.parse_csv(raw)
+    assert list(result.native_matrix.native_labels) == csv.conductor_names
+    assert [list(row.values) for row in result.native_matrix.rows] == [approx(row, rel=1e-11) for row in csv.rows]
 
 
 def assert_expected_matches_obtained(*path_components,
-                                     expected_csv_content: str):
-    csv_path = _extract_single_cell(*path_components)
+                                     expected_csv_content: str,
+                                     deck_dir: Path):
+    cli = _extract_single_cell(*path_components)
     attach_layout_preview(sky130a.lyt_path, sky130a.gds_path(*path_components))
-    assert_csv_matches_expected(csv_path, expected_csv_content)
+    assert_csv_matches_expected(cli.fastercap_extracted_csv_path, expected_csv_content)
+    assert_saved_result_is_raw_matrix(cli, deck_dir)
 
 
 @allure.parent_suite("Unit Tests")
@@ -86,7 +111,7 @@ def test_single_plate_scene_preserves_subnanometre_source_heights():
 @allure.tag(*tags)
 @pytest.mark.slow
 @pytest.mark.fastercap
-def test_single_plate_100um_x_100um_li1_over_substrate():
+def test_single_plate_100um_x_100um_li1_over_substrate(tmp_path: Path):
     # NOTE: the substrate is the port sky130_gnd, as the pattern has no substrate net (no transistor)
     # Canonical input retains the 0.1 nm source grid instead of flooring heights
     # to the layout's 1 nm grid. FasterCap 6.4 corrects conductor hierarchy bounds
@@ -100,5 +125,6 @@ def test_single_plate_100um_x_100um_li1_over_substrate():
         'test_patterns', 'single_plate_100um_x_100um_li1_over_substrate.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF]
 Cext_0_1;sky130_gnd;PLATE;374.82
-Cext_1_1;PLATE;sky130_gnd;4.26"""
+Cext_1_1;PLATE;sky130_gnd;4.26""",
+        deck_dir=tmp_path
         )

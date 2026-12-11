@@ -35,7 +35,7 @@ import pytest
 
 from kpex.tech_info import TechInfo
 
-from kpex.calibration.artifacts import read_message
+from kpex.common.artifacts import read_message
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.solve import solve_calibration

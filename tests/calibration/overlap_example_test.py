@@ -31,7 +31,7 @@ from typing import Dict, Iterable, Set, Tuple
 import numpy as np
 import pytest
 
-from kpex.calibration.artifacts import read_message
+from kpex.common.artifacts import read_message
 from kpex.calibration.makefile import generate_makefile
 from kpex_protobuf.kpex.calibration.patterns_pb2 import (
     PatternSetSpecification, PatternSpecification, TRAINING, VALIDATION)

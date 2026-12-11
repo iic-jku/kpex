@@ -38,7 +38,7 @@ from typing import Any, Callable, Dict, List
 from kpex.tech_info import TechInfo
 
 from kpex.fastercap.calibration_backend import statistics_message
-from kpex.calibration.artifacts import read_message, write_message, sha256_file
+from kpex.common.artifacts import ArtifactError, read_message, write_message, sha256_file
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.prepared_input import read_preparation, validated_scenes
@@ -91,7 +91,7 @@ def test_preparation_is_validated_against_geometry(preparation: Path):
 def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable, tmp_path: Path,
                                        monkeypatch: pytest.MonkeyPatch, hardlinks: bool):
     if not hardlinks:
-        monkeypatch.setattr('kpex.calibration.artifacts.os.link',
+        monkeypatch.setattr('kpex.common.artifacts.os.link',
                             mock.Mock(side_effect=OSError(errno.ENOTSUP, 'hard links not supported')))
     result = solve_calibration(preparation, tmp_path / 'runs')
     assert result.successful_cases == 2
@@ -123,7 +123,7 @@ def test_option_boundaries(changes: Dict[str, Any]):
 
 def test_changed_input_rejected_before_launch(preparation: Path, fake_solver: Callable, tmp_path: Path):
     (preparation.parent / 'technology.pb.json').write_text('{}', encoding='utf-8')
-    with pytest.raises(CalibrationError, match='changed'):
+    with pytest.raises(ArtifactError, match='changed'):
         solve_calibration(preparation, tmp_path / 'runs')
     assert not (tmp_path / 'runs').exists()
 
@@ -132,7 +132,7 @@ def test_unknown_schema_field_rejected(preparation: Path, tmp_path: Path):
     value = json.loads(preparation.read_text(encoding='utf-8'))
     value['invented'] = 42
     preparation.write_text(json.dumps(value), encoding='utf-8')
-    with pytest.raises(CalibrationError, match='invented'):
+    with pytest.raises(ArtifactError, match='invented'):
         read_preparation(preparation)
 
 
@@ -190,15 +190,15 @@ def test_crash_checkpoint_remains_incomplete(preparation: Path, fake_solver: Cal
 def test_changed_completed_log_is_rejected(preparation: Path, fake_solver: Callable, tmp_path: Path):
     result = solve_calibration(preparation, tmp_path / 'runs')
     (tmp_path / 'runs/cases/plates/solver.log').write_text('different result', encoding='utf-8')
-    with pytest.raises(CalibrationError, match='changed'):
+    with pytest.raises(ArtifactError, match='changed'):
         collect_calibration(result.manifest_path, tmp_path / 'collected')
     assert not (tmp_path / 'collected').exists()
 
 
 @pytest.mark.parametrize('name', ['../outside', '/absolute', 'a/../b', 'a\\b', 'C:drive', './a', 'a//b'])
 def test_artifact_paths_cannot_escape(tmp_path: Path, name: str):
-    from kpex.calibration.artifacts import artifact_path
-    with pytest.raises(CalibrationError, match='Invalid'):
+    from kpex.common.artifacts import artifact_path
+    with pytest.raises(ArtifactError, match='Invalid'):
         artifact_path(tmp_path, name, required=False)
 
 
@@ -208,7 +208,7 @@ def test_existing_output_is_untouched(preparation: Path, tmp_path: Path):
     sentinel = output / 'notes.txt'
     sentinel.write_text('keep', encoding='utf-8')
     with mock.patch('kpex.fastercap.calibration_execution.solver_identity') as detect:
-        with pytest.raises(CalibrationError, match='already exists'):
+        with pytest.raises(ArtifactError, match='already exists'):
             solve_calibration(preparation, output)
     detect.assert_not_called()
     assert sentinel.read_text(encoding='utf-8') == 'keep'
@@ -280,7 +280,7 @@ def test_invalid_saved_contracts_fail_before_output(preparation: Path, fake_solv
         elif mutation == 'report':
             checkpoint.outputs.add(role=10).artifact.path = '../outside.json'
         write_message(path, checkpoint, replace=True)
-    with pytest.raises(CalibrationError):
+    with pytest.raises(ArtifactError if mutation == 'unknown' else CalibrationError):
         collect_calibration(result.manifest_path, tmp_path / 'collected')
     assert not (tmp_path / 'collected').exists()
 
@@ -576,7 +576,7 @@ def test_report_failure_never_uses_successful_console_matrix(
 def test_changed_numerical_report_is_rejected(preparation: Path, report_solver: Callable, tmp_path: Path):
     result = solve_calibration(preparation, tmp_path / 'runs')
     (tmp_path / 'runs/cases/plates/numerical-report.json').write_text('{}', encoding='utf-8')
-    with pytest.raises(CalibrationError, match='changed'):
+    with pytest.raises(ArtifactError, match='changed'):
         collect_calibration(result.manifest_path, tmp_path / 'collected')
     assert not (tmp_path / 'collected').exists()
 

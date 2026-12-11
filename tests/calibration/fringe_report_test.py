@@ -33,7 +33,7 @@ from google.protobuf.json_format import MessageToDict
 import pytest
 import numpy as np
 
-from kpex.calibration.artifacts import read_message, write_message
+from kpex.common.artifacts import read_message, write_message
 from kpex.calibration.fit_evidence import validation_coordinates, read_verified_qualification
 from kpex.calibration.fringe_report import fit_qualified_fringe, _observations
 from kpex.calibration.qualification import qualify_study

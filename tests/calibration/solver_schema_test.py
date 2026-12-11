@@ -37,7 +37,7 @@ import pytest
 from kpex.tech_info import TechInfo
 from tests.common.calibration_study import make_study, mock_solver
 
-from kpex.calibration.artifacts import read_message, sha256_file, write_message
+from kpex.common.artifacts import ArtifactError, read_message, sha256_file, write_message
 from kpex.calibration.backend import calibration_backend
 from kpex.plugin_api.v1.calibration import RefinementControls
 from kpex.calibration.collect import collect_calibration
@@ -107,7 +107,7 @@ def test_changed_qualification_method_requires_requalification(saved_study: Path
 def test_tampered_evidence_is_still_rejected(saved_study: Path, tmp_path: Path):
     log = saved_study / 'reference/collection/runs/cases/plates/solver.log'
     log.write_text('changed', encoding='utf-8')
-    with pytest.raises(CalibrationError, match='SHA256 mismatch'):
+    with pytest.raises(ArtifactError, match='SHA256 mismatch'):
         qualify_study(saved_study / 'study.pb.json', tmp_path / 'qualified')
     assert not (tmp_path / 'qualified').exists()
 
@@ -179,7 +179,7 @@ def test_unknown_controls_fields_rejected(tmp_path: Path, extra: str):
     data['options'][extra] = {}
     path = tmp_path / 'run.json'
     path.write_text(json.dumps(data), encoding='utf-8')
-    with pytest.raises(CalibrationError, match=extra):
+    with pytest.raises(ArtifactError, match=extra):
         read_message(path, CalibrationRunManifest())
 
 

@@ -33,13 +33,13 @@ from unittest import mock
 from google.protobuf.empty_pb2 import Empty
 import pytest
 
-from kpex.calibration.artifacts import read_message, write_message, sha256_file
+from kpex.common.artifacts import ArtifactError, artifact_path, artifact_reference, read_message, write_message, sha256_file
 from kpex.calibration.execution_options import SolveOptions
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.solve import solve_calibration
 from kpex.calibration.collect import collect_calibration
-from kpex.calibration.run_artifacts import artifact_reference, validate_output_specifications, verify_checkpoint_outputs
+from kpex.calibration.run_artifacts import validate_output_specifications, verify_checkpoint_outputs
 from kpex.calibration.validation import CalibrationError
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
@@ -105,6 +105,8 @@ class EvidenceBackend:
 
     def collect_result(self, case: CalibrationRunCase, checkpoint: CalibrationRunCheckpoint,
                        pattern: Any, root: Path, version: str, record: CalibrationCaseResult):
+        if self.mode == 'unreadable':
+            artifact_path(root, f'cases/{case.case_id}/results/absent.pb')
         for item in checkpoint.outputs:
             if item.role == Role.NUMERICAL_REPORT:
                 value = CapacitanceEvaluation.FromString((root / item.artifact.path).read_bytes())
@@ -114,7 +116,7 @@ class EvidenceBackend:
         record.status = CalibrationCaseResult.COLLECTED
 
 
-@pytest.mark.parametrize('mode', ['success', 'missing', 'fail'])
+@pytest.mark.parametrize('mode', ['success', 'missing', 'fail', 'unreadable'])
 def test_shared_execution_collects_multiple_declared_outputs_without_tool_file_assumptions(
         tmp_path: Path, pattern_data: Dict[str, Any], tech_info: TechInfo, monkeypatch: pytest.MonkeyPatch, mode: str):
     import json
@@ -130,14 +132,18 @@ def test_shared_execution_collects_multiple_declared_outputs_without_tool_file_a
     case, = collection.cases
     assert case.status == {'success': CalibrationCaseResult.COLLECTED,
                            'missing': CalibrationCaseResult.INVALID_RESULT,
-                           'fail': CalibrationCaseResult.EXECUTION_FAILED}[mode]
+                           'fail': CalibrationCaseResult.EXECUTION_FAILED,
+                           'unreadable': CalibrationCaseResult.INVALID_RESULT}[mode]
     checkpoint = read_message(tmp_path / 'run with spaces/cases/plates/checkpoint.pb.json', CalibrationRunCheckpoint())
-    assert len(checkpoint.outputs) == (2 if mode == 'success' else 1)
+    assert len(checkpoint.outputs) == (2 if mode in ('success', 'unreadable') else 1)
     assert checkpoint.execution.return_code == (7 if mode == 'fail' else 0)
     assert checkpoint.execution.controlled_environment['OMP_NUM_THREADS'] == '1'
     if mode == 'success':
         assert [item.derivation for item in case.evaluations] == [Derivation.SURFACE_CHARGE, Derivation.FIELD_ENERGY]
         assert case.primary_derivation == Derivation.FIELD_ENERGY
+    elif mode == 'unreadable':
+        # The backend's own artifact message, as for a CalibrationError, not an unexpected failure
+        assert list(case.diagnostics) == ["Artifact 'cases/plates/results/absent.pb' is missing or is not a regular file"]
     else:
         assert (tmp_path / 'run with spaces/collection/runs/cases/plates/results/charge.pb').is_file()
     shutil.move(tmp_path / 'run with spaces', tmp_path / 'relocated')
@@ -175,5 +181,5 @@ def test_output_declarations_and_checkpoint_hashes_are_verified(tmp_path: Path, 
         checkpoint.outputs[0].role = Role.MESH
     elif kind == 'changed-bytes':
         path.write_bytes(b'changed')
-    with pytest.raises(CalibrationError):
+    with pytest.raises(ArtifactError if kind == 'changed-bytes' else CalibrationError):
         verify_checkpoint_outputs(case, checkpoint, tmp_path)

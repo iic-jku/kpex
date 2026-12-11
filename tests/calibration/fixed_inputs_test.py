@@ -31,7 +31,7 @@ from typing import Dict, Any
 from google.protobuf.json_format import MessageToDict
 import pytest
 
-from kpex.calibration.artifacts import read_message, write_message
+from kpex.common.artifacts import read_message, write_message
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.prepared_input import read_preparation
 from kpex.calibration.validation import CalibrationError

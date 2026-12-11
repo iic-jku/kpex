@@ -32,7 +32,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Tuple, TYPE_CHECKING
 
-from .artifacts import serialize_message, validate_output_directory
+from ..common.artifacts import serialize_message, validate_output_directory
 from .patterns import CalibrationError, CalibrationPatternCase, CalibrationPatternSpec
 from .coefficient_bindings import validate_coefficient_rows
 from ..klayout.native_coordinates import is_supported_native_coordinate

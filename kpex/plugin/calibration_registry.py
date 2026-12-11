@@ -86,9 +86,11 @@ class _CheckedBackend:
             return method
         @wraps(method)
         def invoke(*args: Any, **kwargs: Any) -> Any:
+            # NOTE: imported here, as discovery doesn't need protobuf
+            from ..common.artifacts import ArtifactError
             try:
                 return method(*args, **kwargs)
-            except (CalibrationError, NotImplementedError):
+            except (CalibrationError, ArtifactError, NotImplementedError):
                 raise
             except Exception as exc:
                 raise CalibrationError(f"Calibration backend '{self._selector}' failed in {name}: {exc}") from exc

@@ -1,0 +1,279 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""The saved extraction result: what the reader accepts and rejects, without solver or KLayout."""
+
+import math
+from pathlib import Path
+import re
+import shutil
+import struct
+from typing import Callable, List
+
+import allure
+import pytest
+
+from kpex.common.artifacts import ArtifactError, sha256_file
+from kpex.common.pex_result import read_pex_result
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
+    CapacitanceDerivation as Derivation, ElectrostaticBoundaryConditions as Boundary,
+    MaxwellCapacitanceMatrix as Matrix,
+)
+from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
+from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
+from tests.common.saved_fastercap_result import SavedFasterCapResult, rewrite_result, save_fastercap_result
+
+pytestmark = allure.parent_suite('Unit Tests')
+
+# FasterCap's micrometre scale; asymmetric and negative mutual terms are evidence, never repaired
+ROWS = [[3.0e-9, -1.2345678901234567e-9], [-1.25e-9, 2.5e-9]]
+
+
+@pytest.fixture
+def saved(tmp_path: Path) -> SavedFasterCapResult:
+    return save_fastercap_result(tmp_path / 'run', ROWS)
+
+
+def capacitance(result: PEXResult):
+    return result.top_cell_extraction_result.c_result.field_solver_result
+
+
+def bits(values: List[float]) -> List[bytes]:
+    return [struct.pack('<d', value) for value in values]
+
+
+def test_saved_result_reads_back_unchanged(saved: SavedFasterCapResult):
+    result = read_pex_result(saved.path, conductor_ids=['B', 'A'])
+    matrix = capacitance(result).native_matrix
+    assert list(matrix.conductor_ids) == ['A', 'B']
+    assert [list(row.values) for row in matrix.rows] == [[value / 1e6 for value in row] for row in ROWS]
+    assert matrix.rows[0].values[1] != matrix.rows[1].values[0]
+
+
+def test_extreme_values_round_trip_bit_exactly(saved: SavedFasterCapResult):
+    # The JSON encoding must neither round nor flush the smallest subnormal, the largest finite
+    # double or a negative zero: the result keeps the native evidence exactly
+    values = [[5e-324, -1.7976931348623157e308], [-0.0, math.nextafter(1e-15, 1.0)]]
+
+    def change(result: PEXResult):
+        for row, new in zip(capacitance(result).native_matrix.rows, values):
+            row.values[:] = new
+    rewrite_result(saved, change)
+    matrix = capacitance(read_pex_result(saved.path)).native_matrix
+    assert [bits(list(row.values)) for row in matrix.rows] == [bits(row) for row in values]
+
+
+def test_result_of_console_log_reads_back_with_log_as_only_source(tmp_path: Path):
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, with_report=False)
+    result = capacitance(read_pex_result(saved.path))
+    assert [item.path for item in result.source_artifacts] == [saved.log.name]
+    assert not result.outputs
+
+
+@pytest.mark.parametrize('version,accepted', [(0, False), (1, True), (2, False)])
+def test_only_schema_version_1_is_read(saved: SavedFasterCapResult, version: int, accepted: bool):
+    rewrite_result(saved, lambda result: setattr(result, 'schema_version', version))
+    if accepted:
+        read_pex_result(saved.path)
+    else:
+        with pytest.raises(ArtifactError, match=f'unsupported schema version {version}, supported: 1'):
+            read_pex_result(saved.path)
+
+
+def test_single_conductor_is_a_matrix(tmp_path: Path):
+    saved = save_fastercap_result(tmp_path / 'run', [[4e-9]], conductor_ids=['A'])
+    assert list(capacitance(read_pex_result(saved.path, conductor_ids=['A'])).native_matrix.conductor_ids) == ['A']
+
+
+def _empty(matrix: Matrix):
+    del matrix.conductor_ids[:], matrix.native_labels[:], matrix.rows[:]
+
+
+def _row_length(delta: int) -> Callable[[Matrix], None]:
+    def change(matrix: Matrix):
+        values = list(matrix.rows[0].values)
+        matrix.rows[0].values[:] = values[:delta] if delta < 0 else values + [0.0] * delta
+    return change
+
+
+def _value(value: float) -> Callable[[Matrix], None]:
+    def change(matrix: Matrix):
+        matrix.rows[1].values[0] = value
+    return change
+
+
+def _grounded(matrix: Matrix):
+    matrix.conductor_selection = Matrix.GROUNDED_PRINCIPAL_SUBMATRIX
+    matrix.grounded_conductor_ids.append('ground')
+
+
+@pytest.mark.parametrize('change,message', [
+    (_empty, 'finite square'),
+    (_row_length(-1), 'finite square'),
+    (_row_length(1), 'finite square'),
+    (_value(math.nan), 'finite square'),
+    (_value(math.inf), 'finite square'),
+    (_value(-math.inf), 'finite square'),
+    (lambda matrix: setattr(matrix, 'unit', Matrix.UNIT_UNSPECIFIED), 'finite square'),
+    (lambda matrix: setattr(matrix, 'index_convention', Matrix.INDEX_CONVENTION_UNSPECIFIED), 'index convention'),
+    (lambda matrix: setattr(matrix.boundary_conditions, 'outer_boundary', Boundary.OUTER_BOUNDARY_UNSPECIFIED),
+     'outer boundary'),
+    (lambda matrix: matrix.conductor_ids.__setitem__(1, 'A'), 'finite square'),
+    (lambda matrix: matrix.conductor_ids.__setitem__(1, ''), 'finite square'),
+    (_grounded, 'all conductors of the solver input'),
+    (lambda matrix: setattr(matrix, 'reference_potential_v', 1.0), 'reference potential'),
+    (lambda matrix: matrix.native_labels.pop(), 'one native label per conductor'),
+])
+def test_invalid_native_matrix_is_rejected(saved: SavedFasterCapResult, change: Callable[[Matrix], None], message: str):
+    rewrite_result(saved, lambda result: change(capacitance(result).native_matrix))
+    with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': .*{message}"):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('expected,message', [
+    (['A'], r"missing \[\], unexpected \['B'\]"),
+    (['A', 'B', 'C'], r"missing \['C'\], unexpected \[\]"),
+])
+def test_conductors_must_be_exactly_those_of_the_solver_input(saved: SavedFasterCapResult,
+                                                             expected: List[str], message: str):
+    with pytest.raises(ArtifactError, match=message):
+        read_pex_result(saved.path, conductor_ids=expected)
+
+
+def _source_is_input(result: PEXResult):
+    capacitance(result).source_artifacts[0].CopyFrom(capacitance(result).inputs[0])
+
+
+def _failed(result: PEXResult):
+    capacitance(result).execution.status = SolverExecution.FAILED
+
+
+@pytest.mark.parametrize('change,message', [
+    (lambda result: setattr(result.top_cell_extraction_result.c_result, 'cell_name', ''), 'cell name is empty'),
+    (lambda result: result.top_cell_extraction_result.c_result.ClearField('field_solver_result'),
+     'no field-solver capacitance result'),
+    (lambda result: setattr(capacitance(result).solver, 'name', ''), 'solver has no name'),
+    (_failed, 'did not succeed'),
+    (lambda result: capacitance(result).execution.ClearField('return_code'), 'did not succeed'),
+    (lambda result: setattr(capacitance(result).execution, 'return_code', 1), 'did not succeed'),
+    (lambda result: setattr(capacitance(result), 'derivation', Derivation.DERIVATION_UNSPECIFIED),
+     'unsupported capacitance derivation 0'),
+    (lambda result: capacitance(result).ClearField('scene'), 'physical scene is missing'),
+    (lambda result: capacitance(result).ClearField('inputs'), 'solver input is missing'),
+    (lambda result: capacitance(result).ClearField('log'), 'solver log is missing'),
+    (lambda result: setattr(capacitance(result).outputs[0], 'role', SolverArtifactRole.ARTIFACT_ROLE_UNSPECIFIED),
+     'has no defined role'),
+    (lambda result: setattr(capacitance(result).outputs[0], 'role', 999), 'has no defined role'),
+    (lambda result: capacitance(result).ClearField('source_artifacts'), 'sources of the native matrix are missing'),
+    (_source_is_input, 'neither the log nor an output'),
+    (lambda result: capacitance(result).source_artifacts.append(capacitance(result).log), 'repeat an artifact'),
+])
+def test_incomplete_provenance_is_rejected(saved: SavedFasterCapResult, change: Callable[[PEXResult], None],
+                                           message: str):
+    rewrite_result(saved, change)
+    with pytest.raises(ArtifactError, match=message):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('artifact', ['scene', 'input', 'log', 'report'])
+def test_changed_artifact_byte_is_a_stale_result(saved: SavedFasterCapResult, artifact: str):
+    # A rerun or an edit of any file the matrix derives from makes the saved matrix stale
+    path = {'scene': saved.scene, 'input': saved.inputs[1], 'log': saved.log, 'report': saved.report}[artifact]
+    data = bytearray(path.read_bytes())
+    data[-2] ^= 1
+    path.write_bytes(bytes(data))
+    # The message names the result too, as the artifact's path is relative to it
+    relative = path.relative_to(saved.path.parent).as_posix()
+    with pytest.raises(ArtifactError, match=re.escape(f"Invalid extraction result '{saved.path}': "
+                                                      f"Artifact '{relative}' has changed (SHA256 mismatch)")):
+        read_pex_result(saved.path)
+
+
+def test_missing_report_is_rejected(saved: SavedFasterCapResult):
+    saved.report.unlink()
+    with pytest.raises(ArtifactError, match='missing or is not a regular file'):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('content', [b'', b'{"schema_version": 1, "top_cell', b'{"schema_version": 1, "invented": 2}'])
+def test_unreadable_result_is_rejected(saved: SavedFasterCapResult, content: bytes):
+    saved.path.write_bytes(content)
+    with pytest.raises(ArtifactError, match='Cannot read protobuf artifact'):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('path', ['../outside.txt', '/absolute.txt', 'FasterCap_Input_Files\\FasterCap_Input_1.txt'])
+def test_artifact_path_must_stay_below_the_result(saved: SavedFasterCapResult, path: str):
+    rewrite_result(saved, lambda result: setattr(capacitance(result).inputs[1], 'path', path))
+    with pytest.raises(ArtifactError, match='Invalid relative artifact path'):
+        read_pex_result(saved.path)
+
+
+def test_symlinked_artifact_is_rejected(saved: SavedFasterCapResult, tmp_path: Path):
+    target = tmp_path / 'elsewhere.txt'
+    shutil.copyfile(saved.inputs[1], target)
+    saved.inputs[1].unlink()
+    try:
+        saved.inputs[1].symlink_to(target)
+    except OSError as exc:  # Windows without the symlink privilege
+        pytest.skip(f'Cannot create a symlink: {exc}')
+    with pytest.raises(ArtifactError, match='must not contain symlinks'):
+        read_pex_result(saved.path)
+
+
+def test_repeated_artifact_is_rejected(saved: SavedFasterCapResult):
+    rewrite_result(saved, lambda result: capacitance(result).inputs[1].CopyFrom(capacitance(result).inputs[0]))
+    with pytest.raises(ArtifactError, match='repeats ignoring case'):
+        read_pex_result(saved.path)
+
+
+def test_digest_must_be_lowercase(saved: SavedFasterCapResult):
+    rewrite_result(saved, lambda result: setattr(capacitance(result).inputs[0], 'sha256',
+                                                 capacitance(result).inputs[0].sha256.upper()))
+    with pytest.raises(ArtifactError, match='lowercase SHA256'):
+        read_pex_result(saved.path)
+
+
+def test_relocated_directory_still_reads(saved: SavedFasterCapResult, tmp_path: Path):
+    moved = shutil.copytree(saved.path.parent, tmp_path / 'elsewhere' / 'copy')
+    result = read_pex_result(moved / saved.path.name)
+    assert capacitance(result).log.sha256 == sha256_file(saved.log)
+
+
+def test_netlist_coefficients_do_not_depend_on_native_order(tmp_path: Path):
+    # The same physical matrix solved with the conductors in another order gives the same
+    # symmetrized coefficient for each pair of conductor IDs
+    from kpex.common.capacitance_matrix import symmetrized_capacitance_matrix
+    rows = [[3e-9, -1e-9, -0.5e-9], [-1.1e-9, 4e-9, -2e-9], [-0.4e-9, -2.2e-9, 5e-9]]
+    order = [2, 0, 1]
+    names = ['A', 'B', 'C']
+    first = save_fastercap_result(tmp_path / 'first', rows, conductor_ids=names)
+    second = save_fastercap_result(tmp_path / 'second', [[rows[i][j] for j in order] for i in order],
+                                   conductor_ids=[names[i] for i in order])
+    coefficients = []
+    for saved in (first, second):
+        matrix = symmetrized_capacitance_matrix(capacitance(read_pex_result(saved.path)).native_matrix)
+        index = {name: position for position, name in enumerate(matrix.conductor_names)}
+        coefficients.append({(a, b): matrix.rows[index[a]][index[b]] for a in names for b in names})
+    assert coefficients[0] == coefficients[1]

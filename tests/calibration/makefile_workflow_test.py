@@ -35,7 +35,7 @@ from typing import List
 
 import pytest
 
-from kpex.calibration.artifacts import read_message, write_message, sha256_file
+from kpex.common.artifacts import ArtifactError, read_message, write_message, sha256_file
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.makefile import generate_makefile, render_makefile
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowSpecification, CalibrationWorkflowFit
@@ -74,7 +74,7 @@ def test_repeated_workflow_rejects_changed_inputs_or_saved_evidence(tmp_path: Pa
         evidence.unlink()
     else:
         (output / 'inputs.sha256').unlink()
-    with pytest.raises(CalibrationError):
+    with pytest.raises(ArtifactError if change == 'missing' else CalibrationError):
         workflow.check_inputs(output, [source], settings)
     assert output.exists()  # A failed check must never delete the experiment.
 
@@ -100,7 +100,7 @@ def test_example_inputs_use_current_protobuf_schemas(tmp_path: Path, workflow: M
     assert all(not item.collection.sha256 for item in study.collections)
     invalid = tmp_path / 'invalid.pb.json'
     invalid.write_text('{"unknown_field": 1}', encoding='utf-8')
-    with pytest.raises(CalibrationError):
+    with pytest.raises(ArtifactError):
         generate_makefile(invalid, tmp_path / 'invalid-output')
     assert not (tmp_path / 'invalid-output').exists()
 
@@ -118,7 +118,7 @@ def make_example(tmp_path: Path) -> Path:
 import os
 from pathlib import Path
 import sys
-from kpex.calibration.artifacts import write_message
+from kpex.common.artifacts import write_message
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest, CalibrationCollection
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationReport
@@ -360,7 +360,7 @@ def test_generation_is_deterministic_offline_and_never_overwrites(tmp_path: Path
     assert {path.relative_to(first): path.read_bytes() for path in paths} == {
         path.relative_to(second): path.read_bytes() for path in other}
     saved = (first / 'Makefile').read_bytes()
-    with pytest.raises(CalibrationError):
+    with pytest.raises(ArtifactError):
         generate_makefile(EXAMPLE / 'workflow.pb.json', first)
     assert (first / 'Makefile').read_bytes() == saved
 
