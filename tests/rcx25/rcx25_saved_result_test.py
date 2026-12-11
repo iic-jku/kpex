@@ -45,7 +45,7 @@ from kpex.rcx25.extraction_result import FEMTOFARADS_PER_FARAD, node_name_of, no
     rcx25_result_summary
 from kpex.rcx25.extraction_results import NetCoupleKey
 from kpex.rcx25.pex_mode import PEXMode
-from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNodeRef
+from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeCapacitance, NodeReference, PEXResult, \
     RCX25ExtractionSettings as Settings
 from tests.common.numeric_assertions import approx
@@ -146,6 +146,10 @@ def _changed_mode(mode: Settings.Mode) -> Callable[[PEXResult], None]:
     (lambda result: result.top_cell_extraction_result.c_result.field_solver_result.SetInParent(),
      'a result of the 2.5D engine has no field-solver capacitance result'),
     # Resistor networks
+    (lambda result: setattr(network(result, 'A').nodes[0], 'node_kind', RNode.KIND_DEVICE_TERMINAL),
+     'missing device terminal'),
+    (lambda result: network(result, 'A').nodes[0].via.SetInParent(),
+     'inconsistent node parameters for KIND_WIRE_JUNCTION'),
     (lambda result: setattr(network(result, 'B'), 'net_name', ''), 'a resistor network has no net name'),
     (_second_network_of_a, "the net 'A' has more than one resistor network"),
     (lambda result: setattr(network(result, 'A').nodes[1], 'node_id', 1),
@@ -194,6 +198,8 @@ def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[P
 
 @pytest.mark.parametrize('change', [
     # Just inside the bounds that the rejections above are just outside of
+    lambda result: network(result, 'A').nodes[0].wire_junction.SetInParent(),
+    lambda result: setattr(network(result, 'A').nodes[0], 'node_kind', RNode.KIND_EXCLUSION_PORT),
     _set('side_halo_um', 5e-324),
     _database_unit(5e-324),
     _resistance(0.0),
