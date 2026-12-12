@@ -1,0 +1,3 @@
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_other_cell_is_rejected_be1/again --mode RC --gds /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --cell other --from-result /tmp/pytest-of-runner/pytest-0/plain0/nfet_li1__nfet_li1/nfet_li1_k25d_pex_result.pb
+ERROR    __kpex__:kpex_cli.py:1035 --cell other: the result is of the cell nfet_li1
+ERROR    __kpex__:kpex_cli.py:1035 --gds /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz: the result was extracted without --gds

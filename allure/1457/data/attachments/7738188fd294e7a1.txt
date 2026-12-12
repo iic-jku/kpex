@@ -1,0 +1,5 @@
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex calibrate fit-length --study /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_cli_keeps_series_and_axis1/study --qualification /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_cli_keeps_series_and_axis1/qualification --residual-budget-f 1e-17 --out-dir /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_cli_keeps_series_and_axis1/fit
+INFO     __kpex__:fit_cli.py:122 Length fit report: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_cli_keeps_series_and_axis1/fit-length.pb.json
+INFO     __kpex__:fit_cli.py:126 Length series training, holdout, ADAPTIVE_MESH_REFINEMENT: missing optional evidence
+INFO     __kpex__:fit_cli.py:126 Length series training, holdout, INITIAL_MESH_MAX_AREA: incomplete example
+ERROR    __kpex__:fit_cli.py:130 Length series training, holdout: refit rejected

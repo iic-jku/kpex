@@ -1,0 +1,52 @@
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex calibrate export-candidate --base-catalog 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\overlap_evidence0\technology\catalog.pb.json' --overlap-fit 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\overlap_evidence0\fit\fit-overlap.pb.json' --study 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\overlap_evidence0\study.pb.json' --qualification 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\overlap_evidence0\qualified\qualification.pb.json' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\export'
+INFO     __kpex__:cli.py:132 Wrote review catalog C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\export\review\catalog.pb.json and change report C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\export\review\overlap-change.pb.json
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex extract --pdk sky130A --2.5D --mode CC --tech-catalog 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\export\review\catalog.pb.json' --corner nominal --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\nwell_met1_met2_plates.lvsdb.gz' --out-netlist 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\nominal.spice' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\nominal'
+INFO     __kpex__:kpex_cli.py:1137 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\nominal\nwell_met1_met2_plates__nwell_met1_met2_plates\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2750 Peak memory (resident set size) after preparing the LVSDB: 210.4 MiB
+INFO     __kpex__:kpex_cli.py:2754 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:2754 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:2754 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:2754 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:2754 (69, 20) -> (met2_con)
+INFO     __kpex__:kpex_cli.py:2754 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:2754 (69, 16) -> (met2_pin_con)
+INFO     __kpex__:kpex_cli.py:2754 (66, 4404) -> (licon_ntap_con)
+INFO     __kpex__:kpex_cli.py:2754 (65, 144) -> (ntap_conn)
+INFO     __kpex__:kpex_cli.py:1770 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:623 Peak memory (resident set size) after the capacitance extraction: 211.9 MiB
+INFO     __kpex__:kpex_cli.py:2039 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\nominal\nwell_met1_met2_plates__nwell_met1_met2_plates\nwell_met1_met2_plates_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:2137 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:2137 C1;VDD;X;2.361;
+SUBPROCESS __kpex__:kpex_cli.py:2140 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\nominal\nwell_met1_met2_plates__nwell_met1_met2_plates\nwell_met1_met2_plates_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:2168 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\nominal\nwell_met1_met2_plates__nwell_met1_met2_plates\nwell_met1_met2_plates_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:2202 Peak memory (resident set size) after the netlist: 212.5 MiB
+INFO     __kpex__:kpex_cli.py:2244 Copied expanded SPICE netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\nominal.spice
+INFO     __kpex__:kpex_cli.py:2604 Peak memory (resident set size) after the run: 212.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex extract --pdk sky130A --2.5D --mode CC --tech-catalog 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\export\review\catalog.pb.json' --corner calibration-overlap-candidate --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\nwell_met1_met2_plates.lvsdb.gz' --out-netlist 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\calibration-overlap-candidate.spice' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\calibration-overlap-candidate'
+INFO     __kpex__:kpex_cli.py:1137 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\calibration-overlap-candidate\nwell_met1_met2_plates__nwell_met1_met2_plates\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2750 Peak memory (resident set size) after preparing the LVSDB: 213.2 MiB
+INFO     __kpex__:kpex_cli.py:2754 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:2754 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:2754 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:2754 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:2754 (69, 20) -> (met2_con)
+INFO     __kpex__:kpex_cli.py:2754 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:2754 (69, 16) -> (met2_pin_con)
+INFO     __kpex__:kpex_cli.py:2754 (66, 4404) -> (licon_ntap_con)
+INFO     __kpex__:kpex_cli.py:2754 (65, 144) -> (ntap_conn)
+INFO     __kpex__:kpex_cli.py:1770 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:623 Peak memory (resident set size) after the capacitance extraction: 213.2 MiB
+INFO     __kpex__:kpex_cli.py:2039 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\calibration-overlap-candidate\nwell_met1_met2_plates__nwell_met1_met2_plates\nwell_met1_met2_plates_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:2137 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:2137 C1;VDD;X;1.6;
+SUBPROCESS __kpex__:kpex_cli.py:2140 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\calibration-overlap-candidate\nwell_met1_met2_plates__nwell_met1_met2_plates\nwell_met1_met2_plates_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:2168 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\calibration-overlap-candidate\nwell_met1_met2_plates__nwell_met1_met2_plates\nwell_met1_met2_plates_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:2202 Peak memory (resident set size) after the netlist: 213.2 MiB
+INFO     __kpex__:kpex_cli.py:2244 Copied expanded SPICE netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replayed_overlap_candidat0\calibration-overlap-candidate.spice
+INFO     __kpex__:kpex_cli.py:2604 Peak memory (resident set size) after the run: 213.2 MiB

@@ -1,0 +1,22 @@
+SUBPROCESS __kpex__:kpex_cli.py:2565 main extract --pdk ihp-sg13g2 --mode C --blackbox n --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/exclusion_floating_plate_neighbor.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n --gds /Users/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/exclusion_floating_plate_neighbor.gds.gz --exclusion-markers tie --out-dir /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_explicitly_excluded_float0 --coupling grounded
+INFO     __kpex__:kpex_cli.py:1126 No explicit top cell specified, using top cell 'exclusion_floating_plate_neighbor'
+INFO     __kpex__:kpex_cli.py:1137 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_explicitly_excluded_float0/exclusion_floating_plate_neighbor__exclusion_floating_plate_neighbor/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2750 Peak memory (resident set size) after preparing the LVSDB: 792.0 MiB
+INFO     __kpex__:kpex_cli.py:2754 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:2754 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:2754 (30, 2) -> (metal3_pin_con)
+INFO     __kpex__:extractor.py:245 Nothing connects these nets within exclusion markers to the netlist, so their capacitances to the rest of the layout go to the substrate: $3
+INFO     __kpex__:kpex_cli.py:1770 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:623 Peak memory (resident set size) after the capacitance extraction: 792.0 MiB
+INFO     __kpex__:kpex_cli.py:2039 Wrote 2.5D extraction result to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_explicitly_excluded_float0/exclusion_floating_plate_neighbor__exclusion_floating_plate_neighbor/exclusion_floating_plate_neighbor_k25d_pex_result.pb
+INFO     __kpex__:kpex_cli.py:2116 Capacitance output policy: grounded, reference: sub!
+WARNING  __kpex__:kpex_cli.py:2118 Grounded capacitance output removes inter-net transfer admittance after exact floating-capacitance elimination. It preserves diagonal capacitance at retained nodes, not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance checks still describe the coupled extraction
+SUBPROCESS __kpex__:kpex_cli.py:2137 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:2137 C1;N;sub!;5.685;
+SUBPROCESS __kpex__:kpex_cli.py:2140 /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_explicitly_excluded_float0/exclusion_floating_plate_neighbor__exclusion_floating_plate_neighbor/exclusion_floating_plate_neighbor_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:2168 Wrote expanded netlist to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_explicitly_excluded_float0/exclusion_floating_plate_neighbor__exclusion_floating_plate_neighbor/exclusion_floating_plate_neighbor_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:2202 Peak memory (resident set size) after the netlist: 792.0 MiB
+INFO     __kpex__:kpex_cli.py:2604 Peak memory (resident set size) after the run: 792.0 MiB
