@@ -1,0 +1,6 @@
+SUBPROCESS __kpex__:kpex_cli.py:2565 kpex extract --pdk sky130A --2.5D --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\nfet_li1.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_of_another_cell_is0\again' --mode RC --from-result 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_of_another_cell_is0\saved\nfet_li1_k25d_pex_result.pb'
+INFO     __kpex__:kpex_cli.py:1137 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1170 --from-result C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_of_another_cell_is0\saved\nfet_li1_k25d_pex_result.pb: the result is of the cell other, not of nfet_li1
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:236 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_of_another_cell_is0\again\nfet_li1__nfet_li1\kpex_result.json
