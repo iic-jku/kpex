@@ -29,6 +29,8 @@ from pathlib import Path
 import shutil
 import tarfile
 
+import pytest
+
 from kpex.calibration.makefile import generate_makefile
 from kpex.calibration.qualification import evaluate_qualification
 from kpex.common.artifacts import read_message
@@ -97,10 +99,30 @@ def test_sidewall_example_separates_length_and_gap_holdouts(tmp_path: Path):
     assert list(takewhile(lambda token: not token.startswith('--'), fit[gap_option + 1:])) == ['0.56']
 
 
-def test_sidewall_pilot_mesh_evidence_replays_offline(tmp_path: Path):
-    root = SPECIFICATION.parent / 'evidence/fastercap-initial-mesh'
-    with tarfile.open(root / 'collections.tar.gz', 'r:gz') as archive:
-        archive.extractall(tmp_path, filter='data')
+@pytest.mark.parametrize('combined', [False, True], ids=['mesh-only', 'all-three-axes'])
+def test_sidewall_pilot_evidence_replays_offline(tmp_path: Path, combined: bool):
+    evidence = SPECIFICATION.parent / 'evidence'
+    mesh = evidence / 'fastercap-initial-mesh'
+    root = mesh
+    archives = [mesh / 'collections.tar.gz']
+    stabilized = CalibrationQualificationStatus.STABILIZED
+    incomplete = CalibrationQualificationStatus.INCOMPLETE
+    expected_statuses = {CalibrationRefinementAxis.INITIAL_MESH_MAX_AREA: stabilized}
+    expected_levels = {CalibrationRefinementAxis.INITIAL_MESH_MAX_AREA: [16.0, 8.0, 4.0]}
+    if combined:
+        root = evidence / 'fastercap-pilot-qualification'
+        archives.append(root / 'additional-collections.tar.gz')
+        expected_statuses.update({
+            CalibrationRefinementAxis.LINEAR_SOLVER_TOLERANCE: stabilized,
+            CalibrationRefinementAxis.DOMAIN_MARGIN: incomplete,
+        })
+        expected_levels.update({
+            CalibrationRefinementAxis.LINEAR_SOLVER_TOLERANCE: [1e-4, 1e-6, 1e-8],
+            CalibrationRefinementAxis.DOMAIN_MARGIN: [80000, 120000, 160000],
+        })
+    for path in archives:
+        with tarfile.open(path, 'r:gz') as archive:
+            archive.extractall(tmp_path, filter='data')
     study = tmp_path / 'study.pb.json'
     shutil.copyfile(root / study.name, study)
     replayed = evaluate_qualification(study).report
@@ -111,19 +133,31 @@ def test_sidewall_pilot_mesh_evidence_replays_offline(tmp_path: Path):
     saved, = archived.cases
     assert current.case_id == saved.case_id == 'met1_g280nm_l4um'
     assert current.reference_native_matrix == saved.reference_native_matrix
-    # This pilot exercises the initial mesh only. The domain and GMRES series are independent.
-    assert current.status == saved.status == CalibrationQualificationStatus.INCOMPLETE
-    mesh, = current.refinements
-    saved_mesh, = saved.refinements
-    assert mesh.axis == saved_mesh.axis == CalibrationRefinementAxis.INITIAL_MESH_MAX_AREA
-    assert mesh.status == saved_mesh.status == CalibrationQualificationStatus.STABILIZED
-    assert [level.parameter_value for level in mesh.levels] == [16.0, 8.0, 4.0]
-    assert len(mesh.changes) == len(saved_mesh.changes) == 2
-    for change, saved_change in zip(mesh.changes, saved_mesh.changes):
-        assert change == saved_change
-        # The grounded two-wire block alone would discard both wire–substrate couplings.
-        assert {(item.entry.charge_conductor_id, item.entry.excitation_conductor_id)
-                for item in change.entries} == {
-            ('A', 'A'), ('A', 'B'), ('B', 'A'), ('B', 'B'),
-            ('A', 'subs'), ('subs', 'A'), ('B', 'subs'), ('subs', 'B'),
-        }
+    # Missing axes and a comparable but unstable axis both give an incomplete case.
+    assert current.status == saved.status == incomplete
+    assert current.diagnostics == saved.diagnostics
+    assert {axis.axis for axis in current.refinements} == expected_levels.keys()
+    assert len(current.refinements) == len(saved.refinements)
+    for refinement, saved_refinement in zip(current.refinements, saved.refinements, strict=True):
+        assert refinement.axis == saved_refinement.axis
+        assert refinement.status == saved_refinement.status == expected_statuses[refinement.axis]
+        assert [level.parameter_value for level in refinement.levels] == expected_levels[refinement.axis]
+        assert len(refinement.changes) == len(saved_refinement.changes) == 2
+        assert all(not diagnostic.violations for level in refinement.levels
+                   for diagnostic in level.matrix_diagnostics)
+        for change, saved_change in zip(refinement.changes, saved_refinement.changes, strict=True):
+            assert change == saved_change
+            if refinement.axis == CalibrationRefinementAxis.DOMAIN_MARGIN:
+                assert not change.within_budget
+                assert {('A', 'B'), ('B', 'A')} <= {
+                    (item.entry.charge_conductor_id, item.entry.excitation_conductor_id)
+                    for item in change.entries if abs(item.signed_delta_f) > item.allowed_change_f
+                }
+            else:
+                assert change.within_budget
+            # The grounded two-wire block alone would discard both wire–substrate couplings.
+            assert {(item.entry.charge_conductor_id, item.entry.excitation_conductor_id)
+                    for item in change.entries} == {
+                ('A', 'A'), ('A', 'B'), ('B', 'A'), ('B', 'B'),
+                ('A', 'subs'), ('subs', 'A'), ('B', 'subs'), ('subs', 'B'),
+            }

@@ -1,0 +1,1636 @@
+{
+  "cases": [
+    {
+      "case_id": "met1_g280nm_l4um",
+      "diagnostics": [],
+      "pattern": {
+        "diagnostics": [],
+        "dimensions_grid": {
+          "gap": "2800",
+          "lateral_offset": "0",
+          "length": "40000",
+          "receiver_width": "0",
+          "width": "10000"
+        },
+        "family": "PARALLEL_WIRES",
+        "file": "case_met1_g280nm_l4um.pex25d",
+        "fixed_input_ids": [],
+        "id": "met1_g280nm_l4um",
+        "layers": [
+          "met1",
+          "met1"
+        ],
+        "measurement": {
+          "capacitance_unit": "FARAD",
+          "conductor_order": [
+            "A",
+            "B"
+          ],
+          "convention": "MAXWELL_GROUNDED_UNEXCITED",
+          "exterior_boundary_condition": "EXTERIOR_UNSPECIFIED",
+          "floating_conductors": [],
+          "kind": "MAXWELL_CAPACITANCE_MATRIX",
+          "reference": {
+            "potential_v": 0.0,
+            "profile": "subs"
+          }
+        },
+        "role": "TRAINING",
+        "scene": "case_met1_g280nm_l4um.pex25d.scene.pb",
+        "target_ids": [
+          "met1_sidewall"
+        ]
+      },
+      "primary_derivation": "SURFACE_CHARGE",
+      "reference_diagnostics": [
+        {
+          "boundary_conditions": {
+            "outer_boundary": "OPEN_DOMAIN"
+          },
+          "charge_row_sums_f": [
+            4.415819816827023e-15,
+            1.7680082213711046e-17,
+            1.774993394051016e-17
+          ],
+          "conductor_selection": "ALL_CONDUCTORS",
+          "derivation": "SURFACE_CHARGE",
+          "maximum_reciprocity_error_f": 2.35434278463875e-18,
+          "minimum_energy_eigenvalue_f": 3.742795224550401e-16,
+          "reciprocity_assessment": "DIRECTED_ENTRIES",
+          "violations": []
+        },
+        {
+          "boundary_conditions": {
+            "outer_boundary": "OPEN_DOMAIN"
+          },
+          "charge_row_sums_f": [
+            4.511337836371387e-16,
+            4.511536093258493e-16
+          ],
+          "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+          "derivation": "SURFACE_CHARGE",
+          "maximum_reciprocity_error_f": 1.5699903626335853e-19,
+          "minimum_energy_eigenvalue_f": 4.511436865210188e-16,
+          "reciprocity_assessment": "DIRECTED_ENTRIES",
+          "violations": []
+        }
+      ],
+      "reference_matrix": {
+        "boundary_conditions": {
+          "outer_boundary": "OPEN_DOMAIN"
+        },
+        "conductor_ids": [
+          "A",
+          "B"
+        ],
+        "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+        "grounded_conductor_ids": [
+          "subs"
+        ],
+        "index_convention": "EXCITATION_ROWS",
+        "native_labels": [],
+        "reference_potential_v": 0.0,
+        "rows": [
+          {
+            "values": [
+              8.434434793500864e-16,
+              -3.9246669474921116e-16
+            ]
+          },
+          {
+            "values": [
+              -3.923096957129478e-16,
+              8.436203040750605e-16
+            ]
+          }
+        ],
+        "unit": "FARAD"
+      },
+      "reference_native_matrix": {
+        "boundary_conditions": {
+          "outer_boundary": "OPEN_DOMAIN"
+        },
+        "conductor_ids": [
+          "subs",
+          "A",
+          "B"
+        ],
+        "conductor_selection": "ALL_CONDUCTORS",
+        "grounded_conductor_ids": [],
+        "index_convention": "EXCITATION_ROWS",
+        "native_labels": [
+          "g1_subs",
+          "g2_A",
+          "g3_B"
+        ],
+        "reference_potential_v": 0.0,
+        "rows": [
+          {
+            "values": [
+              5.2870429115626485e-15,
+              -4.3345370142342757e-16,
+              -4.3340367538533916e-16
+            ]
+          },
+          {
+            "values": [
+              -4.354650765656473e-16,
+              8.434434793500864e-16,
+              -3.9246669474921116e-16
+            ]
+          },
+          {
+            "values": [
+              -4.357580181699779e-16,
+              -3.923096957129478e-16,
+              8.436203040750605e-16
+            ]
+          }
+        ],
+        "source_value_scale_to_farads": 1e-06,
+        "unit": "FARAD"
+      },
+      "refinements": [
+        {
+          "axis": "INITIAL_MESH_MAX_AREA",
+          "changes": [
+            {
+              "entries": [
+                {
+                  "allowed_change_f": 1.6868869587001728e-17,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -7.038482910378547e-20
+                },
+                {
+                  "allowed_change_f": 7.846193914258957e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -2.665036348163887e-19
+                },
+                {
+                  "allowed_change_f": 7.849333894984224e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -3.59242782768235e-19
+                },
+                {
+                  "allowed_change_f": 1.687240608150121e-17,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": 1.2546958537726338e-19
+                },
+                {
+                  "allowed_change_f": 8.669074028468551e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": 2.97967074952915e-19
+                },
+                {
+                  "allowed_change_f": 8.709301531312947e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": 1.6612601773496195e-19
+                },
+                {
+                  "allowed_change_f": 8.668073507706784e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": 1.7256105248973297e-19
+                },
+                {
+                  "allowed_change_f": 8.715160363399559e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -3.150047279509485e-19
+                }
+              ],
+              "next_collection_id": "mesh-8",
+              "previous_collection_id": "mesh-16",
+              "within_budget": true
+            },
+            {
+              "entries": [
+                {
+                  "allowed_change_f": 1.6868869587001728e-17,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": 5.896933333811893e-20
+                },
+                {
+                  "allowed_change_f": 7.846193914258957e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": 8.34326211637266e-20
+                },
+                {
+                  "allowed_change_f": 7.849333894984224e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": 3.7782536130718444e-20
+                },
+                {
+                  "allowed_change_f": 1.687240608150121e-17,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": 1.546890355511372e-19
+                },
+                {
+                  "allowed_change_f": 8.669074028468551e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": 2.415983419269258e-19
+                },
+                {
+                  "allowed_change_f": 8.709301531312947e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": 4.126043301265992e-19
+                },
+                {
+                  "allowed_change_f": 8.668073507706784e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": 1.08513587554545e-19
+                },
+                {
+                  "allowed_change_f": 8.715160363399559e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": 4.0268141234977032e-19
+                }
+              ],
+              "next_collection_id": "mesh-4",
+              "previous_collection_id": "mesh-8",
+              "within_budget": true
+            }
+          ],
+          "diagnostics": [],
+          "levels": [
+            {
+              "collection_id": "mesh-16",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.39324920804125e-15,
+                    1.7335003306249534e-17,
+                    1.7510160926174998e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.160944828993294e-18,
+                  "minimum_energy_eigenvalue_f": 3.739265882067217e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.513282701465569e-16,
+                    4.511949109515585e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.8609803278504105e-20,
+                  "minimum_energy_eigenvalue_f": 4.512615863517176e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 16.0,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "9958",
+                "refined_panels": "47185"
+              }
+            },
+            {
+              "collection_id": "mesh-8",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.3997232255047896e-15,
+                    1.7296081917282274e-17,
+                    1.7448948781273808e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.6485106094339753e-18,
+                  "minimum_energy_eigenvalue_f": 3.7377674957393714e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.509913816826368e-16,
+                    4.509611377541676e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.1134895123035038e-19,
+                  "minimum_energy_eigenvalue_f": 4.509762576232165e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 8.0,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "11343",
+                "refined_panels": "47717"
+              }
+            },
+            {
+              "collection_id": "mesh-4",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.415819816827023e-15,
+                    1.7680082213711046e-17,
+                    1.774993394051016e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.35434278463875e-18,
+                  "minimum_energy_eigenvalue_f": 3.742795224550401e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.511337836371387e-16,
+                    4.511536093258493e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.5699903626335853e-19,
+                  "minimum_energy_eigenvalue_f": 4.511436865210188e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 4.0,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "13630",
+                "refined_panels": "47759"
+              }
+            }
+          ],
+          "status": "STABILIZED"
+        },
+        {
+          "axis": "LINEAR_SOLVER_TOLERANCE",
+          "changes": [
+            {
+              "entries": [
+                {
+                  "allowed_change_f": 1.6868869587001728e-17,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": 3.83356005935316e-21
+                },
+                {
+                  "allowed_change_f": 7.846193914258957e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -2.384875709160869e-21
+                },
+                {
+                  "allowed_change_f": 7.849333894984224e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -2.870276769655549e-21
+                },
+                {
+                  "allowed_change_f": 1.687240608150121e-17,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": 5.03371583569728e-21
+                },
+                {
+                  "allowed_change_f": 8.669074028468551e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": 8.882454537091303e-20
+                },
+                {
+                  "allowed_change_f": 8.709301531312947e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": 6.722017548913587e-22
+                },
+                {
+                  "allowed_change_f": 8.668073507706784e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": 9.682147704503709e-20
+                },
+                {
+                  "allowed_change_f": 8.715160363399559e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -6.018842141814411e-22
+                }
+              ],
+              "next_collection_id": "solver-medium",
+              "previous_collection_id": "solver-coarse",
+              "within_budget": true
+            },
+            {
+              "entries": [
+                {
+                  "allowed_change_f": 1.6868869587001728e-17,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -6.964641320258488e-24
+                },
+                {
+                  "allowed_change_f": 7.846193914258957e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -6.1462301785659625e-24
+                },
+                {
+                  "allowed_change_f": 7.849333894984224e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -1.0042173586876447e-23
+                },
+                {
+                  "allowed_change_f": 1.687240608150121e-17,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -8.912565298328964e-24
+                },
+                {
+                  "allowed_change_f": 8.669074028468551e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": 9.01961773156693e-23
+                },
+                {
+                  "allowed_change_f": 8.709301531312947e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -1.1679583177205435e-24
+                },
+                {
+                  "allowed_change_f": 8.668073507706784e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": 2.7166840738725425e-22
+                },
+                {
+                  "allowed_change_f": 8.715160363399559e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": 2.2055227004165303e-23
+                }
+              ],
+              "next_collection_id": "mesh-4",
+              "previous_collection_id": "solver-medium",
+              "within_budget": true
+            }
+          ],
+          "diagnostics": [],
+          "levels": [
+            {
+              "collection_id": "solver-coarse",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.415542333727792e-15,
+                    1.7589731898684124e-17,
+                    1.7650696310730628e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.2566698101991484e-18,
+                  "minimum_energy_eigenvalue_f": 3.742572787040004e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.511323480636599e-16,
+                    4.511514648415222e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.5650973925945554e-19,
+                  "minimum_energy_eigenvalue_f": 4.511418966265819e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 0.0001,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "13630",
+                "refined_panels": "47759"
+              }
+            },
+            {
+              "collection_id": "solver-medium",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.415820102966242e-15,
+                    1.768000512840523e-17,
+                    1.7749681226841707e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.354093171458367e-18,
+                  "minimum_energy_eigenvalue_f": 3.7427950964015205e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.511337967480101e-16,
+                    4.511536282805883e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.5699514031995022e-19,
+                  "minimum_energy_eigenvalue_f": 4.511437025536043e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 1e-06,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "13630",
+                "refined_panels": "47759"
+              }
+            },
+            {
+              "collection_id": "mesh-4",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.415819816827023e-15,
+                    1.7680082213711046e-17,
+                    1.774993394051016e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.35434278463875e-18,
+                  "minimum_energy_eigenvalue_f": 3.742795224550401e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.511337836371387e-16,
+                    4.511536093258493e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.5699903626335853e-19,
+                  "minimum_energy_eigenvalue_f": 4.511436865210188e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 1e-08,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "13630",
+                "refined_panels": "47759"
+              }
+            }
+          ],
+          "status": "STABILIZED"
+        },
+        {
+          "axis": "DOMAIN_MARGIN",
+          "changes": [
+            {
+              "entries": [
+                {
+                  "allowed_change_f": 1.6868869587001728e-17,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -1.437331627674206e-17
+                },
+                {
+                  "allowed_change_f": 7.846193914258957e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": 1.1448554558122505e-17
+                },
+                {
+                  "allowed_change_f": 7.849333894984224e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": 1.1594291387087088e-17
+                },
+                {
+                  "allowed_change_f": 1.687240608150121e-17,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -1.4727499544447915e-17
+                },
+                {
+                  "allowed_change_f": 8.669074028468551e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": -9.007525409833282e-18
+                },
+                {
+                  "allowed_change_f": 8.709301531312947e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -9.281508888864072e-18
+                },
+                {
+                  "allowed_change_f": 8.668073507706784e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": -8.75547691301461e-18
+                },
+                {
+                  "allowed_change_f": 8.715160363399559e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -8.719968729187263e-18
+                }
+              ],
+              "next_collection_id": "domain-medium",
+              "previous_collection_id": "domain-small",
+              "within_budget": false
+            },
+            {
+              "entries": [
+                {
+                  "allowed_change_f": 1.6868869587001728e-17,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -1.755319528180673e-17
+                },
+                {
+                  "allowed_change_f": 7.846193914258957e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": 1.3886799024087108e-17
+                },
+                {
+                  "allowed_change_f": 7.849333894984224e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": 1.3556224944562215e-17
+                },
+                {
+                  "allowed_change_f": 1.687240608150121e-17,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -1.7220768029953573e-17
+                },
+                {
+                  "allowed_change_f": 8.669074028468551e-18,
+                  "entry": {
+                    "charge_conductor_id": "A",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": -2.1290334806129974e-18
+                },
+                {
+                  "allowed_change_f": 8.709301531312947e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "A"
+                  },
+                  "signed_delta_f": -2.0600386773295623e-18
+                },
+                {
+                  "allowed_change_f": 8.668073507706784e-18,
+                  "entry": {
+                    "charge_conductor_id": "B",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "subs"
+                  },
+                  "signed_delta_f": -2.04595467654375e-18
+                },
+                {
+                  "allowed_change_f": 8.715160363399559e-18,
+                  "entry": {
+                    "charge_conductor_id": "subs",
+                    "derivation": "SURFACE_CHARGE",
+                    "excitation_conductor_id": "B"
+                  },
+                  "signed_delta_f": -2.6404155452623377e-18
+                }
+              ],
+              "next_collection_id": "mesh-4",
+              "previous_collection_id": "domain-medium",
+              "within_budget": false
+            }
+          ],
+          "diagnostics": [
+            "Both most recent entry-wise changes must meet the declared budget"
+          ],
+          "levels": [
+            {
+              "collection_id": "domain-small",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    2.407062144951823e-15,
+                    3.540779908049655e-17,
+                    3.5349116772820754e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.8063864664723896e-18,
+                  "minimum_energy_eigenvalue_f": 3.350957608312709e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.577249416134778e-16,
+                    4.579513605686015e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.7838214296951385e-20,
+                  "minimum_energy_eigenvalue_f": 4.578381392880671e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 80000.0,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "6990",
+                "refined_panels": "54287"
+              }
+            },
+            {
+              "collection_id": "domain-medium",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    3.412555394769412e-15,
+                    2.3475511952043665e-17,
+                    2.3460431702445267e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.08036994550318e-18,
+                  "minimum_energy_eigenvalue_f": 3.5945091890701767e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.548001798948582e-16,
+                    4.548181524112407e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.7357504326153443e-19,
+                  "minimum_energy_eigenvalue_f": 4.548091587005847e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 120000.0,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "9544",
+                "refined_panels": "48799"
+              }
+            },
+            {
+              "collection_id": "mesh-4",
+              "matrix_diagnostics": [
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.415819816827023e-15,
+                    1.7680082213711046e-17,
+                    1.774993394051016e-17
+                  ],
+                  "conductor_selection": "ALL_CONDUCTORS",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 2.35434278463875e-18,
+                  "minimum_energy_eigenvalue_f": 3.742795224550401e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                },
+                {
+                  "boundary_conditions": {
+                    "outer_boundary": "OPEN_DOMAIN"
+                  },
+                  "charge_row_sums_f": [
+                    4.511337836371387e-16,
+                    4.511536093258493e-16
+                  ],
+                  "conductor_selection": "GROUNDED_PRINCIPAL_SUBMATRIX",
+                  "derivation": "SURFACE_CHARGE",
+                  "maximum_reciprocity_error_f": 1.5699903626335853e-19,
+                  "minimum_energy_eigenvalue_f": 4.511436865210188e-16,
+                  "reciprocity_assessment": "DIRECTED_ENTRIES",
+                  "violations": []
+                }
+              ],
+              "parameter_value": 160000.0,
+              "solver_statistics": {
+                "@type": "type.googleapis.com/kpex.fastercap.CalibrationStatistics",
+                "input_panels": "13630",
+                "refined_panels": "47759"
+              }
+            }
+          ],
+          "status": "INCOMPLETE"
+        }
+      ],
+      "status": "INCOMPLETE",
+      "technology": {
+        "name": "sky130A",
+        "physical_stack_sha256": "87f32fa08f85bf474021107327fbce9d3f854d70cca7f772b3737937c4324571",
+        "resolved_technology_sha256": "483e8c0a1db4af4792eea6c75c987ad2aa552a616e8668ffd5e30272959e9f89",
+        "selection": {
+          "catalog_description": "Explicit extraction scenarios and capacitance components for sky130A",
+          "catalog_path": "/tmp/kpex-684-sidewall-native.7AAteA/source/kpex_protobuf/tech/sky130A/catalog.pb.json",
+          "catalog_provenance": {
+            "assumptions": [
+              {
+                "description": "The source maps the selected process stack directories to MAGIC hrlc/lrlc low-C and hrhc/lrhc high-C blocks. The authored physical scenarios retain nominal R, omit device references and retain layout-dependent MIM restrictions",
+                "id": "physical-c-pairing",
+                "reason": "physical_stack_matches declares the process-stack correspondence, not identical fitted numbers, correlated resistance parameters or validation against silicon measurements",
+                "source_ids": [
+                  "capiche-magic-mapping",
+                  "extraction-table"
+                ]
+              },
+              {
+                "description": "Process stacks are pinned to Capiche 85905e8. IHP coefficient revision 14b1ab8 includes the corrected coatings committed four minutes earlier. SKY130/GF180 coefficient files last changed at open_pdks bb8c82e after Capiche bf6bee7 introduced the selected physical profiles; later pinned Capiche changes do not alter their geometry/materials",
+                "id": "physical-coefficient-revisions",
+                "reason": "Keep process-stack and empirical-table revision identities explicit rather than infer a match from names",
+                "source_ids": [
+                  "capiche-magic-mapping",
+                  "extraction-table"
+                ]
+              }
+            ],
+            "data_revision": "physical-capiche-2",
+            "history": [
+              {
+                "date": "2026-11-12",
+                "reason": "Make source choices reproducible without changing the existing nominal numerical data",
+                "references": [
+                  "https://github.com/iic-jku/klayout-pex/pull/534"
+                ],
+                "revision": "1",
+                "source_ids": [
+                  "recipe",
+                  "builder"
+                ],
+                "summary": "Describe the nominal technology scenario and its component sources"
+              },
+              {
+                "date": "2026-11-13",
+                "reason": "Expose reviewed empirical C tables while retaining nominal as the only bundled scenario",
+                "references": [
+                  "https://github.com/iic-jku/klayout-pex/issues/518"
+                ],
+                "revision": "2",
+                "source_ids": [
+                  "recipe",
+                  "builder",
+                  "extraction-table",
+                  "mim-model-1",
+                  "mim-model-2"
+                ],
+                "summary": "Add low/high capacitance components"
+              },
+              {
+                "date": "2026-11-13",
+                "reason": "Expose available resistance evidence while keeping unverified process correlations explicit",
+                "references": [
+                  "https://github.com/iic-jku/klayout-pex/issues/546"
+                ],
+                "revision": "3",
+                "source_ids": [
+                  "resistance-extraction-table",
+                  "resistance-model-hrhc",
+                  "mim-resistance-specification",
+                  "resistance-model-hrlc",
+                  "resistance-model-lrhc",
+                  "resistance-model-lrlc"
+                ],
+                "summary": "Add explicit fixed-layout resistance and MIM-bound sensitivity scenarios"
+              },
+              {
+                "date": "2026-11-13",
+                "reason": "Keep compact-device capacitance models distinct from empirical interconnect coefficients",
+                "references": [
+                  "https://github.com/iic-jku/klayout-pex/issues/551"
+                ],
+                "revision": "device-mim-1",
+                "source_ids": [],
+                "summary": "Add independent MIM corner references"
+              },
+              {
+                "date": "2026-11-13",
+                "reason": "Keep physical interconnect inputs independent of empirical coefficients and resistance parameters",
+                "references": [
+                  "https://github.com/iic-jku/klayout-pex/issues/550"
+                ],
+                "revision": "physical-capiche-1",
+                "source_ids": [],
+                "summary": "Add source-specific process stacks"
+              },
+              {
+                "date": "2026-11-13",
+                "reason": "Expose process stacks with reviewed source applicability and explicit layout restrictions while holding resistance nominal",
+                "references": [
+                  "https://github.com/iic-jku/klayout-pex/issues/550"
+                ],
+                "revision": "physical-capiche-2",
+                "source_ids": [],
+                "summary": "Declare source physical C-only scenarios"
+              }
+            ],
+            "sources": [
+              {
+                "description": "KPEX technology generator: scripts/gen_tech_pb/sky130A.py",
+                "id": "recipe",
+                "options": {},
+                "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                "sha256": "409b021a9ee4b4ec03b9528c5be81335292cace0eba7ae1a527584d4b35d0d72",
+                "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/sky130A.py"
+              },
+              {
+                "description": "KPEX technology generator: scripts/gen_tech_pb/tech_builder.py",
+                "id": "builder",
+                "options": {},
+                "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                "sha256": "abc23b724eedb8935244a6e15c2ca91b63ba380fabfd321dd87f93d94aac2fcc",
+                "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/tech_builder.py"
+              },
+              {
+                "description": "MAGIC empirical extraction coefficients",
+                "id": "extraction-table",
+                "options": {
+                  "METAL5": "1",
+                  "MIM": "1",
+                  "REDISTRIBUTION": "1",
+                  "area_unit": "aF/um2",
+                  "edge_unit": "aF/um",
+                  "preprocessed_sha256": "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99",
+                  "sidewall_numerator_unit": "aF",
+                  "sidewall_offset_unit": "um",
+                  "variants": "hrlc,lrlc,hrhc,lrhc"
+                },
+                "revision": "5740c4a81c42f9fe4af5ef2ee258a99151053d28",
+                "sha256": "28267a7090be9ace22f7d4876fb4fcf285eefeabab805f00e65923ebf31e90e1",
+                "uri": "https://github.com/fossi-foundation/open-pdks/blob/5740c4a81c42f9fe4af5ef2ee258a99151053d28/sky130/magic/sky130-extract.tech"
+              },
+              {
+                "description": "MIM capacitance corner model input",
+                "id": "mim-model-1",
+                "options": {},
+                "revision": "29b55153fd9f4badef05a02667184b81789d1f61",
+                "sha256": "c602a648587cab46b5db98a994656bdfad8b8970d658bab404890f65504be20e",
+                "uri": "https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr/blob/29b55153fd9f4badef05a02667184b81789d1f61/models/r%2Bc/res_high__cap_low__lin.spice"
+              },
+              {
+                "description": "MIM capacitance corner model input",
+                "id": "mim-model-2",
+                "options": {},
+                "revision": "29b55153fd9f4badef05a02667184b81789d1f61",
+                "sha256": "459dde9efbf35abed0554d5203fc2ed4e8a10a25422a6794bf7662a71517dc75",
+                "uri": "https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr/blob/29b55153fd9f4badef05a02667184b81789d1f61/models/r%2Bc/res_low__cap_high__lin.spice"
+              },
+              {
+                "description": "Fixed-layout sheet and cut resistance extraction table",
+                "id": "resistance-extraction-table",
+                "options": {
+                  "METAL5": "1",
+                  "MIM": "1",
+                  "REDISTRIBUTION": "1",
+                  "cut_resistance_unit": "mOhm/cut",
+                  "sheet_resistance_unit": "mOhm/square"
+                },
+                "revision": "5740c4a81c42f9fe4af5ef2ee258a99151053d28",
+                "sha256": "28267a7090be9ace22f7d4876fb4fcf285eefeabab805f00e65923ebf31e90e1",
+                "uri": "https://github.com/fossi-foundation/open-pdks/blob/5740c4a81c42f9fe4af5ef2ee258a99151053d28/sky130/magic/sky130-extract.tech"
+              },
+              {
+                "description": "Source res_high__cap_high nwell and via resistance parameters",
+                "id": "resistance-model-hrhc",
+                "options": {
+                  "rcvia3_unit": "Ohm/cut",
+                  "rcvia4_unit": "Ohm/cut",
+                  "rnw_unit": "Ohm/square"
+                },
+                "revision": "29b55153fd9f4badef05a02667184b81789d1f61",
+                "sha256": "38ec47a4a5fa0d5a23dcab8dee6c43086503204c71ea956e0d78471cadc909a4",
+                "uri": "https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr/blob/29b55153fd9f4badef05a02667184b81789d1f61/models/r%2Bc/res_high__cap_high.spice"
+              },
+              {
+                "description": "RSCAPM specification limits for both MIM top electrodes",
+                "id": "mim-resistance-specification",
+                "options": {
+                  "parameter": "RSCAPM",
+                  "source_unit": "Ohm/square"
+                },
+                "revision": "7198cf647113f56041e02abf3eb623692820c5e1",
+                "sha256": "4dcab6b9d0fc9c843828d7c9363603de497edd82589d1a8297e0ea24a32bf37f",
+                "uri": "https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details/cap_mim/cap_mim-table0.rst"
+              },
+              {
+                "description": "Source res_high__cap_low nwell and via resistance parameters",
+                "id": "resistance-model-hrlc",
+                "options": {
+                  "rcvia3_unit": "Ohm/cut",
+                  "rcvia4_unit": "Ohm/cut",
+                  "rnw_unit": "Ohm/square"
+                },
+                "revision": "29b55153fd9f4badef05a02667184b81789d1f61",
+                "sha256": "fa31c9c9a72f46cd4666428ff3c338a2e912578914f77049d7d15980fb546b85",
+                "uri": "https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr/blob/29b55153fd9f4badef05a02667184b81789d1f61/models/r%2Bc/res_high__cap_low.spice"
+              },
+              {
+                "description": "Source res_low__cap_high nwell and via resistance parameters",
+                "id": "resistance-model-lrhc",
+                "options": {
+                  "rcvia3_unit": "Ohm/cut",
+                  "rcvia4_unit": "Ohm/cut",
+                  "rnw_unit": "Ohm/square"
+                },
+                "revision": "29b55153fd9f4badef05a02667184b81789d1f61",
+                "sha256": "30bf08f792bb9c569f76b3fe3c81825551f5a0750a65208b49a2010ad9b765c3",
+                "uri": "https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr/blob/29b55153fd9f4badef05a02667184b81789d1f61/models/r%2Bc/res_low__cap_high.spice"
+              },
+              {
+                "description": "Source res_low__cap_low nwell and via resistance parameters",
+                "id": "resistance-model-lrlc",
+                "options": {
+                  "rcvia3_unit": "Ohm/cut",
+                  "rcvia4_unit": "Ohm/cut",
+                  "rnw_unit": "Ohm/square"
+                },
+                "revision": "29b55153fd9f4badef05a02667184b81789d1f61",
+                "sha256": "8d8f19bfd7d9728508b0a45bfbfae293fed168b902cb2fc820fb40a7c2627ac0",
+                "uri": "https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr/blob/29b55153fd9f4badef05a02667184b81789d1f61/models/r%2Bc/res_low__cap_low.spice"
+              },
+              {
+                "description": "Explicit process and R/C-style mapping for physical-stack results",
+                "id": "capiche-magic-mapping",
+                "options": {},
+                "revision": "85905e8810982bd89966cbf8b7e9d3fd1e922d42",
+                "sha256": "6f40e806634dcdd7c820a3de8f9d083e4ef4f75c89e9ba210dce87e221889a76",
+                "uri": "https://github.com/RTimothyEdwards/capiche/blob/85905e8810982bd89966cbf8b7e9d3fd1e922d42/src/capiche/merge_extract.py"
+              }
+            ]
+          },
+          "catalog_sha256": "668b37c18268380a9340561520e08d77bbcb5717d6153fa049a609bec3cc6c64",
+          "datasets": {
+            "capacitance": {
+              "id": "nominal",
+              "provenance": {
+                "assumptions": [
+                  {
+                    "description": "Diffusion coefficients are projected onto the extracted implant and tap layers",
+                    "id": "diffusion-projection",
+                    "reason": "The LVS layer split differs from the source table layer grouping",
+                    "source_ids": [
+                      "recipe",
+                      "extraction-table"
+                    ]
+                  },
+                  {
+                    "description": "MIM plate-to-plate coupling uses device-model values; coupling to other layers uses the thin-plate approximation",
+                    "id": "mim-projection",
+                    "reason": "The MIM top plate needs complete coupling rows as well as its independent plate-to-plate model",
+                    "source_ids": [
+                      "recipe"
+                    ]
+                  }
+                ],
+                "data_revision": "1",
+                "history": [
+                  {
+                    "date": "2026-11-12",
+                    "reason": "Make source choices reproducible without changing the existing nominal numerical data",
+                    "references": [
+                      "https://github.com/iic-jku/klayout-pex/pull/534"
+                    ],
+                    "revision": "1",
+                    "source_ids": [
+                      "recipe",
+                      "builder",
+                      "extraction-table"
+                    ],
+                    "summary": "Record nominal capacitance sources and assumptions"
+                  }
+                ],
+                "sources": [
+                  {
+                    "description": "KPEX technology generator: scripts/gen_tech_pb/sky130A.py",
+                    "id": "recipe",
+                    "options": {},
+                    "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                    "sha256": "409b021a9ee4b4ec03b9528c5be81335292cace0eba7ae1a527584d4b35d0d72",
+                    "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/sky130A.py"
+                  },
+                  {
+                    "description": "KPEX technology generator: scripts/gen_tech_pb/tech_builder.py",
+                    "id": "builder",
+                    "options": {},
+                    "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                    "sha256": "abc23b724eedb8935244a6e15c2ca91b63ba380fabfd321dd87f93d94aac2fcc",
+                    "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/tech_builder.py"
+                  },
+                  {
+                    "description": "Nominal MAGIC extraction coefficients",
+                    "id": "extraction-table",
+                    "options": {
+                      "METAL5": "1",
+                      "MIM": "1",
+                      "REDISTRIBUTION": "1",
+                      "variants": "()"
+                    },
+                    "revision": "5740c4a81c42f9fe4af5ef2ee258a99151053d28",
+                    "sha256": "28267a7090be9ace22f7d4876fb4fcf285eefeabab805f00e65923ebf31e90e1",
+                    "uri": "https://github.com/fossi-foundation/open-pdks/blob/5740c4a81c42f9fe4af5ef2ee258a99151053d28/sky130/magic/sky130-extract.tech"
+                  }
+                ]
+              },
+              "sha256": "c5efc0d470d4891172236804857ac382f54c1ebf6a32a3314076586979c7e71c"
+            },
+            "device_references": {
+              "id": "nominal",
+              "provenance": {
+                "assumptions": [
+                  {
+                    "description": "No automatic device-capacitance references are defined",
+                    "id": "no-references",
+                    "reason": "An empty reference dataset must not imply that device capacitances have been checked",
+                    "source_ids": [
+                      "recipe"
+                    ]
+                  }
+                ],
+                "data_revision": "1",
+                "history": [
+                  {
+                    "date": "2026-11-12",
+                    "reason": "Make source choices reproducible without changing the existing nominal numerical data",
+                    "references": [
+                      "https://github.com/iic-jku/klayout-pex/pull/534"
+                    ],
+                    "revision": "1",
+                    "source_ids": [
+                      "recipe",
+                      "builder"
+                    ],
+                    "summary": "Record nominal device references sources and assumptions"
+                  }
+                ],
+                "sources": [
+                  {
+                    "description": "KPEX technology generator: scripts/gen_tech_pb/sky130A.py",
+                    "id": "recipe",
+                    "options": {},
+                    "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                    "sha256": "409b021a9ee4b4ec03b9528c5be81335292cace0eba7ae1a527584d4b35d0d72",
+                    "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/sky130A.py"
+                  },
+                  {
+                    "description": "KPEX technology generator: scripts/gen_tech_pb/tech_builder.py",
+                    "id": "builder",
+                    "options": {},
+                    "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                    "sha256": "abc23b724eedb8935244a6e15c2ca91b63ba380fabfd321dd87f93d94aac2fcc",
+                    "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/tech_builder.py"
+                  }
+                ]
+              },
+              "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+            },
+            "process_stack": {
+              "id": "nominal",
+              "provenance": {
+                "assumptions": [
+                  {
+                    "description": "Use the declared nominal KPEX process-stack parameters",
+                    "id": "nominal-geometry",
+                    "reason": "A matching nominal scenario does not establish foundry qualification or numerical agreement with every analytical fit",
+                    "source_ids": [
+                      "recipe"
+                    ]
+                  },
+                  {
+                    "description": "The dielectric constant below local interconnect includes the existing nominal adjustment",
+                    "id": "substrate-dielectric",
+                    "reason": "The process stack matches the single-plate substrate-capacitance reference",
+                    "source_ids": [
+                      "recipe"
+                    ]
+                  }
+                ],
+                "data_revision": "1",
+                "history": [
+                  {
+                    "date": "2026-11-12",
+                    "reason": "Make source choices reproducible without changing the existing nominal numerical data",
+                    "references": [
+                      "https://github.com/iic-jku/klayout-pex/pull/534"
+                    ],
+                    "revision": "1",
+                    "source_ids": [
+                      "recipe",
+                      "builder"
+                    ],
+                    "summary": "Record nominal process stack sources and assumptions"
+                  }
+                ],
+                "sources": [
+                  {
+                    "description": "KPEX technology generator: scripts/gen_tech_pb/sky130A.py",
+                    "id": "recipe",
+                    "options": {},
+                    "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                    "sha256": "409b021a9ee4b4ec03b9528c5be81335292cace0eba7ae1a527584d4b35d0d72",
+                    "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/sky130A.py"
+                  },
+                  {
+                    "description": "KPEX technology generator: scripts/gen_tech_pb/tech_builder.py",
+                    "id": "builder",
+                    "options": {},
+                    "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                    "sha256": "abc23b724eedb8935244a6e15c2ca91b63ba380fabfd321dd87f93d94aac2fcc",
+                    "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/tech_builder.py"
+                  }
+                ]
+              },
+              "sha256": "87f32fa08f85bf474021107327fbce9d3f854d70cca7f772b3737937c4324571"
+            },
+            "resistance": {
+              "id": "nominal",
+              "provenance": {
+                "assumptions": [
+                  {
+                    "description": "Keep the independent nominal nwell, MIM plate and MIM via values from the KPEX technology generator",
+                    "id": "model-overrides",
+                    "reason": "Replacing them with all MAGIC rows would lose the device-model and cut-geometry distinctions",
+                    "source_ids": [
+                      "recipe"
+                    ]
+                  }
+                ],
+                "data_revision": "1",
+                "history": [
+                  {
+                    "date": "2026-11-12",
+                    "reason": "Make source choices reproducible without changing the existing nominal numerical data",
+                    "references": [
+                      "https://github.com/iic-jku/klayout-pex/pull/534"
+                    ],
+                    "revision": "1",
+                    "source_ids": [
+                      "recipe",
+                      "builder"
+                    ],
+                    "summary": "Record nominal resistance sources and assumptions"
+                  }
+                ],
+                "sources": [
+                  {
+                    "description": "KPEX technology generator: scripts/gen_tech_pb/sky130A.py",
+                    "id": "recipe",
+                    "options": {},
+                    "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                    "sha256": "409b021a9ee4b4ec03b9528c5be81335292cace0eba7ae1a527584d4b35d0d72",
+                    "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/sky130A.py"
+                  },
+                  {
+                    "description": "KPEX technology generator: scripts/gen_tech_pb/tech_builder.py",
+                    "id": "builder",
+                    "options": {},
+                    "revision": "1b923ea54d8d9b1028de1043afd654c9e1838049",
+                    "sha256": "abc23b724eedb8935244a6e15c2ca91b63ba380fabfd321dd87f93d94aac2fcc",
+                    "uri": "https://github.com/iic-jku/klayout-pex/blob/1b923ea54d8d9b1028de1043afd654c9e1838049/scripts/gen_tech_pb/tech_builder.py"
+                  }
+                ]
+              },
+              "sha256": "d65ac10b91fe7d0165aff4526a335c0c4ec375c610361b9f56d886a6565dc0ac"
+            }
+          },
+          "physical_stack_matches": true,
+          "resolved_technology_sha256": "483e8c0a1db4af4792eea6c75c987ad2aa552a616e8668ffd5e30272959e9f89",
+          "scenario_id": "nominal",
+          "technology_id": "sky130A"
+        }
+      },
+      "units": {
+        "grid_denominator": "10000",
+        "grid_numerator": "1",
+        "length": "LENGTH_UNIT_UM",
+        "source_dbu_denominator": "0",
+        "source_dbu_numerator": "0"
+      },
+      "unresolved_entries": []
+    }
+  ],
+  "kpex_version": "0.15.0",
+  "qualification_method_version": 1,
+  "schema_version": 1,
+  "study": {
+    "cases": [
+      {
+        "case_id": "met1_g280nm_l4um",
+        "coupling_pairs": [
+          {
+            "first_conductor_id": "A",
+            "second_conductor_id": "B"
+          },
+          {
+            "first_conductor_id": "A",
+            "second_conductor_id": "subs"
+          },
+          {
+            "first_conductor_id": "B",
+            "second_conductor_id": "subs"
+          }
+        ],
+        "reference_collection_id": "mesh-4",
+        "refinements": [
+          {
+            "axis": "INITIAL_MESH_MAX_AREA",
+            "collection_ids": [
+              "mesh-16",
+              "mesh-8",
+              "mesh-4"
+            ]
+          },
+          {
+            "axis": "LINEAR_SOLVER_TOLERANCE",
+            "collection_ids": [
+              "solver-coarse",
+              "solver-medium",
+              "mesh-4"
+            ]
+          },
+          {
+            "axis": "DOMAIN_MARGIN",
+            "collection_ids": [
+              "domain-small",
+              "domain-medium",
+              "mesh-4"
+            ]
+          }
+        ]
+      }
+    ],
+    "collections": [
+      {
+        "collection": {
+          "path": "collections/mesh-16/collection.pb.json",
+          "sha256": "59b8e6a0103f0a51f37016578aafe855aae5e57602ea20d8dbe625f1e1f68bf3"
+        },
+        "id": "mesh-16"
+      },
+      {
+        "collection": {
+          "path": "collections/mesh-8/collection.pb.json",
+          "sha256": "eebf2f7fb2e7191238d336b119a4768163e34442cfcfabcbd61ab6bff23eb3d8"
+        },
+        "id": "mesh-8"
+      },
+      {
+        "collection": {
+          "path": "collections/mesh-4/collection.pb.json",
+          "sha256": "662479ea25cf5575d3891866f5de3e2a7fc0851fcccb3eec9a4255c88dc5d52e"
+        },
+        "id": "mesh-4"
+      },
+      {
+        "collection": {
+          "path": "collections/solver-coarse/collection.pb.json",
+          "sha256": "b4ca21e7f460b63dba6184444c18e00ee3e83d077f5941d6018ee102ee97116b"
+        },
+        "id": "solver-coarse"
+      },
+      {
+        "collection": {
+          "path": "collections/solver-medium/collection.pb.json",
+          "sha256": "586cf0a3b59735b8e1f59472b612297fd873bd0c1e4a3574cdbfcacc2f3717e6"
+        },
+        "id": "solver-medium"
+      },
+      {
+        "collection": {
+          "path": "collections/domain-small/collection.pb.json",
+          "sha256": "c3dea1750de4d9c97d4630fbdea5ad870c8b725d6e21006eda5e0d7bf2ec913a"
+        },
+        "id": "domain-small"
+      },
+      {
+        "collection": {
+          "path": "collections/domain-medium/collection.pb.json",
+          "sha256": "9e03d1abd4b7ac355c03e0a02a22b16495594678f3aa237ababd3097785c3fec"
+        },
+        "id": "domain-medium"
+      }
+    ],
+    "schema_version": 1,
+    "tolerance": {
+      "absolute_floor_f": 2e-18,
+      "relative_tolerance": 0.02
+    }
+  },
+  "study_sha256": "5909bf14f9ae8bc78db91fe16b740c21ab4b135f37f8f2ee1cc142dbef7bd893"
+}
