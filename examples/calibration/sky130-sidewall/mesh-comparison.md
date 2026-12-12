@@ -9,7 +9,9 @@ initial triangle area changed.
 Production qualification reported the initial-mesh axis as **`STABILIZED`** for
 this geometry. Both successive changes met the entry-wise allowance. The case
 status is **`INCOMPLETE`** because the linear-solver-tolerance and domain-margin
-series are still missing. One wire length cannot separate distributed coupling
+series are absent from this mesh-only study. The
+[combined pilot report](pilot-qualification.md) adds those two series. One wire
+length cannot separate distributed coupling
 from the finite-length end correction, and one gap cannot identify the separation
 offset independently of the sidewall coefficient.
 [Study](evidence/fastercap-initial-mesh/study.pb.json) ·
@@ -43,11 +45,6 @@ convention. All values are in aF. The allowance is the greater of `2 aF` and
 | `subs` ← `B` | 435.845695 | 436.160700 | 435.758018 | +0.315005 | -0.402681 | 8.715160 |
 | `A` ← `A` | 843.454895 | 843.384510 | 843.443479 | -0.070385 | +0.058969 | 16.868870 |
 | `B` ← `B` | 843.340145 | 843.465615 | 843.620304 | +0.125470 | +0.154689 | 16.872406 |
-
-The next check is the GMRES-tolerance series at `4 µm²` and `16 µm` margin.
-Reuse the existing `1e-8` reference and compare `1e-4` and `1e-6` in separate
-runs under the same resource guard. The `8` and `12 µm` domain margins then
-complete the independent domain series for this geometry.
 
 ## Offline replay
 

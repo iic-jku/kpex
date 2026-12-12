@@ -70,7 +70,9 @@ named runs include a shared reference and require 112 solves across 16 geometrie
 The [coarse pilot report](pilot-report.md) records the initial measurements for
 one geometry. The [initial mesh comparison](mesh-comparison.md) reports all
 three mesh levels, the directed coupling changes and an offline qualification
-replay.
+replay. The [combined pilot report](pilot-qualification.md) adds the GMRES
+and domain comparisons. The [enlarged-margin check](enlarged-margin.md)
+also exceeds the entry-wise allowance on its final transition.
 The numerical allowance is the greater of `2 aF` and `2%` of the reference
 entry magnitude. The inherited `10 aF` fit budget limits the per-length
 training and holdout residuals and the distributed-coupling slope error multiplied
@@ -114,11 +116,17 @@ guard, reuse `met1-sidewall-pilot/manifest.json`, change only
 coupling changes and resource use before each solve. For the saved results,
 use the [offline mesh replay](mesh-comparison.md#offline-replay).
 
-New numerical work on this geometry starts with four missing settings. Use
-`4 µm²` as the mesh control and reuse the saved reference. Run GMRES tolerances
-`1e-4` and `1e-6` at the `16 µm` margin, then physical stack margins `8` and
-`12 µm` at the `1e-8` tolerance. Change one control per series and retain
-the resource limits above.
+To reproduce the four additional pilot settings, use `4 µm²` as the mesh
+control and reuse the saved reference. Run GMRES tolerances `1e-4` and `1e-6` at
+the `16 µm` margin, then physical stack margins `8` and `12 µm` at the `1e-8`
+tolerance. Change one control per series and retain the resource limits above.
+The [combined offline replay](pilot-qualification.md#offline-replay) uses the
+saved outputs of all seven runs.
+
+The [enlarged-margin check](enlarged-margin.md) extends the series to
+`20` and `24 µm`. Hold the 16-geometry sweep while the domain axis remains
+incomplete. Repeat the initial-mesh and GMRES-tolerance series at any new
+shared reference before starting the length-and-gap study.
 
 If these checks support proceeding, run `make -C met1-sidewall solve-mesh-coarse`
 to apply the coarse controls to all 16 study geometries in serial, including a

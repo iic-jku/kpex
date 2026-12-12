@@ -1,0 +1,27 @@
+UTC 2026-12-11T23:54:36.473533+00:00
+Command /tmp/kpex-substrate-study-source/.venv/bin/python -m kpex calibrate solve --manifest met1-sidewall-pilot/manifest.json --solver fastercap --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --mesh-max-area-um2 4 --mesh-min-angle-deg 30 --fastercap-mesh-refinement 0.0001953125 --fastercap-gmres-tolerance 1e-4 --fastercap-interaction-ratio 0.5 --out-dir /tmp/kpex-684-sidewall-numerics.H40vzj/solver-coarse
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 136.862s
+Peak sampled process-tree RSS 1984.5 MiB
+Peak sampled cgroup memory 5119.5 MiB
+Peak sampled cgroup working set 3328.1 MiB
+Whole-tree cgroup membership 0::/
+Native samples 642, peak native processes 1, peak native threads 1
+Guard none
+Before:
+low 0
+high 0
+max 5568676
+oom 2
+oom_kill 2
+oom_group_kill 0
+sock_throttled 2
+After:
+low 0
+high 0
+max 5568777
+oom 2
+oom_kill 2
+oom_group_kill 0
+sock_throttled 2

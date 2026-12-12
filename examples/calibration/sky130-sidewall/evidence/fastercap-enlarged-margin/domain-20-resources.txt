@@ -1,0 +1,27 @@
+UTC 2026-12-12T02:04:37.900778+00:00
+Command /tmp/kpex-substrate-study-source/.venv/bin/python -m kpex calibrate solve --manifest /tmp/kpex-684-sidewall-extent.DEWryG/domain-20-prepared/manifest.json --solver fastercap --jobs 1 --threads-per-job 1 --solver-timeout-seconds 900 --mesh-max-area-um2 4 --mesh-min-angle-deg 30 --fastercap-mesh-refinement 0.0001953125 --fastercap-gmres-tolerance 1e-8 --fastercap-interaction-ratio 0.5 --out-dir /tmp/kpex-684-sidewall-extent.DEWryG/domain-20
+Hard cgroup memory.max=5368709120; memory.swap.max=0
+Exit 0
+Elapsed 239.688s
+Peak sampled process-tree RSS 1917.6 MiB
+Peak sampled cgroup memory 5119.3 MiB
+Peak sampled cgroup working set 3063.2 MiB
+Whole-tree cgroup membership 0::/
+Native samples 1139, peak native processes 1, peak native threads 1
+Guard none
+Before:
+low 0
+high 0
+max 5569401
+oom 2
+oom_kill 2
+oom_group_kill 0
+sock_throttled 2
+After:
+low 0
+high 0
+max 5569741
+oom 2
+oom_kill 2
+oom_group_kill 0
+sock_throttled 2
