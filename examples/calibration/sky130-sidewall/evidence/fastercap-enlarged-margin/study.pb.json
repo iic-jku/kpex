@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "case_id": "met1_g280nm_l4um",
+      "coupling_pairs": [
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "B"
+        },
+        {
+          "first_conductor_id": "A",
+          "second_conductor_id": "subs"
+        },
+        {
+          "first_conductor_id": "B",
+          "second_conductor_id": "subs"
+        }
+      ],
+      "reference_collection_id": "domain-24",
+      "refinements": [
+        {
+          "axis": "DOMAIN_MARGIN",
+          "collection_ids": [
+            "mesh-4",
+            "domain-20",
+            "domain-24"
+          ]
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "collection": {
+        "path": "collections/mesh-4/collection.pb.json",
+        "sha256": "662479ea25cf5575d3891866f5de3e2a7fc0851fcccb3eec9a4255c88dc5d52e"
+      },
+      "id": "mesh-4"
+    },
+    {
+      "collection": {
+        "path": "collections/domain-20/collection.pb.json",
+        "sha256": "add50000d69cdeab3e44fc8ef37f97372867a76654fb5b228339ae3f8677c998"
+      },
+      "id": "domain-20"
+    },
+    {
+      "collection": {
+        "path": "collections/domain-24/collection.pb.json",
+        "sha256": "ef0715424b84a9c52ec4101aa6edc51d8e938a6b33ef3b285feff4eeafa3247b"
+      },
+      "id": "domain-24"
+    }
+  ],
+  "schema_version": 1,
+  "tolerance": {
+    "absolute_floor_f": 2e-18,
+    "relative_tolerance": 0.02
+  }
+}

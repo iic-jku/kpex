@@ -88,11 +88,12 @@ equal-permittivity dummy-interface warnings as in the
 physical and reciprocity checks at every level. The resource receipts include
 the cgroup `max` counters.
 
-The `12→16 µm` transition also exceeded the budget. The next numerical
-check is a guarded comparison at larger margins on this same geometry,
-seeking two successive changes within budget. If that comparison establishes
-a new shared reference, repeat the initial-mesh and GMRES-tolerance series
-there before applying these settings to the length-and-gap study.
+The `12→16 µm` transition also exceeded the budget. The
+[subsequent enlarged-margin check](enlarged-margin.md) tested `16`, `20`, and
+`24 µm` using the same mesh and GMRES controls. The `16→20 µm` transition
+passed, and the `20→24 µm` transition exceeded the budget in both mutual
+coupling directions. Any new shared reference needs its own initial-mesh
+and GMRES-tolerance series before the length-and-gap study can proceed.
 
 ## Offline replay
 

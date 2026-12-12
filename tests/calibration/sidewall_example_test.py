@@ -99,8 +99,8 @@ def test_sidewall_example_separates_length_and_gap_holdouts(tmp_path: Path):
     assert list(takewhile(lambda token: not token.startswith('--'), fit[gap_option + 1:])) == ['0.56']
 
 
-@pytest.mark.parametrize('combined', [False, True], ids=['mesh-only', 'all-three-axes'])
-def test_sidewall_pilot_evidence_replays_offline(tmp_path: Path, combined: bool):
+@pytest.mark.parametrize('variant', ['mesh-only', 'all-three-axes', 'enlarged-margin'])
+def test_sidewall_pilot_evidence_replays_offline(tmp_path: Path, variant: str):
     evidence = SPECIFICATION.parent / 'evidence'
     mesh = evidence / 'fastercap-initial-mesh'
     root = mesh
@@ -109,7 +109,9 @@ def test_sidewall_pilot_evidence_replays_offline(tmp_path: Path, combined: bool)
     incomplete = CalibrationQualificationStatus.INCOMPLETE
     expected_statuses = {CalibrationRefinementAxis.INITIAL_MESH_MAX_AREA: stabilized}
     expected_levels = {CalibrationRefinementAxis.INITIAL_MESH_MAX_AREA: [16.0, 8.0, 4.0]}
-    if combined:
+    mutual = {('A', 'B'), ('B', 'A')}
+    expected_over_budget = {}
+    if variant == 'all-three-axes':
         root = evidence / 'fastercap-pilot-qualification'
         archives.append(root / 'additional-collections.tar.gz')
         expected_statuses.update({
@@ -120,6 +122,18 @@ def test_sidewall_pilot_evidence_replays_offline(tmp_path: Path, combined: bool)
             CalibrationRefinementAxis.LINEAR_SOLVER_TOLERANCE: [1e-4, 1e-6, 1e-8],
             CalibrationRefinementAxis.DOMAIN_MARGIN: [80000, 120000, 160000],
         })
+        expected_over_budget = {
+            (CalibrationRefinementAxis.DOMAIN_MARGIN, 0): mutual | {
+                ('A', 'subs'), ('subs', 'A'), ('B', 'subs'), ('subs', 'B'),
+            },
+            (CalibrationRefinementAxis.DOMAIN_MARGIN, 1): mutual | {('A', 'A'), ('B', 'B')},
+        }
+    elif variant == 'enlarged-margin':
+        root = evidence / 'fastercap-enlarged-margin'
+        archives.append(root / 'additional-collections.tar.gz')
+        expected_statuses = {CalibrationRefinementAxis.DOMAIN_MARGIN: incomplete}
+        expected_levels = {CalibrationRefinementAxis.DOMAIN_MARGIN: [160000, 200000, 240000]}
+        expected_over_budget = {(CalibrationRefinementAxis.DOMAIN_MARGIN, 1): mutual}
     for path in archives:
         with tarfile.open(path, 'r:gz') as archive:
             archive.extractall(tmp_path, filter='data')
@@ -138,6 +152,9 @@ def test_sidewall_pilot_evidence_replays_offline(tmp_path: Path, combined: bool)
     assert current.diagnostics == saved.diagnostics
     assert {axis.axis for axis in current.refinements} == expected_levels.keys()
     assert len(current.refinements) == len(saved.refinements)
+    if variant == 'enlarged-margin':
+        assert list(replayed.study.cases[0].refinements[0].collection_ids) == ['mesh-4', 'domain-20', 'domain-24']
+        assert replayed.study.cases[0].reference_collection_id == 'domain-24'
     for refinement, saved_refinement in zip(current.refinements, saved.refinements, strict=True):
         assert refinement.axis == saved_refinement.axis
         assert refinement.status == saved_refinement.status == expected_statuses[refinement.axis]
@@ -145,16 +162,16 @@ def test_sidewall_pilot_evidence_replays_offline(tmp_path: Path, combined: bool)
         assert len(refinement.changes) == len(saved_refinement.changes) == 2
         assert all(not diagnostic.violations for level in refinement.levels
                    for diagnostic in level.matrix_diagnostics)
-        for change, saved_change in zip(refinement.changes, saved_refinement.changes, strict=True):
+        for step, (change, saved_change) in enumerate(zip(refinement.changes, saved_refinement.changes,
+                                                           strict=True)):
             assert change == saved_change
-            if refinement.axis == CalibrationRefinementAxis.DOMAIN_MARGIN:
-                assert not change.within_budget
-                assert {('A', 'B'), ('B', 'A')} <= {
-                    (item.entry.charge_conductor_id, item.entry.excitation_conductor_id)
-                    for item in change.entries if abs(item.signed_delta_f) > item.allowed_change_f
-                }
-            else:
-                assert change.within_budget
+            over_budget = {
+                (item.entry.charge_conductor_id, item.entry.excitation_conductor_id)
+                for item in change.entries if abs(item.signed_delta_f) > item.allowed_change_f
+            }
+            expected = expected_over_budget.get((refinement.axis, step), set())
+            assert over_budget == expected
+            assert change.within_budget == (not expected)
             # The grounded two-wire block alone would discard both wire–substrate couplings.
             assert {(item.entry.charge_conductor_id, item.entry.excitation_conductor_id)
                     for item in change.entries} == {
