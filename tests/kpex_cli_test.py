@@ -1560,6 +1560,36 @@ def test_fastercap_rechecks_matrix_link_created_during_solve(tmp_path: Path):
 
 
 @allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "FasterCap")
+def test_fastercap_extraction_fingerprints_its_inputs_before_reading_them(tmp_path: Path):
+    # The saved result records the LVS database and technology that the deck derives from, as
+    # one of the 2.5D engine does: fingerprinted in argument validation, before they are read
+    from kpex.common.artifacts import is_sha256_digest, sha256_file
+
+    lvsdb = lvsdb_fixture_path('sky130A', NFET_GDS_PATH)
+    recorded = []
+
+    class DeckReached(Exception):
+        pass
+
+    def build(cli: KpexCLI, args: Any, **kwargs: Any):
+        recorded.append(args.extraction_inputs)
+        raise DeckReached
+
+    with mock.patch.dict(os.environ, KPEX_FASTERCAP_EXE=sys.executable), \
+            mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
+            mock.patch.object(KpexCLI, 'build_fastercap_input', autospec=True, side_effect=build), \
+            pytest.raises(DeckReached):
+        run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastercap',
+                                 '--lvsdb', lvsdb, '--out-dir', str(tmp_path)])
+    inputs, = recorded
+    assert (inputs.lvs_database_input.path, inputs.lvs_database_input.sha256) == (lvsdb, sha256_file(Path(lvsdb)))
+    assert not inputs.HasField('lvs_database_artifact') and not inputs.HasField('layout')
+    assert inputs.technology.technology_id == 'sky130A'
+    assert is_sha256_digest(inputs.technology.resolved_technology_sha256)
+
+
+@allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Result File", "PEX25D")
 @pytest.mark.parametrize('name', ['nfet_li1_lvs.log', 'nfet_li1_dummy_schematic.spice', 'nfet_li1.lvsdb.gz',
                                   'file.pex25d.pb', 'scene.pex25d.scene.pb'])

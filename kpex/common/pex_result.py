@@ -40,9 +40,10 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.pex_result_pb2 import (
-        AnalyticalCapacitanceResult, FieldSolverCapacitanceResult, PEXResult,
+        AnalyticalCapacitanceResult, ExtractionInputProvenance, FieldSolverCapacitanceResult, PEXResult,
     )
     from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
+    from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
 PEX_RESULT_SCHEMA_VERSION: Final[int] = 1
 
@@ -60,6 +61,29 @@ def pex_result_max_bytes(encoding: ProtobufEncoding) -> int:
             return MAX_PEX_RESULT_BINARY_BYTES
         case _:
             raise NotImplementedError(f"Size limit of extraction results in protobuf encoding {encoding!r}")
+
+
+def extraction_input_provenance(*,
+                                technology: TechnologySelectionRecord,
+                                lvs_database_path: Optional[str] = None,
+                                layout_path: Optional[str] = None,
+                                schematic_path: Optional[str] = None) -> ExtractionInputProvenance:
+    """
+    The inputs of an extraction that saves a result, of the 2.5D engine or a field solver.
+    Fingerprint the supplied inputs before they are read. When LVS runs, the caller adds
+    the generated database to these inputs after LVS finishes and before reading it.
+    """
+    from ..klayout.lvs_cache import file_fingerprint
+    from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance
+
+    inputs = ExtractionInputProvenance(technology=technology)
+    if lvs_database_path is not None:
+        inputs.lvs_database_input.CopyFrom(file_fingerprint(lvs_database_path))
+    if layout_path is not None:
+        inputs.layout.CopyFrom(file_fingerprint(layout_path))
+    if schematic_path is not None:
+        inputs.schematic.CopyFrom(file_fingerprint(schematic_path))
+    return inputs
 
 
 def remove_pex_result(stem: str):
@@ -125,7 +149,7 @@ def _validated_artifacts(result: PEXResult, conductor_ids: Optional[Collection[s
     if not cell.c_result.HasField('field_solver_result'):
         raise ValueError('it has neither a field-solver capacitance result nor a 2.5D extraction')
     capacitance = _validated_field_solver_result(result, conductor_ids)
-    return [capacitance.scene, *capacitance.inputs, capacitance.log,
+    return [*input_artifacts(result), capacitance.scene, *capacitance.inputs, capacitance.log,
             *(output.artifact for output in capacitance.outputs)]
 
 
@@ -427,9 +451,9 @@ def stale_result_problems(result: PEXResult, snapshot: ExtractionConnectivity) -
 
 def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     """
-    :param result: of the 2.5D engine
-    :return: the artifacts among its inputs: the connectivity snapshot, the extraction geometry,
-             if the result refers to it, and the LVS database, if the extraction run wrote it
+    :param result: of the 2.5D engine or a field solver
+    :return: the artifacts among its inputs: of a result of the 2.5D engine, the connectivity snapshot and
+             the extraction geometry, if the result refers to it; and the LVS database, if the extraction run wrote it
     :raise ValueError: for invalid inputs
     """
     if not result.HasField('inputs'):
@@ -437,6 +461,12 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     inputs = result.inputs
     if not is_sha256_digest(inputs.technology.resolved_technology_sha256):
         raise ValueError('the technology needs the SHA256 digest of its resolved data')
+    if not result.top_cell_extraction_result.HasField('rcx25_extraction'):
+        # NOTE: a field-solver result refers to the nets by name, and its scene has the geometry
+        if any(inputs.HasField(field) for field in ('pex_input', 'connectivity_snapshot', 'extraction_geometry')):
+            raise ValueError('a field-solver result derives from no PEX input, connectivity snapshot '
+                             'or extraction geometry')
+        return _source_artifacts(inputs)
     if inputs.HasField('pex_input'):
         from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
         if any(inputs.HasField(field) for field in ('layout', 'schematic', 'lvs_database_input',
@@ -449,17 +479,26 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
             raise ValueError('a PEX input requires mode C or CC')
         # A fingerprint names no companion. Only the caller supplies the input file to verify.
         return []
-    fingerprints = [(name, getattr(inputs, field)) for name, field in (('layout', 'layout'),
-                                                                      ('schematic', 'schematic'))
-                    if inputs.HasField(field)]
     if not inputs.HasField('connectivity_snapshot'):
         raise ValueError('the connectivity snapshot it refers to is missing')
     artifacts = [inputs.connectivity_snapshot]
     if inputs.HasField('extraction_geometry'):
         artifacts.append(inputs.extraction_geometry)
+    return artifacts + _source_artifacts(inputs)
+
+
+def _source_artifacts(inputs: ExtractionInputProvenance) -> List[ArtifactReference]:
+    """
+    :param inputs: of an extraction from a layout or an LVS database
+    :return: the LVS database, if the extraction run wrote it
+    """
+    fingerprints = [(name, getattr(inputs, field)) for name, field in (('layout', 'layout'),
+                                                                      ('schematic', 'schematic'))
+                    if inputs.HasField(field)]
     if inputs.HasField('lvs_database_artifact'):
-        artifacts.append(inputs.lvs_database_artifact)
+        artifacts = [inputs.lvs_database_artifact]
     elif inputs.HasField('lvs_database_input'):
+        artifacts = []
         fingerprints.append(('LVS database', inputs.lvs_database_input))
     else:
         raise ValueError('the LVS database it derives from is missing')
