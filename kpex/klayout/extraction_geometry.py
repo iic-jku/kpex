@@ -33,7 +33,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from functools import cache, cached_property, cmp_to_key
 import hashlib
-from typing import Dict, Final, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Collection, Dict, Final, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 import klayout.db as kdb
 
@@ -605,6 +605,50 @@ class ExtractionGeometryRegions:
         if not names:
             return None
         return layer_region([(name, self._region(name)) for name in names], self.tech, mark_device_capacitor_plates)
+
+    def shapes_by_net_name(self,
+                           lvs_layer_name: LVSLayerName,
+                           net_names: Optional[Collection[NetName]] = None) -> Dict[NetName, kdb.Region]:
+        """
+        :param net_names: only the shapes of these nets, default is all
+        :return: the shapes of each net on an extracted LVS layer, none for a layer without net shapes,
+                 converted on each call
+        """
+        layer = self._layers.get(lvs_layer_name, None)
+        if layer is None:
+            return {}
+        shapes_by_net_name: Dict[NetName, kdb.Region] = {}
+        for net_shapes in layer.net_shapes:
+            net_name = self._net_names[net_shapes.net_id]
+            if net_names is not None and net_name not in net_names:
+                continue
+            what = f"net '{net_name}' on LVS layer '{lvs_layer_name}'"
+            shapes_by_net_name[net_name] = kdb.Region([klayout_polygon(polygon, what)
+                                                       for polygon in net_shapes.polygons])
+        return shapes_by_net_name
+
+    @cached_property
+    def _terminal_regions(self) -> Dict[Tuple[int, int], List[Tuple[LVSLayerName, ExtractionGeometry.TerminalRegion]]]:
+        names = {layer.id: layer.lvs_layer_name for layer in self.geometry.layers}
+        regions: Dict[Tuple[int, int], List[Tuple[LVSLayerName, ExtractionGeometry.TerminalRegion]]] = \
+            defaultdict(list)
+        for region in self.geometry.terminal_regions:
+            regions[(region.device_id, region.terminal_index)].append((names[region.layer_id], region))
+        return regions
+
+    def terminal_shapes(self, device_id: int, terminal_index: int) -> List[Tuple[LVSLayerName, kdb.Region]]:
+        """
+        :param device_id: of a device of the top circuit of the snapshot
+        :param terminal_index: in the terminal order of the device's class, from 0
+        :return: the shapes by which the terminal connects to its net, on each LVS layer that has some,
+                 in the order of the geometry, none for an unconnected terminal, converted on each call
+        """
+        shapes: List[Tuple[LVSLayerName, kdb.Region]] = []
+        for lvs_layer_name, region in self._terminal_regions.get((device_id, terminal_index), ()):
+            what = f"terminal {terminal_index} of device {device_id} on LVS layer '{lvs_layer_name}'"
+            shapes.append((lvs_layer_name, kdb.Region([klayout_polygon(polygon, what)
+                                                       for polygon in region.polygons])))
+        return shapes
 
     def _terminal_contacts(self, device_class_ids: Set[int], terminal_index: int,
                            layer_ids: Set[int]) -> Iterator[_TerminalContact]:

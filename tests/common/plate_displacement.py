@@ -61,11 +61,11 @@ def two_plates_extraction(tech: TechInfo, shapes: Tuple[kdb.Polygon, kdb.Polygon
         'A': ('met1_con', shapes[0], probes[0]),
         'B': ('met2_con', shapes[1], probes[1]),
     })
+    geometry = extraction_geometry_regions(context)
     exclusions = None
     if marker is not None:
         exclusions = Exclusions.from_region(kdb.Region(marker), substrate_layer_name=tech.internal_substrate_layer_name)
-        prepare_exclusions(exclusions, context, tech)
-    geometry = extraction_geometry_regions(context)
+        prepare_exclusions(exclusions, geometry)
     extractor = RCX25Extractor(geometry=geometry, recorded_technology=None, pex_mode=PEXMode.CC,
                                scale_ratio_to_fit_halo=scale_ratio_to_fit_halo,
                                report_path=str(report_path), report_caps=False, exclusions=exclusions)
