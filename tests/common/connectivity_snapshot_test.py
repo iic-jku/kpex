@@ -34,7 +34,8 @@ import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding
 from kpex.common.connectivity_snapshot import (
-    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, write_connectivity_snapshot,
+    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, snapshot_device_parameter,
+    write_connectivity_snapshot,
 )
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit, ExtractionConnectivity, DeviceClass
 
@@ -80,6 +81,23 @@ def written(tmp_path: Path, changed: ExtractionConnectivity) -> Path:
     :return: the path of the snapshot written to tmp_path, in binary protobuf
     """
     return tmp_path / write_connectivity_snapshot(tmp_path / 'connectivity.pb', tmp_path, changed).path
+
+
+def test_device_parameter_is_found_by_its_name_in_the_class():
+    changed = snapshot()
+    assert snapshot_device_parameter(changed.device_classes[0], device(changed), 'W') == 1.0
+    assert snapshot_device_parameter(changed.device_classes[0], device(changed), 'L') == 0.15
+
+
+@pytest.mark.parametrize('name', [
+    'w',  # as KLayout's Device.parameter, the name is case-sensitive
+    'M',  # a parameter of other device classes
+    '',
+])
+def test_unknown_device_parameter_names_those_of_the_class(name: str):
+    changed = snapshot()
+    with pytest.raises(ValueError, match=f"device class 'nfet' has no parameter '{name}', valid parameters: W, L"):
+        snapshot_device_parameter(changed.device_classes[0], device(changed), name)
 
 
 @pytest.mark.parametrize('encoding', list(ProtobufEncoding))

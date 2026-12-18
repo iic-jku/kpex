@@ -32,7 +32,9 @@ import klayout.db as kdb
 import pytest
 
 from kpex.rcx25.c.device_capacitance_references import DeviceCapacitanceCheckError, DeviceCapacitanceReference
-from tests.common.device_capacitance import REFERENCE, layout_context
+from tests.common.device_capacitance import REFERENCE, layout_geometry
+
+from kpex.common.connectivity_snapshot import snapshot_device_name, snapshot_top_circuit
 
 from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from kpex.rcx25.c.device_capacitance_checks import CHECK_DEVICE_PROPERTY, DeviceCapacitanceChecks, _DeviceMarker
@@ -137,10 +139,10 @@ def test_invalid_or_underflowing_measurements_are_not_reported_as_zero(capacitan
 
 
 def test_recognition_markers_match_rotations_mirrors_and_feed_variants():
-    context, layout, top = layout_context('cap_cmomi_w3u_l2u_m4_m5_orientations.gds.gz')
-    references = [DeviceCapacitanceReference(device.expanded_name(), 'cap_cmomi', ('mim_top', 'mim_btm'), 1e-15)
-                  for device in context.top_circuit.each_device()]
-    checks = DeviceCapacitanceChecks.prepare(references, context, top)
+    geometry, layout, top = layout_geometry('cap_cmomi_w3u_l2u_m4_m5_orientations.gds.gz')
+    references = [DeviceCapacitanceReference(snapshot_device_name(device), 'cap_cmomi', ('mim_top', 'mim_btm'), 1e-15)
+                  for device in snapshot_top_circuit(geometry.snapshot).devices]
+    checks = DeviceCapacitanceChecks.prepare(references, geometry, top)
     assert len(checks.markers) == len(references) == 24
     assert len(set(checks.owners)) == 24
 
@@ -150,47 +152,46 @@ def test_recognition_markers_match_rotations_mirrors_and_feed_variants():
     (dict(terminals=('mim_top', 'missing')), 'valid terminals'),
 ])
 def test_device_and_terminal_names_are_checked(changes: Dict[str, Any], reason: str):
-    context, layout, top = layout_context()
+    geometry, layout, top = layout_geometry()
     reference = DeviceCapacitanceReference('$1', 'cap_cmomf', ('mim_top', 'mim_btm'), 228.75e-15)
     with pytest.raises(DeviceCapacitanceCheckError, match=reason):
-        DeviceCapacitanceChecks.prepare([replace(reference, **changes)], context, top)
+        DeviceCapacitanceChecks.prepare([replace(reference, **changes)], geometry, top)
 
 
 @pytest.mark.parametrize('shorted,reason', [(True, 'share net'), (False, 'is unconnected')])
 def test_shorted_or_unconnected_terminals_cannot_define_mutual_capacitance(shorted: bool, reason: str):
-    context, layout, top = layout_context()
-    device = next(context.top_circuit.each_device())
-    if shorted:
-        device.connect_terminal('mim_btm', device.net_for_terminal('mim_top'))
-    else:
-        device.disconnect_terminal('mim_btm')
+    geometry, layout, top = layout_geometry()
+    device = snapshot_top_circuit(geometry.snapshot).devices[0]
+    device_class = next(c for c in geometry.snapshot.device_classes if c.id == device.device_class_id)
+    top_index, bottom_index = (list(device_class.terminal_names).index(name) for name in ('mim_top', 'mim_btm'))
+    device.terminal_net_ids[bottom_index] = device.terminal_net_ids[top_index] if shorted else 0
     reference = DeviceCapacitanceReference('$1', 'cap_cmomf', ('mim_top', 'mim_btm'), 228.75e-15)
     with pytest.raises(DeviceCapacitanceCheckError, match=reason):
-        DeviceCapacitanceChecks.prepare([reference], context, top)
+        DeviceCapacitanceChecks.prepare([reference], geometry, top)
 
 
 def test_missing_recognition_marker_is_not_replaced_by_an_abstract_box():
-    context, layout, top = layout_context()
+    geometry, layout, top = layout_geometry()
     layer = top.layout().find_layer(99, 40)
     for cell in top.layout().each_cell():
         cell.shapes(layer).clear()
     with pytest.raises(DeviceCapacitanceCheckError, match='found 0'):
         DeviceCapacitanceChecks.prepare(
-            [DeviceCapacitanceReference('$1', 'cap_cmomf', ('mim_top', 'mim_btm'), 228.75e-15)], context, top)
+            [DeviceCapacitanceReference('$1', 'cap_cmomf', ('mim_top', 'mim_btm'), 228.75e-15)], geometry, top)
 
 
 def test_a_merged_marker_cannot_absorb_an_unselected_device():
-    context, layout, top = layout_context('cap_cmomi_w3u_l2u_m4_m5_orientations.gds.gz')
+    geometry, layout, top = layout_geometry('cap_cmomi_w3u_l2u_m4_m5_orientations.gds.gz')
     layer = top.layout().find_layer(99, 39)
     box = top.bbox()
     for cell in top.layout().each_cell():
         cell.shapes(layer).clear()
     top.shapes(layer).insert(box)
-    device = next(context.top_circuit.each_device())
+    device = snapshot_top_circuit(geometry.snapshot).devices[0]
     with pytest.raises(DeviceCapacitanceCheckError, match='also contains terminals'):
         DeviceCapacitanceChecks.prepare(
-            [DeviceCapacitanceReference(device.expanded_name(), 'cap_cmomi', ('mim_top', 'mim_btm'), 1e-15)],
-            context, top)
+            [DeviceCapacitanceReference(snapshot_device_name(device), 'cap_cmomi', ('mim_top', 'mim_btm'), 1e-15)],
+            geometry, top)
 
 
 def test_observer_records_reference_provenance():

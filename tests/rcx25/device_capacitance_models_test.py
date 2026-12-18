@@ -29,10 +29,11 @@ from typing import Dict
 import allure
 import pytest
 
+from kpex.common.connectivity_snapshot import snapshot_top_circuit
 from kpex.rcx25.c.device_capacitance_references import (
     DeviceCapacitanceCheckError, DeviceCapacitanceReference, tech_device_capacitance_references,
 )
-from tests.common.device_capacitance import DESIGN, layout_context
+from tests.common.device_capacitance import DESIGN, layout_geometry, set_device_parameter
 
 from kpex.pdk_config import PDK
 from kpex.tech_info import TechInfo
@@ -45,12 +46,13 @@ pytestmark = [allure.parent_suite('Unit Tests'), allure.tag('RCX25', 'Device Cap
 def nominal_model_reference(pdk: PDK, model: str, **parameters: float) -> DeviceCapacitanceReference:
     # Use the real LVS parameter definitions, including the cmomi feed parameter.
     design = DESIGN if model == 'cap_cmomf' else 'cap_cmomi_w3u_l2u_m4_m5_orientations.gds.gz'
-    context, _, _ = layout_context(design)
-    context.tech = TechInfo.from_json(pdk.config.tech_pb_json_path, dielectric_filter=None)
-    for device in context.top_circuit.each_device():
+    geometry, _, _ = layout_geometry(design)
+    snapshot = geometry.snapshot
+    for device in snapshot_top_circuit(snapshot).devices:
         for name, value in parameters.items():
-            device.set_parameter(name, value)
-    references, unchecked = tech_device_capacitance_references(context)
+            set_device_parameter(snapshot, device, name, value)
+    references, unchecked = tech_device_capacitance_references(
+        snapshot, TechInfo.from_json(pdk.config.tech_pb_json_path, dielectric_filter=None).device_models)
     assert not unchecked
     assert all(reference.capacitance_f == references[0].capacitance_f for reference in references)
     return references[0]

@@ -2310,11 +2310,12 @@ class KpexCLI:
                     args.device_capacitance_reference_path)
                 references = args.device_capacitance_references
             else:
-                references, unchecked = tech_device_capacitance_references(pex_context)
+                references, unchecked = tech_device_capacitance_references(snapshot, tech_info.device_models)
                 if unchecked:
                     warning('No tech-info capacitance reference for: ' + ', '.join(unchecked))
             device_capacitance_checks = DeviceCapacitanceChecks.prepare(
-                references, pex_context, args.layout.cell(args.effective_cell_name))
+                references, ExtractionGeometryRegions(geometry, snapshot, tech_info),
+                args.layout.cell(args.effective_cell_name))
 
         r_extractor = RExtractor(pex_context, exclusions=exclusions) if args.pex_mode.need_resistance() else None
         extractor = prepare_extraction(

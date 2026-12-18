@@ -28,19 +28,17 @@ import math
 import hashlib
 from pathlib import Path
 from typing import Tuple
-from unittest.mock import Mock
 
 import allure
-import klayout.db as kdb
 import pytest
 
 from kpex.kpex_cli import KpexCLI
-from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.pdk_config import PDK
 from kpex.rcx25.c.device_capacitance_references import (
     DeviceCapacitanceCheckError, DeviceCapacitanceReference, tech_device_capacitance_references,
 )
 from kpex.tech_info import TechInfo
+from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyDataset, TechnologyDatasetFile
 from scripts.gen_tech_pb.corner_data import write_bundled_corner_catalog
 from scripts.gen_tech_pb.device_reference_corners import load_corner_device_references
@@ -74,24 +72,16 @@ def corner_technology(pdk: PDK, corner: str) -> Tuple[TechInfo, TechnologyDatase
 def model_reference(pdk: PDK, corner: str, name: str, width: float, length: float,
                      multiplier: float = 1.0) -> DeviceCapacitanceReference:
     tech, _ = corner_technology(pdk, corner)
-    netlist = kdb.Netlist()
-    circuit = kdb.Circuit()
-    circuit.name = 'MIM'
-    netlist.add(circuit)
-    device_class = kdb.DeviceClass()
-    device_class.name = name
-    for terminal in tech.device_models.mapping_by_lvs_device_class_name[name].terminal_names:
-        device_class.add_terminal(kdb.DeviceTerminalDefinition(terminal))
     values = dict(w=width, l=length, m=multiplier) if pdk == PDK.IHP_SG13G2 else \
         dict(A=width*length, P=2*(width+length))
+    snapshot = ExtractionConnectivity(top_circuit_id=1)
+    device_class = snapshot.device_classes.add(
+        id=1, name=name, terminal_names=tech.device_models.mapping_by_lvs_device_class_name[name].terminal_names)
     for parameter in values:
-        device_class.add_parameter(kdb.DeviceParameterDefinition(parameter, parameter, 0.0))
-    netlist.add(device_class)
-    device = circuit.create_device(device_class, 'C1')
-    for parameter, value in values.items():
-        device.set_parameter(parameter, value)
-    context = Mock(spec=KLayoutExtractionContext, tech=tech, top_circuit=circuit)
-    references, unchecked = tech_device_capacitance_references(context)
+        device_class.parameter_definitions.add(name=parameter)
+    snapshot.circuits.add(id=1, name='MIM').devices.add(id=1, name='C1', device_class_id=1,
+                                                         parameter_values=list(values.values()))
+    references, unchecked = tech_device_capacitance_references(snapshot, tech.device_models)
     assert not unchecked
     reference, = references
     return reference
