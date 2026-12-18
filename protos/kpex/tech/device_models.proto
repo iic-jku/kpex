@@ -23,6 +23,8 @@ syntax = "proto3";
 
 package kpex.tech;
 
+import "kpex/tech/table_schema.proto";
+
 // How KPEX writes the devices of the LVS netlist into the extracted netlist,
 // so that the simulation models of the PDK accept them.
 //
@@ -41,6 +43,7 @@ message DeviceModelsInfo {
 }
 
 message DeviceModelMapping {
+    option (kpex.tech.table_row) = {key_fields: ["lvs_device_class_name"]};
     enum Kind {
         // e.g. a MOS, a diode, or a MOS capacitor (or varactor), whose capacitance the extraction doesn't have
         KIND_UNSPECIFIED = 0;
@@ -124,6 +127,7 @@ message DeviceCapacitanceModel {
 }
 
 message DeviceModelParameter {
+    option (kpex.tech.table_row) = {key_fields: ["name"]};
     // name of the model parameter, e.g. "w"
     string name = 1;
 

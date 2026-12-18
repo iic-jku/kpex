@@ -50,6 +50,7 @@ message TechnologyFile {
 }
 
 message TechnologyDatasetFile {
+    option (kpex.tech.table_row) = {key_fields: ["kind", "id"]};
     // IDs are scoped by kind, opaque and case-sensitive.
     string id = 1;
     enum Kind {
@@ -67,6 +68,7 @@ message TechnologyDatasetFile {
 // It may represent a documented process corner or an engineering sensitivity study.
 // Combining components does not by itself establish correlated process variation.
 message TechnologyScenario {
+    option (kpex.tech.table_row) = {key_fields: ["id"]};
     string id = 1;
     string description = 10;
     string resistance = 20;
@@ -103,6 +105,7 @@ message TechnologyProvenance {
 }
 
 message TechnologySource {
+    option (kpex.tech.table_row) = {key_fields: ["id"]};
     string id = 1; // Unique within this provenance record.
     string description = 10;
     string uri = 20; // Absolute URI; recorded as evidence, never fetched by extraction.
@@ -112,6 +115,7 @@ message TechnologySource {
 }
 
 message TechnologyAssumption {
+    option (kpex.tech.table_row) = {key_fields: ["id"]};
     string id = 1;
     string description = 10;
     string reason = 20;
@@ -119,6 +123,7 @@ message TechnologyAssumption {
 }
 
 message TechnologyRevision {
+    option (kpex.tech.table_row) = {key_fields: ["revision"], ordered: true};
     string revision = 1;
     string date = 10; // Calendar date, exactly YYYY-MM-DD.
     string summary = 20;
@@ -138,6 +143,7 @@ message DeviceReferenceDataset {
 }
 
 message DeviceCapacitanceReferences {
+    option (kpex.tech.table_row) = {key_fields: ["lvs_device_class_name"]};
     string lvs_device_class_name = 1;
     repeated DeviceCapacitanceModel capacitance_references = 10;
 }

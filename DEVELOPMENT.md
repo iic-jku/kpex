@@ -202,6 +202,32 @@ and their provenance. `kpex_result.json` records the scenario, dataset IDs and c
 PEX25D metadata also records `process_corner`. A separate physical-stack hash lets calibration
 results remain tied to a geometry recipe independently of fitted coefficient tables.
 
+#### Reviewing technology changes
+
+`kpex technology diff BASE_CATALOG CANDIDATE_CATALOG` compares two validated catalogs by their
+contents rather than their bytes. Each line names one added, removed or changed row or value
+by its path, with the old and new values and their declared unit:
+
+```text
+changed datasets[kind='CAPACITANCE', id='nominal'].capacitance.capacitance.overlaps[top_layer_name='met2', bottom_layer_name='met1'].capacitance: 50.0 -> 51.0 aF/um2
+```
+
+Comparison rules:
+
+- Rows match by their declared key fields, so a reversed layer pair is a removed and an added row
+- Reformatted files and reordered rows of unordered tables are equal
+- The order of ordered tables is data, e.g. the IC stack from the bottom up and the provenance history
+- Each change is classified as data, provenance or description. Everything within
+  `TechnologyProvenance` is provenance, its descriptions included
+- Without scenarios, datasets match by kind and ID
+- With `--base-scenario` and `--candidate-scenario`, the datasets that the two scenarios select
+  are compared regardless of their IDs, e.g. `low` capacitance against `nominal`
+
+`--report PATH` saves the complete `TechnologyDiff` as protobuf JSON (`.pb.json`) or binary
+(`.pb`). It records both catalogs' SHA256 digests and the complete added and removed rows.
+The command exits with 0 whether or not the catalogs differ, and with 2 for an invalid catalog
+or option.
+
 #### Low/high capacitance components
 
 The bundled catalogs for `sky130A`, `gf180mcuD`, `ihp-sg13g2` and `ihp-sg13cmos5l`
