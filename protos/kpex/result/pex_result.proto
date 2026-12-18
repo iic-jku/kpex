@@ -148,6 +148,8 @@ message ExtractionInputProvenance {
     }
     kpex.klayout.FileFingerprint layout = 30;    // --gds, if given
     kpex.klayout.FileFingerprint schematic = 40; // --schematic, if given
+    // With lvs_database_artifact: the inputs of the LVS run that wrote it, the LVS rule deck among them
+    kpex.klayout.LVSInputFingerprint lvs_inputs = 45;
     kpex.tech.TechnologySelectionRecord technology = 50;
     // Written by the extraction run, relative to the result's directory:
     // the circuit whose nets and devices the result refers to (see kpex.connectivity.ExtractionConnectivity)

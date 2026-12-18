@@ -82,7 +82,9 @@ from .fastcap.fastcap_runner import run_fastcap, fastcap_parse_capacitance_matri
 from .fastcap.output_interpreter import FastCapOutputInterpreter
 from .klayout.connectivity_snapshot import ConnectivityNetlist, connectivity_netlist, export_connectivity_snapshot
 from .klayout.extraction_geometry import export_extraction_geometry
-from .klayout.lvs_cache import LVSCacheEntry, LVSInputFingerprint, file_fingerprint, lvs_input_fingerprint
+from .klayout.lvs_cache import (
+    LVSCacheEntry, LVSInputFingerprint, deck_fingerprint, file_fingerprint, lvs_input_fingerprint,
+)
 from .klayout.lvs_runner import LVSError, LVSRunner
 from .klayout.lvsdb_extractor import KLayoutExtractionContext, KLayoutExtractedLayerInfo, LVSDBError, PORT_LABEL_MODES
 from .klayout.netlist_expander import NetlistExpander, check_field_solver_devices
@@ -2424,8 +2426,10 @@ class KpexCLI:
             prepared = prepare_pex_input(
                 connectivity=snapshot, extraction_geometry=geometry, technology=tech_info.tech,
                 technology_selection=inputs.technology, settings=settings, lvs_database=database,
-                layout=inputs.layout if inputs.HasField('layout') else None)
+                layout=inputs.layout if inputs.HasField('layout') else None,
+                lvs_inputs=inputs.lvs_inputs if inputs.HasField('lvs_inputs') else None)
             self.verify_live_sources(args, inputs, self.run_directory(args))
+            self.verify_lvs_deck(inputs)
             try:
                 path = create_file_directory(args.out_pex_input_path)
             except OSError as exc:
@@ -3078,6 +3082,13 @@ class KpexCLI:
             verify_artifacts(artifact_dir, [inputs.lvs_database_artifact])
 
     @staticmethod
+    def verify_lvs_deck(inputs: ExtractionInputProvenance):
+        """Recheck the LVS deck of a live run before publishing what derives from its LVS database."""
+        if inputs.HasField('lvs_inputs') and \
+                deck_fingerprint(inputs.lvs_inputs.deck.script_path) != inputs.lvs_inputs.deck:
+            raise ArtifactError(f"The LVS deck of '{inputs.lvs_inputs.deck.script_path}' changed during the run")
+
+    @staticmethod
     def verify_rcx25_inputs(args: argparse.Namespace, inputs: ExtractionInputProvenance, artifact_dir: Path):
         """Check the files used in this run again before publishing its result or replayed netlists."""
         KpexCLI.verify_live_sources(args, inputs, artifact_dir)
@@ -3110,6 +3121,7 @@ class KpexCLI:
             inputs=args.rcx25_inputs)
         if args.pex_input_replay is None:
             self.verify_rcx25_inputs(args, args.rcx25_inputs, self.run_directory(args))
+            self.verify_lvs_deck(args.rcx25_inputs)
         else:
             args.pex_input_replay.verify_result(result)
             args.pex_input_replay.verify_file()
@@ -3487,9 +3499,12 @@ class KpexCLI:
                 lvs_cache_entry = self.lvs_cache_entry(args)
 
                 lvs_needed = True
+                rcx25_inputs: Optional[ExtractionInputProvenance] = getattr(args, 'rcx25_inputs', None)
+                # NOTE: of the inputs before LVS reads them, also for the provenance of the extraction
+                lvs_fingerprint = self.lvs_input_fingerprint(args) \
+                    if args.cache_lvs or rcx25_inputs is not None else None
 
                 if args.cache_lvs:
-                    lvs_fingerprint = self.lvs_input_fingerprint(args)
                     cache_miss_reasons = lvs_cache_entry.cache_miss_reasons(lvs_fingerprint)
                     if cache_miss_reasons:
                         info(f"Cache miss: {'; '.join(cache_miss_reasons)}")
@@ -3521,9 +3536,10 @@ class KpexCLI:
                         lvs_cache_entry.store(lvsdb_path=lvsdb_path, fingerprint=lvs_fingerprint)
 
                 self.run_result.add_file(FileKind.LVSDB, lvsdb_path)
-                if getattr(args, 'rcx25_inputs', None) is not None:
-                    args.rcx25_inputs.lvs_database_artifact.CopyFrom(
+                if rcx25_inputs is not None:
+                    rcx25_inputs.lvs_database_artifact.CopyFrom(
                         artifact_reference(Path(lvsdb_path), self.run_directory(args)))
+                    rcx25_inputs.lvs_inputs.CopyFrom(lvs_fingerprint)
                 lvsdb.read(lvsdb_path)
         return lvsdb
 

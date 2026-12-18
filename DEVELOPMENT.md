@@ -849,8 +849,15 @@ connectivity against the result before writing the netlists. Neither run reads t
 files or catalog, and neither writes separate connectivity or geometry files.
 
 A layout-based result records the fingerprints of the supplied `--layout`, `--schematic`
-and `--lvsdb` files. When the run performed LVS it records the generated database as an artifact.
-It also records the connectivity snapshot and extraction geometry as artifacts beside the result.
+and `--lvsdb` files. It also records the connectivity snapshot and extraction geometry as artifacts
+beside the result. When the run performed LVS it records the generated database as an artifact,
+and the inputs of that LVS run (`kpex.klayout.LVSInputFingerprint`), as the LVS cache compares them:
+- the PDK, the KLayout version and the LVS script parameters
+- the SHA256 of each file in the directory of the LVS rule deck, the script among them
+- the layout, the cell and the schematic that LVS compared it with (`--schematic` or a generated one)
+
+A supplied LVS database has no such record, as KPEX does not know its inputs. Before publishing
+the result, the run hashes the deck again and fails if it changed.
 
 A capacitance is between two node references, one per netlist node: a net with the ID of a node
 of its resistor network, or a net alone where no node of its network carries the name of the net.
@@ -900,6 +907,8 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 - with a capacitance on a node that the network of its net lacks, between a node and itself,
   twice between the same nodes, or not finite and ≥ 0
 - with missing or mixed input sources, or a missing or invalid SHA256 for the technology or any supplied file
+- with LVS inputs that are incomplete, lack the SHA256 of their script, or are of a supplied LVS database
+  or of another layout than the result's
 - with a prepared input for any mode except `C` or `CC`
 - without the connectivity snapshot of a layout-based result
 - whose connectivity snapshot, extraction geometry or LVS database artifact is missing, a symlink,
@@ -951,7 +960,8 @@ A prepared input contains `ExtractionConnectivity`, `ExtractionGeometry`, the re
 `Technology`, its `TechnologySelectionRecord` and the effective `RCX25ExtractionSettings`.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
-LVS database and catalog paths record provenance only. Reading the input never opens them.
+LVS database and catalog paths record provenance only, as do the inputs of the LVS run that wrote
+the database, if KPEX ran it (see the saved result above). Reading the input never opens them.
 
 `kpex.common.pex_input.read_pex_input` checks the message and the relationships between its parts.
 
@@ -962,6 +972,8 @@ LVS database and catalog paths record provenance only. Reading the input never o
 - `content_sha256` covers the deterministic binary encoding of the whole input with this field
   cleared. Reformatting JSON or reordering map entries leaves this digest unchanged
 - A supplied file SHA256 covers the exact bytes parsed, including JSON whitespace
+- Recorded LVS inputs need the LVS database and the layout of their run, and the SHA256 of their
+  deck's script among those of the deck
 
 The checks detect changed data and inconsistent inputs. They do not authenticate the producer.
 The binary digests use the project's protobuf implementation. Deterministic serialization does

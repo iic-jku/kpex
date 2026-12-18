@@ -363,7 +363,7 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     if inputs.HasField('pex_input'):
         from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
         if any(inputs.HasField(field) for field in ('layout', 'schematic', 'lvs_database_input',
-                                                     'lvs_database_artifact', 'connectivity_snapshot',
+                                                     'lvs_database_artifact', 'lvs_inputs', 'connectivity_snapshot',
                                                      'extraction_geometry')):
             raise ValueError('a PEX input cannot be combined with layout, schematic, LVS or separate artifacts')
         if not inputs.pex_input.path.strip() or not is_sha256_digest(inputs.pex_input.sha256):
@@ -389,4 +389,9 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     for name, fingerprint in fingerprints:
         if not is_sha256_digest(fingerprint.sha256):
             raise ValueError(f'the {name} needs a lowercase SHA256 digest')
+    if inputs.HasField('lvs_inputs'):
+        from ..klayout.lvs_cache import validate_lvs_input_fingerprint
+        if not inputs.HasField('lvs_database_artifact') or not inputs.HasField('layout'):
+            raise ValueError('the LVS inputs need the LVS database that their run wrote and its layout')
+        validate_lvs_input_fingerprint(inputs.lvs_inputs, inputs.layout)
     return artifacts
