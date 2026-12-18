@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/home/runner/work/kpex/kpex/kpex/rcx25/extractor.py", line 425, in extract
+    self.extract_cell(results=cell_extraction_results,
+  File "/home/runner/work/kpex/kpex/kpex/rcx25/extractor.py", line 623, in extract_cell
+    sidewall_and_fringe_extractor.extract()
+  File "/home/runner/work/kpex/kpex/kpex/rcx25/c/sidewall_and_fringe_extractor.py", line 139, in extract
+    layer_region.complex_op(en_node)
+RuntimeError: KeyboardInterrupt: KeyboardInterrupt in EdgeNeighborhoodVisitor.on_edge
+  /home/runner/work/kpex/kpex/.venv/lib/python3.12/site-packages/coverage/collector.py:239
+  /home/runner/work/kpex/kpex/kpex/rcx25/c/sidewall_and_fringe_extractor.py:212 in Region.complex_op
