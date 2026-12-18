@@ -48,6 +48,14 @@ message Polygon {
     string net = 10; // property
 }
 
+// A line of a width along its points, ending flush at its first and last point (KLayout Path without extensions)
+message Path {
+    repeated Point points = 1;
+    int64 width = 2;
+
+    string net = 10; // property
+}
+
 message Shape {
     enum Kind {
         SHAPE_KIND_UNSPECIFIED = 0;

@@ -34,11 +34,13 @@ import allure
 import klayout.db as kdb
 import klayout.rdb as rdb
 
+from kpex.klayout.diagnostic_markers import add_diagnostic_categories
 from kpex.rcx25.extraction_reporter import ExtractionReporter
-from kpex_protobuf.kpex.geometry.shapes_pb2 import Box, Point
+from kpex_protobuf.kpex.geometry.shapes_pb2 import Box, Path as PathShape, Point
 import kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 as r_extractor_tech_pb2
 from kpex_protobuf.kpex.layout.location_pb2 import Location
 from kpex_protobuf.kpex.r.r_network_pb2 import RNode
+from kpex_protobuf.kpex.result.diagnostic_markers_pb2 import DiagnosticCategory, DiagnosticShape
 from kpex_protobuf.kpex.result.pex_result_pb2 import RExtractionResult
 from tests.common.cli_runner import run_python_script
 
@@ -93,21 +95,28 @@ class Test(unittest.TestCase):
 
     def test_resistance_markers_without_klayout(self):
         # Parse a real protobuf in a fresh process, with both geometry and reporting blocked.
-        network = resistance_result().networks[0]
+        # The wire's center at -13.5 rounds down to -14, as KLayout's Box.center does
+        result = resistance_result()
         check = run_python_script(f"""
 import sys
 sys.modules['klayout'] = None
-from kpex.rcx25.r._diagnostics import element_marker, node_marker
-from kpex_protobuf.kpex.geometry.shapes_pb2 import Box, Point
-from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
-network = RNetwork.FromString({network.SerializeToString()!r})
-pin, wire = network.nodes
-title, box = node_marker(pin)
-assert title == '[Pin] p, port net pin, layer m1'
-assert box == Box(lower_left=Point(x=25, y=-13), upper_right=Point(x=35, y=-3), net='pin')
-title, first, last = element_marker(network.elements[0], {{node.node_id: node for node in network.nodes}})
-assert title == 'p (m2) ↔︎ p (m1): 0.001 Ω'
-assert first == wire.location.box and last == box
+from kpex.rcx25.r._diagnostics import resistance_diagnostics
+from kpex_protobuf.kpex.geometry.shapes_pb2 import Box, Path, Point
+from kpex_protobuf.kpex.result.pex_result_pb2 import RExtractionResult
+from kpex_protobuf.kpex.result.diagnostic_markers_pb2 import DiagnosticShape
+result = RExtractionResult.FromString({result.SerializeToString()!r})
+net_a, net_b = resistance_diagnostics(result)
+assert (net_a.name, net_b.name) == ('Net A', 'Net B')
+nodes, elements = net_a.categories
+pin, wire = nodes.markers
+assert (nodes.name, pin.title) == ('Nodes', '[Pin] p, port net pin, layer m1')
+assert list(pin.shapes) == [DiagnosticShape(kind=DiagnosticShape.BOX, box=Box(
+    lower_left=Point(x=25, y=-13), upper_right=Point(x=35, y=-3), net='pin'))]
+assert list(wire.shapes) == [DiagnosticShape(kind=DiagnosticShape.BOX, box=result.networks[0].nodes[1].location.box)]
+element, = elements.markers
+assert (elements.name, element.title) == ('Elements', 'p (m2) ↔︎ p (m1): 0.001 Ω')
+assert list(element.shapes) == [DiagnosticShape(kind=DiagnosticShape.PATH, path=Path(
+    points=[Point(x=-14, y=-8), Point(x=30, y=-8)], width=5))]
 """)
         self.assertEqual(check.returncode, 0, check.stderr)
 
@@ -120,7 +129,9 @@ assert first == wire.location.box and last == box
                             (RNode.KIND_DEVICE_TERMINAL, 'Device Terminal'), (RNode.KIND_WIRE_JUNCTION, 'Wire Junction'),
                             (RNode.KIND_VIA_JUNCTION, 'Via Junction'), (RNode.KIND_EXCLUSION_PORT, 'Exclusion Port')):
             node.node_kind = kind
-            self.assertEqual(node_marker(node), (f'[{label}] p, port net wire, layer m2', node.location.box))
+            marker = node_marker(node)
+            self.assertEqual(marker.title, f'[{label}] p, port net wire, layer m2')
+            self.assertEqual(list(marker.shapes), [DiagnosticShape(kind=DiagnosticShape.BOX, box=node.location.box)])
 
         # Display in milliohms strictly below 1 mΩ even if rounding hides the difference.
         nodes = {node.node_id: node for node in network.nodes}
@@ -128,8 +139,7 @@ assert first == wire.location.box and last == box
         for value, label in ((0.0, '0.0 mΩ'), (math.nextafter(0.001, 0.0), '1.0 mΩ'),
                              (0.001, '0.001 Ω'), (math.nextafter(0.001, math.inf), '0.001 Ω')):
             element.resistance = value
-            title, _, _ = element_marker(element, nodes)
-            self.assertEqual(title, f'p (m2) ↔︎ p (m1): {label}')
+            self.assertEqual(element_marker(element, nodes).title, f'p (m2) ↔︎ p (m1): {label}')
             self.assertEqual(element.resistance, value)
 
     def test_missing_or_unhandled_marker_kind(self):
@@ -179,3 +189,29 @@ assert first == wire.location.box and last == box
             # integer steps either side of the horizontal center line.
             self.assertEqual(markers[network, 'Elements', 'p (m2) ↔︎ p (m1): 0.001 Ω'],
                              (kdb.Polygon(kdb.Box(-14, -11, x, -5)), []))
+
+    def test_diagnostic_path_and_box_keep_their_nets(self):
+        # A diagonal path: KLayout rounds its outline, which only the adapter computes. The report has
+        # the outlines of both as polygons, with the net as a text value
+        markers = DiagnosticCategory(name='Diagnostics', markers=[{'title': 'diagonal', 'shapes': [
+            DiagnosticShape(kind=DiagnosticShape.PATH, path=PathShape(points=[Point(x=0, y=0), Point(x=7, y=3)],
+                                                                      width=4, net='n1')),
+            DiagnosticShape(kind=DiagnosticShape.BOX, box=Box(lower_left=Point(x=-1, y=-1),
+                                                              upper_right=Point(x=1, y=1), net='n2'))]}])
+        report = rdb.ReportDatabase('')
+        cell = report.create_cell('test')
+        parent = report.create_category('Parent')
+        add_diagnostic_categories(report, cell, parent, [markers], dbu=0.001)
+        category = report.category_by_path('Parent.Diagnostics.diagonal')
+        values = [[value.to_s() for value in item.each_value()] for item in report.each_item_per_category(
+            category.rdb_id())]
+        path = kdb.Path([kdb.Point(0, 0), kdb.Point(7, 3)], 4).polygon().to_dtype(0.001)
+        box = kdb.Polygon(kdb.Box(-1, -1, 1, 1)).to_dtype(0.001)
+        self.assertEqual(sorted(values), sorted([[f'polygon: {path}', 'text: n1'], [f'polygon: {box}', 'text: n2']]))
+
+    def test_unhandled_diagnostic_shape_kind(self):
+        report = rdb.ReportDatabase('')
+        markers = DiagnosticCategory(name='Diagnostics', markers=[{'title': 'empty', 'shapes': [DiagnosticShape()]}])
+        with self.assertRaisesRegex(NotImplementedError, 'diagnostic shape kind 0'):
+            add_diagnostic_categories(report, report.create_cell('test'), report.create_category('Parent'),
+                                      [markers], dbu=0.001)
