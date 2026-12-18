@@ -1,0 +1,35 @@
+SUBPROCESS __kpex__:kpex_cli.py:3665 main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\cut_coil_x2.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n --layout 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\cut_coil_x2.gds.gz' --exclusion-markers ignore --cut 'c?il'
+INFO     __kpex__:kpex_cli.py:1515 No explicit top cell specified, using top cell 'cut_coil_x2'
+INFO     __kpex__:kpex_cli.py:1529 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_coil_x2__cut_coil_x2\kpex_result.json
+INFO     __kpex__:kpex_cli.py:3907 Peak memory (resident set size) after preparing the LVSDB: 616.8 MiB
+INFO     __kpex__:kpex_cli.py:3919 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:3919 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:3919 (134, 0) -> (topmetal2_con)
+INFO     __kpex__:kpex_cli.py:3919 (133, 0) -> (topvia2_drw)
+INFO     __kpex__:kpex_cli.py:3919 (134, 2) -> (topmetal2_pin_con)
+INFO     __kpex__:kpex_cli.py:3919 (126, 2) -> (topmetal1_pin_con)
+INFO     __kpex__:kpex_cli.py:3919 (67, 0) -> (metal5_n_cap)
+INFO     __kpex__:kpex_cli.py:3919 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:2449 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_coil_x2__cut_coil_x2\cut_coil_x2_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2459 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_coil_x2__cut_coil_x2\cut_coil_x2_k25d_pex_geometry.pb
+INFO     __kpex__:r_extractor.py:423 LVSDB: found 6pins
+INFO     __kpex__:extractor.py:554 Peak memory (resident set size) after the resistance extraction: 616.8 MiB
+INFO     __kpex__:kpex_cli.py:3130 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_coil_x2__cut_coil_x2\cut_coil_x2_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3242 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3242 R1;OSCN0;coil_0__LB;;0.035
+SUBPROCESS __kpex__:kpex_cli.py:3242 R2;OSCN0;OSCN0,OSCP0,VCT0;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3242 R3;OSCN1;coil_1__LB;;0.035
+SUBPROCESS __kpex__:kpex_cli.py:3242 R4;OSCN1;OSCN1,OSCP1,VCT1;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3242 R5;OSCP0;coil_0__LA;;0.035
+SUBPROCESS __kpex__:kpex_cli.py:3242 R6;OSCP1;coil_1__LA;;0.035
+SUBPROCESS __kpex__:kpex_cli.py:3242 R7;VCT0;coil_0__CT;;0.085
+SUBPROCESS __kpex__:kpex_cli.py:3242 R8;VCT1;coil_1__CT;;0.085
+SUBPROCESS __kpex__:kpex_cli.py:3242 R9;VDD0;coil_0__VDD0_0;;0.04
+SUBPROCESS __kpex__:kpex_cli.py:3242 R10;VDD1;coil_1__VDD1_0;;0.04
+SUBPROCESS __kpex__:kpex_cli.py:3245 D:\a\kpex\kpex\output_ihp-sg13g2\cut_coil_x2__cut_coil_x2\cut_coil_x2_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3273 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_coil_x2__cut_coil_x2\cut_coil_x2_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3307 Peak memory (resident set size) after the netlist: 617.3 MiB
+INFO     __kpex__:kpex_cli.py:3741 Peak memory (resident set size) after the run: 617.3 MiB
