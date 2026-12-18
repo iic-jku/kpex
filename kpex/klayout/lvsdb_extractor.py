@@ -47,7 +47,7 @@ from .shapes_pb2_converter import ShapesConverter
 
 from ..netlist._names import unique_name
 from ..netlist.spice_netlist import SpiceNetlist
-from ..schematic_names import SchematicNameError, SchematicNames, match_schematic_names
+from ..schematic_names import SchematicNameError, SchematicNames, match_schematic_names, schematic_port_names
 from ..tech_info import TechInfo
 from ..types import GDSPair, Label, LayerName, LVSLayerName, NetName
 import kpex_protobuf.kpex.geometry.shapes_pb2 as shapes_pb2
@@ -325,7 +325,8 @@ class KLayoutExtractionContext:
                            schematic: Optional[SpiceNetlist] = None) -> KLayoutExtractionContext:
         """
         :param schematic: whose names the nets without a label and the devices of the top circuit get,
-                          where they match it unambiguously (see match_schematic_names)
+                          where they match it unambiguously (see match_schematic_names),
+                          and whose port order the ports of the netlists follow (see schematic_port_names)
         """
         if port_labels not in PORT_LABEL_MODES:
             raise LVSDBError(f"Unknown port-label policy {port_labels!r}, choose from: {', '.join(PORT_LABEL_MODES)}")
@@ -356,6 +357,11 @@ class KLayoutExtractionContext:
             for message in cls.name_nets_after_schematic(lvsdb.netlist().circuit_by_name(top_cell),
                                                          schematic_names.net_names, labels_by_net_name):
                 warning(message)
+            port_names = schematic_port_names(schematic, top_cell)
+            if port_names is None:
+                warning(f"No unambiguous schematic circuit for {top_cell}. Sorting extracted ports by name")
+            else:
+                schematic_names.port_names = port_names
 
         dbu = lvsdb.internal_layout().dbu
         annotated_layout = kdb.Layout()

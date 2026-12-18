@@ -41,6 +41,7 @@ from kpex.common.artifacts import ArtifactError, ProtobufEncoding, serialize_mes
 from kpex.common.pex_input import prepare_pex_input, read_pex_input, write_pex_input
 from kpex.tech_catalog import load_technology_catalog
 from kpex.tech_identity import message_sha256
+from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
 from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset
@@ -183,6 +184,8 @@ def disconnect_gate(message: PEXInput):
     (lambda m: setattr(m.extraction_geometry, 'database_unit_um', math.nan), 'database unit'),
     (disconnect_gate, 'unconnected'),
     (lambda m: m.layout.SetInParent(), 'layout fingerprint'),
+    (lambda m: m.schematic.SetInParent(), 'schematic fingerprint'),
+    (lambda m: m.schematic.CopyFrom(FileFingerprint(path='a.spice', sha256='A' * 64)), 'schematic fingerprint'),
     (lambda m: setattr(m.technology_selection, 'resolved_technology_sha256', 'a' * 64), 'Resolved technology'),
     (lambda m: setattr(m.technology_selection.datasets.capacitance, 'sha256', 'a' * 64), 'capacitance dataset'),
     (lambda m: m.technology_selection.ClearField('catalog_sha256'), 'catalog SHA256'),

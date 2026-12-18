@@ -45,6 +45,8 @@ message PEXInput {
 
     // Provenance only. A supplied LVS database need not have an associated source layout.
     kpex.klayout.FileFingerprint layout = 60;
+    // Provenance only: the schematic (--schematic) of the net and device names and the port order of connectivity
+    kpex.klayout.FileFingerprint schematic = 65;
     kpex.klayout.FileFingerprint lvs_database = 70;
 
     // SHA256 of the deterministic binary message with this field cleared, independent of file encoding.

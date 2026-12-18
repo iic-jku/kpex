@@ -152,6 +152,10 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     (lambda s: setattr(s, 'new_substrate_net_name', ''), 'the new substrate net has no name'),
     (lambda s: setattr(s, 'new_substrate_net_name', 'b'),
      "the new substrate net 'b' is a net of the top circuit, refer to it by substrate_net_id"),
+    # NOTE: the netlist writers rank ports by these names regardless of case: a second spelling would be ambiguous
+    (lambda s: s.schematic_port_names.extend(['A', '']), 'a port of the schematic has no name'),
+    (lambda s: s.schematic_port_names.extend(['VDD', 'A', 'vdd']),
+     "the schematic port name 'vdd' is not unique regardless of case"),
 ])
 def test_invalid_snapshot_is_rejected(tmp_path: Path, change: Callable[[ExtractionConnectivity], None], message: str):
     changed = snapshot()
@@ -180,11 +184,13 @@ def test_invalid_snapshot_is_rejected(tmp_path: Path, change: Callable[[Extracti
     lambda s: setattr(s.circuits[1].nets[0], 'name', 's'),
     # a circuit instantiated twice, without a cycle
     lambda s: instantiate(s, 1, 2),
+    # schematic ports in an order of their own, of another spelling, and ports the layout lacks
+    lambda s: s.schematic_port_names.extend(['d', 'G', 'S', 'VDD']),
     # the largest IDs
     lambda s: (setattr(device(s), 'id', 2 ** 64 - 1), setattr(s.circuits[1], 'id', 2 ** 64 - 1),
                setattr(top(s).subcircuit_instances[0], 'circuit_id', 2 ** 64 - 1)),
 ], ids=['terminal', 'port', 'subcircuit-port', 'added-terminal', 'new-substrate', 'case-in-other-circuit',
-        'instantiated-twice', 'largest-ids'])
+        'instantiated-twice', 'schematic-ports', 'largest-ids'])
 def test_valid_snapshot_is_accepted(tmp_path: Path, change: Callable[[ExtractionConnectivity], None]):
     changed = snapshot()
     change(changed)

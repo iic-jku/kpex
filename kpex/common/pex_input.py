@@ -169,7 +169,7 @@ def _validate_components(message: PEXInput):
     if not message.kpex_version.strip() or message.kpex_version != snapshot.kpex_version or \
             message.kpex_version != geometry.kpex_version:
         raise ValueError("Missing or inconsistent producer versions")
-    for field in ('layout', 'lvs_database'):
+    for field in ('layout', 'schematic', 'lvs_database'):
         if message.HasField(field):
             fingerprint = getattr(message, field)
             if not fingerprint.path.strip() or not is_sha256_digest(fingerprint.sha256):
@@ -209,12 +209,17 @@ def validate_pex_input(message: PEXInput):
 def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geometry: ExtractionGeometry,
                       technology: Technology, technology_selection: TechnologySelectionRecord,
                       settings: Settings, lvs_database: Optional[FileFingerprint] = None,
-                      layout: Optional[FileFingerprint] = None) -> PEXInput:
-    """Copy the prepared messages and seal their relationship before any run-specific overrides."""
+                      layout: Optional[FileFingerprint] = None,
+                      schematic: Optional[FileFingerprint] = None) -> PEXInput:
+    """
+    Copy the prepared messages and seal their relationship before any run-specific overrides.
+
+    :param schematic: of the names and the port order of the connectivity, if any
+    """
     message = PEXInput(schema_version=PEX_INPUT_SCHEMA_VERSION, kpex_version=connectivity.kpex_version,
                        connectivity=connectivity, extraction_geometry=extraction_geometry,
                        technology=technology, technology_selection=technology_selection, settings=settings,
-                       lvs_database=lvs_database, layout=layout)
+                       lvs_database=lvs_database, layout=layout, schematic=schematic)
     try:
         message.content_sha256 = _content_sha256(message)
         _validate_components(message)

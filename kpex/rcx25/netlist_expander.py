@@ -35,8 +35,6 @@ from ..log import (
 from .extraction_results import ExtractionSummary
 from ..types import NetName
 from ..device_models import DeviceModels
-from ..netlist.spice_hierarchy import SpiceHierarchy
-from ..netlist.spice_netlist import SpiceNetlist
 from ..klayout.netlist_expander import remove_devices
 from ..klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME, PARASITIC_RESISTOR_CLASS_NAME
 
@@ -64,7 +62,7 @@ class RCX25NetlistExpander:
                substrate_net_name: Optional[str] = None,
                removed_device_ids: Collection[int] = (),
                nets_only_named_by_cut_cells: Collection[NetName] = (),
-               schematic: Optional[SpiceNetlist] = None) -> kdb.Netlist:
+               schematic_port_names: Sequence[str] = ()) -> kdb.Netlist:
         """
         :param device_models: the device models of the tech info, which tell the whiteboxed devices
         :param substrate_net_name: the net the capacitances to the substrate are on
@@ -73,8 +71,9 @@ class RCX25NetlistExpander:
         :param removed_device_ids: the devices to leave out, as a model has them (of cut cells)
         :param nets_only_named_by_cut_cells: the nets whose labels are all labels of the cut cells
                                              (see Exclusions.is_only_named_by_cut_cells)
-        :param schematic: preferred top-level port order, with unmatched ports sorted afterward
-                          (without one, sort by name, ignoring case then comparing exact spelling)
+        :param schematic_port_names: preferred top-level port order, matched regardless of case,
+                                     with unmatched ports sorted afterward (see SchematicNames.port_names),
+                                     without any, sort by name, ignoring case then comparing exact spelling
         :param summary: of the extraction result, shared with other netlist outputs and checks
         """
         expanded_netlist: kdb.Netlist = extracted_netlist.dup()
@@ -177,13 +176,8 @@ class RCX25NetlistExpander:
             ports = [(pin.name(), top_circuit.net_for_pin(pin.id())) for pin in top_circuit.each_pin()]
 
         preferred: Dict[str, int] = {}
-        if schematic is not None:
-            top = SpiceHierarchy(schematic).top_subcircuit(top_cell_name)
-            if top is None:
-                warning(f"No unambiguous schematic circuit for {top_cell_name}. Sorting extracted ports by name")
-            else:
-                for name in top.ports:
-                    preferred.setdefault(name.casefold(), len(preferred))
+        for name in schematic_port_names:
+            preferred.setdefault(name.casefold(), len(preferred))
 
         def port_key(port: Tuple[str, Optional[kdb.Net]]) -> Tuple[int, str, str, str]:
             pin_name, net = port

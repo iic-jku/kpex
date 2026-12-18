@@ -133,10 +133,12 @@ def extract(out_dir: Path, design: Design, *arguments: str, lvsdb_path: Optional
 def extract_again(out_dir: Path, design: Design, result_path: Path, *arguments: str,
                   lvsdb_path: Optional[str] = None) -> Run:
     """
-    Writes the netlists of a saved result, failing if it extracts, or reads or prepares an LVS database
+    Writes the netlists of a saved result, failing if it extracts, or reads or prepares an LVS database,
+    or reads the schematic for names and port order, which the connectivity snapshot of the result has
     """
     with mock.patch.object(RCX25Extractor, '__init__', side_effect=AssertionError('extracts')), \
             mock.patch('klayout.db.LayoutVsSchematic', side_effect=AssertionError('reads an LVS database')), \
+            mock.patch.object(KpexCLI, 'read_schematic', side_effect=AssertionError('reads the schematic')), \
             mock.patch.object(KLayoutExtractionContext, 'prepare_extraction',
                               side_effect=AssertionError('prepares an LVS database')):
         return extract(out_dir, design, *arguments, '--from-result', str(result_path), lvsdb_path=lvsdb_path)
