@@ -35,7 +35,7 @@ from ..common.artifacts import artifact_path, sha256_file
 from ..common.solver_identity import host_solver_identity
 from ..common.field_solver import FieldSolverError, SolveOptions, validate_control
 from ..plugin.field_solver_registry import FASTERCAP_BACKEND_NAME
-from ..calibration.run_artifacts import output_for_role
+from ..common.field_solver_run import output_for_role
 from ..util.number_range import DELAUNAY_B_MAX, RELATIVE_ERROR
 from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase, SolverRunOptions
 from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationControls
@@ -123,7 +123,10 @@ def solver_identity(executable: str) -> SolverIdentity:
     return host_solver_identity(FASTERCAP_BACKEND_NAME, str(version), path, before)
 
 
-def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions) -> List[Path]:
+def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions) -> Tuple[List[Path], List[str]]:
+    """
+    :return: the written inputs and the conductors of the deck
+    """
     from ..fastercap.pex25d_exporter import FasterCapSceneExporter
 
     # The reference appears unquoted in both the native N record and the
@@ -137,18 +140,11 @@ def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions) -
         staging = Path(temporary)
         # Preserve the existing b limit even if the degree conversion rounds upward.
         quality = min(DELAUNAY_B_MAX, 2 * math.sin(math.radians(options.mesh_min_angle_deg)))
-        # The validated calibration scene has one conductor per measured
-        # signal plus the explicit reference. Every one needs panels.
-        expected = [conductor.name for conductor in scene.conductors] + [reference]
         deck = FasterCapSceneExporter().export_deck(
             scene, output_dir_path=str(staging), prefix='geometry',
             options={'delaunay_amax': options.mesh_max_area_um2, 'delaunay_b': quality})
         if not deck.paths:
             raise FieldSolverError('FasterCap exporter returned no solver input')
-        # Preserve multiplicity while allowing the exporter to choose the order.
-        if sorted(deck.conductor_ids) != sorted(expected):
-            raise FieldSolverError(f'FasterCap exported conductors {deck.conductor_ids} differ from '
-                                   f'the prepared signals and reference {expected}')
         sources = []
         seen = set()
         for returned in deck.paths:
@@ -178,7 +174,7 @@ def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions) -
                 except OSError:
                     pass
             raise
-        return paths
+        return paths, list(deck.conductor_ids)
 
 
 def execution_arguments(case: SolverRunCase, solver: SolverIdentity, root: Path,

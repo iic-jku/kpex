@@ -426,8 +426,9 @@ def test_inconsistent_calibration_deck_never_launches(preparation: Path, fake_so
     assert checkpoint.execution.status == SolverExecution.FAILED
     assert target in checkpoint.execution.diagnostic and 'conductor' in checkpoint.execution.diagnostic
     assert not checkpoint.execution.arguments and not checkpoint.HasField('log')
-    assert not first.inputs and not (root / first.log_path).exists()
-    assert not (root / 'cases' / damaged.id / 'inputs').exists()
+    assert not (root / first.log_path).exists()
+    # The rejected deck stays as evidence of what the backend prepared.
+    assert first.inputs and all((root / item.path).is_file() for item in first.inputs)
     failed, collected = read_message(run.collection_path, CalibrationCollection()).cases
     assert failed.status == SolverRunCaseResult.EXECUTION_FAILED and not failed.evaluations
     assert collected.status == SolverRunCaseResult.COLLECTED

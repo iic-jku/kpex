@@ -1556,14 +1556,16 @@ example = "my_solver.plugin:create_backend"
 ```
 
 The backend implements:
-- `prepare_case`: writes the solver input of one case and declares its outputs
+- `prepare_case`: writes the solver input of one case, declares its outputs and records the
+  conductors of its native matrix
 - `execution_arguments`: the command line; KPEX applies the deadline and thread limits
   and records the execution, its log and the declared outputs
 - `collect_result`: reads the saved outputs without running a solver, and adds one native
   matrix per capacitance derivation, of exactly the requested conductors in the solver's order
 
 The consumer selects grounded conductors from the native matrix, never the backend.
-Calibration holds its reference conductor at zero. Calibration qualification additionally
+Calibration requires the measured signals and the reference as conductors before it runs a
+case, and holds the reference at zero. Calibration qualification additionally
 needs the methods of `CalibrationQualification` from `kpex.plugin_api.v1.calibration`.
 
 A backend raises `FieldSolverError` for invalid controls, unsupported input or invalid

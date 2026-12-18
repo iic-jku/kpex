@@ -27,26 +27,22 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from copy import deepcopy
 from dataclasses import dataclass
-import os
 from pathlib import Path
 import threading
 from typing import List, Optional, Tuple
 
-from ..common.artifacts import (ArtifactError, artifact_path, artifact_reference as reference, copy_artifact,
+from ..common.artifacts import (artifact_path, artifact_reference as reference, copy_artifact,
                                 read_message, validate_output_directory, write_message)
 from .validation import CalibrationError
-from ..common.field_solver import SolveOptions, THREAD_ENVIRONMENT_KEYS
+from ..common.field_solver import SolveOptions
+from ..common.field_solver_run import execute_run_case, prepare_run_case
 from .backend import calibration_backend
-from ..plugin_api.v1.field_solver import FieldSolverBackend
 from ..plugin.field_solver_registry import FASTERCAP_BACKEND_NAME
-from ..common.solver_runner import SolverInputs, SolverExecutionError, SolverTimeoutError, SolverCancelledError
-from .run_artifacts import capture_outputs, validate_output_specifications
 from .prepared_input import PreparedInput, read_preparation, validated_scenes
 from ..version import __version__
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest, CalibrationRunCompletion
-from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase, SolverRunCheckpoint
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
 
 
@@ -65,63 +61,6 @@ def snapshot_preparation(prepared: PreparedInput, target: Path) -> List[Path]:
         paths.append(copy_artifact(artifact_path(prepared.path.parent, item.path), target / item.path, item.sha256))
     paths.append(copy_artifact(prepared.path, target / 'manifest.json', prepared.sha256))
     return paths
-
-def _execute(case: SolverRunCase, manifest: CalibrationRunManifest, output: Path,
-             options: SolveOptions, backend: FieldSolverBackend, cancelled: threading.Event):
-    checkpoint = SolverRunCheckpoint(schema_version=1, case_id=case.case_id)
-    checkpoint.execution.status = SolverExecution.RUNNING
-    path = output / case.checkpoint_path
-    env = os.environ.copy()
-    env.update({key: str(options.threads_per_job) for key in THREAD_ENVIRONMENT_KEYS})
-    checkpoint.execution.controlled_environment.update({key: env[key] for key in THREAD_ENVIRONMENT_KEYS})
-    if cancelled.is_set():
-        checkpoint.execution.status = SolverExecution.CANCELLED
-        write_message(path, checkpoint, replace=True)
-        return
-    write_message(path, checkpoint, replace=True)
-    result = None
-    log = output / case.log_path
-    try:
-        # A backend can read the prepared inputs when constructing its command.
-        inputs = SolverInputs(output, manifest.solver, case.inputs)
-        inputs.verify(manifest.solver.executable_path)
-        primary = artifact_path(output, case.primary_input_path)
-        # Command construction must not be able to revise the saved verification baseline.
-        arguments = backend.execution_arguments(deepcopy(case), deepcopy(manifest.solver), output, options)
-        if not arguments or arguments[0] != manifest.solver.executable_path:
-            raise CalibrationError('Solver command does not use the verified executable')
-        checkpoint.execution.arguments.extend(arguments)
-        write_message(path, checkpoint, replace=True)
-        result = inputs.run(arguments, str(log), name=manifest.solver.name,
-                            timeout_seconds=options.solver_timeout_seconds, cwd=str(primary.parent),
-                            env=env, cancel_event=cancelled)
-        checkpoint.execution.status = SolverExecution.SUCCEEDED
-    except Exception as exc:
-        if isinstance(exc, SolverExecutionError):
-            result = exc.result
-        checkpoint.execution.status = (SolverExecution.TIMED_OUT if isinstance(exc, SolverTimeoutError)
-                                       else SolverExecution.CANCELLED if isinstance(exc, SolverCancelledError)
-                                       else SolverExecution.FAILED)
-        checkpoint.execution.diagnostic = f"{manifest.solver.name} case '{case.case_id}': {exc}"
-    if result is not None:
-        checkpoint.execution.arguments[:] = result.arguments
-        if result.returncode is not None:
-            checkpoint.execution.return_code = result.returncode
-        checkpoint.execution.duration_seconds = result.duration_seconds
-        if result.log is not None:
-            try:
-                checkpoint.log.CopyFrom(result.log.reference(log, output))
-            except (ArtifactError, OSError) as exc:
-                if checkpoint.execution.status == SolverExecution.SUCCEEDED:
-                    checkpoint.execution.status = SolverExecution.FAILED
-                checkpoint.execution.diagnostic += f" Cannot preserve solver log: {exc}"
-    try:
-        capture_outputs(case, checkpoint, output)
-    except (CalibrationError, ArtifactError, OSError) as exc:
-        checkpoint.execution.status = SolverExecution.FAILED
-        checkpoint.execution.diagnostic += f' Cannot preserve declared solver outputs: {exc}'
-    write_message(path, checkpoint, replace=True)
-
 
 def solve_calibration(prepared_path: Path, output_dir: Path, *, executable: Optional[str] = None,
                       options: Optional[SolveOptions] = None, solver_name: str = FASTERCAP_BACKEND_NAME,
@@ -151,32 +90,33 @@ def solve_calibration(prepared_path: Path, output_dir: Path, *, executable: Opti
                                           preparation=reference(output / 'preparation/manifest.json', output))
         jobs = []
         for record, scene in zip(prepared.manifest.cases, scenes):
-            directory = output / 'cases' / record.id
-            directory.mkdir(parents=True)
+            (output / 'cases' / record.id).mkdir(parents=True)
             case = manifest.cases.add(case_id=record.id,
                                       checkpoint_path=f'cases/{record.id}/checkpoint.pb.json',
                                       log_path=f'cases/{record.id}/solver.log')
             checkpoint = SolverRunCheckpoint(schema_version=1, case_id=record.id)
             checkpoint.execution.status = SolverExecution.NOT_STARTED
             try:
-                inputs, primary = backend.prepare_case(scene, directory / 'inputs', options, solver, case)
-                case.inputs.extend(reference(path, output) for path in inputs)
-                written.extend(inputs)
-                case.primary_input_path = primary.relative_to(output).as_posix()
-                if primary not in inputs:
-                    raise CalibrationError('Primary input is not among the declared inputs')
-                validate_output_specifications(case)
+                prepare_run_case(backend, scene, output, case, options, solver)
+                measured = {*record.measurement.conductor_order, record.measurement.reference.profile}
+                prepared = set(case.conductor_ids)
+                if prepared != measured:
+                    raise CalibrationError(f'Prepared conductors differ from the measured signals and reference: '
+                                           f'missing {sorted(measured - prepared)}, '
+                                           f'unexpected {sorted(prepared - measured)}')
                 jobs.append(case)
             except Exception as exc:
                 checkpoint.execution.status = SolverExecution.FAILED
                 checkpoint.execution.diagnostic = f"Export of case '{record.id}' failed: {exc}"
+            written.extend(output / item.path for item in case.inputs)
             written.append(write_message(output / case.checkpoint_path, checkpoint))
         manifest_path = write_message(output / 'manifest.json', manifest)
         written.append(manifest_path)
         pool = ThreadPoolExecutor(max_workers=options.jobs)
         interrupted = False
         try:
-            futures = [pool.submit(_execute, case, manifest, output, options, backend, cancelled) for case in jobs]
+            futures = [pool.submit(execute_run_case, case, solver, output, options, backend, cancelled)
+                       for case in jobs]
             for future in as_completed(futures):
                 future.result()
         except KeyboardInterrupt:
