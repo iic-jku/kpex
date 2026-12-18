@@ -391,7 +391,7 @@ def test_grounded_input_cannot_request_coupled_output(tmp_path: Path, prepared_i
 
 @pytest.mark.parametrize('arguments', [
     ('--mode', 'RC'), ('--lvsdb', 'other'), ('--layout', 'other'), ('--tech-catalog', 'other'),
-    ('--schematic', 'other'), ('--magic',), ('--fastercap',), ('--check-device-caps',),
+    ('--schematic', 'other'), ('--magic',), ('--fastercap',),
     ('--prepare-only',), ('--out-pex-input', 'other.pb'), ('--reduce', 'floating'), ('--cut', 'CELL'),
 ])
 def test_unsupported_options_rejected_before_reading_input(tmp_path: Path, arguments: Tuple[str, ...]):

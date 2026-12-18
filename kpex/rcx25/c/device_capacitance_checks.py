@@ -25,7 +25,8 @@
 """Observe marker-internal plate coupling without changing exported black-box suppression.
 
 Device abstracts may contain only terminal pins. Recognition markers therefore
-come from the original layout, with references supplied independently of extraction.
+come from the shapes of the original layout on the device layers (see DeviceLayerShapes),
+with references supplied independently of extraction.
 """
 
 from __future__ import annotations
@@ -37,16 +38,33 @@ from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple, TYPE_CHECKI
 import klayout.db as kdb
 
 from ...common.connectivity_snapshot import snapshot_device_name, snapshot_substrate_net_name, snapshot_top_circuit
+from ...klayout.extraction_geometry import klayout_polygon
 from ...klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
+from ...types import GDSPair
 from .device_capacitance_references import DeviceCapacitanceCheckError, DeviceCapacitanceReference
 
 if TYPE_CHECKING:
     from ...klayout.extraction_geometry import ExtractionGeometryRegions
-    from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit
+    from ...tech_info import TechInfo
+    from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit, ExtractionConnectivity
+    from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
 
 
 CHECK_DEVICE_PROPERTY = 'device_capacitance_check'
 Shape = Union[kdb.PolygonWithProperties, kdb.EdgeWithProperties]
+
+
+def device_capacitance_gds_pairs(snapshot: ExtractionConnectivity, tech: TechInfo) -> Set[GDSPair]:
+    """
+    :return: the device layers of the metal capacitors of the top circuit of the snapshot,
+             whose shapes the checks take the recognition markers from (see DeviceCapacitanceChecks.prepare)
+    """
+    class_names = {device_class.id: device_class.name for device_class in snapshot.device_classes}
+    gds_pairs: Set[GDSPair] = set()
+    for class_name in {class_names[device.device_class_id] for device in snapshot_top_circuit(snapshot).devices}:
+        if class_name in tech.device_models.metal_capacitor_class_names:
+            gds_pairs |= tech.device_gds_pairs(class_name) or set()
+    return gds_pairs
 
 
 @dataclass(frozen=True)
@@ -76,12 +94,13 @@ class DeviceCapacitanceChecks:
 
     @classmethod
     def prepare(cls, references: List[DeviceCapacitanceReference], geometry: ExtractionGeometryRegions,
-                source_top_cell: kdb.Cell) -> DeviceCapacitanceChecks:
+                device_layer_shapes: DeviceLayerShapes) -> DeviceCapacitanceChecks:
         """
         Find exact, unique marker polygons using the selected devices' terminal geometry.
 
         :param geometry: of the extraction, with its connectivity snapshot and tech info
-        :param source_top_cell: of the layout, with the recognition markers of the devices
+        :param device_layer_shapes: of the layout, on the device layers of its metal capacitors
+                                    (see device_capacitance_gds_pairs)
         """
         tech = geometry.tech
         metal_capacitor_class_names = tech.device_models.metal_capacitor_class_names
@@ -93,8 +112,8 @@ class DeviceCapacitanceChecks:
         markers: Dict[str, _DeviceMarker] = {}
         owners = []
         net_pairs = []
-        layout = source_top_cell.layout()
-        transform = kdb.ICplxTrans(layout.dbu / geometry.dbu)
+        device_layers = {(layer.gds_pair.layer, layer.gds_pair.datatype): layer
+                         for layer in device_layer_shapes.layers}
         masks: Dict[FrozenSet[Tuple[int, int]], List[kdb.Region]] = {}
         terminal_shapes: Dict[Tuple[int, int], kdb.Region] = {}
 
@@ -143,9 +162,10 @@ class DeviceCapacitanceChecks:
             if key not in masks:
                 region = kdb.Region()
                 for pair in sorted(gds_pairs):
-                    layer = layout.find_layer(*pair)
+                    layer = device_layers.get(pair, None)
                     if layer is not None:
-                        region += kdb.Region(source_top_cell.begin_shapes_rec(layer)).transformed(transform)
+                        what = f'device layer {pair[0]}/{pair[1]}'
+                        region += kdb.Region([klayout_polygon(polygon, what) for polygon in layer.polygons])
                 masks[key] = [kdb.Region(polygon) for polygon in region.merged().each()]
             candidates = [mask for mask in masks[key]
                           if all(not mask.interacting(terminal).is_empty() for terminal in shapes)]

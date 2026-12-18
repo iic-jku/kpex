@@ -28,13 +28,17 @@ from typing import Any, Dict, Tuple
 
 import klayout.db as kdb
 
-from kpex.klayout.extraction_geometry import ExtractionGeometryRegions, extraction_geometry_regions
+from kpex.klayout.extraction_geometry import (
+    ExtractionGeometryRegions, export_device_layer_shapes, extraction_geometry_regions,
+)
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.pdk_config import PDK
+from kpex.rcx25.c.device_capacitance_checks import device_capacitance_gds_pairs
 from kpex.rcx25.c.device_capacitance_references import DeviceCapacitanceReference
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit, ExtractionConnectivity
+from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 
@@ -71,6 +75,15 @@ def layout_geometry(design: str = DESIGN) -> Tuple[ExtractionGeometryRegions, kd
     layout.read(PDK_CONFIG.gds_path('test_patterns', design))
     # The cell is owned by the layout, which the test must keep alive too.
     return extraction_geometry_regions(context), layout, layout.cell(context.annotated_top_cell.name)
+
+
+def device_layer_shapes(geometry: ExtractionGeometryRegions, top_cell: kdb.Cell) -> DeviceLayerShapes:
+    """
+    :param top_cell: of the layout of the geometry, as a test may have changed its recognition markers
+    :return: the shapes of the layout for the device capacitance checks, as the frontend exports them
+    """
+    return export_device_layer_shapes(top_cell, geometry.dbu, device_capacitance_gds_pairs(geometry.snapshot,
+                                                                                           geometry.tech))
 
 
 def set_device_parameter(snapshot: ExtractionConnectivity, device: Circuit.Device, name: str, value: float):

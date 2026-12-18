@@ -99,6 +99,7 @@ class PEXInputReplay:
         """Explicit preparation options are assertions about the file, never overrides."""
         from .common.pex_input import pex_input_technology
         from .klayout.lvsdb_extractor import PORT_LABEL_MODES, extracted_lvs_layer_names
+        from .tech_info import TechDefError
 
         cell = snapshot_top_circuit(self.message.connectivity).name
         selection = self.message.technology_selection
@@ -125,6 +126,15 @@ class PEXInputReplay:
             raise ArtifactError('--mode C means grounded coupling, use a CC input for coupled output')
 
         tech = pex_input_technology(self.message)
+        if args.device_capacitance_reference_path is not None:
+            if not self.message.HasField('device_layer_shapes'):
+                raise ArtifactError('--check-device-caps needs the device layer shapes of the layout, '
+                                    'which an input prepared from --layout with --blackbox y has')
+            if not args.device_capacitance_reference_path:
+                try:
+                    tech.selection.require_device_references()
+                except TechDefError as exc:
+                    raise ArtifactError(str(exc)) from exc
         # Like live extraction, both CLI replay paths require a selected layer with shapes.
         # The geometry itself may legitimately contain only auxiliary layers or empty nets.
         nonempty = (layer.lvs_layer_name for layer in self.message.extraction_geometry.layers
