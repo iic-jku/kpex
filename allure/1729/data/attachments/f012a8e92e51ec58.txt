@@ -1,0 +1,35 @@
+SUBPROCESS __kpex__:kpex_cli.py:3649 main extract --pdk ihp-sg13g2 --mode R --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/r_ntap_pair_nwell_m1_m2.lvsdb.gz --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp1bk8x9yc --2.5D --check n
+INFO     __kpex__:kpex_cli.py:1527 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp1bk8x9yc/r_ntap_pair_nwell_m1_m2__r_ntap_pair_nwell_m1_m2/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3891 Peak memory (resident set size) after preparing the LVSDB: 1016.5 MiB
+INFO     __kpex__:kpex_cli.py:3903 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:3903 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:3903 (46, 0) -> (pwell_sub)
+INFO     __kpex__:kpex_cli.py:3903 (65, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:3903 (6, 4404) -> (cont_ntap_con)
+INFO     __kpex__:kpex_cli.py:3903 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:3903 (10, 0) -> (metal2_n_mom)
+INFO     __kpex__:kpex_cli.py:2445 Wrote connectivity snapshot to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp1bk8x9yc/r_ntap_pair_nwell_m1_m2__r_ntap_pair_nwell_m1_m2/r_ntap_pair_nwell_m1_m2_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2455 Wrote extraction geometry to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp1bk8x9yc/r_ntap_pair_nwell_m1_m2__r_ntap_pair_nwell_m1_m2/r_ntap_pair_nwell_m1_m2_k25d_pex_geometry.pb
+INFO     __kpex__:r_extractor.py:423 LVSDB: found 0pins
+WARNING  __kpex__:r_extractor.py:354 The resistance network leaves out these wells, as the tech info has no sheet resistance for them, so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets:
+  - NWell (LVS nwell_drw)
+WARNING  __kpex__:extractor.py:551 Only the substrate, a well or a tap joins pieces of the metal of these nets, which the resistance network has no resistance for, so the pieces are ideally on their nets: $1
+INFO     __kpex__:extractor.py:554 Peak memory (resident set size) after the resistance extraction: 1016.5 MiB
+INFO     __kpex__:kpex_cli.py:3118 Wrote 2.5D extraction result to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp1bk8x9yc/r_ntap_pair_nwell_m1_m2__r_ntap_pair_nwell_m1_m2/r_ntap_pair_nwell_m1_m2_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3230 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3230 R1;$1;$1.$1.Metal1;;1.467
+SUBPROCESS __kpex__:kpex_cli.py:3230 R2;$1;$1.$3.Metal1;;1.467
+SUBPROCESS __kpex__:kpex_cli.py:3230 R3;$1;$1.$4.Metal2;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3230 R4;$1;$1.$6.Metal2;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3230 R5;$1.$1.Metal1;$1.$5.Metal2;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3230 R6;$1.$3.Metal1;$1.$7.Metal2;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3230 R7;$1.$4.Metal2;$1.$5.Metal2;;1.173
+SUBPROCESS __kpex__:kpex_cli.py:3230 R8;$1.$6.Metal2;$1.$7.Metal2;;1.173
+SUBPROCESS __kpex__:kpex_cli.py:3233 /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp1bk8x9yc/r_ntap_pair_nwell_m1_m2__r_ntap_pair_nwell_m1_m2/r_ntap_pair_nwell_m1_m2_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3261 Wrote expanded netlist to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp1bk8x9yc/r_ntap_pair_nwell_m1_m2__r_ntap_pair_nwell_m1_m2/r_ntap_pair_nwell_m1_m2_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3295 Peak memory (resident set size) after the netlist: 1016.5 MiB
+WARNING  __kpex__:kpex_cli.py:3301 Nothing drives these nets, as they have no device terminal and no port (e.g. a rail under a wrong net name, or fill): $1
+INFO     __kpex__:kpex_cli.py:3725 Peak memory (resident set size) after the run: 1016.5 MiB
