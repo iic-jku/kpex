@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/kpex_cli.py: 94%</title>
+    <title>Coverage for kpex/kpex_cli.py: 93%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>kpex_cli.py</b>:
-            <span class="pc_cov">94%</span>
+            <span class="pc_cov">93%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">2038 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">1908<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">130<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">1904<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">134<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">18<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_5aed77b868240c56___init___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 22:10 +0000
+            created at 2026-12-18 22:42 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -2139,9 +2139,9 @@
     <p class="run"><span class="n"><a id="t2057" href="#t2057">2057</a></span><span class="t">        <span class="nam">device_capacitance_problems</span><span class="op">:</span> <span class="nam">List</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2058" href="#t2058">2058</a></span><span class="t">        <span class="key">if</span> <span class="nam">args</span><span class="op">.</span><span class="nam">device_capacitance_reference_path</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2059" href="#t2059">2059</a></span><span class="t">            <span class="key">if</span> <span class="nam">args</span><span class="op">.</span><span class="nam">device_capacitance_reference_path</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t2060" href="#t2060">2060</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">run_result</span><span class="op">.</span><span class="nam">inputs</span><span class="op">[</span><span class="str">&#x27;device_capacitance_references&#x27;</span><span class="op">]</span> <span class="op">=</span> <span class="nam">os</span><span class="op">.</span><span class="nam">path</span><span class="op">.</span><span class="nam">abspath</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t2061" href="#t2061">2061</a></span><span class="t">                    <span class="nam">args</span><span class="op">.</span><span class="nam">device_capacitance_reference_path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t2062" href="#t2062">2062</a></span><span class="t">                <span class="nam">references</span> <span class="op">=</span> <span class="nam">args</span><span class="op">.</span><span class="nam">device_capacitance_references</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t2060" href="#t2060">2060</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">run_result</span><span class="op">.</span><span class="nam">inputs</span><span class="op">[</span><span class="str">&#x27;device_capacitance_references&#x27;</span><span class="op">]</span> <span class="op">=</span> <span class="nam">os</span><span class="op">.</span><span class="nam">path</span><span class="op">.</span><span class="nam">abspath</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t2061" href="#t2061">2061</a></span><span class="t">                    <span class="nam">args</span><span class="op">.</span><span class="nam">device_capacitance_reference_path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t2062" href="#t2062">2062</a></span><span class="t">                <span class="nam">references</span> <span class="op">=</span> <span class="nam">args</span><span class="op">.</span><span class="nam">device_capacitance_references</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t2063" href="#t2063">2063</a></span><span class="t">            <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2064" href="#t2064">2064</a></span><span class="t">                <span class="nam">references</span><span class="op">,</span> <span class="nam">unchecked</span> <span class="op">=</span> <span class="nam">tech_device_capacitance_references</span><span class="op">(</span><span class="nam">pex_context</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2065" href="#t2065">2065</a></span><span class="t">                <span class="key">if</span> <span class="nam">unchecked</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -2162,7 +2162,7 @@
     <p class="run"><span class="n"><a id="t2080" href="#t2080">2080</a></span><span class="t">            <span class="key">for</span> <span class="nam">record</span> <span class="key">in</span> <span class="nam">records</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2081" href="#t2081">2081</a></span><span class="t">                <span class="nam">message</span> <span class="op">=</span> <span class="nam">describe_device_capacitance_check</span><span class="op">(</span><span class="nam">record</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2082" href="#t2082">2082</a></span><span class="t">                <span class="key">if</span> <span class="nam">record</span><span class="op">[</span><span class="str">&#x27;status&#x27;</span><span class="op">]</span> <span class="key">in</span> <span class="op">(</span><span class="str">&#x27;failed&#x27;</span><span class="op">,</span> <span class="str">&#x27;unevaluable&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t2083" href="#t2083">2083</a></span><span class="t">                    <span class="nam">device_capacitance_problems</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">message</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t2083" href="#t2083">2083</a></span><span class="t">                    <span class="nam">device_capacitance_problems</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">message</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t2084" href="#t2084">2084</a></span><span class="t">                <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2085" href="#t2085">2085</a></span><span class="t">                    <span class="nam">info</span><span class="op">(</span><span class="nam">message</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2086" href="#t2086">2086</a></span><span class="t">            <span class="nam">self</span><span class="op">.</span><span class="nam">run_result</span><span class="op">.</span><span class="nam">check_problems</span> <span class="op">=</span> <span class="nam">device_capacitance_problems</span>&nbsp;</span><span class="r"></span></p>
@@ -3158,8 +3158,8 @@
     <p class="run run2"><span class="n"><a id="t3076" href="#t3076">3076</a></span><span class="t">                                 <span class="str">&quot;(--check n to accept it):\n&quot;</span> <span class="op">+</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3077" href="#t3077">3077</a></span><span class="t">                                 <span class="str">&#x27;\n&#x27;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  - </span><span class="op">{</span><span class="nam">problem</span><span class="op">}</span><span class="fst">&quot;</span> <span class="key">for</span> <span class="nam">problem</span> <span class="key">in</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_rcx25_netlist_problems</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3078" href="#t3078">3078</a></span><span class="t">        <span class="key">if</span> <span class="nam">device_capacitance_problems</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t3079" href="#t3079">3079</a></span><span class="t">            <span class="nam">failed_checks</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="str">&#x27;The requested device capacitance comparison failed:\n&#x27;</span> <span class="op">+</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t3080" href="#t3080">3080</a></span><span class="t">                                 <span class="str">&#x27;\n&#x27;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">  - </span><span class="op">{</span><span class="nam">problem</span><span class="op">}</span><span class="fst">&#x27;</span> <span class="key">for</span> <span class="nam">problem</span> <span class="key">in</span> <span class="nam">device_capacitance_problems</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t3079" href="#t3079">3079</a></span><span class="t">            <span class="nam">failed_checks</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="str">&#x27;The requested device capacitance comparison failed:\n&#x27;</span> <span class="op">+</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t3080" href="#t3080">3080</a></span><span class="t">                                 <span class="str">&#x27;\n&#x27;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">  - </span><span class="op">{</span><span class="nam">problem</span><span class="op">}</span><span class="fst">&#x27;</span> <span class="key">for</span> <span class="nam">problem</span> <span class="key">in</span> <span class="nam">device_capacitance_problems</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3081" href="#t3081">3081</a></span><span class="t">        <span class="key">if</span> <span class="nam">expanded_netlist_path</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">and</span> <span class="nam">reduction_problems</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3082" href="#t3082">3082</a></span><span class="t">            <span class="nam">failed_checks</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="str">&quot;The reduced netlist failed its requested admittance check:\n&quot;</span> <span class="op">+</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3083" href="#t3083">3083</a></span><span class="t">                                 <span class="str">&#x27;\n&#x27;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  - </span><span class="op">{</span><span class="nam">problem</span><span class="op">}</span><span class="fst">&quot;</span> <span class="key">for</span> <span class="nam">problem</span> <span class="key">in</span> <span class="nam">reduction_problems</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -3812,7 +3812,7 @@
             <a class="nav" href="z_5aed77b868240c56___init___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 22:10 +0000
+            created at 2026-12-18 22:42 +0000
         </p>
     </div>
 </footer>
