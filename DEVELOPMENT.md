@@ -223,6 +223,15 @@ Comparison rules:
 - With `--base-scenario` and `--candidate-scenario`, the datasets that the two scenarios select
   are compared regardless of their IDs, e.g. `low` capacitance against `nominal`
 
+For example, the review catalog of `kpex calibrate export-candidate` adds the scenario
+`calibration-candidate` to a copy of its base catalog. This lists the applied coefficients
+as data changes and the replayed fit reports as new provenance sources:
+
+```sh
+kpex technology diff review/catalog.pb.json review/catalog.pb.json \
+  --base-scenario nominal --candidate-scenario calibration-candidate
+```
+
 `--report PATH` saves the complete `TechnologyDiff` as protobuf JSON (`.pb.json`) or binary
 (`.pb`). It records both catalogs' SHA256 digests and the complete added and removed rows.
 The command exits with 0 whether or not the catalogs differ, and with 2 for an invalid catalog
