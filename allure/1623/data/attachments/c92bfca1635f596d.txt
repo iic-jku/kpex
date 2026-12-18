@@ -1,6 +1,0 @@
-INFO     __kpex__:kpex_cli.py:1492 Configure number of OpenMP threads (environmental variable OMP_NUM_THREADS) as 1
-INFO     __kpex__:fastercap_runner.py:199 Calling FasterCap
-SUBPROCESS __kpex__:fastercap_runner.py:200 solver.exe -b -i -v -a0.05 -d0.5 -f0 -ap "/tmp/pytest-of-runner/pytest-0/test_layout_binds_solver_and_d4/deck with spaces/FasterCap_Input.lst", output file: /tmp/pytest-of-runner/pytest-0/test_layout_binds_solver_and_d4/cell_FasterCap_Output.txt
-SUBPROCESS __kpex__:solver_runner.py:274 Capacitance matrix is:
-SUBPROCESS __kpex__:solver_runner.py:274 Dimension 1 x 1
-SUBPROCESS __kpex__:solver_runner.py:274 g1_A 2e-9
