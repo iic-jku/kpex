@@ -287,6 +287,38 @@ This explicit combination does not claim a correlated resistance corner, matchin
 geometry or matching device-capacitance references. The bundled catalogs therefore continue
 to expose `nominal` as their only scenario until those independent data are qualified.
 
+#### Importing `MAGIC` extraction rows
+
+To re-import the extraction rows from a preprocessed `MAGIC` file, write a candidate catalog
+to a new directory. Rules for this import exist for `sky130A`:
+
+```sh
+poetry run python -m scripts.gen_tech_pb.import_magic_extraction sky130A path/to/sky130A-extract.tech \
+  --base-catalog kpex_protobuf/tech/sky130A/catalog.pb.json --out-dir build/magic-import
+```
+
+The import reads the default capacitance rows of the rules' extraction style. It reads the nominal
+variant `()` and the variants that the corner tables name for `low` and `high`. It maps each type
+list to KPEX layers, then applies the diffusion projection and MIM values of the corner tables.
+It prints the semantic differences from the base catalog, which it leaves unchanged.
+
+Import rules:
+
+- Values must be given with `units microns`. Lambda-based values depend on the database unit,
+  which the extraction section doesn't state
+- Rows keep their direction: the first type list is the upper plate of an overlap and the edge
+  of a fringe row
+- Rows with explicit shielding types are rejected, as the KPEX tables cannot represent them.
+  So are non-numeric values, unexpected fields and unknown statements, with their line numbers
+- Every type list needs KPEX layers. Each deliberately omitted statement needs a rule with its reason
+- The variants of one corner must give the same rows
+- A file other than the recorded preprocessed source needs `--source-uri`, `--source-revision`
+  and `--source-sha256` of its upstream file. They replace the source record of the imported datasets
+
+Re-importing the recorded `sky130A` file reproduces the bundled catalog byte for byte. The
+candidate keeps the data revisions. Record an accepted change in the corner tables, the recipe
+and their provenance history.
+
 ### Running tests
 
 - `./run_unit_tests.sh`, `./run_integration_tests.sh`: with coverage and an allure report in `build/`
