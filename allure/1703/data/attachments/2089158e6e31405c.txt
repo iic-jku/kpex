@@ -1,0 +1,35 @@
+SUBPROCESS __kpex__:kpex_cli.py:3329 kpex extract --pdk sky130A --2.5D --mode RC --gds /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --cache-lvs n --out-dir /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/out --tool-version-checks off --mode CC --cache-lvs y --cache-dir /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/cache --out-result /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/run.json
+INFO     __kpex__:kpex_cli.py:1290 GDS input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1328 No explicit top cell specified, using top cell 'nfet_li1'
+INFO     __kpex__:run_result.py:251 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/out/nfet_li1__nfet_li1/kpex_result.json
+INFO     __kpex__:run_result.py:251 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/run.json
+INFO     __kpex__:kpex_cli.py:3176 Cache miss: there is no cached LVSDB
+SUBPROCESS __kpex__:kpex_cli.py:3177 /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/cache/sky130A/home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz/nfet_li1.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:3552 Peak memory (resident set size) after preparing the LVSDB: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:3564 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:3564 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:3564 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:3564 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:3564 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:3564 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:2207 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/out/nfet_li1__nfet_li1/nfet_li1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2217 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/out/nfet_li1__nfet_li1/nfet_li1_k25d_pex_geometry.pb
+INFO     __kpex__:kpex_cli.py:2052 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:624 Peak memory (resident set size) after the capacitance extraction: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:2797 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/out/nfet_li1__nfet_li1/nfet_li1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:2911 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:2911 C1;D;G;0.055;
+SUBPROCESS __kpex__:kpex_cli.py:2911 C2;D;S;0.035;
+SUBPROCESS __kpex__:kpex_cli.py:2911 C3;D;sky130_gnd;0.059;
+SUBPROCESS __kpex__:kpex_cli.py:2911 C4;G;S;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:2911 C5;G;sky130_gnd;0.094;
+SUBPROCESS __kpex__:kpex_cli.py:2911 C6;S;sky130_gnd;0.065;
+SUBPROCESS __kpex__:kpex_cli.py:2914 /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/out/nfet_li1__nfet_li1/nfet_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:2942 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/out/nfet_li1__nfet_li1/nfet_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:2976 Peak memory (resident set size) after the netlist: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:3401 Peak memory (resident set size) after the run: 1.1 GiB
+SUBPROCESS __kpex__:kpex_cli.py:3329 kpex extract --pdk sky130A --2.5D --mode RC --gds /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --cache-lvs n --out-dir /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/out --tool-version-checks off --mode CC --cache-lvs y --cache-dir /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/cache --out-result /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/run.json
+INFO     __kpex__:kpex_cli.py:1290 GDS input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1328 No explicit top cell specified, using top cell 'nfet_li1'
+ERROR    __kpex__:kpex_cli.py:1467 Unsafe preparation file /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/cache/sky130A/home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz/nfet_li1.lvsdb.gz, expected a regular file
+INFO     __kpex__:run_result.py:251 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_out_result_records_unsafe0/run.json

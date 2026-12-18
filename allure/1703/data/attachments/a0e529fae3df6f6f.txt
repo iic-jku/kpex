@@ -1,0 +1,16 @@
+INFO     __kpex__:fastercap_model_generator.py:122 DBU: 0.1
+INFO     __kpex__:fastercap_model_generator.py:123 Delaunay b: 0
+INFO     __kpex__:fastercap_model_generator.py:124 Delaunay area_max: 0
+INFO     __kpex__:pex25d_model_builder.py:126 Ground plane REF: z=-6.0, height=1.0
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric core: z=-5.0, height=4.0
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric bond: z=-1.0, height=1.0
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb1_outside=core_inside=bond.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb2_outside=bond_inside=(void).geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb3_outside=(void)_inside=core.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb4_outside=(void)_net=REF.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb5_outside=core_net=REF.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb6_outside=bond_net=SIG.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb7_outside=(void)_net=SIG.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb8_outside=bond_net=GND.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb9_outside=(void)_net=GND.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:908 /tmp/pytest-of-runner/pytest-0/test_ground_plane_deck_has_onl1/pcb.lst
