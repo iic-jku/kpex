@@ -1,0 +1,3 @@
+SUBPROCESS __kpex__:kpex_cli.py:3260 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_fresh_extraction_protects0/input.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_fresh_extraction_protects0/out
+ERROR    __kpex__:kpex_cli.py:3288 log /tmp/pytest-of-runner/pytest-0/test_fresh_extraction_protects0/out/kpex_plain.log would overwrite --from-pex-input /tmp/pytest-of-runner/pytest-0/test_fresh_extraction_protects0/input.pb
+ERROR    __kpex__:kpex_cli.py:3288 Unsafe preparation file /tmp/pytest-of-runner/pytest-0/test_fresh_extraction_protects0/out/kpex_plain.log, expected an unlinked regular file
