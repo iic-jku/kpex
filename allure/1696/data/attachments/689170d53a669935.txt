@@ -1,0 +1,14 @@
+SUBPROCESS __kpex__:kpex_cli.py:3244 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0 --out-pex-input /tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb
+INFO     __kpex__:kpex_cli.py:1334 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:251 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/nfet_li1__nfet_li1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3459 Peak memory (resident set size) after preparing the LVSDB: 555.8 MiB
+INFO     __kpex__:kpex_cli.py:3471 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:3471 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:3471 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:3471 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:3471 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:3471 (66, 4401) -> (licon_nsd_con)
+ERROR    __kpex__:kpex_cli.py:3304 Cannot write protobuf artifact '/tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb': [Errno 17] File exists: '/tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb.e6236c041f0d4ff0a889570d8bcd146b.tmp' -> '/tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb'
+INFO     __kpex__:kpex_cli.py:3308 Peak memory (resident set size) after the run: 556.2 MiB
