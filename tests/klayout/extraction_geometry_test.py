@@ -96,6 +96,7 @@ def exported(context: KLayoutExtractionContext) -> Tuple[ExtractionConnectivity,
     snapshot = export_connectivity_snapshot(netlist=context.lvsdb.netlist(),
                                             top_cell_name=context.annotated_top_cell.name,
                                             substrate_net_name=context.substrate_net_name,
+                                            labels_by_net_name=context.labels_by_net_name,
                                             schematic_device_names=context.schematic_names.device_names,
                                             kpex_version='0.0.0')
     validate_connectivity_snapshot(snapshot)

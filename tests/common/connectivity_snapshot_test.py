@@ -124,6 +124,11 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     (lambda s: setattr(top(s).nets[3], 'id', 3), "a net of circuit 'TOP' has the ID 3 of another"),
     (lambda s: setattr(top(s).nets[3], 'name', 'g'), "the net name 'g' of circuit 'TOP' is not unique regardless"),
     (lambda s: setattr(top(s).nets[3], 'name', ''), "net 4 of circuit 'TOP' has no name"),
+    # NOTE: readers compare the labels as sets, and only those of the top circuit name its nets
+    (lambda s: top(s).nets[0].labels.extend(['b', 'A']), "the labels of net 1 of circuit 'TOP' are not each once"),
+    (lambda s: top(s).nets[0].labels.extend(['A', 'A']), "the labels of net 1 of circuit 'TOP' are not each once"),
+    (lambda s: s.circuits[1].nets[0].labels.append('X'),
+     "net 1 of circuit 'SUB' has labels, which only nets of the top circuit have"),
     (lambda s: setattr(top(s).ports[0], 'net_id', 5), "port 'S' of circuit 'TOP' refers to net 5, which the"),
     (lambda s: setattr(top(s).ports[1], 'id', 1), "a port of circuit 'TOP' has the ID 1 of another"),
     (lambda s: setattr(device(s), 'id', 0), "a device of circuit 'TOP' has ID 0, IDs are positive"),
@@ -178,13 +183,15 @@ def test_invalid_snapshot_is_rejected(tmp_path: Path, change: Callable[[Extracti
     # a substrate net that the netlist lacks, and names that differ from each other in case only elsewhere
     lambda s: setattr(s, 'new_substrate_net_name', 'VSUBS'),
     lambda s: setattr(s.circuits[1].nets[0], 'name', 's'),
+    # labels in code point order, a text without characters, which a layout can have, and a label of another net
+    lambda s: (top(s).nets[0].labels.extend(['', 'A', 'S', 'a']), top(s).nets[1].labels.append('S')),
     # a circuit instantiated twice, without a cycle
     lambda s: instantiate(s, 1, 2),
     # the largest IDs
     lambda s: (setattr(device(s), 'id', 2 ** 64 - 1), setattr(s.circuits[1], 'id', 2 ** 64 - 1),
                setattr(top(s).subcircuit_instances[0], 'circuit_id', 2 ** 64 - 1)),
 ], ids=['terminal', 'port', 'subcircuit-port', 'added-terminal', 'new-substrate', 'case-in-other-circuit',
-        'instantiated-twice', 'largest-ids'])
+        'labels', 'instantiated-twice', 'largest-ids'])
 def test_valid_snapshot_is_accepted(tmp_path: Path, change: Callable[[ExtractionConnectivity], None]):
     changed = snapshot()
     change(changed)

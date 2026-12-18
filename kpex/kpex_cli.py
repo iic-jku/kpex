@@ -62,7 +62,9 @@ from .common.artifacts import (
     ArtifactError, ProtobufEncoding, artifact_path, artifact_reference, sha256_file, verify_artifacts,
 )
 from .common.atomic_output import copy_file_atomically
-from .common.connectivity_snapshot import read_connectivity_snapshot, snapshot_top_circuit, write_connectivity_snapshot
+from .common.connectivity_snapshot import (
+    read_connectivity_snapshot, snapshot_labels_by_net_name, snapshot_top_circuit, write_connectivity_snapshot,
+)
 from .common.extraction_geometry import write_extraction_geometry
 from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
 from .common.pex_result import (
@@ -189,7 +191,7 @@ from .schematic_devices import schematic_devices
 from .schematic_names import use_schematic_device_names
 from .device_models import DeviceModelError, DeviceModels
 from .tech_info import TechDefError, TechInfo
-from .types import Label, NetName
+from .types import NetName
 from .tool_version_constraints import (
     MAGIC_EXTRESIST_PRUNE,
     Tool,
@@ -2197,13 +2199,10 @@ class KpexCLI:
             bool(args.excluded_net_patterns)
 
     @staticmethod
-    def exclusions_of(args: argparse.Namespace,
-                      geometry: ExtractionGeometryRegions,
-                      labels_by_net_name: Mapping[NetName, Collection[Label]]) -> Exclusions:
+    def exclusions_of(args: argparse.Namespace, geometry: ExtractionGeometryRegions) -> Exclusions:
         """
         :param args: that leave something out of the extraction (see excludes_anything)
         :param geometry: of the extraction, with its connectivity snapshot and tech info
-        :param labels_by_net_name: the labels of the layout on each net, of the whole hierarchy
         :return: what is left out of the extraction
         """
         tech_info = geometry.tech
@@ -2225,7 +2224,7 @@ class KpexCLI:
         if honors_markers and not any(block.kind == BlockKind.MARKER for block in exclusions.blocks):
             warning("The layout has no shapes on the exclusion markers, so the extraction leaves nothing out of them")
 
-        exclusions.labels_by_net_name = labels_by_net_name
+        exclusions.labels_by_net_name = snapshot_labels_by_net_name(geometry.snapshot)
         net_names = sorted(net.name for net in snapshot_top_circuit(geometry.snapshot).nets)
 
         def names_of_nets(option: str, pattern: str) -> List[NetName]:
@@ -2420,6 +2419,7 @@ class KpexCLI:
         snapshot = export_connectivity_snapshot(netlist=pex_context.lvsdb.netlist(),
                                                 top_cell_name=pex_context.annotated_top_cell.name,
                                                 substrate_net_name=pex_context.substrate_net_name,
+                                                labels_by_net_name=pex_context.labels_by_net_name,
                                                 schematic_device_names=pex_context.schematic_names.device_names,
                                                 kpex_version=__version__)
         geometry = export_extraction_geometry(pex_context, snapshot, connectivity_sha256(snapshot), __version__)
@@ -3965,8 +3965,7 @@ class KpexCLI:
             # NOTE: once, for the exclusions and the 2.5D engine
             snapshot, geometry = self.export_2_5d_inputs(pex_context)
             if self.excludes_anything(args):
-                exclusions = self.exclusions_of(args, ExtractionGeometryRegions(geometry, snapshot, tech_info),
-                                                pex_context.labels_by_net_name)
+                exclusions = self.exclusions_of(args, ExtractionGeometryRegions(geometry, snapshot, tech_info))
         self.run_result.devices = self.device_counts(pex_context.top_circuit, tech_info.device_models,
                                                      args.blackbox_devices,
                                                      exclusions.removed_device_blocks if exclusions is not None

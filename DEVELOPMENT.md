@@ -919,6 +919,8 @@ It has, independent of KLayout's objects:
 - the circuits: their nets, ports in order, devices with the net of each terminal and the value of each
   parameter, and subcircuit instances with the net of each port
 - the schematic names of the devices of the top circuit that correspond unambiguously
+- the texts of the labels on each net of the top circuit, also of subcells (e.g. P and Q on a net P,Q),
+  which tell the exclusions the nets that only labels of cut cells name
 - the substrate net: a net of the top circuit, or a name the netlist lacks, which the RC netlist
   creates where a capacitance needs it
 
@@ -936,6 +938,8 @@ It has neither geometry, which the extraction geometry has, nor technology data.
 - a subcircuit instance whose port nets do not match its circuit in number, or a circuit that
   instantiates itself, also through others
 - net names that are not unique regardless of case, or a missing or ambiguous substrate net
+- labels of a net that are not each once in code point order, or labels of a net of another circuit
+  than the top circuit
 
 The extraction rejects a snapshot that its reader would reject, and writes none.
 

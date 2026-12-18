@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Dict, Final, List, Mapping, Optional, Type
+from typing import Collection, Dict, Final, List, Mapping, Optional, Type
 
 import klayout.db as kdb
 
@@ -39,7 +39,7 @@ from ..common.connectivity_snapshot import (
     CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, snapshot_substrate_net_name, snapshot_top_circuit,
 )
 from ..schematic_names import SchematicNames
-from ..types import NetName
+from ..types import Label, NetName
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity, DeviceClass
 
 # NOTE: by the exact class, as a subclass may compare or combine devices otherwise
@@ -78,12 +78,14 @@ class ConnectivityNetlist:
 def export_connectivity_snapshot(netlist: kdb.Netlist,
                                  top_cell_name: str,
                                  substrate_net_name: NetName,
+                                 labels_by_net_name: Mapping[NetName, Collection[Label]],
                                  schematic_device_names: Mapping[int, str],
                                  kpex_version: str) -> ExtractionConnectivity:
     """
     :param netlist: as prepared for the extraction (see KLayoutExtractionContext.prepare_extraction),
                     whose nets have unique names
     :param substrate_net_name: see KLayoutExtractionContext.substrate_net_name
+    :param labels_by_net_name: of the nets of the top circuit (see KLayoutExtractionContext.labels_by_net_name)
     :param schematic_device_names: of the devices of the top circuit, by device ID (see SchematicNames)
     :return: of the circuits, with the IDs of their devices and subcircuit instances,
              to which extraction results refer
@@ -113,9 +115,11 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
     snapshot.top_circuit_id = circuit_ids[top_cell_name]
     for circuit in circuits:
         message = snapshot.circuits.add(id=circuit_ids[circuit.name], name=circuit.name)
+        is_top = circuit.name == top_cell_name
         net_ids: Dict[str, int] = {}
         for net in circuit.each_net():
-            message.nets.add(id=len(net_ids) + 1, name=net.expanded_name())
+            labels = sorted(set(labels_by_net_name.get(net.expanded_name(), ()))) if is_top else []
+            message.nets.add(id=len(net_ids) + 1, name=net.expanded_name(), labels=labels)
             net_ids[net.expanded_name()] = len(net_ids) + 1
 
         def net_id(net: Optional[kdb.Net]) -> int:
@@ -123,7 +127,6 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
 
         for index, pin in enumerate(circuit.each_pin()):
             message.ports.add(id=index + 1, name=pin.name(), net_id=net_id(circuit.net_for_pin(pin.id())))
-        is_top = circuit.name == top_cell_name
         for device in circuit.each_device():
             device_class = device.device_class()
             message.devices.add(

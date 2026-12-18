@@ -53,7 +53,8 @@ def snapshot_of_chip() -> ExtractionConnectivity:
         device = circuit.create_device(device_class, device_name)
         for terminal, net_name in terminal_nets.items():
             device.connect_terminal(terminal, nets[net_name])
-    return export_connectivity_snapshot(netlist, 'chip', 'SUB', {}, '0.0.0')
+    return export_connectivity_snapshot(netlist=netlist, top_cell_name='chip', substrate_net_name='SUB',
+                                        labels_by_net_name={}, schematic_device_names={}, kpex_version='0.0.0')
 
 
 def plates_of(*device_class_names: str) -> DeviceCapacitorPlates:

@@ -34,6 +34,7 @@ from typing import Collection, Dict, Final, List, Optional, Set, TYPE_CHECKING
 
 from .artifacts import ArtifactError, ProtobufEncoding, read_message, write_message_artifact
 from .pex_result import pex_result_max_bytes
+from ..types import Label, NetName
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import (
@@ -59,6 +60,11 @@ def snapshot_substrate_net_name(snapshot: ExtractionConnectivity) -> str:
     if snapshot.HasField('substrate_net_id'):
         return next(net.name for net in snapshot_top_circuit(snapshot).nets if net.id == snapshot.substrate_net_id)
     return snapshot.new_substrate_net_name
+
+
+def snapshot_labels_by_net_name(snapshot: ExtractionConnectivity) -> Dict[NetName, Set[Label]]:
+    """The labels of the nets of the top circuit that have any, by net name, in a validated snapshot."""
+    return {net.name: set(net.labels) for net in snapshot_top_circuit(snapshot).nets if net.labels}
 
 
 def fixed_terminal_count(device_type: DeviceClass.Type) -> int:
@@ -138,6 +144,12 @@ def validate_connectivity_snapshot(snapshot: ExtractionConnectivity):
 
     if snapshot.top_circuit_id not in circuits:
         raise ValueError(f'the top circuit {snapshot.top_circuit_id} is not a circuit of the snapshot')
+    for circuit in snapshot.circuits:
+        if circuit.id != snapshot.top_circuit_id:
+            for net in circuit.nets:
+                if net.labels:
+                    raise ValueError(f"net {net.id} of circuit '{circuit.name}' has labels, "
+                                     f"which only nets of the top circuit have")
     top_net_names = net_names_by_circuit[snapshot.top_circuit_id]
     if snapshot.HasField('substrate_net_id'):
         if snapshot.substrate_net_id not in top_net_names:
@@ -210,6 +222,8 @@ def _validated_circuit(circuit: Circuit,
             raise ValueError(f'net {net.id} of {where} has no name')
         if net.name.casefold() in folded_names:
             raise ValueError(f"the net name '{net.name}' of {where} is not unique regardless of case")
+        if list(net.labels) != sorted(set(net.labels)):
+            raise ValueError(f"the labels of net {net.id} of {where} are not each once in code point order")
         net_names[net.id] = net.name
         folded_names.add(net.name.casefold())
 
