@@ -33,7 +33,7 @@ import math
 import os
 from pathlib import Path
 import re
-from typing import Callable, Union
+from typing import Callable, List, Sequence, Union
 
 import allure
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
@@ -52,6 +52,7 @@ from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeCapacitance, NodeReference, PEXResult, \
     RCX25ExtractionSettings as Settings
 from tests.common.cli_runner import run_python_script
+from tests.common.device_model_mappings import device_models
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.saved_pex_result import rewrite_result
@@ -60,6 +61,10 @@ from tests.common.saved_rcx25_result import SavedRCX25Result, rcx25_result, save
 pytestmark = allure.parent_suite('Unit Tests')
 
 MODES = [Settings.MODE_R, Settings.MODE_C, Settings.MODE_CC, Settings.MODE_RC]
+
+# NOTE: the device classes of rcx25_result's technology, which has no metal capacitors
+NO_METAL_CAPACITORS = device_models()
+MIM_CAP_MODELS = device_models({'lvs_device_class_name': 'mim', 'kind': 'KIND_METAL_CAPACITOR'})
 
 
 @pytest.fixture
@@ -95,12 +100,15 @@ sys.modules['klayout'] = None
 from pathlib import Path
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot
 from kpex.common.pex_result import read_pex_result, stale_result_problems
+from kpex.device_models import DeviceModels
+from kpex_protobuf.kpex.tech.device_models_pb2 import DeviceModelsInfo
 
 result = read_pex_result(Path({str(saved.path)!r}))
 snapshot = read_connectivity_snapshot(Path({str(saved.connectivity_snapshot)!r}))
-assert stale_result_problems(result, snapshot) == []
+models = DeviceModels(DeviceModelsInfo())
+assert stale_result_problems(result, snapshot, models) == []
 result.top_cell_extraction_result.c_result.analytical_result.substrate_net_name = 'B'
-assert 'the substrate net is VSUBS' in stale_result_problems(result, snapshot)[0]
+assert 'the substrate net is VSUBS' in stale_result_problems(result, snapshot, models)[0]
 """)
     assert check.returncode == 0, check.stderr
 
@@ -132,7 +140,7 @@ def test_terminal_must_connect_to_network_in_top_circuit(saved: SavedRCX25Result
     node.device_terminal.device_id = 7
     node.device_terminal.terminal_id = terminal_id
     node.device_terminal.name = 'P' if terminal_id == 0 else 'N'
-    problems = stale_result_problems(result, snapshot)
+    problems = stale_result_problems(result, snapshot, NO_METAL_CAPACITORS)
     if valid:
         assert problems == []
     else:
@@ -147,11 +155,48 @@ def test_substrate_id_selects_top_net_by_id(saved: SavedRCX25Result):
     top.nets.add(id=91, name='VSUBS')
     snapshot.substrate_net_id = 91
     validate_connectivity_snapshot(snapshot)
-    assert stale_result_problems(result, snapshot) == []
+    assert stale_result_problems(result, snapshot, NO_METAL_CAPACITORS) == []
     snapshot.substrate_net_id = 2
-    assert stale_result_problems(result, snapshot) == [
+    assert stale_result_problems(result, snapshot, NO_METAL_CAPACITORS) == [
         'the substrate net is B, the result has its capacitances to VSUBS'
     ]
+
+
+@pytest.mark.parametrize('blackbox,white_boxed,removed,problems', [
+    # White-box mode removes the metal capacitors, but those that a cut removes for its model
+    (False, [3, 4], [], []),
+    (False, [3], [4], []),
+    # Black-box mode keeps them with their models
+    (True, [], [], []),
+    # A kept metal capacitor counts twice: its model and the capacitances of its plates
+    (False, [3], [], ['white-box mode did not remove the metal capacitor C2 of the class mim']),
+    (False, [], [], ['white-box mode did not remove the metal capacitor C1 of the class mim',
+                     'white-box mode did not remove the metal capacitor C2 of the class mim']),
+    # Another device would lose its model
+    (False, [3, 4, 7], [], ['white-box mode removed the device R1 of the class R, which is no metal capacitor']),
+    # Device IDs are those of the top circuit, the child reuses them
+    (False, [3, 4, 9], [], ['the connectivity snapshot has no device 9 that white-box mode removed']),
+])
+def test_white_boxed_devices_are_the_metal_capacitors_of_the_top_circuit(saved: SavedRCX25Result, blackbox: bool,
+                                                                         white_boxed: List[int], removed: List[int],
+                                                                         problems: List[str]):
+    result = read_pex_result(saved.path)
+    extraction = result.top_cell_extraction_result.rcx25_extraction
+    extraction.settings.blackbox_devices = blackbox
+    extraction.white_boxed_device_ids.extend(white_boxed)
+    extraction.exclusion_outcome.removed_device_ids.extend(removed)
+    snapshot = read_connectivity_snapshot(saved.connectivity_snapshot)
+    snapshot.device_classes.add(id=1, name='mim', type=DeviceClass.CAPACITOR, terminal_names=['A', 'B'])
+    snapshot.device_classes.add(id=2, name='R', type=DeviceClass.RESISTOR, terminal_names=['P', 'N'])
+    top, = snapshot.circuits
+    for device_id, name, class_id in ((3, 'C1', 1), (4, 'C2', 1), (7, 'R1', 2)):
+        top.devices.add(id=device_id, name=name, device_class_id=class_id, terminal_net_ids=[1, 2])
+    child = snapshot.circuits.add(id=2, name='child')
+    child.nets.extend(top.nets)
+    child.devices.add(id=9, name='C9', device_class_id=1, terminal_net_ids=[1, 2])
+    top.subcircuit_instances.add(id=1, circuit_id=child.id)
+    validate_connectivity_snapshot(snapshot)
+    assert stale_result_problems(result, snapshot, MIM_CAP_MODELS) == problems
 
 
 def _set(field: str, value: Union[int, float]) -> Callable[[PEXResult], None]:
@@ -196,6 +241,18 @@ def _changed_mode(mode: Settings.Mode) -> Callable[[PEXResult], None]:
     return _set('mode', mode)
 
 
+def _white_boxed(*device_ids: int, removed: Sequence[int] = ()) -> Callable[[PEXResult], None]:
+    """
+    :return: a change to white-box mode, with these white-boxed devices, and those that the exclusions removed
+    """
+    def change(result: PEXResult):
+        extraction = result.top_cell_extraction_result.rcx25_extraction
+        extraction.settings.blackbox_devices = False
+        extraction.white_boxed_device_ids.extend(device_ids)
+        extraction.exclusion_outcome.removed_device_ids.extend(removed)
+    return change
+
+
 @pytest.mark.parametrize('change,message', [
     # Settings that no extraction has: an unset or unknown enum value
     (_set('mode', Settings.MODE_UNSPECIFIED), 'unsupported mode 0, supported: MODE_C, MODE_CC, MODE_RC, MODE_R'),
@@ -209,6 +266,11 @@ def _changed_mode(mode: Settings.Mode) -> Callable[[PEXResult], None]:
     (_set('side_halo_um', math.nan), 'side halo must be finite and > 0'),
     (_database_unit(0.0), 'the database unit must be finite and > 0'),
     (_database_unit(math.inf), 'the database unit must be finite and > 0'),
+    # White-boxed devices: the netlists leave them out, so each once, of white-box mode, not left to a model
+    (lambda result: result.top_cell_extraction_result.rcx25_extraction.white_boxed_device_ids.append(3),
+     'a result of black-box mode \\(--blackbox y\\) has no white-boxed devices'),
+    (_white_boxed(3, 3), 'the white-boxed devices repeat a device'),
+    (_white_boxed(3, 4, removed=[4]), 'the exclusions removed the white-boxed devices \\[4\\]'),
     # Content of another mode: a netlist from it would silently lack R or C
     (_changed_mode(Settings.MODE_CC), 'a result of mode MODE_CC has no resistor networks'),
     (_changed_mode(Settings.MODE_R), 'a result of mode MODE_R has no capacitances'),
@@ -275,6 +337,8 @@ def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[P
     lambda result: setattr(network(result, 'A').nodes[0], 'node_kind', RNode.KIND_EXCLUSION_PORT),
     _set('side_halo_um', 5e-324),
     _database_unit(5e-324),
+    _white_boxed(),
+    _white_boxed(3, 4, removed=[5]),
     _resistance(0.0),
     _resistance(-0.0),
     _resistance(1.7976931348623157e308),

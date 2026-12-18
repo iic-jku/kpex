@@ -132,6 +132,11 @@ message RCX25Extraction {
     RCX25ExtractionSettings settings = 10;
     ExclusionOutcome exclusion_outcome = 20;
     double database_unit_um = 30; // of the locations of the nodes of the resistor networks
+
+    // Of the LVS netlist, the metal capacitors (e.g. MIM and MOM capacitors) that white-box mode (--blackbox n)
+    // removes from the netlists, as the capacitances of the result have them from their plates.
+    // The other devices keep their models, but those that the exclusions removed (see ExclusionOutcome)
+    repeated uint64 white_boxed_device_ids = 40;
 }
 
 message CellExtractionResult {
