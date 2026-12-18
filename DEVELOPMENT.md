@@ -617,8 +617,8 @@ unrecognized installations retain console parsing and the version warning. A mat
 that lacks a conductor of the input, or names one twice or one the input has not, fails
 the extraction. A charge-accounting part without panels is no conductor of the input.
 The native report is listed with the run's log artifacts. The raw CSV file has the
-native matrix. The netlist and the averaged CSV file have its symmetrization
-`(C + Cᵀ) / 2`, a derivation for the netlist rather than a solver result.
+native matrix. The averaged CSV file has its symmetrization `(C + Cᵀ) / 2`, a derivation
+for the netlist rather than a solver result. The netlist is written from the saved netlist matrix.
 Reusing an extraction output directory replaces its named report, log, result and CSV outputs.
 A failed rerun leaves no result of the earlier run.
 The integration workflow pins the `6.4.0` package and verifies its SHA256 checksum.
@@ -626,9 +626,12 @@ Saved `6.3` reports remain collectable offline with their original precision and
 solver identity. Recompute earlier calibration measurements with the corrected
 solver before fitting coefficients.
 
-Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb`,
+Before writing the netlist, extraction saves the matrix as `<cell>_FasterCap_Result.pb`,
 a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It has:
 - the native matrix, as collected, and its derivation `SURFACE_CHARGE`
+- the netlist matrix, of the nets of the netlist in charge rows, with the transformations that give it
+  from the native matrix: its symmetrization, then the aggregation of the conductors into the nets
+  of the netlist, which records the capacitances that capacitance accounting and exclusions leave out
 - what each conductor of the matrix is, in its order, a `kpex.result.SolverConductor`: its body, a net or
   a floating body with its name, and which part of the body it is where capacitance accounting separates
   parts: its accounting regions, its layer in a region with an exclusion of a layer pair, or the ground plane
@@ -656,8 +659,13 @@ as protobuf JSON instead, `<cell>_FasterCap_Result.pb.json`, which suits small r
 under version control. A rerun removes the result of an earlier run in either encoding.
 A result larger than the reader accepts in its encoding (see below) fails the run, and is not written.
 
-The symmetrized matrix is not saved, as it derives from the native one. The scene pins the
-physical input; the layout, LVS database and technology are not recorded yet.
+The netlist matrix keeps the values that the netlist is written from, and how they derive from the
+native matrix: a consumer can recompute them exactly, or derive another matrix from the native one.
+The aggregation joins the conductors of a net at its potential, so the capacitance between its nets
+`g` and `h` is the sum of the coefficients of their conductors, `C'_gh = Σ_{i∈g} Σ_{j∈h} C_ij`.
+A capacitance left out goes nowhere: a coupling is not moved to the reference, and a conductor
+whose capacitance to the reference (its row sum) is left out keeps its couplings.
+The scene pins the physical input; the layout, LVS database and technology are not recorded yet.
 The conductor map names the bodies as the scene does. A floating body is another body than a net
 of the same name, e.g. `neta` and the floating metal `neta`, whose conductor has a label of its own,
 e.g. `FLOATING:neta`.
@@ -674,6 +682,9 @@ e.g. `FLOATING:neta`.
   region, or a layer outside accounting regions
 - two conductors that are the same part of a body, as regions are a set, or more than one ground plane,
   or a ground plane in accounting regions or of a floating body
+- a netlist matrix that is missing, has other transformations than the symmetrization and then the
+  aggregation, or other values or metadata than they give from the native matrix, to the last bit
+- a netlist matrix that puts parts of one body into different nets
 - an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
 - a matrix without the log or report it is collected from
 

@@ -47,12 +47,15 @@ message FieldSolverCapacitanceResult {
     repeated SolverOutputArtifact outputs = 60;
     CapacitanceDerivation derivation = 70;
     // All conductors of the solver input (ALL_CONDUCTORS), with the native labels, values and order:
-    // not transposed, symmetrized or clipped. A netlist derives (C + Cᵀ) / 2 from it.
+    // not transposed, symmetrized or clipped. The netlist is written from netlist_matrix, transformed from it.
     MaxwellCapacitanceMatrix native_matrix = 80;
     // Those of log and outputs that native_matrix is collected from.
     repeated ArtifactReference source_artifacts = 90;
     // What each conductor of native_matrix is, in its order, as the physical scene defines it
     repeated SolverConductor conductors = 100;
+    // The matrix of the nets of the netlist, in charge rows, transformed from native_matrix:
+    // its symmetrization, then the aggregation of the conductors into the nets of the netlist
+    TransformedCapacitanceMatrix netlist_matrix = 110;
 }
 
 // A node of the netlist that a capacitance is on.

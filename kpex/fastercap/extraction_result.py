@@ -31,7 +31,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
-from typing import Collection, Mapping, Optional, Sequence, Tuple, TYPE_CHECKING
+from typing import Callable, Collection, Mapping, Optional, Sequence, Tuple, TYPE_CHECKING
 
 from .fastercap_error import FasterCapError
 from .result_collection import CAPACITANCE_DERIVATION, _FasterCapSources
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from packaging.version import Version
     from ..common.solver_runner import SolverInputs, SolverRunResult
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
-    from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix
+    from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceTransformation, MaxwellCapacitanceMatrix
     from kpex_protobuf.kpex.result.pex_result_pb2 import FieldSolverCapacitanceResult, PEXResult
     from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
@@ -225,7 +225,12 @@ class _CompletedLayout:
         from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
         return ArtifactReference.FromString(self._report) if self._report is not None else None
 
-    def collect(self) -> PEXResult:
+    def collect(self, netlist_aggregation: Callable[[Sequence[str]], CapacitanceTransformation]) -> PEXResult:
+        """
+        :param netlist_aggregation: of the conductors of the deck, in the order of the native matrix,
+                                    into the nets of the netlist
+        """
+        from ..common.capacitance_transformation import netlist_matrix
         case = self.prepared
         inputs, output = case.inputs, self.report
         root = case.root
@@ -245,8 +250,10 @@ class _CompletedLayout:
             cell_name=case.cell_name, scene=case.scene, inputs=inputs, sources=_FasterCapSources(log, output),
             run=self.run, controlled_environment=case.controlled_environment)
         field = result.top_cell_extraction_result.c_result.field_solver_result
-        field.native_matrix.CopyFrom(_collect_layout_matrix(root, field, case.conductor_ids))
-        field.conductors.extend(_in_order(case.conductors, field.native_matrix.conductor_ids))
+        native = field.native_matrix
+        native.CopyFrom(_collect_layout_matrix(root, field, case.conductor_ids))
+        field.conductors.extend(_in_order(case.conductors, native.conductor_ids))
+        field.netlist_matrix.CopyFrom(netlist_matrix(native, netlist_aggregation(native.conductor_ids)))
         return result
 
 
@@ -258,7 +265,8 @@ def fastercap_extraction_result(*,
                                 run: SolverRunResult,
                                 controlled_environment: Mapping[str, str],
                                 native_matrix: MaxwellCapacitanceMatrix,
-                                conductors: Sequence[SolverConductor]) -> PEXResult:
+                                conductors: Sequence[SolverConductor],
+                                netlist_aggregation: CapacitanceTransformation) -> PEXResult:
     """
     :param scene: the physical scene that the solver input was exported from
     :param inputs: the files of the solver input, the primary input first
@@ -266,13 +274,16 @@ def fastercap_extraction_result(*,
     :param run: of a successful run
     :param native_matrix: as collected from the report, or else the log
     :param conductors: what the conductors of the matrix are, in any order
+    :param netlist_aggregation: of the conductors of the matrix, in its order, into the nets of the netlist
     """
+    from ..common.capacitance_transformation import netlist_matrix
     verify_artifacts(inputs.root, [scene, *inputs.artifacts])
     result = _layout_evidence(cell_name=cell_name, scene=scene, inputs=inputs, sources=sources,
                               run=run, controlled_environment=controlled_environment)
     field = result.top_cell_extraction_result.c_result.field_solver_result
     field.native_matrix.CopyFrom(native_matrix)
     field.conductors.extend(_in_order(conductors, native_matrix.conductor_ids))
+    field.netlist_matrix.CopyFrom(netlist_matrix(native_matrix, netlist_aggregation))
     return result
 
 

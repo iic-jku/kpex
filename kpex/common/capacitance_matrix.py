@@ -94,16 +94,31 @@ def symmetrized_capacitance_matrix(matrix: MaxwellCapacitanceMatrix) -> Capacita
     the mean of each mutual coefficient and its reciprocal, by conductor ID.
     A derivation of the netlist, not a solver result: the matrix keeps the directed values.
     """
+    return symmetrize(charge_row_matrix(matrix))
+
+
+def charge_row_matrix(matrix: MaxwellCapacitanceMatrix) -> CapacitanceMatrix:
+    """
+    :return: the field-solver matrix of all conductors in charge rows (Q = C V), by conductor ID
+    """
     from .capacitance_evaluation import charge_rows, validate_matrix_metadata
     validate_matrix_metadata(matrix)
     if matrix.conductor_selection != matrix.ALL_CONDUCTORS:
         raise ValueError('A netlist needs the matrix of all conductors, not a grounded selection')
-    rows = charge_rows(matrix).tolist()
-    # NOTE: in place, each pair once, as a large matrix fills much of the memory
+    return CapacitanceMatrix(conductor_names=list(matrix.conductor_ids), rows=charge_rows(matrix).tolist())
+
+
+def symmetrize(matrix: CapacitanceMatrix) -> CapacitanceMatrix:
+    """
+    (C + Cᵀ) / 2, in place, each pair once, as a large matrix fills much of the memory
+
+    :return: the matrix
+    """
+    rows = matrix.rows
     for i, row in enumerate(rows):
         for j in range(i + 1, len(rows)):
             row[j] = rows[j][i] = (row[j] + rows[j][i]) / 2
-    return CapacitanceMatrix(conductor_names=list(matrix.conductor_ids), rows=rows)
+    return matrix
 
 
 def _netlist_capacitances(matrix: CapacitanceMatrix, reference_index: int) -> Iterator[Tuple[int, int, int, float]]:
