@@ -245,9 +245,9 @@ perimeter coefficient, and the `ihp-sg13g2` MIM edge law retains its literal coe
 For an import review, generate a fresh copy with
 `poetry run python scripts/gen_tech_pb build/technology-review`. The generator compares
 the imported nominal coefficients with the existing technology after diffusion projection
-and MIM overrides. It reports added, removed and changed rows by layer role, including
-the old and new values with units. Reordering rows has no effect. For `low` and `high`
-the comparison checks coverage only, since these components have their own fitted values.
+and MIM overrides. It reports the differences as `kpex technology diff` does.
+For `low` and `high` the comparison checks coverage only, since these components have their
+own fitted values.
 
 The bundled importer copies the `extraction-table` numbers without rescaling. If declared,
 the source units must agree with the area (`aF/µm²`), edge (`aF/µm`), sidewall numerator
