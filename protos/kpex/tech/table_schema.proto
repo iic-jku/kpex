@@ -45,7 +45,9 @@ message Quantity {
 // Their names state directed roles, e.g. top and bottom layer: reversing the
 // values identifies a different row.
 message TableRow {
+    // Dotted paths for fields of submessages, e.g. layer_info.name.
     repeated string key_fields = 1;
+    bool ordered = 10; // The order of the rows is part of the data.
 }
 
 extend google.protobuf.FieldOptions {

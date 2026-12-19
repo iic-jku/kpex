@@ -42,6 +42,7 @@ from kpex.kpex_cli import KpexCLI
 from kpex.netlist.spice_rc_netlist import SpiceRCNetlist
 from kpex.pdk_config import PDK
 from kpex.tech_catalog import load_technology_catalog
+from kpex.tech_diff import compare_catalogs, path_text
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.candidate_pb2 import CalibrationCandidateReport
 from kpex_protobuf.kpex.calibration.coefficients_pb2 import HALO_NORMALIZED, UNSCALED, LayerProfileBinding
@@ -56,6 +57,7 @@ from kpex_protobuf.kpex.calibration.production_comparison_pb2 import (
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
 from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import CalibrationSubstrateFitReport
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import ElectrostaticBoundaryConditions as Boundary
+from kpex_protobuf.kpex.tech.tech_diff_pb2 import TechnologyChange
 from tests.common.calibration_fringe import nominal_fringe_evidence, reference_weights
 from tests.common.calibration_candidate import (
     RectangleEvidence, export_candidate, make_rectangle_evidence, write_candidate_specification,
@@ -141,6 +143,20 @@ def test_overlap_export_proves_the_single_changed_row_and_preserves_nominal(
     assert row.capacitance == pytest.approx(100.0)
     row.capacitance = 147.57
     assert resolved.tech == source.tech
+
+    # A reviewer sees the same single data change, and the fit report as its new evidence.
+    diff = compare_catalogs(catalog, catalog, 'nominal', report.candidate.scenario_id)
+    data = [change for change in diff.changes if change.aspect == TechnologyChange.DATA]
+    change, = data
+    assert path_text(change.path) == ("datasets[kind='CAPACITANCE'].capacitance.capacitance"
+                                      ".overlaps[top_layer_name='met2', bottom_layer_name='met1'].capacitance")
+    assert change.before.number_value == 147.57
+    assert change.after.number_value == pytest.approx(100.0)
+    evidence = f'calibration-fit-{fit_result.fit_sha256}'
+    assert {path_text(change.path) for change in diff.changes if change.aspect == TechnologyChange.PROVENANCE} == {
+        f"datasets[kind='CAPACITANCE'].provenance.sources[id='{evidence}']",
+        f"datasets[kind='CAPACITANCE'].provenance.assumptions[id='{evidence}']",
+    }
 
 
 def test_rectangle_report_preserves_explicit_zero_coefficients(tmp_path: Path):

@@ -236,7 +236,8 @@ def test_finite_nonnegative_resistance_boundaries(resistance: float, tmp_path: P
 def test_capacitance_halo_must_be_finite_and_strictly_positive(halo: float, tmp_path: Path):
     path = small_catalog(tmp_path)
     edit_dataset(path, 'capacitance', lambda d: setattr(d.capacitance, 'side_halo', halo))
-    with pytest.raises(TechDefError, match=r'process_parasitics\.side_halo is .* um; expected a finite value > 0'):
+    with pytest.raises(TechDefError, match=r"capacitance dataset 'nominal' in .*\n  - capacitance\.side_halo is .* um; "
+                                           r"expected a finite value > 0"):
         load_technology_catalog(path)
 
 
