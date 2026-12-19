@@ -614,7 +614,7 @@ class TechInfo:
     @staticmethod
     def milliohm_to_ohm(milliohm: float) -> float:
         # NOTE: tech_pb2 has mΩ/□
-        #       RExtractorTech.Conductor.resistance is in Ω/□
+        #       RExtractionLayers.Conductor.sheet_resistance_ohm_per_square is in Ω/□
         return milliohm / 1000.0
 
     @staticmethod
