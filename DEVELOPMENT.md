@@ -1268,7 +1268,8 @@ markers against nominal model values from the tech info's device mappings. Devic
 reference are named in warnings. A layout without any supported device is an error.
 `--check-device-caps references.json` instead selects only the file's device/terminal pairs,
 overriding the automatic selection with explicit references and optional ratio bounds. It needs `--2.5D`, `--blackbox y`,
-`--mode CC` or `--mode RC`, and the original `--layout`, or a `--from-pex-input` prepared with them.
+`--mode C`, `CC` or `RC`, and the original `--layout`. With `--from-pex-input`, the saved input must be of a mode with
+capacitances and prepared from `--layout` with `--blackbox y`, which records the recognition markers.
 Adding `--layout` to `--lvsdb` supplies the recognition markers without rerunning LVS. Device abstracts
 in an LVS database can contain only terminal pins, so their bounding boxes do not define the recognition markers.
 
