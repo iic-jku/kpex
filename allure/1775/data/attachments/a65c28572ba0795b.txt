@@ -1,0 +1,4 @@
+SUBPROCESS __kpex__:kpex_cli.py:3745 kpex extract --pdk sky130A --fastercap --out-dir /tmp/pytest-of-runner/pytest-0/test_solver_netlist_must_not_f0 --out-netlist /tmp/pytest-of-runner/pytest-0/test_solver_netlist_must_not_f0/copy.spice --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:1544 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1772 --out-netlist: Unsafe output file /tmp/pytest-of-runner/pytest-0/test_solver_netlist_must_not_f0/copy.spice, expected a regular file
+INFO     __kpex__:run_result.py:246 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_solver_netlist_must_not_f0/nfet_li1__nfet_li1/kpex_result.json
