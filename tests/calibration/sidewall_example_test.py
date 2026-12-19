@@ -34,7 +34,7 @@ import pytest
 from kpex.calibration.makefile import generate_makefile
 from kpex.calibration.sidewall_report import build_sidewall_fit, fit_qualified_sidewall, validation_gaps
 from kpex.common.artifacts import read_message, sha256_file
-from kpex.fastercap.calibration_backend import controls_message
+from kpex.fastercap.field_solver_backend import controls_message
 from kpex_protobuf.kpex.calibration.coefficients_pb2 import SidewallTarget
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, TRAINING, VALIDATION
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (

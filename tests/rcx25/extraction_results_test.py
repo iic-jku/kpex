@@ -27,10 +27,11 @@ import pytest
 import random
 import unittest
 
-import klayout.db as kdb
-
+from kpex.common.planar_geometry import GridSegment
 from kpex.rcx25.extraction_results import *
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
+from tests.common.cli_runner import run_python_script
+from tests.common.grid_geometry import box_area, box_polygon
 
 
 @allure.parent_suite("Unit Tests")
@@ -55,14 +56,14 @@ class CellExtractionResultsTest(unittest.TestCase):
         def add_capacitances(results: CellExtractionResults):
             results.add_overlap_cap(OverlapCap(key=OverlapKey('met1', 'A', 'li1', 'B'), cap_value=1.0,
                                                shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
-                                               area=kdb.Region(kdb.Box(0, 0, 100, 100))))
+                                               area=box_area(0, 0, 100, 100)))
             results.add_sidewall_cap(SidewallCap(key=SidewallKey('li1', 'A', 'B'), cap_value=1.0,
                                                  distance=0.2, length=0.1, tech_spec=None,
-                                                 inside_edge=kdb.Edge(0, 0, 100, 0),
-                                                 outside_edge=kdb.Edge(0, 200, 100, 200)))
+                                                 inside_edge=GridSegment(0, 0, 100, 0),
+                                                 outside_edge=GridSegment(0, 200, 100, 200)))
             results.add_sideoverlap_cap(SideOverlapCap(key=SideOverlapKey('li1', 'A', 'met1', 'B'), cap_value=1.0,
-                                                       inside_edge=kdb.Edge(0, 0, 100, 0),
-                                                       outside_edge=kdb.Edge(0, 300, 100, 300)))
+                                                       inside_edge=GridSegment(0, 0, 100, 0),
+                                                       outside_edge=GridSegment(0, 300, 100, 300)))
 
         def geometries(results: CellExtractionResults) -> List[Any]:
             o, = [c for caps in results.overlap_table.values() for c in caps]
@@ -86,16 +87,16 @@ class CellExtractionResultsTest(unittest.TestCase):
         results.add_overlap_cap(OverlapCap(key=OverlapKey(layer_top='met1', net_top='W',
                                                           layer_bot='VSUBS', net_bot='VSUBS'),
                                            cap_value=4.0, shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
-                                           area=kdb.Region(kdb.Box(0, 0, 100000, 1000))))
+                                           area=box_area(0, 0, 100000, 1000)))
         results.add_sidewall_cap(SidewallCap(key=SidewallKey(layer='met1', net1='W', net2='V'),
                                              cap_value=2.0, distance=2.0, length=100.0, tech_spec=None,
-                                             inside_edge=kdb.Edge(0, 1000, 100000, 1000),
-                                             outside_edge=kdb.Edge(0, 3000, 100000, 3000)))
+                                             inside_edge=GridSegment(0, 1000, 100000, 1000),
+                                             outside_edge=GridSegment(0, 3000, 100000, 3000)))
         results.add_sideoverlap_cap(SideOverlapCap(key=SideOverlapKey(layer_inside='met1', net_inside='W',
                                                                       layer_outside='VSUBS', net_outside='VSUBS'),
                                                    cap_value=1.0,
-                                                   inside_edge=kdb.Edge(100000, 0, 0, 0),
-                                                   outside_edge=kdb.Edge(100000, -500, 0, -500)))
+                                                   inside_edge=GridSegment(100000, 0, 0, 0),
+                                                   outside_edge=GridSegment(100000, -500, 0, -500)))
 
         summary = results.summarize()
 
@@ -118,12 +119,12 @@ class CellExtractionResultsTest(unittest.TestCase):
         results.add_sidewall_cap(SidewallCap(
             key=SidewallKey('met1', 'W', 'V'), cap_value=4.0,
             distance=2.0, length=100.0, tech_spec=None,
-            inside_edge=kdb.Edge(0, 1000, 100000, 1000),
-            outside_edge=kdb.Edge(0, 3000, 100000, 3000),
+            inside_edge=GridSegment(0, 1000, 100000, 1000),
+            outside_edge=GridSegment(0, 3000, 100000, 3000),
             profile=EdgeCapacitanceProfile(lambda start, stop: 4.0 * (stop ** 2 - start ** 2))))
         results.add_sideoverlap_cap(SideOverlapCap(
             key=SideOverlapKey('met1', 'W', 'met2', 'V'), cap_value=8.0,
-            inside_edge=kdb.Edge(0, 0, 100000, 0), outside_edge=kdb.Edge(0, -500, 100000, -500),
+            inside_edge=GridSegment(0, 0, 100000, 0), outside_edge=GridSegment(0, -500, 100000, -500),
             profile=EdgeCapacitanceProfile(lambda start, stop: 8.0 * (stop ** 2 - start ** 2))))
 
         summary = results.summarize()
@@ -131,17 +132,33 @@ class CellExtractionResultsTest(unittest.TestCase):
         self.assertEqual({NetCoupleKey('V', 'W'): 3.0,
                           NetCoupleKey('V', 'W.$1.met1'): 9.0}, summary.capacitances)
 
+    def test_distribution_needs_no_klayout(self):
+        # NOTE: the models of the capacitances hand over their geometry as grid values, so the distribution
+        #       onto the resistor networks runs without KLayout, in a fresh process (the tests have loaded it)
+        names = ['test_summarize_distributes_the_capacitances_onto_the_nodes_of_the_resistor_network',
+                 'test_summarize_uses_nonuniform_edge_profiles',
+                 'test_summarize_keeps_the_capacitance_between_each_pair_of_nets']
+        result = run_python_script(f"""
+import sys
+sys.modules['klayout'] = None
+import unittest
+from tests.rcx25.extraction_results_test import CellExtractionResultsTest
+suite = unittest.TestSuite(CellExtractionResultsTest(name) for name in {names!r})
+assert unittest.TextTestRunner().run(suite).wasSuccessful()
+""")
+        self.assertEqual(0, result.returncode, result.stderr)
+
     def test_summarize_keeps_the_capacitance_between_each_pair_of_nets(self):
         # NOTE: the capacitances are distributed onto the nodes, but their sum per pair of nets is the same
         rng = random.Random(211)
 
-        def box() -> kdb.Box:
+        def box() -> Tuple[int, int, int, int]:
             x, y = rng.randrange(0, 50000), rng.randrange(0, 50000)
-            return kdb.Box(x, y, x + rng.randrange(100, 20000), y + rng.randrange(100, 20000))
+            return x, y, x + rng.randrange(100, 20000), y + rng.randrange(100, 20000)
 
-        def edges() -> Tuple[kdb.Edge, kdb.Edge]:
-            b = box()
-            return kdb.Edge(b.left, b.bottom, b.right, b.bottom), kdb.Edge(b.left, b.top, b.right, b.top)
+        def edges() -> Tuple[GridSegment, GridSegment]:
+            left, bottom, right, top = box()
+            return GridSegment(left, bottom, right, bottom), GridSegment(left, top, right, top)
 
         layer_by_net = {'A': 'met1', 'B': 'met1', 'C': 'met2', 'D': 'met2'}
         results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
@@ -152,7 +169,7 @@ class CellExtractionResultsTest(unittest.TestCase):
         for _ in range(100):
             net1, net2 = rng.sample(sorted(layer_by_net), 2)
             layer1, layer2 = layer_by_net[net1], layer_by_net[net2]
-            area = kdb.Region(box()) + kdb.Region(box())
+            area = box_polygon(*box()), box_polygon(*box())
             results.add_overlap_cap(OverlapCap(key=OverlapKey(layer_top=layer2, net_top=net2,
                                                               layer_bot=layer1, net_bot=net1),
                                                cap_value=rng.uniform(0.001, 10.0),

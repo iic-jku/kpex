@@ -41,7 +41,8 @@ from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.solve import solve_calibration
 from kpex.fastercap.calibration_execution import FasterCapSolveOptions
 from kpex.calibration.collect import collect_calibration
-from kpex.fastercap.result_collection import collect_fastercap_matrix
+from kpex.common.capacitance_evaluation import grounded_principal_submatrix
+from kpex.fastercap.result_collection import collect_native_fastercap_matrix
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
 from tests.common.numeric_assertions import approx
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
@@ -115,7 +116,8 @@ def test_collected_grounded_matrix_matches_circuit(
         data = numerical_report(names, rows)
         data['build']['version'] = f'FasterCap version {report_version}'
         numerical_report_path.write_text(json.dumps(data), encoding='utf-8')
-    native, measured = collect_fastercap_matrix(log, signals, 'G', numerical_report=numerical_report_path)
+    native = collect_native_fastercap_matrix(log, [*signals, 'G'], numerical_report=numerical_report_path)
+    measured = grounded_principal_submatrix(native, signals, ['G'])
     netlist = tmp_path / 'known-circuit.spice'
     netlist.write_text(circuit, encoding='utf-8')
     frequencies, actual = simulator(str(netlist), 'dut', signals, (3, 10), str(tmp_path))

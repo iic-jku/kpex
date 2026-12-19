@@ -34,14 +34,14 @@ import numpy as np
 import pytest
 
 from kpex.common.artifacts import read_message, sha256_file, verify_artifacts
-from kpex.plugin.calibration_registry import CalibrationBackendRegistry
+from kpex.plugin.field_solver_registry import FieldSolverRegistry
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, TRAINING, VALIDATION
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationCaseResult, CalibrationQualificationReport, CalibrationQualificationStatus,
     CalibrationQualificationStudy, CalibrationRefinementAxis, CalibrationRefinementResult,
 )
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowSpecification
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import FIELD_ENERGY, SURFACE_CHARGE
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
@@ -111,7 +111,7 @@ def test_grounded_pilot_checks_enclosing_charge_against_field_energy(pilot_root:
         run = pilot_root / 'collected' / stage / 'runs'
         assert read_message(run / 'preparation/patterns.json', PatternSetSpecification()) == pilot
         case = run / 'cases' / pattern.id
-        checkpoint = read_message(case / 'checkpoint.pb.json', CalibrationRunCheckpoint())
+        checkpoint = read_message(case / 'checkpoint.pb.json', SolverRunCheckpoint())
         assert checkpoint.case_id == pattern.id
         assert checkpoint.execution.status == SolverExecution.SUCCEEDED
         verify_artifacts(run, [checkpoint.log, *(item.artifact for item in checkpoint.outputs)])
@@ -150,8 +150,8 @@ def test_grounded_pilot_checks_enclosing_charge_against_field_energy(pilot_root:
 
 def _replay_grounded_pilot(root: Path, series: str = '', *, evidence: Path = PILOT
                            ) -> CalibrationQualificationReport:
-    if not any(plugin.name == 'palace' for plugin in CalibrationBackendRegistry().plugins):
-        pytest.skip('Palace calibration backend is not registered')
+    if not any(plugin.name == 'palace' for plugin in FieldSolverRegistry().plugins):
+        pytest.skip('Palace field-solver backend is not registered')
     prefix = f'{series}-' if series else ''
     study = root / f'{prefix}study.pb.json'
     copyfile(evidence / study.name, study)

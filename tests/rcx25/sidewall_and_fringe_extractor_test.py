@@ -31,6 +31,7 @@ from unittest import mock
 import klayout.db as kdb
 
 from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
+from kpex.klayout.planar_geometry import grid_segment
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.c.device_capacitance_references import DeviceCapacitanceReference
 from kpex.rcx25.c.device_capacitance_checks import (
@@ -272,7 +273,7 @@ class FringeCapTest(unittest.TestCase):
                 self.assertAlmostEqual(actual, expected, delta=expected * 1e-12)
                 report = visitor.report.output_sideoverlap.call_args.kwargs
                 self.assertEqual(report['outside_polygon'].bbox().top, end)
-                self.assertEqual(report['sideoverlap_cap'].outside_edge.p1.y, end // 2)
+                self.assertEqual(report['sideoverlap_cap'].outside_edge.y1, end // 2)
 
     def test_slanted_fringe_crossing_halo_preserves_partial_integrals(self):
         # Both crossings fall between grid points. The far edge reaches the
@@ -429,8 +430,9 @@ class FringeCapTest(unittest.TestCase):
                     expected = 4 * SIDE_OVERLAP_CAPACITANCE / 1000 * fraction
                     self.assertAlmostEqual(cap.cap_value, expected, delta=expected * 1e-14)
                     middle = (near + far) // 2
-                    self.assertEqual(cap.inside_edge, edge)
-                    self.assertEqual(cap.outside_edge, kdb.Edge(0, middle, 4000, middle).transformed(transform))
+                    self.assertEqual(cap.inside_edge, grid_segment(edge))
+                    self.assertEqual(cap.outside_edge,
+                                     grid_segment(kdb.Edge(0, middle, 4000, middle).transformed(transform)))
 
     def test_rectangular_shields_preserve_exact_subtraction_and_cutoffs(self):
         # A one-grid-step sliver must survive at both ends. Overlapping, nested,

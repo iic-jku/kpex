@@ -26,7 +26,7 @@ package kpex.calibration;
 import "kpex/calibration/coefficients.proto";
 import "kpex/calibration/qualification.proto";
 import "kpex/calibration/preparation.proto";
-import "kpex/calibration/solving.proto";
+import "kpex/result/solver_run.proto";
 import "kpex/pex25d/pex25d_units.proto";
 import "kpex/result/capacitance_matrix.proto";
 import "kpex/result/solver_execution.proto";
@@ -49,7 +49,7 @@ message CalibrationProductionComparison {
     double technology_side_halo_um = 6;
     FringeScaleMode fringe_scale_mode = 7;
     kpex.result.SolverIdentity solver = 8;
-    CalibrationSolveOptions solver_options = 9;
+    kpex.result.SolverRunOptions solver_options = 9;
     repeated CalibrationCouplingComparison couplings = 10;
     // Exterior treatment of the primary native reference matrix.
     kpex.result.ElectrostaticBoundaryConditions boundary_conditions = 11;
