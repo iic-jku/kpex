@@ -1055,6 +1055,21 @@ Rectangles use the same integral as trapezoids with constant near and far distan
 The visitor keeps the net identities, applies the 0.0001 fF cutoff per remaining
 polygon and restores the original direction and position for reports and `RC` placement.
 
+The visitors hand each capacitance over with its geometry as plain grid values, in
+database units and layout coordinates. An overlap keeps its polygons with their holes,
+unmerged and with their points in order. An edge capacitance keeps two directed segments:
+the edge of the plate, with the metal on its right, and the facing part of the receiver in
+the same direction. The geometry is only kept in `RC` mode or with exclusion markers.
+The exclusion markers clip it in `KLayout`; the placement on the resistor networks needs
+no `KLayout`. Another implementation has to match these rounding conventions:
+
+- The end points of a clipped part of a segment round to the nearest grid point, half
+  a grid step to the even one
+- The Voronoi split of an area by the nodes is computed relative to the center of its
+  bounding box, rounded down to the grid
+- The areas of an overlap and its clipped parts are `KLayout`'s integer areas, which
+  drop the half grid units of diagonal polygons
+
 ### Top-level port order
 
 The `KPEX/2.5D` interface follows a defined order:

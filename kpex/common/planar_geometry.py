@@ -24,8 +24,9 @@
 """
 Planar geometry in integer grid units, as values in memory, without KLayout
 
-Its polygons are those of protos/kpex/geometry/planar_shapes.proto, without the cost of messages. What contains
-them declares the grid (e.g. the database unit of an extraction) and the coordinate system.
+Its polygons are those of protos/kpex/geometry/planar_shapes.proto, without the cost of messages, e.g. for what
+geometry operations hand to the models that use their results. What contains them declares the grid (e.g. the
+database unit of an extraction) and the coordinate system.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 from itertools import groupby
-from typing import Any, Iterable, Iterator, List, Optional, Set, Tuple, TYPE_CHECKING
+from typing import Any, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Polygon2D, Ring as RingMessage
@@ -188,6 +189,31 @@ class GridPolygon:
     def _sweep_edges(self) -> List[_Edge]:
         return sorted((edge for i, ring in enumerate(self.rings()) for edge in _ring_edges(ring, i)),
                       key=lambda e: e.left[0])
+
+
+# NOTE: polygons that may touch but don't overlap, e.g. the parts of an overlap of two plates
+GridArea = Tuple[GridPolygon, ...]
+
+# NOTE: a part of a segment, by the parameter t ∈ [0, 1] of its points start + t·(end - start)
+Interval = Tuple[float, float]
+
+
+class GridSegment(NamedTuple):
+    """
+    A directed segment from (x1, y1) to (x2, y2), e.g. an edge of a polygon
+    """
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+
+    def part(self, interval: Interval) -> GridSegment:
+        """
+        :return: the part of the segment, its end points rounded to the grid
+        """
+        dx, dy = self.x2 - self.x1, self.y2 - self.y1
+        return GridSegment(round(self.x1 + interval[0] * dx), round(self.y1 + interval[0] * dy),
+                           round(self.x1 + interval[1] * dx), round(self.y1 + interval[1] * dy))
 
 
 def point_in_polygon(x: Any, y: Any, polygon: GridPolygon) -> int:

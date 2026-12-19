@@ -35,10 +35,11 @@ here as fixed tests.
 from __future__ import annotations
 
 import allure
+import pytest
 import unittest
 
 from kpex.common.planar_geometry import (
-    GridPolygon, polygons_overlap, ring_is_collinear, ring_is_simple,
+    GridPolygon, GridSegment, polygons_overlap, ring_is_collinear, ring_is_simple,
     ring_strictly_inside, rings_meet,
 )
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
@@ -217,3 +218,31 @@ class GridPolygonOfMessageTest(unittest.TestCase):
         # The validator reports broken rings itself, e.g. one of two points
         polygon = GridPolygon.of_message(polygon_message(((0, 0), (1, 1)), ()))
         assert polygon == GridPolygon(((0, 0), (1, 1)), ((),))
+
+
+# NOTE: the capacitances clipped at exclusion markers keep these parts for their placement on the resistor networks.
+#       Their end points round to the grid, half a grid step to the even grid point (Python's round), which another
+#       implementation has to match to place the capacitances on the same nodes
+@allure.parent_suite("Unit Tests")
+@allure.tag("Geometry")
+@pytest.mark.parametrize('segment, interval, part', [
+    # the whole segment, and an empty part at either end
+    (GridSegment(0, 0, 1000, 2000), (0.0, 1.0), GridSegment(0, 0, 1000, 2000)),
+    (GridSegment(0, 0, 1000, 2000), (0.0, 0.0), GridSegment(0, 0, 0, 0)),
+    (GridSegment(0, 0, 1000, 2000), (1.0, 1.0), GridSegment(1000, 2000, 1000, 2000)),
+    # on the grid, along a diagonal, also against the axes: the parameter goes from the first point
+    (GridSegment(0, 0, 1000, 2000), (0.25, 0.5), GridSegment(250, 500, 500, 1000)),
+    (GridSegment(1000, 2000, 0, 0), (0.25, 0.5), GridSegment(750, 1500, 500, 1000)),
+    # just below and just above half a grid step (1.4, 1.6)
+    (GridSegment(0, 0, 1000, 0), (0.0014, 0.0016), GridSegment(1, 0, 2, 0)),
+    # at half a grid step (0.5, 1.5, 2.5, 3.5), also below zero
+    (GridSegment(0, 0, 4, 0), (0.125, 0.375), GridSegment(0, 0, 2, 0)),
+    (GridSegment(0, 0, 4, 0), (0.625, 0.875), GridSegment(2, 0, 4, 0)),
+    (GridSegment(0, 0, -4, 0), (0.375, 0.625), GridSegment(-2, 0, -2, 0)),
+    # across the whole range of KLayout's coordinates, whose length is still exact in floating point
+    (GridSegment(-2 ** 31, 0, 2 ** 31 - 1, 0), (0.5, 1.0), GridSegment(0, 0, 2 ** 31 - 1, 0)),
+    # a point stays one
+    (GridSegment(5, -5, 5, -5), (0.25, 0.75), GridSegment(5, -5, 5, -5)),
+])
+def test_part_of_segment(segment: GridSegment, interval, part: GridSegment):
+    assert segment.part(interval) == part
