@@ -25,9 +25,11 @@
 from typing import Dict, List, Tuple
 
 import allure
+import klayout.db as kdb
 import pytest
 
 from kpex.klayout.r_extraction_request import prepare_r_extraction_request
+from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.rcx25.r.r_extraction_request import check_request
 from tests.common.pdk_test_config import PDKName
 from tests.klayout.lvsdb_extractor_test import pattern_context
@@ -79,6 +81,37 @@ def test_request_has_shapes_on_its_layers_only(pdk_name: PDKName, cell_name: str
              **{c.tap_layer.id: 'tap' for c in request.tap_connections}}
     assert sorted({(l2r.layer.lvs_layer_name, kinds.get(l2r.layer.id, 'undeclared'))
                    for net in request.net_extraction_requests for l2r in net.region_by_layer}) == region_layers
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "LVSDB")
+@pytest.mark.parametrize('pdk_name,cell_name,lvs_layer_names', [
+    # NOTE: LVS layers on one GDS pair, each of which has all its shapes, e.g. of an LDMOS and other transistors,
+    #       or of the plates of a MIM or MOM cap and of the wires
+    (PDKName.GF180MCUD, 'nfet_10v0_asym_pair_m1', ['nd_ldmos', 'nsd']),
+    (PDKName.IHP_SG13G2, 'res_lvsres_metal5_x3_mim_rfcmim',
+     ['metal5_rfcap_feed', 'metal5_rfcap', 'metal5_cap', 'metal5_n_cap']),
+    (PDKName.SKY130A, 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire', ['met2_con', 'met2_vpp']),
+])
+def test_request_has_one_region_per_layer_of_a_net(pdk_name: PDKName, cell_name: str, lvs_layer_names: List[str]):
+    # NOTE: the extraction takes one region per layer of a net, and the request had one per LVS layer
+    context, _ = pattern_context(pdk_name, cell_name)
+    request = prepare_r_extraction_request(context)
+    check_request(request)
+    gds_pair = context.tech.gds_pair(lvs_layer_names[0])
+    layer_id = context.annotated_layout.find_layer(*gds_pair)
+    expected = []
+    for net in context.top_circuit.each_net():
+        shapes = kdb.Region()
+        for lvs_layer_name in lvs_layer_names:
+            shapes += context.shapes_of_net(gds_pair, net, [lvs_layer_name]) or kdb.Region()
+        if not shapes.is_empty():
+            expected.append(shapes.area())
+    converter = ShapesConverter(dbu=request.database_unit_um)
+    assert len(expected) > 0
+    assert sorted(converter.klayout_region(l2r.region).area()
+                  for net in request.net_extraction_requests for l2r in net.region_by_layer
+                  if l2r.layer.id == layer_id) == sorted(expected)
 
 
 @allure.parent_suite("Unit Tests")
