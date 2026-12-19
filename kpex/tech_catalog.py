@@ -41,6 +41,7 @@ from google.protobuf.json_format import MessageToDict, MessageToJson, Parse, Par
 from google.protobuf.message import Message
 
 from .tech_identity import message_sha256
+from .tech_tables import keyed_tables, row_key, row_key_problems
 from .tech_info import TechDefError, TechInfo
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 from kpex_protobuf.kpex.tech.process_stack_pb2 import ProcessStackInfo
@@ -296,25 +297,10 @@ def _scenario_catalog(catalog: TechnologyCatalog, scenario_id: Optional[str],
 
 
 def _table_keys(tech: Technology) -> Dict[str, Set[Tuple[str, ...]]]:
-    resistance = tech.process_parasitics.resistance
-    capacitance = tech.process_parasitics.capacitance
-    rows = {
-        'resistance.layers': [(row.layer_name,) for row in resistance.layers],
-        'resistance.contacts': [(row.contact_name, row.device_layer_name, row.layer_above)
-                                for row in resistance.contacts],
-        'resistance.vias': [(row.via_name,) for row in resistance.vias],
-        'capacitance.substrates': [(row.layer_name,) for row in capacitance.substrates],
-        'capacitance.overlaps': [(row.top_layer_name, row.bottom_layer_name) for row in capacitance.overlaps],
-        'capacitance.sidewalls': [(row.layer_name,) for row in capacitance.sidewalls],
-        'capacitance.sideoverlaps': [(row.in_layer_name, row.out_layer_name) for row in capacitance.sideoverlaps],
-    }
-    for name, keys in rows.items():
-        if any(not all(key) for key in keys):
-            raise TechDefError(f"The {name} table has an empty row key")
-        duplicates = sorted(key for key, count in Counter(keys).items() if count > 1)
-        if duplicates:
-            raise TechDefError(f"The {name} table has duplicate row keys: {duplicates}")
-    return {name: set(keys) for name, keys in rows.items()}
+    problems = row_key_problems(tech.process_parasitics)
+    if problems:
+        raise TechDefError('\n'.join(problems))
+    return {name: {row_key(row) for row in rows} for name, rows in keyed_tables(tech.process_parasitics).items()}
 
 
 def _validate_values(tech: Technology, source: str):
@@ -333,14 +319,6 @@ def _validate_values(tech: Technology, source: str):
     unknown = sorted(layer_names - known)
     if unknown:
         raise TechDefError(f"Parasitic tables in {source} name unknown layers: {', '.join(unknown)}")
-    for name in ('layers', 'contacts', 'vias'):
-        for row in getattr(resistance, name):
-            if not math.isfinite(row.resistance) or row.resistance < 0:
-                raise TechDefError(f"Resistance in {source} must be finite and >= 0, got {row.resistance:g}")
-    for row in capacitance.sidewalls:
-        # A fitted lateral offset can be negative; rejecting it would change existing nominal tables.
-        if not math.isfinite(row.offset):
-            raise TechDefError(f"Sidewall offset of '{row.layer_name}' in {source} must be finite")
     _finite_stack(tech.process_stack, source)
     _table_keys(tech)
 

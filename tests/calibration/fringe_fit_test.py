@@ -27,16 +27,15 @@
 from dataclasses import replace
 import math
 from typing import List
-from unittest import mock
 
 import klayout.db as kdb
 import pytest
 
 from kpex.calibration.fringe_fit import FringeGeometry, FringeModel, FringeObservation, fit_fringe_series
 from kpex.calibration.validation import CalibrationError
+from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor
-from kpex.rcx25.extraction_reporter import ExtractionReporter
 from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
@@ -95,7 +94,8 @@ def test_basis_matches_actual_extractor_with_rotation(scaled: bool, offset: floa
             regions[layer] = region
         results = CellExtractionResults(cell_name='TOP')
         extractor = SidewallAndFringeExtractor(['M1', 'M2'], regions, 0.001, scaled, TechInfo(tech, None),
-            DeviceCapacitorPlates(), kdb.Region(), results, mock.Mock(spec=ExtractionReporter))
+            DeviceCapacitorPlates(), kdb.Region(), results,
+            CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False))
         extractor.extract()
         for layer, weight, coefficient in zip(('M1', 'M2'), weights[:2], (40, 70)):
             actual = sum(cap.cap_value for caps in results.sideoverlap_table.values() for cap in caps

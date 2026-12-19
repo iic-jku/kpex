@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Collection, Dict, Final, Iterable, List, Optional, Set, TYPE_CHECKING
+from typing import Collection, Dict, Final, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, TYPE_CHECKING
 
 from .artifacts import ArtifactError, ProtobufEncoding, is_sha256_digest, read_message, verify_artifacts, write_message
 
@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.result.pex_result_pb2 import (
         AnalyticalCapacitanceResult, FieldSolverCapacitanceResult, PEXResult,
     )
+    from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
 
 PEX_RESULT_SCHEMA_VERSION: Final[int] = 1
 
@@ -177,7 +178,83 @@ def _validated_field_solver_result(result: PEXResult,
             raise ValueError(f"the source '{source.path}' of the native matrix is neither the log nor an output")
     if len({source.path for source in capacitance.source_artifacts}) != len(capacitance.source_artifacts):
         raise ValueError('the sources of the native matrix repeat an artifact')
+    _validate_solver_conductors(capacitance.conductors, matrix.conductor_ids)
+    if not capacitance.HasField('netlist_matrix'):
+        raise ValueError('the netlist matrix is missing')
+    _validate_netlist_matrix(capacitance)
     return capacitance
+
+
+def _validate_solver_conductors(conductors: Sequence[SolverConductor], conductor_ids: Sequence[str]):
+    """
+    :param conductors: what the conductors of the matrix are
+    :param conductor_ids: those of the matrix, in its order
+    """
+    from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
+
+    if [conductor.conductor_id for conductor in conductors] != list(conductor_ids):
+        raise ValueError('the conductor map needs the conductors of the native matrix, in its order')
+    # A part is unique, else two axes of the matrix would be one conductor of the scene
+    parts: Dict[Tuple[int, str, FrozenSet[str], str, bool], str] = {}
+    ground_planes = []
+    supported = ', '.join(name for name, number in ElectricalBody.Kind.items() if number != 0)
+    for conductor in conductors:
+        conductor_id, body = conductor.conductor_id, conductor.body
+        if body.kind == ElectricalBody.KIND_UNSPECIFIED or body.kind not in ElectricalBody.Kind.values():
+            raise ValueError(f"the conductor '{conductor_id}' has unsupported body kind {body.kind}, "
+                             f"supported: {supported}")
+        kind = ElectricalBody.Kind.Name(body.kind)
+        if not body.name:
+            raise ValueError(f"the {kind} of the conductor '{conductor_id}' has no name")
+        regions = frozenset(conductor.accounting_regions)
+        if '' in regions or len(regions) != len(conductor.accounting_regions):
+            raise ValueError(f"the conductor '{conductor_id}' has an empty or repeated accounting region")
+        if conductor.layer and not regions:
+            raise ValueError(f"the conductor '{conductor_id}' has a layer, but no accounting region")
+        if conductor.ground_plane:
+            if body.kind != ElectricalBody.NET:
+                raise ValueError(f"the ground plane '{conductor_id}' is a {kind}, not a part of a net")
+            if regions:
+                raise ValueError(f"the ground plane '{conductor_id}' is in accounting regions")
+            ground_planes.append(conductor_id)
+        part = (body.kind, body.name, regions, conductor.layer, conductor.ground_plane)
+        if part in parts:
+            raise ValueError(f"the conductors '{parts[part]}' and '{conductor_id}' are the same part "
+                             f"of the {kind} '{body.name}'")
+        parts[part] = conductor_id
+    if len(ground_planes) > 1:
+        raise ValueError(f"the conductors {ground_planes} are all the ground plane")
+
+
+def _validate_netlist_matrix(capacitance: FieldSolverCapacitanceResult):
+    """
+    The netlist matrix is the symmetrization of the native matrix, aggregated into the nets of the netlist,
+    exactly, and the parts of a body are at one potential, in one net.
+    """
+    from .capacitance_transformation import validate_transformed_capacitance_matrix
+    from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceTransformation as Transformation
+    from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
+
+    netlist = capacitance.netlist_matrix
+    kinds = [transformation.kind for transformation in netlist.transformations]
+    expected = [Transformation.SYMMETRIZATION, Transformation.AGGREGATION]
+    if kinds != expected:
+        names = [Transformation.Kind.Name(kind) if kind in Transformation.Kind.values() else str(kind)
+                 for kind in kinds]
+        raise ValueError(f'the netlist matrix needs the transformations '
+                         f'{[Transformation.Kind.Name(kind) for kind in expected]}, not {names}')
+    try:
+        validate_transformed_capacitance_matrix(capacitance.native_matrix, netlist)
+    except ValueError as exc:
+        raise ValueError(f'invalid netlist matrix: {exc}') from exc
+    # NOTE: the aggregation has a group per conductor of the native matrix, as does the conductor map
+    nets: Dict[Tuple[int, str], str] = {}
+    for conductor, net in zip(capacitance.conductors, netlist.transformations[1].aggregation.group_ids):
+        body = conductor.body
+        first = nets.setdefault((body.kind, body.name), net)
+        if net != first:
+            raise ValueError(f"the netlist matrix puts parts of the {ElectricalBody.Kind.Name(body.kind)} "
+                             f"'{body.name}' into the nets '{first}' and '{net}'")
 
 
 def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
@@ -363,7 +440,7 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     if inputs.HasField('pex_input'):
         from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
         if any(inputs.HasField(field) for field in ('layout', 'schematic', 'lvs_database_input',
-                                                     'lvs_database_artifact', 'connectivity_snapshot',
+                                                     'lvs_database_artifact', 'lvs_inputs', 'connectivity_snapshot',
                                                      'extraction_geometry')):
             raise ValueError('a PEX input cannot be combined with layout, schematic, LVS or separate artifacts')
         if not inputs.pex_input.path.strip() or not is_sha256_digest(inputs.pex_input.sha256):
@@ -389,4 +466,9 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     for name, fingerprint in fingerprints:
         if not is_sha256_digest(fingerprint.sha256):
             raise ValueError(f'the {name} needs a lowercase SHA256 digest')
+    if inputs.HasField('lvs_inputs'):
+        from ..klayout.lvs_cache import validate_lvs_input_fingerprint
+        if not inputs.HasField('lvs_database_artifact') or not inputs.HasField('layout'):
+            raise ValueError('the LVS inputs need the LVS database that their run wrote and its layout')
+        validate_lvs_input_fingerprint(inputs.lvs_inputs, inputs.layout)
     return artifacts

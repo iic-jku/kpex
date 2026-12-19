@@ -47,7 +47,8 @@ from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, S
 from tests.common.numeric_assertions import approx
 from tests.common.saved_fastercap_result import (
     CELL_NAME, FASTERCAP_VERSION, fastercap_extraction_args, save_fastercap_result, write_fastercap_deck,
-    fastercap_console, fastercap_process, transient_solver_read, write_fastercap_outputs,
+    fastercap_console, fastercap_process, net_aggregation, net_conductors, net_scene_accounting, transient_solver_read,
+    write_fastercap_outputs,
 )
 
 if TYPE_CHECKING:
@@ -88,6 +89,7 @@ def test_writer_records_native_matrix_and_relative_provenance(tmp_path: Path):
 def _prepare(root: Path, deck: FasterCapDeck, scene: Path, executable: str, log: Path) -> '_PreparedLayout':
     from kpex.fastercap.extraction_result import _prepare_layout
     return _prepare_layout(root=root, cell_name=CELL_NAME, deck=deck, scene_path=str(scene),
+                           conductors=net_conductors(deck.conductor_ids),
                            executable=executable, log_path=str(log), report_path=str(root / 'report.json'),
                            num_threads=1, tolerance=0.05, d_coeff=0.5, ooc_condition=0,
                            auto_preconditioner=True, galerkin_scheme=False, jacobi_preconditioner=False)
@@ -149,13 +151,13 @@ def test_collect_layout_without_executable(tmp_path: Path, case: str):
          mock.patch('subprocess.Popen', side_effect=AssertionError('unexpected launch')):
         if case in ('missing-log', 'missing-report'):
             with pytest.raises(ArtifactError, match=log.name if case == 'missing-log' else report.name):
-                completed.collect()
+                completed.collect(net_aggregation)
         elif case in ('wrong-input', 'wrong-version'):
             with pytest.raises(FasterCapError, match='different solver input|build version differs'):
-                completed.collect()
+                completed.collect(net_aggregation)
         else:
-            result = completed.collect()
-            assert result == completed.collect()
+            result = completed.collect(net_aggregation)
+            assert result == completed.collect(net_aggregation)
             field = result.top_cell_extraction_result.c_result.field_solver_result
             assert list(field.native_matrix.conductor_ids) == ['A']
             assert field.native_matrix.rows[0].values[0] == approx(7e-15 if version else 2e-15)
@@ -237,7 +239,7 @@ def test_layout_parent_input_identifies_the_same_deck(tmp_path: Path):
     assert Path(primary).samefile(files.inputs[0])
     data = numerical_report(['g1_A'], [[3e-9]], primary)
     with fastercap_process('', json.dumps(data)):
-        result = prepared.launch().collect()
+        result = prepared.launch().collect(net_aggregation)
     field = result.top_cell_extraction_result.c_result.field_solver_result
     assert field.inputs[0].sha256 == sha256_file(files.inputs[0])
 
@@ -266,7 +268,7 @@ def test_layout_collection_with_relative_quoted_input(tmp_path: Path, monkeypatc
         completed = prepared.launch()
     monkeypatch.chdir(tmp_path)
     path = root / 'result.pb'
-    write_pex_result(path, completed.collect())
+    write_pex_result(path, completed.collect(net_aggregation))
     moved = root.rename(tmp_path / 'moved')
     field = read_pex_result(moved / path.name).top_cell_extraction_result.c_result.field_solver_result
     assert _collect_layout_matrix(moved, field, ['A']).rows[0].values[0] == approx(7e-15)
@@ -292,7 +294,7 @@ def test_layout_evidence_is_detached_from_returned_messages(tmp_path: Path, chan
     # Frozen records alone do not freeze the protobuf messages an observer receives.
     if change == 'solver':
         prepared.inputs.solver.executable_sha256 = '0' * 64
-        result = completed.collect().top_cell_extraction_result.c_result.field_solver_result
+        result = completed.collect(net_aggregation).top_cell_extraction_result.c_result.field_solver_result
         assert result.solver.executable_sha256 == sha256_file(Path(sys.executable))
         return
     if change == 'panel':
@@ -305,7 +307,7 @@ def test_layout_evidence_is_detached_from_returned_messages(tmp_path: Path, chan
     path.write_bytes(path.read_bytes() + b' ')
     source.sha256 = sha256_file(path)
     with pytest.raises(ArtifactError, match='SHA256 mismatch'):
-        completed.collect()
+        completed.collect(net_aggregation)
 
 
 def test_undetected_version_is_recorded_as_unknown():
@@ -373,7 +375,7 @@ def test_layout_binds_solver_and_deck_at_launch(tmp_path: Path, change: str):
          mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', side_effect=MatrixObserved):
         expected = {'none': MatrixObserved, 'scene': ArtifactError}.get(change, FasterCapExecutionError)
         with pytest.raises(expected) as caught:
-            cli.run_fastercap_extraction(args, mock.Mock(), deck, str(files.scene), None, mock.Mock())
+            cli.run_fastercap_extraction(args, mock.Mock(), deck, str(files.scene), None, net_scene_accounting())
 
     before_launch = change in ('before', 'path', 'panel-before')
     assert start.call_count == (0 if before_launch else 1)
@@ -423,7 +425,8 @@ def test_layout_owns_child_environment(tmp_path: Path, outcome: str):
          mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', side_effect=MatrixObserved):
         failure = outcome in ('launch-error', 'nonzero')
         with pytest.raises(FasterCapExecutionError if failure else MatrixObserved) as caught:
-            cli.run_fastercap_extraction(args, mock.Mock(), files.deck(['A']), str(files.scene), None, mock.Mock())
+            cli.run_fastercap_extraction(args, mock.Mock(), files.deck(['A']), str(files.scene),
+                                         None, net_scene_accounting())
         assert os.environ['OMP_NUM_THREADS'] == ('7' if outcome == 'parent-changed' else '9')
     path = tmp_path / f'{CELL_NAME}_FasterCap_Result.pb'
     if failure:
@@ -482,7 +485,7 @@ def test_layout_collects_only_completed_run(tmp_path: Path, change: str):
          mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', side_effect=MatrixObserved), \
          pytest.raises((ArtifactError, FasterCapError)) as caught:
         cli.run_fastercap_extraction(fastercap_extraction_args(tmp_path), mock.Mock(), deck, str(files.scene),
-                                     None, mock.Mock())
+                                     None, net_scene_accounting())
     assert start.call_count == 1
     expected = files.inputs[1] if change == 'panel' else report if version else log
     assert expected.name in str(caught.value)
@@ -521,7 +524,7 @@ def test_layout_report_is_bound_before_success_notification(tmp_path: Path, stat
                 mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', side_effect=MatrixObserved), \
                 pytest.raises((ArtifactError, FasterCapError), match=report.name):
             cli.run_fastercap_extraction(fastercap_extraction_args(tmp_path), mock.Mock(), deck, str(files.scene),
-                                         None, mock.Mock())
+                                         None, net_scene_accounting())
     finally:
         log.deregister_additional_handler(handler)
         log.set_log_level(level)
@@ -554,9 +557,9 @@ def test_layout_verifies_bytes_used_to_parse_matrix(tmp_path: Path, source: str)
     # streaming hashes before and after the read see the original file.
     with transient_solver_read(path, original, changed) as reads, \
             pytest.raises(ArtifactError, match='SHA256 mismatch'):
-        completed.collect()
+        completed.collect(net_aggregation)
     assert reads and path.read_bytes() == original
-    native = completed.collect().top_cell_extraction_result.c_result.field_solver_result.native_matrix
+    native = completed.collect(net_aggregation).top_cell_extraction_result.c_result.field_solver_result.native_matrix
     assert native.rows[0].values[0] == approx(2e-15)
 
 
@@ -595,7 +598,8 @@ def test_layout_probes_and_runs_same_wrapper_alias(tmp_path: Path, lookup: str):
     with mock.patch.dict(os.environ, {'PATH': str(tmp_path) + os.pathsep + os.environ['PATH']}), \
          mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', side_effect=MatrixObserved), \
          pytest.raises(MatrixObserved):
-        cli.run_fastercap_extraction(args, mock.Mock(), files.deck(['A']), str(files.scene), None, mock.Mock())
+        cli.run_fastercap_extraction(args, mock.Mock(), files.deck(['A']), str(files.scene),
+                                     None, net_scene_accounting())
 
     result = read_pex_result(tmp_path / f'{CELL_NAME}_FasterCap_Result.pb')
     field = result.top_cell_extraction_result.c_result.field_solver_result
@@ -638,7 +642,7 @@ def test_layout_log_link_cannot_truncate_panel(tmp_path: Path, link: str):
          mock.patch('subprocess.Popen', side_effect=launch) as start, \
          pytest.raises(FasterCapExecutionError) as caught:
         cli.run_fastercap_extraction(fastercap_extraction_args(tmp_path), mock.Mock(), files.deck(['A']),
-                                     str(files.scene), None, mock.Mock())
+                                     str(files.scene), None, net_scene_accounting())
     start.assert_not_called()
     assert caught.value.result.returncode is None
     assert panel.read_bytes() == original
@@ -660,7 +664,8 @@ def test_layout_log_cannot_truncate_solver_itself(tmp_path: Path):
     cli = KpexCLI()
     cli.run_result = mock.Mock()
     with mock.patch.dict(os.environ, {}), pytest.raises(FasterCapExecutionError) as caught:
-        cli.run_fastercap_extraction(args, mock.Mock(), files.deck(['A']), str(files.scene), None, mock.Mock())
+        cli.run_fastercap_extraction(args, mock.Mock(), files.deck(['A']), str(files.scene),
+                                     None, net_scene_accounting())
     assert program.read_bytes() == original
     assert caught.value.result.returncode is None
 
@@ -696,7 +701,7 @@ def test_layout_report_does_not_remove_solver_or_inputs(tmp_path: Path, owner: s
     cli = KpexCLI()
     cli.run_result = mock.Mock()
     with mock.patch.dict(os.environ, {}), pytest.raises((ArtifactError, FasterCapError)):
-        cli.run_fastercap_extraction(args, mock.Mock(), files.deck(['A']), str(scene), None, mock.Mock())
+        cli.run_fastercap_extraction(args, mock.Mock(), files.deck(['A']), str(scene), None, net_scene_accounting())
     assert report.is_file() and report.read_bytes() == original
     assert report.is_symlink() == (owner in ('invocation', 'intermediate'))
     assert invocation.resolve(strict=True) == program
@@ -719,7 +724,7 @@ def test_layout_rerun_unlinks_stale_report_symlink_only(tmp_path: Path):
         prepared = _prepare(tmp_path, deck, files.scene, sys.executable, tmp_path / 'output.log')
     data = numerical_report(['g1_A'], [[7e-9]], deck.list_file)
     with fastercap_process('', json.dumps(data)):
-        prepared.launch().collect()
+        prepared.launch().collect(net_aggregation)
     assert stale.read_bytes() == b'keep'
     assert report.is_file() and not report.is_symlink()
 
@@ -746,7 +751,7 @@ def _extract(output: Path, deck: FasterCapDeck, scene: Path, version: str, label
          mock.patch.dict('os.environ', {}):
         with pytest.raises(FasterCapExecutionError if fail else MatrixObserved):
             cli.run_fastercap_extraction(fastercap_extraction_args(output, encoding), mock.Mock(), deck, str(scene),
-                                         None, mock.Mock())
+                                         None, net_scene_accounting())
     return cli.run_result
 
 

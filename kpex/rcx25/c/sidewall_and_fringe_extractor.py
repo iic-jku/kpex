@@ -31,10 +31,8 @@ import klayout.db as kdb
 from kpex.log import (
     debug,
     info,
-    get_log_level,
-    LogLevel
 )
-from kpex.klayout.planar_geometry import grid_segment
+from kpex.klayout.planar_geometry import grid_polygon, grid_segment
 from kpex.tech_info import TechInfo
 
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
@@ -45,7 +43,7 @@ from kpex.rcx25.c.capacitance_integrals import (
 )
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.extraction_results import *
-from kpex.rcx25.extraction_reporter import ExtractionReporter
+from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 from kpex.rcx25.c.polygon_utils import Trapezoid, find_polygon_with_nearest_edge, nearest_edge, vertical_trapezoids
 from kpex.rcx25.types import EdgeInterval, EdgeNeighborhood
 
@@ -60,7 +58,7 @@ class SidewallAndFringeExtractor:
                  device_capacitor_plates: DeviceCapacitorPlates,
                  mos_channels: kdb.Region,
                  results: CellExtractionResults,
-                 report: ExtractionReporter):
+                 diagnostics: CapacitanceDiagnostics):
         """
         :param mos_channels: the channels of the transistors, whose gate edges along them have no fringe
                              to the substrate and wells (see emit_fringe)
@@ -72,7 +70,7 @@ class SidewallAndFringeExtractor:
         self.tech_info = tech_info
         self.device_capacitor_plates = device_capacitor_plates
         self.results = results
-        self.report = report
+        self.diagnostics = diagnostics
 
         # NOTE: found by their boxes, as each gate edge looks them up
         self.mos_channels = kdb.Shapes()
@@ -112,7 +110,7 @@ class SidewallAndFringeExtractor:
                 device_capacitor_plates=self.device_capacitor_plates,
                 mos_channels=self.mos_channels,
                 results=self.results,
-                report=self.report
+                diagnostics=self.diagnostics
             )
 
             en_children = [kdb.CompoundRegionOperationNode.new_secondary(r)
@@ -174,7 +172,7 @@ class SidewallAndFringeExtractor:
                      device_capacitor_plates: DeviceCapacitorPlates,
                      mos_channels: kdb.Shapes,
                      results: CellExtractionResults,
-                     report: ExtractionReporter):
+                     diagnostics: CapacitanceDiagnostics):
             super().__init__()
 
             self.all_layer_names = all_layer_names
@@ -185,7 +183,7 @@ class SidewallAndFringeExtractor:
             self.device_capacitor_plates = device_capacitor_plates
             self.mos_channels = mos_channels
             self.results = results
-            self.report = report
+            self.diagnostics = diagnostics
 
             # NOTE: prepare layers below and layers above the "inside" layer,
             #       each prepared for iteration that allows iterativly growing a shield region
@@ -222,12 +220,14 @@ class SidewallAndFringeExtractor:
             #
             geometry_restorer = GeometryRestorer(self.to_original_trans(edge))
 
-            if get_log_level() == LogLevel.DEBUG:
-                self.report.output_edge_neighborhood(inside_layer=self.inside_layer_name,
-                                                     all_layer_names=self.all_layer_names,
-                                                     edge=edge,
-                                                     neighborhood=neighborhood,
-                                                     geometry_restorer=geometry_restorer)
+            if self.diagnostics.edge_neighborhoods:
+                self.diagnostics.add_edge_neighborhood(
+                    inside_layer=self.inside_layer_name, layer_names=self.all_layer_names, edge=grid_segment(edge),
+                    net=edge.property('net'),
+                    neighborhood=[(interval, {child_index: [grid_polygon(geometry_restorer.restore_polygon(polygon))
+                                                            for polygon in polygons]
+                                              for child_index, polygons in polygons_by_child.items()})
+                                  for interval, polygons_by_child in neighborhood])
 
             for edge_interval, polygons_by_child in neighborhood:
                 if not polygons_by_child:
@@ -391,11 +391,9 @@ class SidewallAndFringeExtractor:
                     geometry_restorer.restore_edge(kdb.Edge(outside_edge.p2, outside_edge.p1)))
             self.results.add_sidewall_cap(sw_cap)
 
-            self.report.output_sidewall(
-                sidewall_cap=sw_cap,
-                inside_edge=inside_edge,
-                outside_edge=geometry_restorer.restore_edge(outside_edge)
-            )
+            if self.diagnostics.contributions:
+                self.diagnostics.add_sidewall(cap=sw_cap, inside_edge=grid_segment(inside_edge),
+                                              outside_edge=grid_segment(geometry_restorer.restore_edge(outside_edge)))
 
         def is_gate_edge(self, edge: kdb.Edge) -> bool:
             """
@@ -585,8 +583,9 @@ class SidewallAndFringeExtractor:
                 cap.outside_edge = grid_segment(geometry_restorer.restore_edge(outside_edge))
                 cap.near_edge = grid_segment(geometry_restorer.restore_edge(near_edge))
             self.results.add_sideoverlap_cap(cap, fringe_span)
-            self.report.output_sideoverlap(
-                sideoverlap_cap=cap, inside_edge=inside_edge,
-                outside_polygon=geometry_restorer.restore_polygon(polygon),
-                lateral_shield=geometry_restorer.restore_polygon(lateral_shield)
-                if lateral_shield is not None else None)
+            if self.diagnostics.contributions:
+                self.diagnostics.add_side_overlap(
+                    cap=cap, inside_edge=grid_segment(inside_edge),
+                    outside_polygon=grid_polygon(geometry_restorer.restore_polygon(polygon)),
+                    lateral_shield=grid_polygon(geometry_restorer.restore_polygon(lateral_shield))
+                    if lateral_shield is not None else None)
