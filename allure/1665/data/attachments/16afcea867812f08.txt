@@ -1,9 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3250 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_result_inconsistent_with_5/again --mode RC --from-result /tmp/pytest-of-runner/pytest-0/test_result_inconsistent_with_5/saved/nfet_li1_k25d_pex_result.pb
-INFO     __kpex__:kpex_cli.py:1340 LVSDB input file passed, bypassing LVS
-SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
-SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
-INFO     __kpex__:kpex_cli.py:2740 Reading the connectivity snapshot of the saved result, without the LVS database: /tmp/pytest-of-runner/pytest-0/test_result_inconsistent_with_5/saved/nfet_li1_k25d_pex_connectivity.pb
-INFO     __kpex__:run_result.py:251 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_inconsistent_with_5/again/nfet_li1__nfet_li1/kpex_result.json
-ERROR    __kpex__:kpex_cli.py:2747 the substrate net is sky130_gnd, the result has its capacitances to VSUBS
-ERROR    __kpex__:kpex_cli.py:3310 --from-result /tmp/pytest-of-runner/pytest-0/test_result_inconsistent_with_5/saved/nfet_li1_k25d_pex_result.pb: the result is inconsistent with its connectivity snapshot (1 differences). Extract it again
-INFO     __kpex__:kpex_cli.py:3314 Peak memory (resident set size) after the run: 1.2 GiB
