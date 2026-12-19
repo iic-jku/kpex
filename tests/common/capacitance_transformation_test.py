@@ -34,7 +34,7 @@ import allure
 import numpy as np
 import pytest
 
-from kpex.common.capacitance_matrix import CapacitanceMatrix
+from kpex.common.capacitance_matrix import CapacitanceMatrix, _netlist_capacitances
 from kpex.common.capacitance_transformation import (
     aggregated_capacitance_matrix, aggregation, capacitance_matrix, netlist_matrix, symmetrization,
     transformed_capacitance_matrix, validate_transformed_capacitance_matrix,
@@ -158,6 +158,24 @@ def test_netlist_matrix_symmetrizes_then_aggregates():
     assert capacitance_matrix(transformed) == CapacitanceMatrix(['A', 'B'], [[6 * UNIT, -3.5 * UNIT],
                                                                              [-3.5 * UNIT, 5 * UNIT]])
     validate_transformed_capacitance_matrix(native, transformed)
+
+
+def test_worked_example_of_the_documentation():
+    # The example of DEVELOPMENT.md (FasterCap results), in fF: an asymmetric native matrix in excitation
+    # rows, a net of two conductors, and an omitted coupling between groups, which goes nowhere
+    ff = 1e-15
+    native = maxwell_matrix(['A', 'A#x1', 'B'], [[5.0 * ff, -1.0 * ff, -2.0 * ff],
+                                                 [-1.2 * ff, 4.0 * ff, -1.4 * ff],
+                                                 [-2.2 * ff, -1.6 * ff, 6.0 * ff]])
+    transformed = netlist_matrix(native, aggregation(['A', 'A#x1', 'B'], ['A', 'A', 'B'],
+                                                     lambda i: False, lambda i, j: (i, j) == (1, 2)))
+    matrix = capacitance_matrix(transformed)
+    assert matrix.conductor_names == ['A', 'B']
+    assert matrix.rows == [[approx(5.3 * ff), approx(-2.1 * ff)],
+                           [approx(-2.1 * ff), approx(4.5 * ff)]]
+    # With B as substrate, A's 3.2 fF to the reference connects to B as well; B's own is omitted
+    assert [(i, other, value) for i, _, other, value in _netlist_capacitances(matrix, 1)] == [
+        (0, 1, approx(2.1 * ff)), (0, 1, approx(3.2 * ff))]
 
 
 def _change(change: Callable[[Transformation], None]) -> Transformation:

@@ -690,18 +690,34 @@ e.g. `FLOATING:neta`.
 
 The result's directory can be moved or copied as a whole.
 
-For the netlist, KPEX first averages each pair of reciprocal coefficients and applies
-the scene's accounting rules. In the resulting symmetric matrix in farads, the branch
-between conductors `i` and `j` is `-C[i,j]`. The row sum gives the remaining
-capacitance to infinity. The netlist attaches that remainder to the substrate,
-omitting the substrate's own remainder. When the substrate has no matrix axis,
-the first conductor is the reference.
+For example, a solver input has the conductors `A` and `A#x1` of the net `A`, and `B` of the net `B`,
+and the accounting rules leave out the coupling between `A#x1` and `B`. The native matrix, in fF and
+excitation rows (row: the excited conductor, column: the conductor whose charge it is):
 
-For example, the rows `[5, -2]` and `[-2, 3]` in fF give a mutual branch of
-2 fF. With the second conductor as substrate, the first also contributes 3 fF
-to that net, for 5 fF total. Using the first conductor as substrate instead
-gives 2 fF plus the second row's 1 fF. This choice affects the netlist only.
-The saved matrix retains both original rows.
+```text
+         A    A#x1     B
+A      5.0   -1.0   -2.0
+A#x1  -1.2    4.0   -1.4
+B     -2.2   -1.6    6.0
+```
+
+The symmetrization takes the charge rows and averages each coefficient with its reciprocal:
+`A`–`A#x1` −1.1, `A`–`B` −2.1 and `A#x1`–`B` −1.5, with the row sums 1.8, 1.4 and 2.4, the capacitances
+to the reference at infinity. The aggregation joins `A` and `A#x1`: the net `A` has 1.8 + 1.4 = 3.2 to the
+reference and −2.1 to `B`, as the coupling of `A#x1` to `B` is left out, not moved. The netlist matrix:
+
+```text
+       A      B
+A    5.3   -2.1
+B   -2.1    4.5
+```
+
+In the netlist, the branch between the nets `g` and `h` is `-C'_gh`, 2.1 fF between `A` and `B`. The row
+sum, the remaining capacitance to infinity, connects to the substrate, omitting the substrate's own.
+With `B` as substrate, `A` also gets its 3.2 fF to `B`, for 5.3 fF in all. When the substrate is no
+conductor, the first one is the reference. A coefficient that is not a capacitance in the netlist, e.g. a
+positive mutual one, is left out with a warning. Both matrices stay in the result: a consumer can take
+another reference, or derive a matrix without the omission from the native one.
 
 ### Qualifying collected measurements
 
@@ -847,6 +863,46 @@ Keys (`format_version` 2, which goes up when a key is removed or changes its mea
   - not the intermediate files, e.g. the layout dumps and the solver input
 - `warnings`, `errors`: as logged (`--log-level error` leaves out the warnings)
 - the keys of what a run didn't get to, e.g. `devices` before LVS, or `halo_um` of MAGIC, are `null`
+
+### Saved electrical results
+
+`kpex extract --fastercap` and the 2.5D engine save their electrical result as a `kpex.result.PEXResult`
+before writing any netlist, and their netlists derive from the result as saved (see below and
+[`FasterCap`](#running-calibration-and-collecting-numerical-reports)). A result keeps apart:
+- native data, as the engine computes it, without correction: the native matrix of a field solver, in
+  its index convention and with its derivation, e.g. `SURFACE_CHARGE`, and the resistances and the
+  capacitances between nodes of the 2.5D engine
+- derived data, named and with the transformations that give it from the native data: the netlist matrix
+  of a field solver. A reader recomputes it, and rejects it if it differs
+- provenance: the inputs and the technology by SHA256, the settings, and the solver identity, command and
+  files of a field solver
+
+The netlists, their node names and formats, are derived when they are written, not saved.
+
+A native matrix of all conductors has a row and a column for each conductor of the solver input, in the
+order of its conductor IDs, which the conductor map follows. Every conductor is retained and excited, the
+floating bodies (metal on no net) too. None is grounded: the reference potential is at infinity, and the
+row sum of a conductor in charge rows is its capacitance to it. Only calibration measures the grounded
+principal submatrix, which leaves out the conductors held at the reference potential.
+
+Saved results refer to nets by name and to devices by the IDs of the connectivity snapshot. A layout-based
+result records its snapshot by SHA256, and a result whose nets or devices the snapshot lacks writes no
+netlist, so a name refers to one net of one extraction. The snapshot's net IDs would refer to nets
+independently of their names, but the netlists are written from a result with its snapshot, and use the
+names. Referring to both would let them contradict each other. Net names therefore remain unique
+within their circuit regardless of case. A field-solver result names the bodies of its conductors as the
+scene does.
+
+`read_pex_result` accepts a result that is complete and consistent with its schema, its files and its
+derived data. That is no numerical qualification: a successful solver run is not shown to be converged
+with respect to its mesh and tolerances. That needs refinement series, see
+[Qualifying collected measurements](#qualifying-collected-measurements). Agreement with a field solver does
+not establish agreement with silicon measurements either.
+
+`schema_version` 1 is provisional, and revised in place until the contract is declared stable. A reader
+rejects another version, and fields its schema lacks rather than ignoring them. A result of an earlier kpex
+can therefore fail to read, e.g. a `FasterCap` result without conductor map: extract it again.
+Binary protobuf (`.pb`) and protobuf JSON (`.pb.json`) carry the same message.
 
 ### Saved result of the `KPEX/2.5D` engine
 
