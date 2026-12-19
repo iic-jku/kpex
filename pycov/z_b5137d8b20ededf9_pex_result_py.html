@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">303 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">302<span class="text"> run</span></button>
+            <span class="text">308 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">307<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">1<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">9<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_b5137d8b20ededf9_planar_geometry_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-19 16:27 +0000
+            created at 2026-12-19 17:03 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -522,7 +522,7 @@
     <p class="run"><span class="n"><a id="t440" href="#t440">440</a></span><span class="t">    <span class="key">if</span> <span class="nam">inputs</span><span class="op">.</span><span class="nam">HasField</span><span class="op">(</span><span class="str">&#x27;pex_input&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t441" href="#t441">441</a></span><span class="t">        <span class="key">from</span> <span class="nam">kpex_protobuf</span><span class="op">.</span><span class="nam">kpex</span><span class="op">.</span><span class="nam">result</span><span class="op">.</span><span class="nam">pex_result_pb2</span> <span class="key">import</span> <span class="nam">RCX25ExtractionSettings</span> <span class="key">as</span> <span class="nam">Settings</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t442" href="#t442">442</a></span><span class="t">        <span class="key">if</span> <span class="nam">any</span><span class="op">(</span><span class="nam">inputs</span><span class="op">.</span><span class="nam">HasField</span><span class="op">(</span><span class="nam">field</span><span class="op">)</span> <span class="key">for</span> <span class="nam">field</span> <span class="key">in</span> <span class="op">(</span><span class="str">&#x27;layout&#x27;</span><span class="op">,</span> <span class="str">&#x27;schematic&#x27;</span><span class="op">,</span> <span class="str">&#x27;lvs_database_input&#x27;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t443" href="#t443">443</a></span><span class="t">                                                     <span class="str">&#x27;lvs_database_artifact&#x27;</span><span class="op">,</span> <span class="str">&#x27;connectivity_snapshot&#x27;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t443" href="#t443">443</a></span><span class="t">                                                     <span class="str">&#x27;lvs_database_artifact&#x27;</span><span class="op">,</span> <span class="str">&#x27;lvs_inputs&#x27;</span><span class="op">,</span> <span class="str">&#x27;connectivity_snapshot&#x27;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t444" href="#t444">444</a></span><span class="t">                                                     <span class="str">&#x27;extraction_geometry&#x27;</span><span class="op">)</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t445" href="#t445">445</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ValueError</span><span class="op">(</span><span class="str">&#x27;a PEX input cannot be combined with layout, schematic, LVS or separate artifacts&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t446" href="#t446">446</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">inputs</span><span class="op">.</span><span class="nam">pex_input</span><span class="op">.</span><span class="nam">path</span><span class="op">.</span><span class="nam">strip</span><span class="op">(</span><span class="op">)</span> <span class="key">or</span> <span class="key">not</span> <span class="nam">is_sha256_digest</span><span class="op">(</span><span class="nam">inputs</span><span class="op">.</span><span class="nam">pex_input</span><span class="op">.</span><span class="nam">sha256</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -548,7 +548,12 @@
     <p class="run"><span class="n"><a id="t466" href="#t466">466</a></span><span class="t">    <span class="key">for</span> <span class="nam">name</span><span class="op">,</span> <span class="nam">fingerprint</span> <span class="key">in</span> <span class="nam">fingerprints</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t467" href="#t467">467</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">is_sha256_digest</span><span class="op">(</span><span class="nam">fingerprint</span><span class="op">.</span><span class="nam">sha256</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t468" href="#t468">468</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ValueError</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">the </span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst"> needs a lowercase SHA256 digest</span><span class="fst">&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t469" href="#t469">469</a></span><span class="t">    <span class="key">return</span> <span class="nam">artifacts</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t469" href="#t469">469</a></span><span class="t">    <span class="key">if</span> <span class="nam">inputs</span><span class="op">.</span><span class="nam">HasField</span><span class="op">(</span><span class="str">&#x27;lvs_inputs&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t470" href="#t470">470</a></span><span class="t">        <span class="key">from</span> <span class="op">.</span><span class="op">.</span><span class="nam">klayout</span><span class="op">.</span><span class="nam">lvs_cache</span> <span class="key">import</span> <span class="nam">validate_lvs_input_fingerprint</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t471" href="#t471">471</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">inputs</span><span class="op">.</span><span class="nam">HasField</span><span class="op">(</span><span class="str">&#x27;lvs_database_artifact&#x27;</span><span class="op">)</span> <span class="key">or</span> <span class="key">not</span> <span class="nam">inputs</span><span class="op">.</span><span class="nam">HasField</span><span class="op">(</span><span class="str">&#x27;layout&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t472" href="#t472">472</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ValueError</span><span class="op">(</span><span class="str">&#x27;the LVS inputs need the LVS database that their run wrote and its layout&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t473" href="#t473">473</a></span><span class="t">        <span class="nam">validate_lvs_input_fingerprint</span><span class="op">(</span><span class="nam">inputs</span><span class="op">.</span><span class="nam">lvs_inputs</span><span class="op">,</span> <span class="nam">inputs</span><span class="op">.</span><span class="nam">layout</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t474" href="#t474">474</a></span><span class="t">    <span class="key">return</span> <span class="nam">artifacts</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -558,7 +563,7 @@
             <a class="nav" href="z_b5137d8b20ededf9_planar_geometry_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-19 16:27 +0000
+            created at 2026-12-19 17:03 +0000
         </p>
     </div>
 </footer>
