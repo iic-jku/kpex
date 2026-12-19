@@ -42,7 +42,7 @@ from .common.field_solver import FieldSolverError, MAX_THREADS_PER_JOB, SolveOpt
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
-    from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
+    from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase, SolverRunCheckpoint
     from .pex25d.accounting import SceneCapacitanceMap
@@ -122,7 +122,8 @@ def prepare_layout_case(selection: FieldSolverSelection, scene: PEX25DScene, roo
 def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCase, checkpoint: SolverRunCheckpoint,
                              root: Path, cell_name: str, result_directory: Path, scene_path: Path,
                              scene_accounting: SceneCapacitanceMap,
-                             net_name: Optional[Callable[[str], str]]) -> PEXResult:
+                             net_name: Optional[Callable[[str], str]],
+                             extraction_inputs: ExtractionInputProvenance) -> PEXResult:
     """Collect the native matrix of an executed case into a saved result.
 
     :param root: of the case, below result_directory
@@ -130,6 +131,7 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
     :param scene_path: of the physical scene that the case was prepared from, below result_directory
     :param scene_accounting: of that scene, which defines the conductors and their nets
     :param net_name: of the net of the netlist of a body, if not its name
+    :param extraction_inputs: the layout, LVS database and technology that the scene derives from
     :raise FieldSolverError: if the execution failed, or its result cannot be collected,
                              or is not one that read_pex_result accepts
     """
@@ -168,6 +170,7 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
 
     result = PEXResult(schema_version=PEX_RESULT_SCHEMA_VERSION, kpex_version=__version__)
     result.top_cell_extraction_result.cell_name = cell_name
+    result.inputs.CopyFrom(extraction_inputs)
     capacitance = result.top_cell_extraction_result.c_result.field_solver_result
     capacitance.solver.CopyFrom(solver)
     capacitance.options.CopyFrom(selection.backend.options_message(selection.options))

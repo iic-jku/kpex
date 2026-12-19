@@ -242,6 +242,12 @@ def test_installed_backend_extracts_layout_into_saved_result_and_netlist(install
     assert [item.path for item in field.source_artifacts] == ['FieldSolver_Run/cases/layout/report.json']
     assert unchecked.scene.path == 'FieldSolver_Run/layout.pex25d.scene.pb'
     assert not (run_dir / 'FasterCap_Input_Files').exists()
+    # The LVS database and technology that the scene derives from, fingerprinted before they were read
+    lvsdb = lvsdb_fixture_path(sky130a.name, PLATE_GDS)
+    inputs = read_pex_result(saved, conductor_ids=conductors).inputs
+    assert (inputs.lvs_database_input.path, inputs.lvs_database_input.sha256) == (lvsdb, sha256_file(Path(lvsdb)))
+    assert not inputs.HasField('lvs_database_artifact') and not inputs.HasField('layout')
+    assert inputs.technology.technology_id == sky130a.name
 
     csv_path, = [item.path for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
     assert_csv_matches_expected(csv_path, """Device;Net1;Net2;Capacitance [fF]
@@ -251,6 +257,31 @@ Cext_1_1;PLATE;sky130_gnd;10.0""")
     assert (result['stage'], result['exit_code'], result['engines']) == ('done', 0, ['KPEX/FieldSolver'])
     engines = {(item['kind'], item['engine']) for item in result['files'] if item.get('engine')}
     assert {(kind, 'KPEX/FieldSolver') for kind in ('log', 'pex_result', 'netlist')} <= engines
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+def test_input_that_changed_while_the_solver_ran_publishes_no_result(install: Callable[[str], None],
+                                                                     tmp_path: Path):
+    # The result would name the fingerprint of the input as it was read, not as it is now
+    from kpex.common import field_solver_run
+
+    install('success')
+    lvsdb = tmp_path / Path(lvsdb_fixture_path(sky130a.name, PLATE_GDS)).name
+    shutil.copyfile(lvsdb_fixture_path(sky130a.name, PLATE_GDS), lvsdb)
+    execute = field_solver_run.execute_run_case
+
+    def executed(*arguments: Any) -> Any:
+        checkpoint = execute(*arguments)
+        lvsdb.write_bytes(b'another LVS database')
+        return checkpoint
+
+    with mock.patch.object(field_solver_run, 'execute_run_case', side_effect=executed):
+        code, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture', '--lvsdb', str(lvsdb))
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    assert f"Extraction input '{lvsdb}' changed during the run (SHA256 mismatch)" in ' '.join(output.split()), output
+    assert not [item for item in cli.run_result.files if item.kind in (FileKind.PEX_RESULT, FileKind.NETLIST)]
+    assert not list(Path(cli.run_result.run_dir).glob(f'{CELL}_FieldSolver_Result*'))
 
 
 @allure.parent_suite("Unit Tests")

@@ -1521,7 +1521,8 @@ class KpexCLI:
                         "Use regular LVS for full verification")
 
         # NOTE: of the engines that save a result, which records them
-        if (args.command == 'extract' and (args.run_2_5D or args.run_fastercap) and args.saved_result is None
+        if (args.command == 'extract' and (args.run_2_5D or args.run_fastercap or args.run_field_solver)
+                and args.saved_result is None
                 and replay_path is None and not found_errors):
             try:
                 args.extraction_inputs = extraction_input_provenance(
@@ -2067,6 +2068,7 @@ class KpexCLI:
         :param scene: the physical scene that the backend prepares its case from
         """
         import threading
+        from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance
         from .common.field_solver_run import execute_run_case
         from .field_solver_extraction import layout_extraction_result, prepare_layout_case, remove_field_solver_run
 
@@ -2077,6 +2079,9 @@ class KpexCLI:
         result_stem = self.field_solver_result_stem(args)
         result_path = result_stem + args.pex_result_format.suffix
         root = self.field_solver_run_directory(args)
+        # NOTE: before the 2.5D engine of the same run adds its connectivity snapshot to them
+        extraction_inputs = ExtractionInputProvenance()
+        extraction_inputs.CopyFrom(args.extraction_inputs)
 
         # Again, as links can have changed since argument validation, e.g. during LVS
         problems = self.field_solver_run_problems(args)
@@ -2096,7 +2101,9 @@ class KpexCLI:
             self.run_result.add_file(FileKind.LOG, str(root / checkpoint.log.path), engine=engine)
         result = layout_extraction_result(selection, case, checkpoint, root, args.effective_cell_name,
                                           self.run_directory(args), Path(scene_path), scene_accounting,
-                                          self.netlist_net_name(pex_context, exclusions))
+                                          self.netlist_net_name(pex_context, exclusions), extraction_inputs)
+        self.verify_live_sources(args, result.inputs, self.run_directory(args))
+        self.verify_lvs_deck(result.inputs)
         write_pex_result(Path(result_path), result)
         info(f"Wrote field-solver result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=engine)
