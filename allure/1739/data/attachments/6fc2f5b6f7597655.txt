@@ -1,0 +1,20 @@
+SUBPROCESS __kpex__:kpex_cli.py:3671 main extract --pdk sky130A --mode R --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/r_single_wire_li1.lvsdb.gz --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpn2okas2z --2.5D --check n
+INFO     __kpex__:kpex_cli.py:1528 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpn2okas2z/r_single_wire_li1__r_single_wire_li1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3915 Peak memory (resident set size) after preparing the LVSDB: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:3927 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:3927 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2467 Wrote connectivity snapshot to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpn2okas2z/r_single_wire_li1__r_single_wire_li1/r_single_wire_li1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2477 Wrote extraction geometry to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpn2okas2z/r_single_wire_li1__r_single_wire_li1/r_single_wire_li1_k25d_pex_geometry.pb
+INFO     __kpex__:r_extractor.py:423 LVSDB: found 1pins
+INFO     __kpex__:extractor.py:580 Peak memory (resident set size) after the resistance extraction: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:3140 Wrote 2.5D extraction result to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpn2okas2z/r_single_wire_li1__r_single_wire_li1/r_single_wire_li1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3252 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3252 R1;A;A,B;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3252 R2;A;B;;840.533
+SUBPROCESS __kpex__:kpex_cli.py:3255 /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpn2okas2z/r_single_wire_li1__r_single_wire_li1/r_single_wire_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3283 Wrote expanded netlist to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpn2okas2z/r_single_wire_li1__r_single_wire_li1/r_single_wire_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3317 Peak memory (resident set size) after the netlist: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:3747 Peak memory (resident set size) after the run: 1.0 GiB

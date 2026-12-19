@@ -1,5 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3214 kpex extract --pdk sky130A --2.5D --mode RC --gds /Users/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --cache-lvs n --out-dir /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_gds_preparation_cannot_tr2/output --tool-version-checks off --mode CC --prepare-only --out-pex-input /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_gds_preparation_cannot_tr2/input.pb
-INFO     __kpex__:kpex_cli.py:1291 GDS input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1329 No explicit top cell specified, using top cell 'nfet_li1'
-ERROR    __kpex__:kpex_cli.py:1518 Unsafe preparation file /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_gds_preparation_cannot_tr2/output/nfet_li1__nfet_li1/nfet_li1_dummy_schematic.spice, expected an unlinked regular file
-INFO     __kpex__:run_result.py:251 Wrote result file to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_gds_preparation_cannot_tr2/output/nfet_li1__nfet_li1/kpex_result.json

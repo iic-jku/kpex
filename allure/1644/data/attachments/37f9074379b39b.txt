@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3214 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_input_replaced_after_vali1/one/moved.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_input_replaced_after_vali1/out --from-result /tmp/pytest-of-runner/pytest-0/test_input_replaced_after_vali1/two/renamed.pb
-SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
-SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
-ERROR    __kpex__:kpex_cli.py:3275 PEX input '/tmp/pytest-of-runner/pytest-0/test_input_replaced_after_vali1/one/moved.pb' changed during the run (SHA256 mismatch)
-INFO     __kpex__:kpex_cli.py:3279 Peak memory (resident set size) after the run: 1.1 GiB
-INFO     __kpex__:run_result.py:251 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_input_replaced_after_vali1/out/moved__overlap_plates_100um_x_100um_li1_m1/kpex_result.json

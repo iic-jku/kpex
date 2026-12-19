@@ -1,3 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3214 kpex calibrate export-candidate --base-catalog /Users/runner/work/kpex/kpex/kpex_protobuf/tech/sky130A/catalog.pb.json --specification /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_export_rejects_inconsiste2/export.pb.json --out-dir /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_export_rejects_inconsiste2/export
-ERROR    __kpex__:cli.py:125 Fringe input 'overlap' has inconsistent evidence digests
-ERROR    __kpex__:cli.py:127 Candidate fit input 1 ('/private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_export_rejects_inconsiste2/altered.pb.json') for targets 'up' and 'down'
