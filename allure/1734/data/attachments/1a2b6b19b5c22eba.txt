@@ -1,0 +1,21 @@
+SUBPROCESS __kpex__:kpex_cli.py:3649 kpex extract --pdk sky130A --2.5D --mode R --lvsdb 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\wire.lvsdb' --out-netlist 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\wire.spice' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\extract'
+INFO     __kpex__:kpex_cli.py:1527 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\extract\wire__strip\kpex_result.json
+INFO     __kpex__:kpex_cli.py:3891 Peak memory (resident set size) after preparing the LVSDB: 693.5 MiB
+INFO     __kpex__:kpex_cli.py:3903 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:3903 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2445 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\extract\wire__strip\strip_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2455 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\extract\wire__strip\strip_k25d_pex_geometry.pb
+INFO     __kpex__:r_extractor.py:423 LVSDB: found 1pins
+INFO     __kpex__:extractor.py:554 Peak memory (resident set size) after the resistance extraction: 693.5 MiB
+INFO     __kpex__:kpex_cli.py:3118 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\extract\wire__strip\strip_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3230 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3230 R1;A;A,B;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3230 R2;A;B;;838.513
+SUBPROCESS __kpex__:kpex_cli.py:3233 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\extract\wire__strip\strip_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3261 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\extract\wire__strip\strip_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3295 Peak memory (resident set size) after the netlist: 693.5 MiB
+INFO     __kpex__:kpex_cli.py:3337 Copied expanded SPICE netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_wire_resistance_follows_l3\wire.spice
+INFO     __kpex__:kpex_cli.py:3725 Peak memory (resident set size) after the run: 693.5 MiB

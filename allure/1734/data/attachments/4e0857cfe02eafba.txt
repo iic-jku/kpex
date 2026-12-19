@@ -1,0 +1,6 @@
+SUBPROCESS __kpex__:kpex_cli.py:3649 kpex extract --pdk sky130A --magic --layout /Users/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --magicrc /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_magic_rechecks_links_befo0/magicrc --magic-mode CC --out-dir /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_magic_rechecks_links_befo0 --out-netlist /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_magic_rechecks_links_befo0/copy.spice
+INFO     __kpex__:kpex_cli.py:1475 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1513 No explicit top cell specified, using top cell 'nfet_li1'
+INFO     __kpex__:run_result.py:246 Wrote result file to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_magic_rechecks_links_befo0/nfet_li1__nfet_li1/kpex_result.json
+ERROR    __kpex__:kpex_cli.py:3721 Unsafe output file /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_magic_rechecks_links_befo0/nfet_li1__nfet_li1/magic_CC/nfet_li1_MAGIC_CC_Script.tcl, expected an unlinked regular file
+INFO     __kpex__:kpex_cli.py:3725 Peak memory (resident set size) after the run: 591.8 MiB
