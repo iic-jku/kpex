@@ -83,7 +83,8 @@ from .fastcap.output_interpreter import FastCapOutputInterpreter
 from .klayout.connectivity_snapshot import ConnectivityNetlist, connectivity_netlist, export_connectivity_snapshot
 from .klayout.extraction_geometry import export_extraction_geometry
 from .klayout.lvs_cache import (
-    LVSCacheEntry, LVSInputFingerprint, deck_fingerprint, file_fingerprint, lvs_input_fingerprint,
+    LVSCacheEntry, LVSInputFingerprint, deck_fingerprint, file_fingerprint, fingerprint_differences,
+    lvs_input_fingerprint,
 )
 from .klayout.lvs_runner import LVSError, LVSRunner
 from .klayout.lvsdb_extractor import KLayoutExtractionContext, KLayoutExtractedLayerInfo, LVSDBError, PORT_LABEL_MODES
@@ -3533,6 +3534,11 @@ class KpexCLI:
                         sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                     self.run_result.add_file(FileKind.LOG, lvs_log_path)
                     if args.cache_lvs:
+                        # NOTE: the cache keeps the database under the inputs as LVS read them, not as they were
+                        #       before a change during the run
+                        changes = fingerprint_differences(lvs_fingerprint, self.lvs_input_fingerprint(args))
+                        if changes:
+                            raise ArtifactError(f"The LVS inputs changed during the run: {'; '.join(changes)}")
                         lvs_cache_entry.store(lvsdb_path=lvsdb_path, fingerprint=lvs_fingerprint)
 
                 self.run_result.add_file(FileKind.LVSDB, lvsdb_path)
