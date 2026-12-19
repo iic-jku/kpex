@@ -32,6 +32,8 @@ import klayout.db as kdb
 import pytest
 
 from kpex.common.capacitance_matrix import CapacitanceMatrix
+from kpex.common.planar_geometry import GridSegment
+from kpex.klayout.planar_geometry import grid_area, klayout_region
 from kpex.pdk_config import PDK
 from kpex.rcx25.capacitance_distributor import CapacitanceDistributor
 from kpex.rcx25.c.capacitance_integrals import EdgeCapacitanceProfile
@@ -48,7 +50,6 @@ from kpex.rcx25.exclusion import (
     NetPiece,
     RegionIndex,
     complemented_intervals,
-    edge_part,
     intersected_intervals,
     intervals_within,
     listed_names,
@@ -68,6 +69,7 @@ from kpex.rcx25.extraction_results import (
 )
 from kpex.rcx25.r.r_extractor import port_of_cut
 from kpex.tech_info import TechInfo
+from tests.common.grid_geometry import box_area
 from tests.common.numeric_assertions import approx
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
@@ -109,12 +111,6 @@ def test_intervals_within_are_along_the_edge(edge: kdb.Edge):
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
-def test_edge_part():
-    assert edge_part(kdb.Edge(0, 0, 1000, 2000), (0.25, 0.5)) == kdb.Edge(250, 500, 500, 1000)
-
-
-@allure.parent_suite(parent_suite)
-@allure.tag(*tags)
 def test_excluded_area():
     m = markers(kdb.Box(0, 0, 100, 100))
     assert m.excluded_area(kdb.Region(kdb.Box(50, 0, 150, 100)), 'A', 'B').area() == 50 * 100
@@ -127,27 +123,27 @@ def test_excluded_area():
 @allure.tag(*tags)
 @pytest.mark.parametrize('edge_a, edge_b, kept', [
     # both plates within the marker
-    (kdb.Edge(0, 10, 100, 10), kdb.Edge(0, 20, 100, 20), []),
+    (GridSegment(0, 10, 100, 10), GridSegment(0, 20, 100, 20), []),
     # a plate outside the marker, on its left, up to its edge
-    (kdb.Edge(-100, 10, 0, 10), kdb.Edge(-100, 20, 0, 20), [(0.0, 1.0)]),
+    (GridSegment(-100, 10, 0, 10), GridSegment(-100, 20, 0, 20), [(0.0, 1.0)]),
     # half of both is within the marker
-    (kdb.Edge(-100, 10, 100, 10), kdb.Edge(-100, 20, 100, 20), [(0.0, 0.5)]),
+    (GridSegment(-100, 10, 100, 10), GridSegment(-100, 20, 100, 20), [(0.0, 0.5)]),
     # what the edge within the marker faces is outside it
-    (kdb.Edge(0, 90, 100, 90), kdb.Edge(0, 110, 100, 110), [(0.0, 1.0)]),
+    (GridSegment(0, 90, 100, 90), GridSegment(0, 110, 100, 110), [(0.0, 1.0)]),
     # the edge of a plate within the marker, up to its upper edge, which faces a plate outside
-    (kdb.Edge(0, 100, 100, 100), kdb.Edge(0, 110, 100, 110), [(0.0, 1.0)]),
+    (GridSegment(0, 100, 100, 100), GridSegment(0, 110, 100, 110), [(0.0, 1.0)]),
     # the edge of a plate outside the marker, above it, up to its upper edge, faces a plate above: both outside
     # (edge_a shifted into its plate is on the marker's edge, which counts, but the edge_b is not within it)
-    (kdb.Edge(100, 100, 0, 100), kdb.Edge(100, 90, 0, 90), [(0.0, 1.0)]),
+    (GridSegment(100, 100, 0, 100), GridSegment(100, 90, 0, 90), [(0.0, 1.0)]),
     # the substrate is in the model of the plate within the marker, also beyond the marker
-    (kdb.Edge(0, 100, 100, 100), None, []),
+    (GridSegment(0, 100, 100, 100), None, []),
     # but not of a plate outside it, below the marker
-    (kdb.Edge(100, -10, 0, -10), None, [(0.0, 1.0)]),
+    (GridSegment(100, -10, 0, -10), None, [(0.0, 1.0)]),
 ])
-def test_kept_edge_parts(edge_a: kdb.Edge, edge_b: Optional[kdb.Edge], kept):
+def test_kept_edge_parts(edge_a: GridSegment, edge_b: Optional[GridSegment], kept):
     m = markers(kdb.Box(0, 0, 100, 100))
     if edge_b is None:
-        assert m.kept_edge_parts(edge_a, 'A', kdb.Edge(0, -500, 100, -500), SUBSTRATE_LAYER) == kept
+        assert m.kept_edge_parts(edge_a, 'A', GridSegment(0, -500, 100, -500), SUBSTRATE_LAYER) == kept
     else:
         assert m.kept_edge_parts(edge_a, 'A', edge_b, 'A') == kept
 
@@ -156,7 +152,7 @@ def test_kept_edge_parts(edge_a: kdb.Edge, edge_b: Optional[kdb.Edge], kept):
 @allure.tag(*tags)
 def test_edges_within_different_blocks_are_kept():
     m = markers(kdb.Box(0, 0, 100, 100), kdb.Box(0, 150, 100, 250))
-    assert m.kept_edge_parts(kdb.Edge(0, 100, 100, 100), 'A', kdb.Edge(0, 150, 100, 150), 'A') == [(0.0, 1.0)]
+    assert m.kept_edge_parts(GridSegment(0, 100, 100, 100), 'A', GridSegment(0, 150, 100, 150), 'A') == [(0.0, 1.0)]
 
 
 @allure.parent_suite(parent_suite)
@@ -191,7 +187,7 @@ def overlap_cap(net_top: str, net_bot: str, layer_bot: str, area: kdb.Box, cap_v
                       shielded_area=0.0,
                       unshielded_area=0.0,
                       tech_spec=None,
-                      area=kdb.Region(area))
+                      area=grid_area(kdb.Region(area)))
 
 
 @allure.parent_suite(parent_suite)
@@ -210,8 +206,8 @@ def test_overlap_keeps_its_part_outside_a_marker():
     r.add_overlap_cap(cap)
     kept = r.overlap_table[cap.key][0]
     assert kept.cap_value == pytest.approx(7.5)
-    assert kept.area.area() == 150 * 100
-    assert kept.area.bbox() == kdb.Box(100, 0, 250, 100)
+    assert klayout_region(kept.area).area() == 150 * 100
+    assert klayout_region(kept.area).bbox() == kdb.Box(100, 0, 250, 100)
     assert cap.cap_value == pytest.approx(7.5)  # NOTE: for the report
 
 
@@ -221,12 +217,12 @@ def test_sidewall_keeps_clipped_part_outside_a_marker():
     r = results(kdb.Box(0, 0, 100, 100))
     key = SidewallKey(layer='Metal3', net1='A', net2='B')
     r.add_sidewall_cap(SidewallCap(key=key, cap_value=4.0, distance=0.1, length=0.2, tech_spec=None,
-                                   inside_edge=kdb.Edge(-100, 50, 100, 50),
-                                   outside_edge=kdb.Edge(-100, 60, 100, 60)))
+                                   inside_edge=GridSegment(-100, 50, 100, 50),
+                                   outside_edge=GridSegment(-100, 60, 100, 60)))
     assert len(r.sidewall_table[key]) == 1
     kept = r.sidewall_table[key][0]
     assert kept.cap_value == pytest.approx(2.0)
-    assert (kept.inside_edge, kept.outside_edge) == (kdb.Edge(-100, 50, 0, 50), kdb.Edge(-100, 60, 0, 60))
+    assert (kept.inside_edge, kept.outside_edge) == (GridSegment(-100, 50, 0, 50), GridSegment(-100, 60, 0, 60))
 
 
 @allure.parent_suite(parent_suite)
@@ -236,8 +232,8 @@ def test_sidewall_keeps_clipped_part_outside_a_marker():
 def test_exclusion_integrates_nonuniform_edge_capacitance(sidewall: bool, keep_geometry: bool):
     r = results(kdb.Box(0, 0, 100, 100), keep_capacitance_geometry=keep_geometry)
     profile = EdgeCapacitanceProfile(lambda start, stop: 4.0 * (stop ** 2 - start ** 2))
-    geometry = dict(cap_value=4.0, inside_edge=kdb.Edge(-100, 50, 100, 50),
-                    outside_edge=kdb.Edge(-100, 60, 100, 60), profile=profile)
+    geometry = dict(cap_value=4.0, inside_edge=GridSegment(-100, 50, 100, 50),
+                    outside_edge=GridSegment(-100, 60, 100, 60), profile=profile)
     if sidewall:
         cap = SidewallCap(key=SidewallKey('Metal3', 'A', 'B'), distance=0.1, length=0.2,
                           tech_spec=None, **geometry)
@@ -245,7 +241,7 @@ def test_exclusion_integrates_nonuniform_edge_capacitance(sidewall: bool, keep_g
         kept, = r.sidewall_table[cap.key]
     else:
         cap = SideOverlapCap(key=SideOverlapKey('Metal3', 'A', 'Metal2', 'B'),
-                             near_edge=kdb.Edge(-100, 60, 100, 60), **geometry)
+                             near_edge=GridSegment(-100, 60, 100, 60), **geometry)
         r.add_sideoverlap_cap(cap)
         kept, = r.sideoverlap_table[cap.key]
     # The marker removes the second half, which carries three quarters of C.
@@ -265,9 +261,9 @@ def test_sideoverlap_to_the_substrate_is_left_out_by_its_plate_alone():
                          layer_outside=SUBSTRATE_LAYER, net_outside=SUBSTRATE_NET)
     # NOTE: the fringe of a plate within the marker ends on the substrate beyond it
     r.add_sideoverlap_cap(SideOverlapCap(key=key, cap_value=4.0,
-                                         inside_edge=kdb.Edge(0, 100, 100, 100),
-                                         outside_edge=kdb.Edge(0, 150, 100, 150),
-                                         near_edge=kdb.Edge(0, 100, 100, 100)))
+                                         inside_edge=GridSegment(0, 100, 100, 100),
+                                         outside_edge=GridSegment(0, 150, 100, 150),
+                                         near_edge=GridSegment(0, 100, 100, 100)))
     assert r.sideoverlap_table == {}
 
 
@@ -280,13 +276,13 @@ def test_capacitances_of_floating_nets_within_a_marker_go_to_the_substrate():
     r.add_overlap_cap(overlap_cap('N', 'F', 'Metal2', kdb.Box(-100, 0, 0, 100)))
     r.add_sidewall_cap(SidewallCap(key=SidewallKey(layer='Metal3', net1='F', net2='N'), cap_value=1.0,
                                    distance=0.1, length=0.2, tech_spec=None,
-                                   inside_edge=kdb.Edge(0, 100, 100, 100),
-                                   outside_edge=kdb.Edge(0, 110, 100, 110)))
+                                   inside_edge=GridSegment(0, 100, 100, 100),
+                                   outside_edge=GridSegment(0, 110, 100, 110)))
     r.add_sideoverlap_cap(SideOverlapCap(key=SideOverlapKey(layer_inside='Metal3', net_inside='N',
                                                             layer_outside='Metal2', net_outside='F'),
                                          cap_value=1.0,
-                                         inside_edge=kdb.Edge(100, 110, 0, 110),
-                                         outside_edge=kdb.Edge(100, 50, 0, 50)))
+                                         inside_edge=GridSegment(100, 110, 0, 110),
+                                         outside_edge=GridSegment(100, 50, 0, 50)))
     # NOTE: summed up like the others, without the geometry
     assert r.summarize().capacitances == {NetCoupleKey('N', SUBSTRATE_NET).normed(): pytest.approx(12.0)}
 
@@ -312,7 +308,7 @@ def test_overlap_keeps_distinct_pieces_at_the_original_capacitance_per_area():
     r = results_with_pieces()
     cap = overlap_cap('N', 'B', 'Metal2', kdb.Box(-200, 0, 200, 100), cap_value=12.0)
     r.add_overlap_cap(cap)
-    parts = sorted((part.key.net_top, part.area.area(), part.cap_value)
+    parts = sorted((part.key.net_top, klayout_region(part.area).area(), part.cap_value)
                    for entries in r.overlap_table.values() for part in entries)
     assert [(net, area) for net, area, _ in parts] == [('N#left', 20_000), ('N#right', 10_000)]
     assert [value for _, _, value in parts] == approx([6.0, 3.0])
@@ -336,12 +332,12 @@ def test_area_parts_by_piece():
 def test_edge_parts_by_piece():
     m = results_with_pieces().exclusions
     # NOTE: the metal is below the edge, on its right
-    parts = m.edge_parts(kdb.Edge(-100, 100, 300, 100), -1, 'N', 'Metal3')
+    parts = m.edge_parts(GridSegment(-100, 100, 300, 100), -1, 'N', 'Metal3')
     assert [name for _, name in parts] == ['N#left', 'N#within', 'N#right']
     assert [interval for interval, _ in parts] == [pytest.approx((0.0, 0.25)), pytest.approx((0.25, 0.5)),
                                                    pytest.approx((0.5, 1.0))]
     # NOTE: above the edge, off the pieces
-    assert m.edge_parts(kdb.Edge(-100, 100, 300, 100), 1, 'N', 'Metal3') == [((0.0, 1.0), 'N')]
+    assert m.edge_parts(GridSegment(-100, 100, 300, 100), 1, 'N', 'Metal3') == [((0.0, 1.0), 'N')]
 
 
 @allure.parent_suite(parent_suite)
@@ -376,8 +372,8 @@ def test_sidewall_within_a_net_counts_between_its_pieces_only():
     r.exclusions.pieces_by_net['N'][0].region_by_layer['Metal3'].insert(kdb.Box(-200, 200, -50, 300))
     r.exclusions.pieces_by_net['N'][2].region_by_layer['Metal3'].insert(kdb.Box(-50, 200, -1, 300))
     r.add_sidewall_cap(SidewallCap(key=key, cap_value=1.0, distance=0.1, length=0.1, tech_spec=None,
-                                   inside_edge=kdb.Edge(-100, 100, 0, 100),
-                                   outside_edge=kdb.Edge(-100, 200, 0, 200)))
+                                   inside_edge=GridSegment(-100, 100, 0, 100),
+                                   outside_edge=GridSegment(-100, 200, 0, 200)))
     kept_key, = r.sidewall_table
     assert (kept_key.net1, kept_key.net2) == ('N#left', 'N#within')
     assert sum(c.cap_value for c in r.sidewall_table[kept_key]) == pytest.approx(0.49, abs=0.01)
@@ -408,7 +404,7 @@ def test_capacitance_of_a_piece_goes_to_its_own_nodes_also_if_another_one_is_nea
     network = network_with_pieces()
     distributor = CapacitanceDistributor.from_networks([(network, {1: 'n1', 2: 'n2'})])
     # NOTE: nearer to the node of the other piece
-    area = kdb.Region(kdb.Box(90, 0, 110, 10))
+    area = box_area(90, 0, 110, 10)
     assert distributor.area_fractions('N#a', 'Metal3', 'X', 'Metal3', area) == {('n1', 'X'): 1.0}
     assert distributor.area_fractions('N#b', 'Metal3', 'X', 'Metal3', area) == {('n2', 'X'): 1.0}
     assert distributor.area_fractions('N', 'Metal3', 'X', 'Metal3', area) == {('n2', 'X'): 1.0}
@@ -432,10 +428,10 @@ def substrate_net_metal_caps() -> Tuple[OverlapCap, SideOverlapCap]:
              over it 10, and from its upper edge beyond it 4,
              along the edge 4 (t1² - t0²) between its fractions t0 and t1
     """
-    edge = kdb.Edge(-100, 50, 100, 50)  # NOTE: the metal on its right
+    edge = GridSegment(-100, 50, 100, 50)  # NOTE: the metal on its right
     fringe = SideOverlapCap(key=SideOverlapKey(layer_inside='Metal3', net_inside=SUBSTRATE_NET,
                                                layer_outside=SUBSTRATE_LAYER, net_outside=SUBSTRATE_NET),
-                            cap_value=4.0, inside_edge=edge, outside_edge=kdb.Edge(-100, 60, 100, 60), near_edge=edge,
+                            cap_value=4.0, inside_edge=edge, outside_edge=GridSegment(-100, 60, 100, 60), near_edge=edge,
                             profile=EdgeCapacitanceProfile(lambda start, stop: 4.0 * (stop ** 2 - start ** 2)))
     return overlap_cap(SUBSTRATE_NET, SUBSTRATE_NET, SUBSTRATE_LAYER, kdb.Box(-100, 0, 100, 50)), fringe
 
@@ -506,13 +502,13 @@ def test_floating_conductor_couples_to_the_metal_of_the_substrate_net_like_the_s
     elif kind is SidewallCap:
         r.add_sidewall_cap(SidewallCap(key=SidewallKey('Metal2', 'F', SUBSTRATE_NET), cap_value=10.0,
                                        distance=0.1, length=0.1, tech_spec=None,
-                                       inside_edge=kdb.Edge(-100, 10, 0, 10),
-                                       outside_edge=kdb.Edge(-100, 20, 0, 20)))
+                                       inside_edge=GridSegment(-100, 10, 0, 10),
+                                       outside_edge=GridSegment(-100, 20, 0, 20)))
     else:
         r.add_sideoverlap_cap(SideOverlapCap(key=SideOverlapKey('Metal3', 'F', 'Metal2', SUBSTRATE_NET),
-                                             cap_value=10.0, inside_edge=kdb.Edge(-100, 10, 0, 10),
-                                             outside_edge=kdb.Edge(-100, 20, 0, 20),
-                                             near_edge=kdb.Edge(-100, 20, 0, 20)))
+                                             cap_value=10.0, inside_edge=GridSegment(-100, 10, 0, 10),
+                                             outside_edge=GridSegment(-100, 20, 0, 20),
+                                             near_edge=GridSegment(-100, 20, 0, 20)))
     r.add_overlap_cap(overlap_cap('F', SUBSTRATE_NET, SUBSTRATE_LAYER, kdb.Box(-100, 0, 0, 100)))
     assert r.summarize().capacitances == \
         ({NetCoupleKey(SUBSTRATE_NET, f"{SUBSTRATE_NET}.n2").normed(): approx(10.0)} if rc else {})
@@ -564,8 +560,8 @@ def test_marker_of_a_layer_leaves_out_only_what_is_on_it():
     assert e.excluded_area(area, 'Metal4', 'Metal3').is_empty()
     assert e.excluded_area(area, 'Metal4', SUBSTRATE_LAYER).is_empty()
 
-    edge = kdb.Edge(0, 100, 100, 100)
-    outside_edge = kdb.Edge(0, 90, 100, 90)
+    edge = GridSegment(0, 100, 100, 100)
+    outside_edge = GridSegment(0, 90, 100, 90)
     assert e.kept_edge_parts(edge, 'Metal3', outside_edge, SUBSTRATE_LAYER) == []
     assert e.kept_edge_parts(edge, 'Metal3', outside_edge, 'Metal4') == [(0.0, 1.0)]
     assert e.kept_edge_parts(edge, 'Metal4', outside_edge, SUBSTRATE_LAYER) == [(0.0, 1.0)]
@@ -585,7 +581,7 @@ def test_capacitance_pair_marker_leaves_out_only_the_capacitances_between_its_la
     assert e.excluded_area(region, 'Metal3', 'Metal2').area() == 100 * 100
     assert e.excluded_area(region, 'Metal4', 'Metal3').is_empty()
     assert e.excluded_area(region, 'Metal3', SUBSTRATE_LAYER).is_empty()
-    edge_a, edge_b = kdb.Edge(0, 100, 100, 100), kdb.Edge(0, 90, 100, 90)
+    edge_a, edge_b = GridSegment(0, 100, 100, 100), GridSegment(0, 90, 100, 90)
     assert e.kept_edge_parts(edge_a, 'Metal3', edge_b, 'Metal2') == []
     assert e.kept_edge_parts(edge_a, 'Metal3', edge_b, SUBSTRATE_LAYER) == [(0.0, 1.0)]
     # NOTE: and the resistance extraction doesn't see it
@@ -1103,7 +1099,7 @@ def test_edge_parts_of_overlapping_pieces_add_up_to_the_edge():
     e = Exclusions.from_region(kdb.Region(kdb.Box(0, 0, 100, 100)), ports=True)
     region = kdb.Region(kdb.Box(0, 0, 50, 20))
     e.pieces_by_net['N'] = [NetPiece('N#piece0', {'Metal1': region}), NetPiece('N#piece1', {'Metal1': region})]
-    parts = e.edge_parts(kdb.Edge(0, 20, 100, 20), -1, 'N', 'Metal1')
+    parts = e.edge_parts(GridSegment(0, 20, 100, 20), -1, 'N', 'Metal1')
     assert sum(interval[1] - interval[0] for interval, _ in parts) == pytest.approx(1.0)
     assert [name for _, name in parts] == ['N#piece0', 'N']
 

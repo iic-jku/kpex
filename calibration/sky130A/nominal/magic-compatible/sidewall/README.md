@@ -60,7 +60,7 @@ exporting a solver mesh or running a field solve.
 
 ## Numerical experiment
 
-Use `FasterCap 6.4.0` or later. Its calibration backend uses an open
+Use `FasterCap 6.4.0` or later. Its field-solver backend uses an open
 electrostatic exterior with zero potential at infinity. The
 [SKY130 overlap workflow](../overlap/workflow-fastercap.pb.json) provides
 the starting controls. The [retained overlap comparison](../overlap/pilot-report.md#retained-fastercap-comparison)

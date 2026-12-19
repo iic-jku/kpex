@@ -34,6 +34,7 @@ from kpex.log import (
     get_log_level,
     LogLevel
 )
+from kpex.klayout.planar_geometry import grid_segment
 from kpex.tech_info import TechInfo
 
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
@@ -363,7 +364,8 @@ class SidewallAndFringeExtractor:
             cap_femto = sidewall_capacitance(length_um, first_um, last_um,
                                              sidewall_cap_spec.capacitance, sidewall_cap_spec.offset)
             profile = None
-            if first_um != last_um and (self.results.keep_capacitance_geometry or self.results.exclusions is not None):
+            needs_geometry = self.results.needs_capacitance_geometry
+            if first_um != last_um and needs_geometry:
                 profile = EdgeCapacitanceProfile(partial(sidewall_capacitance, length_um, first_um, last_um,
                                                          sidewall_cap_spec.capacitance, sidewall_cap_spec.offset))
 
@@ -381,10 +383,12 @@ class SidewallAndFringeExtractor:
                                  distance=distance_um,
                                  length=length_um,
                                  tech_spec=sidewall_cap_spec,
-                                 inside_edge=inside_edge,
-                                 # NOTE: the part of the other net facing the edge interval
-                                 outside_edge=geometry_restorer.restore_edge(kdb.Edge(outside_edge.p2, outside_edge.p1)),
                                  profile=profile)
+            if needs_geometry:
+                sw_cap.inside_edge = grid_segment(inside_edge)
+                # NOTE: the part of the other net facing the edge interval
+                sw_cap.outside_edge = grid_segment(
+                    geometry_restorer.restore_edge(kdb.Edge(outside_edge.p2, outside_edge.p1)))
             self.results.add_sidewall_cap(sw_cap)
 
             self.report.output_sidewall(
@@ -518,7 +522,7 @@ class SidewallAndFringeExtractor:
                         if cap_femto <= 0.0:
                             continue
                         profile = None
-                        if self.results.keep_capacitance_geometry or self.results.exclusions is not None:
+                        if self.results.needs_capacitance_geometry:
                             profile = EdgeCapacitanceProfile(integral)
                         self._record_fringe(
                             key, edge, cap_femto, kdb.PolygonWithProperties(trapezoid.polygon(), p.properties()),
@@ -544,7 +548,8 @@ class SidewallAndFringeExtractor:
             facing = kdb.Edge(left, trapezoid.near_left + (left - trapezoid.left) * slope,
                               right, trapezoid.near_right + (right - trapezoid.right) * slope)
             width = right - left
-            return FringeExclusionSpan(restorer.restore_edge_interval((left, right)), restorer.restore_edge(facing),
+            return FringeExclusionSpan(grid_segment(restorer.restore_edge_interval((left, right))),
+                                       grid_segment(restorer.restore_edge(facing)),
                                        ((trapezoid.left - left) / width, (trapezoid.right - left) / width))
 
         @staticmethod
@@ -574,9 +579,11 @@ class SidewallAndFringeExtractor:
                     checks.record(edge, key.net_inside, polygon, key.net_outside, 'fringe', cap_femto)
                 return
             inside_edge = geometry_restorer.restore_edge_interval(interval)
-            cap = SideOverlapCap(key=key, cap_value=cap_femto, inside_edge=inside_edge,
-                                 outside_edge=geometry_restorer.restore_edge(outside_edge),
-                                 near_edge=geometry_restorer.restore_edge(near_edge), profile=profile)
+            cap = SideOverlapCap(key=key, cap_value=cap_femto, profile=profile)
+            if self.results.needs_capacitance_geometry:
+                cap.inside_edge = grid_segment(inside_edge)
+                cap.outside_edge = grid_segment(geometry_restorer.restore_edge(outside_edge))
+                cap.near_edge = grid_segment(geometry_restorer.restore_edge(near_edge))
             self.results.add_sideoverlap_cap(cap, fringe_span)
             self.report.output_sideoverlap(
                 sideoverlap_cap=cap, inside_edge=inside_edge,

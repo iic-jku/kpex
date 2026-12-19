@@ -27,10 +27,11 @@ import pytest
 import random
 import unittest
 
-import klayout.db as kdb
-
+from kpex.common.planar_geometry import GridSegment
 from kpex.rcx25.extraction_results import *
-import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
+from tests.common.cli_runner import run_python_script
+from tests.common.grid_geometry import box_area, box_polygon
+from tests.common.resistor_networks import add_wire_network
 
 
 @allure.parent_suite("Unit Tests")
@@ -55,14 +56,14 @@ class CellExtractionResultsTest(unittest.TestCase):
         def add_capacitances(results: CellExtractionResults):
             results.add_overlap_cap(OverlapCap(key=OverlapKey('met1', 'A', 'li1', 'B'), cap_value=1.0,
                                                shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
-                                               area=kdb.Region(kdb.Box(0, 0, 100, 100))))
+                                               area=box_area(0, 0, 100, 100)))
             results.add_sidewall_cap(SidewallCap(key=SidewallKey('li1', 'A', 'B'), cap_value=1.0,
                                                  distance=0.2, length=0.1, tech_spec=None,
-                                                 inside_edge=kdb.Edge(0, 0, 100, 0),
-                                                 outside_edge=kdb.Edge(0, 200, 100, 200)))
+                                                 inside_edge=GridSegment(0, 0, 100, 0),
+                                                 outside_edge=GridSegment(0, 200, 100, 200)))
             results.add_sideoverlap_cap(SideOverlapCap(key=SideOverlapKey('li1', 'A', 'met1', 'B'), cap_value=1.0,
-                                                       inside_edge=kdb.Edge(0, 0, 100, 0),
-                                                       outside_edge=kdb.Edge(0, 300, 100, 300)))
+                                                       inside_edge=GridSegment(0, 0, 100, 0),
+                                                       outside_edge=GridSegment(0, 300, 100, 300)))
 
         def geometries(results: CellExtractionResults) -> List[Any]:
             o, = [c for caps in results.overlap_table.values() for c in caps]
@@ -82,20 +83,20 @@ class CellExtractionResultsTest(unittest.TestCase):
         # a wire W of 100 µm x 1 µm (DBU 1 nm) with its pin at the left end and a junction at the right end,
         # 2 µm beside it a wire V without resistor network (#211 §8)
         results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
-        self.add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+        add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
         results.add_overlap_cap(OverlapCap(key=OverlapKey(layer_top='met1', net_top='W',
                                                           layer_bot='VSUBS', net_bot='VSUBS'),
                                            cap_value=4.0, shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
-                                           area=kdb.Region(kdb.Box(0, 0, 100000, 1000))))
+                                           area=box_area(0, 0, 100000, 1000)))
         results.add_sidewall_cap(SidewallCap(key=SidewallKey(layer='met1', net1='W', net2='V'),
                                              cap_value=2.0, distance=2.0, length=100.0, tech_spec=None,
-                                             inside_edge=kdb.Edge(0, 1000, 100000, 1000),
-                                             outside_edge=kdb.Edge(0, 3000, 100000, 3000)))
+                                             inside_edge=GridSegment(0, 1000, 100000, 1000),
+                                             outside_edge=GridSegment(0, 3000, 100000, 3000)))
         results.add_sideoverlap_cap(SideOverlapCap(key=SideOverlapKey(layer_inside='met1', net_inside='W',
                                                                       layer_outside='VSUBS', net_outside='VSUBS'),
                                                    cap_value=1.0,
-                                                   inside_edge=kdb.Edge(100000, 0, 0, 0),
-                                                   outside_edge=kdb.Edge(100000, -500, 0, -500)))
+                                                   inside_edge=GridSegment(100000, 0, 0, 0),
+                                                   outside_edge=GridSegment(100000, -500, 0, -500)))
 
         summary = results.summarize()
 
@@ -114,16 +115,16 @@ class CellExtractionResultsTest(unittest.TestCase):
         # Equal lengths need not carry equal capacitance beside a slanted edge.
         # Both sidewall and fringe contributions must use their integrated share.
         results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
-        self.add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+        add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
         results.add_sidewall_cap(SidewallCap(
             key=SidewallKey('met1', 'W', 'V'), cap_value=4.0,
             distance=2.0, length=100.0, tech_spec=None,
-            inside_edge=kdb.Edge(0, 1000, 100000, 1000),
-            outside_edge=kdb.Edge(0, 3000, 100000, 3000),
+            inside_edge=GridSegment(0, 1000, 100000, 1000),
+            outside_edge=GridSegment(0, 3000, 100000, 3000),
             profile=EdgeCapacitanceProfile(lambda start, stop: 4.0 * (stop ** 2 - start ** 2))))
         results.add_sideoverlap_cap(SideOverlapCap(
             key=SideOverlapKey('met1', 'W', 'met2', 'V'), cap_value=8.0,
-            inside_edge=kdb.Edge(0, 0, 100000, 0), outside_edge=kdb.Edge(0, -500, 100000, -500),
+            inside_edge=GridSegment(0, 0, 100000, 0), outside_edge=GridSegment(0, -500, 100000, -500),
             profile=EdgeCapacitanceProfile(lambda start, stop: 8.0 * (stop ** 2 - start ** 2))))
 
         summary = results.summarize()
@@ -131,28 +132,44 @@ class CellExtractionResultsTest(unittest.TestCase):
         self.assertEqual({NetCoupleKey('V', 'W'): 3.0,
                           NetCoupleKey('V', 'W.$1.met1'): 9.0}, summary.capacitances)
 
+    def test_distribution_needs_no_klayout(self):
+        # NOTE: the models of the capacitances hand over their geometry as grid values, so the distribution
+        #       onto the resistor networks runs without KLayout, in a fresh process (the tests have loaded it)
+        names = ['test_summarize_distributes_the_capacitances_onto_the_nodes_of_the_resistor_network',
+                 'test_summarize_uses_nonuniform_edge_profiles',
+                 'test_summarize_keeps_the_capacitance_between_each_pair_of_nets']
+        result = run_python_script(f"""
+import sys
+sys.modules['klayout'] = None
+import unittest
+from tests.rcx25.extraction_results_test import CellExtractionResultsTest
+suite = unittest.TestSuite(CellExtractionResultsTest(name) for name in {names!r})
+assert unittest.TextTestRunner().run(suite).wasSuccessful()
+""")
+        self.assertEqual(0, result.returncode, result.stderr)
+
     def test_summarize_keeps_the_capacitance_between_each_pair_of_nets(self):
         # NOTE: the capacitances are distributed onto the nodes, but their sum per pair of nets is the same
         rng = random.Random(211)
 
-        def box() -> kdb.Box:
+        def box() -> Tuple[int, int, int, int]:
             x, y = rng.randrange(0, 50000), rng.randrange(0, 50000)
-            return kdb.Box(x, y, x + rng.randrange(100, 20000), y + rng.randrange(100, 20000))
+            return x, y, x + rng.randrange(100, 20000), y + rng.randrange(100, 20000)
 
-        def edges() -> Tuple[kdb.Edge, kdb.Edge]:
-            b = box()
-            return kdb.Edge(b.left, b.bottom, b.right, b.bottom), kdb.Edge(b.left, b.top, b.right, b.top)
+        def edges() -> Tuple[GridSegment, GridSegment]:
+            left, bottom, right, top = box()
+            return GridSegment(left, bottom, right, bottom), GridSegment(left, top, right, top)
 
         layer_by_net = {'A': 'met1', 'B': 'met1', 'C': 'met2', 'D': 'met2'}
         results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
         for net_name in ('A', 'B', 'C'):  # NOTE: D has no resistor network
-            self.add_wire_network(results, net_name, layer_by_net[net_name],
+            add_wire_network(results, net_name, layer_by_net[net_name],
                                   [(rng.randrange(0, 70000), rng.randrange(0, 70000), f"$n{i}")
                                    for i in range(rng.randrange(1, 8))])
         for _ in range(100):
             net1, net2 = rng.sample(sorted(layer_by_net), 2)
             layer1, layer2 = layer_by_net[net1], layer_by_net[net2]
-            area = kdb.Region(box()) + kdb.Region(box())
+            area = box_polygon(*box()), box_polygon(*box())
             results.add_overlap_cap(OverlapCap(key=OverlapKey(layer_top=layer2, net_top=net2,
                                                               layer_bot=layer1, net_bot=net1),
                                                cap_value=rng.uniform(0.001, 10.0),
@@ -384,31 +401,6 @@ class CellExtractionResultsTest(unittest.TestCase):
         summary = results.summarize()
 
         self.assertEqual({NetCoupleKey('Y', 'Y.$0.3'): 5.0}, summary.resistances)
-
-    @staticmethod
-    def add_wire_network(results: CellExtractionResults,
-                         net_name: str,
-                         layer_name: str,
-                         nodes: List[Tuple[int, int, str]]):
-        """
-        The resistor network of a wire, each node joined to the one before
-
-        :param nodes: (x, y, node name) of a pin (the first node) and wire junctions
-        """
-        K = r_network_pb2.RNode.Kind
-        network = results.r_extraction_result.networks.add(net_name=net_name)
-        for node_id, (x, y, node_name) in enumerate(nodes, start=1):
-            node = network.nodes.add(node_id=node_id, node_name=node_name, layer_name=layer_name,
-                                     node_kind=K.KIND_PIN if node_id == 1 else K.KIND_WIRE_JUNCTION)
-            if node_id > 1:
-                node.net_name = f"{net_name}.{node_name}"
-            node.location.kind = location_pb2.Location.Kind.LOCATION_KIND_POINT
-            node.location.point.x, node.location.point.y = x, y
-            if node_id > 1:
-                element = network.elements.add(resistance=10.0)
-                element.node_a.node_id = node_id - 1
-                element.node_b.node_id = node_id
-
 
     @staticmethod
     def add_network(results: CellExtractionResults,

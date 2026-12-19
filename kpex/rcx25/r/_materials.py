@@ -22,16 +22,27 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Resolve the sheet and cut resistances of the selected LVS layers in layout order."""
+"""
+Resolve the sheet and cut resistances of the selected LVS layers in layout order,
+and check the layers of the resistance extraction requests that carry them
+"""
 
 from collections import defaultdict
+import dataclasses
 from dataclasses import dataclass
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 from kpex.tech_info import TechInfo
 from kpex.types import CanonicalLayerName, GDSPair, LayerName, LVSLayerName
 from kpex.util.number_range import NON_NEGATIVE_NUMBER, POSITIVE_MICROMETERS, POSITIVE_NUMBER
+from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
+
+ConductorKind = RExtractionLayers.Conductor.Kind
+
+# The layer IDs of a request are below it. The extraction adds its own layers from it on (see ideal_layer_id)
+LAYER_ID_LIMIT = 1 << 24
 
 
 class RExtractionTechError(Exception):
@@ -48,7 +59,7 @@ class _Layer:
 @dataclass(frozen=True)
 class Conductor(_Layer):
     sheet_resistance_ohms: float  # Ω per square, zero for an ideal endpoint
-    is_wire: bool  # wells, implants and substrate are not wires
+    kind: ConductorKind
 
 
 @dataclass(frozen=True)
@@ -63,6 +74,93 @@ class ResistanceMaterials:
     layers: List[Union[Conductor, Via]]
     unmodeled_layers: List[str]
     wells_without_resistance: Set[str]
+
+    def populate(self, layers: RExtractionLayers, layer_id: Callable[[int, int], int]):
+        """
+        Adds one conductor or via per GDS pair, which stands for all LVS layers on it:
+        KLayout joins each cut once per via of its layer, in parallel (#930)
+
+        :param layer_id: the ID of the layer of a GDS pair, which looking it up can allocate
+        """
+        def model(layer: Union[Conductor, Via]) -> Union[Conductor, Via]:
+            return dataclasses.replace(layer, canonical_layer_name='', lvs_layer_name='')
+
+        first_by_id: Dict[int, Union[Conductor, Via]] = {}
+        # Visit the cut before either of its conductors, which keeps the order of allocation.
+        for layer in self.layers:
+            identifier = layer_id(*layer.gds_pair)
+            first = first_by_id.setdefault(identifier, layer)
+            if first is not layer:
+                if model(first) != model(layer):
+                    raise RExtractionTechError(
+                        f"{layer.canonical_layer_name} (LVS {layer.lvs_layer_name}): its resistance model differs "
+                        f"from the one of LVS layer {first.lvs_layer_name}, on the same GDS pair {layer.gds_pair}, "
+                        f"but the resistance extraction has one per GDS pair")
+                continue
+            match layer:
+                case Conductor():
+                    entry = layers.conductors.add(kind=layer.kind,
+                                                  sheet_resistance_ohm_per_square=layer.sheet_resistance_ohms)
+                case Via():
+                    entry = layers.vias.add(resistance_ohm_um2=layer.resistance_ohm_um2)
+                    entry.bottom_conductor.id = layer_id(*layer.bottom)
+                    entry.top_conductor.id = layer_id(*layer.top)
+                case _:
+                    raise NotImplementedError(f"Preparing the resistance extraction layers for {layer!r}")
+            entry.layer.id = identifier
+            entry.layer.canonical_layer_name = layer.canonical_layer_name
+            entry.layer.lvs_layer_name = layer.lvs_layer_name
+
+
+def check_layers(layers: RExtractionLayers):
+    """
+    Checks the conductors and vias of a request, from whichever producer, before an extraction uses them
+    """
+    kinds = [kind for kind in ConductorKind.values() if kind != ConductorKind.KIND_UNSPECIFIED]
+    layer_ids: Set[int] = set()
+
+    def description(kind: str, layer: LayerRef) -> str:
+        return f"{kind} layer {layer.id} ({layer.canonical_layer_name or '?'})"
+
+    def check_id(text: str, layer_id: int):
+        if layer_id in layer_ids:
+            raise RExtractionTechError(f"{text}: the layer ID repeats")
+        if layer_id >= LAYER_ID_LIMIT:
+            raise RExtractionTechError(f"{text}: the layer ID must be below {LAYER_ID_LIMIT}")
+        layer_ids.add(layer_id)
+
+    # NOTE: an absent layer reference reads as layer 0, which can be a layer of the request
+    for index, conductor in enumerate(layers.conductors):
+        if not conductor.HasField('layer'):
+            raise RExtractionTechError(f"conductor {index}: no layer")
+        text = description('conductor', conductor.layer)
+        check_id(text, conductor.layer.id)
+        if conductor.kind not in kinds:
+            raise RExtractionTechError(f"{text}: unsupported kind {conductor.kind}, supported: " +
+                                       ', '.join(ConductorKind.Name(kind) for kind in kinds))
+        resistance = conductor.sheet_resistance_ohm_per_square
+        if resistance not in NON_NEGATIVE_NUMBER:
+            raise RExtractionTechError(f"{text}: sheet resistance "
+                                       f"{NON_NEGATIVE_NUMBER.error_message(f'{resistance} Ω per square')}")
+        if conductor.kind == ConductorKind.KIND_IMPLANT and resistance != 0:
+            raise RExtractionTechError(f"{text}: an implant has no sheet resistance, got {resistance} Ω per square")
+    conductor_ids = set(layer_ids)
+    for index, via in enumerate(layers.vias):
+        if not via.HasField('layer'):
+            raise RExtractionTechError(f"via {index}: no layer")
+        text = description('via', via.layer)
+        check_id(text, via.layer.id)
+        if via.resistance_ohm_um2 not in NON_NEGATIVE_NUMBER:
+            raise RExtractionTechError(f"{text}: resistance times cut area "
+                                       f"{NON_NEGATIVE_NUMBER.error_message(f'{via.resistance_ohm_um2} Ω·µm²')}")
+        for side, field in (('below', 'bottom_conductor'), ('above', 'top_conductor')):
+            if not via.HasField(field):
+                raise RExtractionTechError(f"{text}: no layer {side} it")
+            conductor = getattr(via, field)
+            if conductor.id not in conductor_ids:
+                raise RExtractionTechError(f"{text}: the layer {side} it, {conductor.id}, is no conductor")
+        if via.bottom_conductor.id == via.top_conductor.id:
+            raise RExtractionTechError(f"{text}: the layers below and above it are the same, {via.top_conductor.id}")
 
 
 def _endpoint(tech: TechInfo, description: str, side: str, name: LayerName) -> GDSPair:
@@ -141,7 +239,7 @@ def resistance_materials(tech: TechInfo,
                 milliohms = layer_resistance.resistance
                 resistance = _resistance(layer_description, milliohms, lambda: tech.milliohm_to_ohm(milliohms))
                 layers.append(Conductor(gds_pair, canonical_layer_name, lvs_layer_name, sheet_resistance_ohms=resistance,
-                                        is_wire=False))
+                                        kind=ConductorKind.KIND_WELL))
 
             case LP.PURPOSE_DNWELL:
                 # No via joins the deep well to the well over it. Its terminals stay on their net (#292).
@@ -154,7 +252,7 @@ def resistance_materials(tech: TechInfo,
             case LP.PURPOSE_N_IMPLANT | LP.PURPOSE_P_IMPLANT:
                 # Implants only locate device terminals and have no resistive wires.
                 layers.append(Conductor(gds_pair, canonical_layer_name, lvs_layer_name,
-                                        sheet_resistance_ohms=0.0, is_wire=False))
+                                        sheet_resistance_ohms=0.0, kind=ConductorKind.KIND_IMPLANT))
 
             case LP.PURPOSE_METAL | LP.PURPOSE_MIM_CAP:
                 # NOTE: the top plate of a MIM cap is a thin metal, which the white-box extraction keeps
@@ -166,8 +264,10 @@ def resistance_materials(tech: TechInfo,
 
                 milliohms = layer_resistance.resistance
                 resistance = _resistance(layer_description, milliohms, lambda: tech.milliohm_to_ohm(milliohms))
+                kind = ConductorKind.KIND_SUBSTRATE \
+                    if canonical_layer_name == tech.internal_substrate_layer_name else ConductorKind.KIND_WIRE
                 layers.append(Conductor(gds_pair, canonical_layer_name, lvs_layer_name, sheet_resistance_ohms=resistance,
-                                        is_wire=canonical_layer_name != tech.internal_substrate_layer_name))
+                                        kind=kind))
 
             case LP.PURPOSE_CONTACT:
                 contact = tech.contact_by_contact_lvs_layer_name.get(lvs_layer_name, None)

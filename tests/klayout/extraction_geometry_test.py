@@ -31,7 +31,7 @@ import math
 from pathlib import Path
 import random
 import tracemalloc
-from typing import Dict, Iterator, List, Optional, Set, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Set, Tuple
 from unittest import mock
 
 import allure
@@ -53,7 +53,7 @@ from kpex.klayout.extraction_geometry import (
     export_extraction_geometry, _contact_components, klayout_polygon, polygon_message, simple_polygons,
 )
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, LVSDBError
-from kpex.pex25d.validator import ring_is_simple, ring_strictly_inside, rings_meet
+from kpex.common.planar_geometry import GridPolygon, Ring, ring_is_simple, ring_strictly_inside, rings_meet
 from kpex.pdk_config import PDK
 from kpex.rcx25._capacitance_inputs import prepare_extraction
 from kpex.rcx25.coupling import CouplingPolicy, apply_coupling_policy
@@ -104,7 +104,7 @@ def exported(context: KLayoutExtractionContext) -> Tuple[ExtractionConnectivity,
     return snapshot, snapshot_sha256, export_extraction_geometry(context, snapshot, snapshot_sha256, '0.0.0')
 
 
-def ring_problems(outer: List[Tuple[int, int]], holes: List[List[Tuple[int, int]]]) -> List[str]:
+def ring_problems(outer: Ring, holes: Sequence[Ring]) -> List[str]:
     """
     :return: how the rings of a polygon fail what Polygon2D requires of them (see planar_shapes.proto), if they do
     """
@@ -122,16 +122,14 @@ def assert_rings_are_simple(geometry: ExtractionGeometry):
     Checks the saved polygons themselves, as merging them, as the comparison of the shapes does, would hide rings
     that are not simple
     """
-    def points(ring) -> List[Tuple[int, int]]:
-        return [(point.x, point.y) for point in ring.points]
-
     shapes = [(f'net {net_shapes.net_id} on {layer.lvs_layer_name}', net_shapes.polygons)
               for layer in geometry.layers for net_shapes in layer.net_shapes]
     shapes += [(f'terminal {region.terminal_index} of device {region.device_id} on layer {region.layer_id}',
                 region.polygons) for region in geometry.terminal_regions]
     for what, polygons in shapes:
         for polygon in polygons:
-            problems = ring_problems(points(polygon.outer), [points(hole) for hole in polygon.holes])
+            grid = GridPolygon.of_message(polygon)
+            problems = ring_problems(grid.outer, grid.holes)
             assert not problems, f'{what}: {problems}: {polygon}'
 
 
@@ -323,14 +321,19 @@ def test_recorded_technology_needs_the_same_resolved_selection(tmp_path: Path, c
     assert not report.exists()
 
 
-@pytest.mark.parametrize('mode', [PEXMode.C, PEXMode.CC, PEXMode.R, PEXMode.RC])
-def test_resistance_extractor_must_match_mode(tmp_path: Path, mode: PEXMode):
-    # A missing backend in RC mode must not silently produce a network of lumped capacitances.
+@pytest.mark.parametrize('mode,has_backend,has_request', [
+    (PEXMode.C, True, False), (PEXMode.CC, True, False), (PEXMode.CC, False, True),
+    (PEXMode.R, False, False), (PEXMode.RC, False, False),
+    (PEXMode.RC, True, False), (PEXMode.RC, False, True),
+])
+def test_resistance_extractor_must_match_mode(tmp_path: Path, mode: PEXMode, has_backend: bool, has_request: bool):
+    # A missing backend or request in RC mode must not silently produce a network of lumped capacitances.
     regions = ExtractionGeometryRegions(mosfet_geometry(), mosfet_snapshot(), tech_info(PDKName.SKY130A))
-    backend = None if mode in (PEXMode.R, PEXMode.RC) else mock.Mock()
     with pytest.raises(ValueError, match='resistance extractor'):
         RCX25Extractor(geometry=regions, recorded_technology=None, pex_mode=mode, scale_ratio_to_fit_halo=False,
-                       report_path=str(tmp_path / 'report.rdb'), report_caps=False, r_extractor=backend)
+                       report_path=str(tmp_path / 'report.rdb'), report_caps=False,
+                       r_extractor=mock.Mock() if has_backend else None,
+                       r_request=mock.Mock() if has_request else None)
 
 
 @pytest.mark.parametrize('pdk,design,model,terminal,placements,fingers', [

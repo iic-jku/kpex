@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from .r.r_extractor import RExtractor
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
     from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
+    from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
     from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
@@ -62,6 +63,7 @@ def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeo
                        selected: TechInfo, recorded: TechnologySelectionRecord, settings: Settings,
                        *, snapshot_sha256: str, report_path: str, report_caps: bool,
                        r_extractor: Optional[RExtractor] = None,
+                       r_request: Optional[RExtractionRequest] = None,
                        exclusions: Optional[Exclusions] = None,
                        device_capacitance_checks: Optional[DeviceCapacitanceChecks] = None) -> RCX25Extractor:
     """Bind the validated messages returned by the live writers or the saved input readers.
@@ -86,4 +88,5 @@ def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeo
     return RCX25Extractor(geometry=regions, recorded_technology=recorded, pex_mode=mode,
                           scale_ratio_to_fit_halo=settings.scale_ratio_to_fit_halo,
                           report_path=report_path, report_caps=report_caps, r_extractor=r_extractor,
+                          r_request=r_request,
                           exclusions=exclusions, device_capacitance_checks=device_capacitance_checks)

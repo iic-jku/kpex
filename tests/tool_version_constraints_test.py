@@ -298,13 +298,13 @@ def test_calibration_rejects_banners_below_stable_minimum(version: str):
     import subprocess
     import sys
     from kpex.fastercap.calibration_execution import solver_identity
-    from kpex.calibration.validation import CalibrationError
+    from kpex.common.field_solver import FieldSolverError
 
     # Exercise detection and the actual calibration gate, not a pre-parsed mock.
     # FasterCap may report its version while returning an unsupported-option code.
     response = subprocess.CompletedProcess([], 64, f'FasterCap version {version}', '')
     with mock.patch('kpex.tool_version_constraints.subprocess.run', return_value=response):
-        with pytest.raises(CalibrationError, match='Calibration requires FasterCap'):
+        with pytest.raises(FieldSolverError, match='Calibration requires FasterCap'):
             solver_identity(sys.executable)
 
 

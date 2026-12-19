@@ -1,0 +1,52 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+package kpex.result;
+
+// What a conductor of a field-solver input is a part of: a net or a body of no net
+message ElectricalBody {
+    enum Kind {
+        KIND_UNSPECIFIED = 0;
+        NET = 1;
+        // An isolated conductor of no net, e.g. floating metal. Its name is for display:
+        // it can be the name of a net, of which it is a body apart
+        FLOATING_BODY = 2;
+    }
+    Kind kind = 1;
+    string name = 2; // of the net, as the physical scene names it, or of the floating body
+}
+
+// A conductor of a field-solver input, an axis of its capacitance matrix: the part of an electrical body
+// that it is. Several conductors are parts of one body where capacitance accounting separates them
+// (PEX25D CAPACITANCE_ACCOUNTING), as the exclusions of capacitances between them need it.
+message SolverConductor {
+    string conductor_id = 1; // as the matrix names it
+    ElectricalBody body = 10;
+    // The accounting regions of the scene that the part is in, without repetition.
+    // Empty for the part outside all of them, and for a conductor of a scene without accounting.
+    repeated string accounting_regions = 20;
+    // The layer of the part, where an exclusion of a layer pair in one of its regions needs it; else empty
+    string layer = 30;
+    // Whether the part is the ground plane of the scene (e.g. the substrate of an IC), which accounting
+    // separates from the rest of its net. Without accounting, the ground plane is in the conductor of its net
+    bool ground_plane = 40;
+}

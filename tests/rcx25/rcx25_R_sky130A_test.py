@@ -22,21 +22,26 @@
 # --------------------------------------------------------------------------------
 #
 
-from collections import Counter
+from collections import Counter, defaultdict
 import math
 from pathlib import Path
+from typing import Dict, FrozenSet, Set
 
 import allure
+import klayout.db as kdb
 import pytest
 from unittest import mock
 
 from kpex.common.pex_result import read_pex_result
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
+from kpex.kpex_cli import KpexCLI
 from kpex.netlist.netlist_format import NetlistFormat
 from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
+from tests.common.cli_runner import run_cli
+from tests.common.lvsdb_fixtures import klayout_exe_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
@@ -48,6 +53,39 @@ tags = ("PEX", "2.5D", "MAGIC")
 
 pex_whiteboxed = RCX25Extraction(pdk=PDKTestConfig(PDKName.SKY130A), pex_mode=PEXMode.R, blackbox=False)
 pex_blackboxed = RCX25Extraction(pdk=PDKTestConfig(PDKName.SKY130A), pex_mode=PEXMode.R, blackbox=True)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.slow
+@pytest.mark.parametrize('shear', [0, 1, 50], ids=['sloping-stub', 'one-dbu-shear', 'sheared'])
+def test_oblique_gate_keeps_device_terminal_at_center(tmp_path: Path, shear: int):
+    if klayout_exe_path() is None:
+        pytest.skip('needs the KLayout executable')
+    layout = kdb.Layout()
+    layout.read(pex_whiteboxed.pdk.gds_path('test_patterns', 'nfet_li1.gds.gz'))
+    poly = layout.top_cell().shapes(layout.layer(66, 20))
+    if shear:
+        poly.clear()
+        poly.insert(kdb.Polygon([kdb.Point(x, y) for x, y in (
+            (600 - shear, 105), (600, 1155), (600, 1325), (770, 1325),
+            (770, 1155), (750, 1155), (750 - shear, 105))]))
+    else:
+        # A dangling 45° stub at the head carries no through current.
+        poly.insert(kdb.Path([kdb.Point(685, 1250), kdb.Point(685, 1325), kdb.Point(2806, 3446)], 150))
+    gds, netlist = tmp_path / 'gate.gds', tmp_path / 'gate.spice'
+    layout.write(str(gds))
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--gds', str(gds),
+                                           '--cell', 'nfet_li1', '--2.5D', '--mode', 'R',
+                                           '--out-dir', str(tmp_path / 'out'), '--out-netlist', str(netlist)])
+    assert code == 0, output
+    circuit, = SpiceReader().read(netlist).subcircuits
+    transistor, = [e for e in circuit.elements if e.kind == 'X']
+    assert transistor.nodes[1] == 'G.P0.poly'
+    gate, = [e for e in circuit.elements if e.kind == 'R' and transistor.nodes[1] in e.nodes]
+    # About 710 nm between contact and gate centers at 48.2 Ω/sq, 150 nm wide.
+    # The wider head and point contact affect spreading by a fraction of a square.
+    assert gate.value == pytest.approx(48.2 * 710 / 150, abs=48.2 / 2)
 
 
 @allure.parent_suite(parent_suite)
@@ -234,11 +272,19 @@ def test_no_resistor_between_pins_with_the_same_label():
 @allure.tag(*tags)
 def test_vias_within_mom_cap_l1m1m2():
     # The vias within the MOM capacitor (mcon_vpp, via1_vpp) are on the GDS pairs of the regular vias,
-    # so they are part of the resistance network (#228 reported them as unmodeled)
+    # so they are part of the resistance network (#228 reported them as unmodeled).
+    # Each cut has the resistance of one mcon or via1 cut, not half of it as two cuts in parallel (#930)
     results, _ = pex_whiteboxed.run_rcx25d_single_cell('cap_vpp_04p4x04p6_l1m1m2_noshield',
                                                           'cap_vpp_04p4x04p6_l1m1m2_noshield.gds.gz')
     assert {n.net_name for n in results.r_extraction_result.networks} >= {'C0', 'C1'}
-    assert results.summarize().resistances
+    cut_resistances: Dict[FrozenSet[str], Set[float]] = defaultdict(set)
+    for network in results.r_extraction_result.networks:
+        layer_by_node_id = {node.node_id: node.layer_name for node in network.nodes}
+        for element in network.elements:
+            layers = frozenset((layer_by_node_id[element.node_a.node_id], layer_by_node_id[element.node_b.node_id]))
+            if len(layers) == 2:
+                cut_resistances[layers].add(round(element.resistance, 6))
+    assert cut_resistances == {frozenset(('li1', 'met1')): {9.3}, frozenset(('met1', 'met2')): {4.5}}
 
 
 @allure.parent_suite(parent_suite)

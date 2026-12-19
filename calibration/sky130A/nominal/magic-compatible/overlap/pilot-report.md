@@ -214,7 +214,7 @@ The open exterior differs from the finite-element boundary condition.
 ## Evidence and resources
 
 The checked-in evidence contains native CSVs or matrices, typed input receipts and
-selected `CalibrationCaseResult` records:
+selected `SolverRunCaseResult` records:
 
 - [`palace-reference`](evidence/palace-reference): field energy, excitation voltages,
   selected enclosing-surface flux and direct plate flux at `24 µm`, plus the typed terminal/surface mapping
