@@ -45,7 +45,7 @@ from kpex import pex25d
 from kpex.common.artifacts import sha256_file
 from kpex.common.field_solver import SolveOptions
 from kpex.common.pex_result import read_pex_result
-from kpex.kpex_cli import KpexCLI
+from kpex.kpex_cli import CLI_LOG_NAMES, KpexCLI
 from kpex.pex25d.accounting import SceneCapacitanceMap
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.plugin_api.v1.field_solver import FIELD_SOLVER_ENTRY_POINT_GROUP
@@ -126,6 +126,10 @@ class LayoutBackend:
             if os.path.dirname(executable):
                 path.read_bytes()
             path = Path(sys.executable).resolve()
+        elif self.mode == 'wrapper':
+            # A disposable launcher that names its solver, a disposable file too, which the backend identifies.
+            # Never run: argument validation rejects each run of this mode.
+            path = Path(path.read_text(encoding='utf-8')).resolve()
         return SolverIdentity(name=self.solver_name(), version='1', executable_path=str(path),
                               executable_sha256=sha256_file(path), operating_system='test', architecture='test')
 
@@ -391,8 +395,8 @@ def test_collection_without_its_evidence_publishes_nothing(install: Callable[[st
                              'which the run removes first'),
     ('executable-linking-into-run', 1, '--field-solver-exe {executable} lies in the field-solver run directory '
                                        '{run}, which the run removes first'),
-    # Known once the backend is loaded, after the parser
-    ('executable-as-netlist', 1, '--out-netlist {executable} would overwrite --field-solver-exe {executable}'),
+    ('executable-as-netlist', ExitCode.USAGE,
+     '--out-netlist {executable} would overwrite --field-solver-exe {executable}'),
     ('netlist-in-run', 1, '--out-netlist {report} lies in the field-solver run directory {run}, '
                           'which only the backend writes'),
     ('result-in-run', 1, '--out-result {result} lies in the field-solver run directory {run}, '
@@ -435,6 +439,8 @@ def test_inputs_and_outputs_in_the_run_directory_of_the_backend_fail(install: Ca
     assert expected in ' '.join(output.split()), output
     assert {path: path.read_bytes() if path.exists() else None for path in kept} == kept
     assert report.read_bytes() == evidence
+    # Also not the run result of the failed run
+    assert not result.exists()
 
 
 @allure.parent_suite("Unit Tests")
@@ -447,11 +453,15 @@ def test_options_and_executable_elsewhere_are_read_and_kept(install: Callable[[s
     options, launcher, netlist = tmp_path / 'controls.pb.json', tmp_path / 'launcher', tmp_path / 'netlist.spice'
     options.write_bytes(b'{}')
     launcher.write_bytes(b'launcher')
+    metadata = tmp_path / 'run.json'
+    # Fresh, then a retry, whose earlier run defers --out-result to argument validation
     for _ in range(2):
         code, output, _ = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
                                   '--field-solver-options', str(options), '--field-solver-exe', str(launcher),
-                                  '--out-netlist', str(netlist))
+                                  '--out-netlist', str(netlist), '--out-result', str(metadata))
         assert code == 0, output
+        assert json.loads(metadata.read_text(encoding='utf-8'))['exit_code'] == 0
+        metadata.unlink()
     assert (options.read_bytes(), launcher.read_bytes()) == (b'{}', b'launcher')
     assert netlist.read_text(encoding='utf-8').startswith('*')
     # A command, without a directory, is no file: a file of its name is the netlist, not the executable
@@ -460,6 +470,116 @@ def test_options_and_executable_elsewhere_are_read_and_kept(install: Callable[[s
                               '--field-solver-exe', 'launcher', '--out-netlist', 'launcher')
     assert code == 0, output
     assert launcher.read_text(encoding='utf-8').startswith('*')
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+# The run result is written also for a run that fails. The parser knows the file that --field-solver-exe names
+# (ExitCode.USAGE), argument validation the one that the backend identifies (1). Fresh --out-dir: before
+# argument validation, if not deferred. Retry: an earlier run in --out-dir defers it to argument validation.
+@pytest.mark.parametrize('executable', ['named', 'identified'])
+@pytest.mark.parametrize('out_dir', ['fresh', 'retry'])
+def test_run_result_never_overwrites_the_executable(install: Callable[[str], None], tmp_path: Path,
+                                                    executable: str, out_dir: str):
+    install('wrapper')
+    launcher, solver = tmp_path / 'launcher', tmp_path / 'solver'
+    kept = {launcher: str(solver).encode('utf-8'), solver: b'solver'}
+    for path, content in kept.items():
+        path.write_bytes(content)
+    out = tmp_path / 'out'
+    if out_dir == 'retry':
+        (out / f'earlier__{CELL}').mkdir(parents=True)
+    target, code, description = (launcher, ExitCode.USAGE, f'--field-solver-exe {launcher}') \
+        if executable == 'named' else \
+        (solver, 1, f'the executable {solver.resolve()} of --field-solver layout-fixture')
+    exit_code, output, _ = extract(out, '--field-solver', 'layout-fixture', '--field-solver-exe', str(launcher),
+                                   '--out-result', str(target))
+    assert exit_code == code, output
+    assert f'--out-result {target} would overwrite {description}' in ' '.join(output.split()), output
+    assert {path: path.read_bytes() for path in kept} == kept
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+# The logs start in --out-dir, before argument validation: they would append to an input of their name, then move
+# it into the run directory. There they rename a file of their name, also when argument validation fails. The parser
+# checks the logs in --out-dir (ExitCode.USAGE), argument validation those in the run directory (1), which it names.
+# For each input: of the backend, and of every extraction (#978)
+@pytest.mark.parametrize('name', CLI_LOG_NAMES)
+@pytest.mark.parametrize('option', ['--field-solver-exe', '--lvsdb'])
+@pytest.mark.parametrize('directory', ['out-dir', 'run-dir'])
+def test_logs_never_replace_an_input_of_their_name(install: Callable[[str], None], tmp_path: Path, directory: str,
+                                                   option: str, name: str):
+    install('launcher')
+    out = tmp_path / 'out'
+    lvsdb = Path(lvsdb_fixture_path(sky130a.name, PLATE_GDS))
+    # <input>__<cell>, of the LVS database, also when it is the input
+    stem = (Path(name) if option == '--lvsdb' else lvsdb).name.split('.')[0]
+    file = out / name if directory == 'out-dir' else out / f'{stem}__{CELL}' / name
+    file.parent.mkdir(parents=True)
+    # A valid LVS database, which argument validation reads before it knows the run directory
+    file.write_bytes(lvsdb.read_bytes())
+    code, output, _ = extract(out, '--field-solver', 'layout-fixture', option, str(file))
+    assert code == (ExitCode.USAGE if directory == 'out-dir' else 1), output
+    assert f'log {file} would overwrite {option} {file}' in ' '.join(output.split()), output
+    assert file.read_bytes() == lvsdb.read_bytes()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+# Unlike an LVS database, which a run can read from the directory of an earlier one, the backend's inputs are none
+# of the files that the run writes, which argument validation knows (1). One of each kind: of the engine, its
+# netlists and its matrices, and of the preparation of the LVS database
+@pytest.mark.parametrize('kind', ['netlist', 'matrix', 'layout'])
+@pytest.mark.parametrize('option', ['--field-solver-exe', '--field-solver-options'])
+def test_files_of_the_run_never_overwrite_the_backend_inputs(install: Callable[[str], None], tmp_path: Path,
+                                                             option: str, kind: str):
+    install('launcher')
+    code, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture')
+    assert code == 0, output
+    file = Path(cli.run_result.run_dir) / {'netlist': f'{CELL}_FieldSolver_Expanded_Netlist.cir',
+                                          'matrix': f'{CELL}_FieldSolver_Result_Matrix_Raw.csv',
+                                          'layout': f'{CELL}_l2n_extracted.oas'}[kind]
+    content = b'{}' if option == '--field-solver-options' else b'launcher'
+    file.write_bytes(content)
+    code, output, _ = extract(tmp_path / 'out', '--field-solver', 'layout-fixture', option, str(file))
+    assert code == 1, output
+    assert f'the file {file} would overwrite {option} {file}' in ' '.join(output.split()), output
+    assert file.read_bytes() == content
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+@pytest.mark.parametrize('option', ['--field-solver-exe', '--field-solver-options'])
+def test_lvs_cache_never_overwrites_the_backend_inputs(install: Callable[[str], None], tmp_path: Path, option: str):
+    # A miss of the LVS cache replaces its entry. Without the KLayout executable (CI), LVS copies the database
+    install('launcher')
+    klayout = tmp_path / 'tools' / 'klayout'
+    klayout.parent.mkdir()
+    klayout.touch()
+    cache = tmp_path / 'cache'
+
+    def run_lvs(*, lvsdb_path: str, **kwargs: Any):
+        shutil.copyfile(lvsdb_fixture_path(sky130a.name, PLATE_GDS), lvsdb_path)
+
+    def run(*options: str) -> Tuple[int, str]:
+        with mock.patch.dict(os.environ, KPEX_KLAYOUT_EXE=str(klayout)), \
+                mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
+                mock.patch('kpex.kpex_cli.LVSRunner.run_klayout_lvs', side_effect=run_lvs):
+            return run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', sky130a.name, '--layout', str(PLATE_GDS),
+                                            '--cache-lvs', 'y', '--cache-dir', str(cache),
+                                            '--out-dir', str(tmp_path / 'out'), '--diel', 'none',
+                                            '--field-solver', 'layout-fixture', *options])
+
+    code, output = run()
+    assert code == 0, output
+    entry, = cache.rglob('*.lvsdb.gz')
+    content = b'{}' if option == '--field-solver-options' else b'launcher'
+    entry.write_bytes(content)
+    code, output = run(option, str(entry))
+    assert code == 1, output
+    assert f'the file {entry} would overwrite {option} {entry}' in ' '.join(output.split()), output
+    assert entry.read_bytes() == content
 
 
 @allure.parent_suite("Unit Tests")

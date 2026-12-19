@@ -1735,7 +1735,9 @@ class KpexCLI:
             metadata = KpexCLI.run_directory(args) / RESULT_FILE_NAME
             default = (f'the result file {metadata} of the run', metadata)
             inputs = KpexCLI.input_files(args)
-            protected = result_files + [(f'the file {path}', path) for path in KpexCLI.other_run_files(args, needs_lvs)]
+            run_files = [(f'the file {path}', path) for path in KpexCLI.other_run_files(args, needs_lvs)]
+            protected = result_files + run_files
+            run_logs = KpexCLI.run_log_files(args)
             previous_database = None
             if getattr(args, 'prepare_only', False):
                 # An earlier result names the exact database bytes. An external --lvsdb skips LVS
@@ -1775,15 +1777,23 @@ class KpexCLI:
                                              metadata_files + metadata_directories + pex_input)
             paths = [metadata, *(path for _, path in metadata_files + pex_input)]
             problems.extend(KpexCLI.out_result_problems(args, paths, directories_only=True))
-            if not args.out_result_checked and not problems:
+            if args.run_field_solver:
+                problems.extend(KpexCLI.field_solver_output_problems(args, KpexCLI.out_result_file(args)))
+            # NOTE: an earlier error skips loading the backend, which identifies its executable. Neither copy may
+            #       be written then, as either could be that file
+            unidentified = args.run_field_solver and getattr(args, 'field_solver_selection', None) is None
+            if not args.out_result_checked and not problems and not unidentified:
                 args.out_result_checked = False  # Do not retry if creating the directory fails.
                 KpexCLI.prepare_out_result(args, create=True)
-            args.out_result_checked = not problems
+            args.out_result_checked = not problems and not unidentified
             default_problems = output_alias_problems([default], inputs + metadata_files + metadata_directories)
             # Only --out-result may name the run's own copy, which is written again after the netlists (#810).
             default_problems.extend(output_alias_problems(outputs, [default]))
-            args.default_result_checked = not default_problems
+            args.default_result_checked = not default_problems and not unidentified
             problems.extend(default_problems)
+            # NOTE: as in --out-dir, the move of the logs renames a file of their name, also when validation fails
+            #       (see setup_logging)
+            problems.extend(output_alias_problems(run_logs, inputs))
             reserved = protected + directories if replay_path is not None else result_files
             problems.extend(output_alias_problems(outputs, reserved))
             if args.run_magic and export_gds:
@@ -1821,7 +1831,13 @@ class KpexCLI:
                 solver_paths = _FieldSolverOutputPaths.of(args, ExtractionEngine.FIELD_SOLVER)
                 problems.extend(KpexCLI.unsafe_solver_outputs(solver_paths, args.output_netlist_path))
                 problems.extend(KpexCLI.unsafe_preparation_files([KpexCLI.field_solver_scene_path(args)]))
-                problems.extend(KpexCLI.field_solver_run_problems(args))
+                # NOTE: of --out-result already above, before a failure can write it
+                problems.extend(KpexCLI.field_solver_run_problems(args, outputs))
+                # NOTE: unlike an LVS database, which a run can read from the directory of an earlier one,
+                #       the backend's inputs are none of the files that the run writes, the LVS cache included.
+                #       The logs are checked above.
+                written = [file for file in run_files if file[1] not in {path for _, path in run_logs}]
+                problems.extend(output_alias_problems(written, KpexCLI.field_solver_input_files(args)))
             if args.run_2_5D and not args.prepare_only:
                 problems.extend(KpexCLI.unsafe_2_5d_outputs(args))
             if replay_path is not None:
@@ -2084,7 +2100,7 @@ class KpexCLI:
         extraction_inputs.CopyFrom(args.extraction_inputs)
 
         # Again, as links can have changed since argument validation, e.g. during LVS
-        problems = self.field_solver_run_problems(args)
+        problems = self.field_solver_run_problems(args, self.out_result_file(args) + self.other_output_files(args))
         if problems:
             raise FieldSolverError('; '.join(problems))
         # A failed rerun leaves neither the result nor the run that it refers to
@@ -2752,20 +2768,29 @@ class KpexCLI:
         return cls.run_directory(args) / _FIELD_SOLVER_RUN_DIRECTORY
 
     @classmethod
-    def field_solver_run_problems(cls, args: argparse.Namespace) -> List[str]:
+    def field_solver_run_problems(cls, args: argparse.Namespace, outputs: List[Tuple[str, Path]]) -> List[str]:
         """
-        :return: a problem for each file that an option names in the run directory of the field-solver backend,
-                 by any name: each run removes it before the backend prepares its case, and only the backend
-                 writes into it, as the saved result refers to its files by hash. Also for each output that
-                 would overwrite the backend's executable
+        :param outputs: those to check, each described, of the files that options name for the run to write
+        :return: a problem for each input that an option names in the run directory of the field-solver backend,
+                 by any name, as each run removes it before the backend prepares its case,
+                 and the field_solver_output_problems of the outputs
         """
         root = cls.field_solver_run_directory(args)
         problems = [f'{description} lies in the field-solver run directory {root}, which the run removes first'
                     for description, path in cls.input_files(args) if lies_in(path, root)]
-        outputs = cls.out_result_file(args) + cls.other_output_files(args)
-        problems.extend(f'{description} lies in the field-solver run directory {root}, '
-                        f'which only the backend writes'
-                        for description, path in outputs if lies_in(path, root))
+        return problems + cls.field_solver_output_problems(args, outputs)
+
+    @classmethod
+    def field_solver_output_problems(cls, args: argparse.Namespace, outputs: List[Tuple[str, Path]]) -> List[str]:
+        """
+        :param outputs: each described
+        :return: a problem for each output in the run directory of the field-solver backend, by any name, as only
+                 the backend writes into it, and the saved result refers to its files by hash, and for each one
+                 that would overwrite the backend's executable
+        """
+        root = cls.field_solver_run_directory(args)
+        problems = [f'{description} lies in the field-solver run directory {root}, which only the backend writes'
+                    for description, path in outputs if lies_in(path, root)]
         # NOTE: the other inputs, which the parser knows, are checked as soon as it has read the options
         problems.extend(output_alias_problems(outputs, cls.field_solver_executable_files(args)))
         return problems
@@ -2833,28 +2858,35 @@ class KpexCLI:
                   ('--from-result', getattr(args, 'from_result_path', None)),
                   ('--from-pex-input', getattr(args, 'from_pex_input_path', None)),
                   ('--gerber-settings', getattr(args, 'gerber_settings_path', None)),
-                  ('--board-stack', KpexCLI.board_stack_file(args)),
-                  ('--field-solver-options', getattr(args, 'field_solver_options_path', None)))
+                  ('--board-stack', KpexCLI.board_stack_file(args)))
         files = [(f'{option} {path}', Path(path)) for option, path in inputs if path]
+        return files + KpexCLI.field_solver_input_files(args)
+
+    @staticmethod
+    def field_solver_input_files(args: argparse.Namespace) -> List[Tuple[str, Path]]:
+        """
+        :return: the files that the field-solver backend reads, each described: its options and its executable
+        """
+        options = getattr(args, 'field_solver_options_path', None)
+        files = [(f'--field-solver-options {options}', Path(options))] if options else []
         return files + KpexCLI.field_solver_executable_files(args)
 
     @staticmethod
     def field_solver_executable_files(args: argparse.Namespace) -> List[Tuple[str, Path]]:
         """
-        :return: the executable of the field-solver backend, once selected, each described: the file that
-                 --field-solver-exe names, unless a command that the backend looks up (as shutil.which does),
-                 and the one that the backend identified, if another
+        :return: the executable of the field-solver backend, each described: the file that --field-solver-exe
+                 names, unless a command that the backend looks up (as shutil.which does), and, once the backend
+                 is selected, the one that it identified, if another
         """
-        selection = getattr(args, 'field_solver_selection', None)
-        if selection is None:
-            return []
         files = []
-        given = args.field_solver_exe_path
+        given = getattr(args, 'field_solver_exe_path', None)
         if given is not None and os.path.dirname(given):
             files.append((f'--field-solver-exe {given}', Path(given)))
-        identified = Path(selection.solver.executable_path)
-        if not any(same_file(identified, path) for _, path in files):
-            files.append((f'the executable {identified} of --field-solver {args.field_solver}', identified))
+        selection = getattr(args, 'field_solver_selection', None)
+        if selection is not None:
+            identified = Path(selection.solver.executable_path)
+            if not any(same_file(identified, path) for _, path in files):
+                files.append((f'the executable {identified} of --field-solver {args.field_solver}', identified))
         return files
 
     @staticmethod
@@ -2927,8 +2959,11 @@ class KpexCLI:
         """
         if args.out_result_path is None:
             return False
+        # NOTE: also the executable of a field-solver backend, which validate_args loads to identify it,
+        #       e.g. a command on PATH
         if (getattr(args, 'from_result_path', None) is not None or getattr(args, 'prepare_only', False)
-                or getattr(args, 'from_pex_input_path', None) is not None):
+                or getattr(args, 'from_pex_input_path', None) is not None
+                or getattr(args, 'field_solver', None) is not None):
             return True
         out_dir = Path(args.output_dir_base_path)
         cache = None
@@ -3122,6 +3157,13 @@ class KpexCLI:
         scene = cls.fastercap_scene_path(args)
         yield scene
         yield from DeckPaths.of(scene.parent, FasterCapSceneExporter.default_prefix)
+
+    @classmethod
+    def run_log_files(cls, args: argparse.Namespace) -> List[Tuple[str, Path]]:
+        """
+        :return: the logs in the run directory, each described, which the logs in --out-dir move to
+        """
+        return [(f'log {path}', path) for path in (cls.run_directory(args) / name for name in CLI_LOG_NAMES)]
 
     @classmethod
     def other_run_files(cls, args: argparse.Namespace, needs_lvs: bool) -> Iterator[Path]:
@@ -3805,7 +3847,9 @@ class KpexCLI:
         try:
             self.validate_args(args)
         except ArgumentValidationError:
-            if hasattr(args, 'output_dir_path') and getattr(args, 'from_pex_input_path', None) is None:
+            # NOTE: never onto an input, which the move would rename
+            if (hasattr(args, 'output_dir_path') and getattr(args, 'from_pex_input_path', None) is None
+                    and not output_alias_problems(self.run_log_files(args), self.input_files(args))):
                 reregister_log_file_handler(file_handler_plain, cli_log_path_plain, None)
                 reregister_log_file_handler(file_handler_formatted, cli_log_path_formatted, formatter)
             sys.exit(1)
@@ -4038,11 +4082,10 @@ class KpexCLI:
             logs = [Path(args.output_dir_base_path) / name for name in CLI_LOG_NAMES]
             problems = self.out_result_problems(args, logs)
             pex_input = self.pex_input_output(args)
-            if (pex_input or getattr(args, 'prepare_only', False)
-                    or getattr(args, 'from_pex_input_path', None) is not None):
-                log_files = [(f'log {log}', log) for log in logs]
-                problems.extend(output_alias_problems(log_files, self.input_files(args) + pex_input))
-                problems.extend(output_alias_problems(self.required_directories(pex_input), log_files))
+            # NOTE: before the logs open, which append to a file of their name and move it into the run directory
+            log_files = [(f'log {log}', log) for log in logs]
+            problems.extend(output_alias_problems(log_files, self.input_files(args) + pex_input))
+            problems.extend(output_alias_problems(self.required_directories(pex_input), log_files))
             problems.extend(self.unsafe_preparation_files(logs))
             if problems:
                 for problem in problems:
