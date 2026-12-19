@@ -34,6 +34,7 @@ import klayout.db as kdb
 import klayout.pex as klp
 import pytest
 
+from kpex.klayout._resistance_tech import KLayoutResistanceOptions
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.rcx25.r._materials import resistance_materials
 from kpex.rcx25.r.r_extractor import (
@@ -288,6 +289,27 @@ def test_resistance_triangulation_bounds_and_disabled_limits(minimum_b: float):
     assert {via.merge_distance for via in request.vias} == {0.0}
 
 
+def test_lvs_layers_of_one_gds_pair_need_the_same_resistance_model():
+    # KLayout joins each cut once per via of its layer, in parallel, so the cuts of mcon_con and mcon_vpp
+    # (within MOM caps) had half their resistance (#930). It takes the first conductor of a layer and ignores
+    # later ones. All bundled PDKs agree on each GDS pair, an implant on the GDS pair of a metal does not.
+    options = KLayoutResistanceOptions(RExtractorTech.ALGORITHM_TESSELATION, RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                       0.5, 0.0, 0.0, False)
+    info = TechInfo(sky130a_tech(), None)
+    sources = [((67, 44), 'mcon_con'), ((67, 44), 'mcon_vpp'), ((67, 20), 'li_con'), ((67, 20), 'li_vpp')]
+    def layer_id(layer: int, datatype: int) -> int:
+        return 1000 * layer + datatype
+
+    tech = RExtractorTech()
+    options.populate(tech, resistance_materials(info, sources), layer_id)
+    assert [(c.layer.id, c.layer.lvs_layer_name) for c in tech.conductors] == [(67020, 'li_con')]
+    assert [(v.layer.id, v.layer.lvs_layer_name) for v in tech.vias] == [(67044, 'mcon_con')]
+
+    info.computed_layer_info_by_name['li_vpp'].layer_info.purpose = tech_pb2.LayerInfo.PURPOSE_N_IMPLANT
+    with pytest.raises(RExtractionTechError, match=r'li_vpp.*LVS layer li_con.*\(67, 20\)'):
+        options.populate(RExtractorTech(), resistance_materials(info, sources), layer_id)
+
+
 @allure.parent_suite("Unit Tests")
 @allure.tag("R", "Tech")
 class RExtractorTechTest(unittest.TestCase):
@@ -376,9 +398,9 @@ class RExtractorWellTest(unittest.TestCase):
                       if c.layer.canonical_layer_name == 'PWell')
 
     def test_well_is_a_conductor(self):
-        # NOTE: it was left out without a word, so the device terminals on it were ideally on their nets
-        self.assertEqual([('pwell', 3000.0), ('pwell_sub', 3000.0)],
-                         self.pwell_conductors(resistance=3000000, substrate=False))
+        # NOTE: it was left out without a word, so the device terminals on it were ideally on their nets.
+        #       pwell_sub is on its GDS pair, which has one conductor
+        self.assertEqual([('pwell', 3000.0)], self.pwell_conductors(resistance=3000000, substrate=False))
 
     def test_substrate_is_no_conductor(self):
         # NOTE: the substrate is ideal, as it is 3D bulk rather than a sheet

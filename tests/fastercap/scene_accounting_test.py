@@ -120,6 +120,35 @@ def test_float_name_collision_does_not_inherit_connected_net_exclusion():
     assert not mapping.leaves_out_reference(part)
 
 
+def test_saved_conductors_name_each_part_and_keep_floating_body_apart_from_net_of_its_name():
+    # A floating body named like a net is another body. Parts of one net differ by region, layer
+    # or being the ground plane, as the capacitance exclusions between them need it.
+    from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
+    scene = accounting_scene()
+    floating = scene.conductors.add(name='neta', net='FLOATING', floating=True)
+    region = floating.regions.add(layer='met1', accounting_part_id='floating-part')
+    box = region.boxes.add()
+    box.lower_left.x, box.lower_left.y = 40000, 0
+    box.upper_right.x, box.upper_right.y = 50000, 10000
+    mapping = SceneCapacitanceMap(scene)
+    conductors = mapping.solver_conductors(sorted(mapping.parts))
+    assert [conductor.conductor_id for conductor in conductors] == sorted(mapping.parts)
+    net, floating_body = ElectricalBody.NET, ElectricalBody.FLOATING_BODY
+    assert sorted((c.body.kind, c.body.name, tuple(c.accounting_regions), c.layer, c.ground_plane)
+                  for c in conductors) == sorted([
+        (net, 'neta', (), '', False), (net, 'neta', ('window',), 'met1', False),
+        (net, 'neta', ('window',), 'met2', False), (net, 'netb', (), '', False),
+        (net, 'netb', ('window',), 'met1', False), (net, 'subs', (), '', True),
+        (floating_body, 'neta', (), '', False),
+    ])
+
+
+def test_saved_conductors_reject_conductor_outside_scene():
+    mapping = SceneCapacitanceMap(accounting_scene())
+    with pytest.raises(ValueError, match="unknown scene conductor 'neta#x9'"):
+        mapping.solver_conductors(['neta', 'neta#x9'])
+
+
 def test_policy_export_uses_shared_geometry_and_writes_explicit_map(tmp_path: Path):
     scene = accounting_scene()
     before = scene.SerializeToString(deterministic=True)

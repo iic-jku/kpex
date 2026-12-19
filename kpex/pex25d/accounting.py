@@ -28,12 +28,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, FrozenSet, List, Optional
+from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, TYPE_CHECKING
 import json
 
 from ..common.capacitance_matrix import CapacitanceMatrix, aggregate_capacitance_matrix
 from .electrical import BodyKind, ElectricalBody, conductor_body, ground_body, solver_body_names
 from .protobuf import pex25d_capacitance_accounting_pb2
+
+if TYPE_CHECKING:
+    from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
 
 
 @dataclass(frozen=True)
@@ -146,6 +149,31 @@ class SceneCapacitanceMap:
         return aggregate_capacitance_matrix(matrix, nets,
                                             lambda i: self.leaves_out_reference(parts[i]),
                                             lambda i, j: self.leaves_out_pair(parts[i], parts[j]))
+
+    def solver_conductors(self, conductor_ids: Iterable[str]) -> List[SolverConductor]:
+        """
+        :param conductor_ids: of a solver input of the scene
+        :return: what each conductor is, in their order, as a saved result records it
+        :raise ValueError: for a conductor that is no part of the scene
+        """
+        from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
+        conductors = []
+        for conductor_id in conductor_ids:
+            part = self.parts.get(conductor_id)
+            if part is None:
+                raise ValueError(f'Solver input contains unknown scene conductor {conductor_id!r}')
+            match part.body.kind:
+                case BodyKind.NET:
+                    kind = ElectricalBody.NET
+                case BodyKind.FLOATING_BODY:
+                    kind = ElectricalBody.FLOATING_BODY
+                case _:
+                    raise NotImplementedError(f'Saved solver conductor of body kind {part.body.kind!r}')
+            conductors.append(SolverConductor(conductor_id=conductor_id,
+                                              body=ElectricalBody(kind=kind, name=part.body.name),
+                                              accounting_regions=sorted(part.regions), layer=part.layer or '',
+                                              ground_plane=part.is_reference))
+        return conductors
 
     def write(self, path: Path) -> str:
         """Record the exact electrical and accounting map alongside a solver deck."""

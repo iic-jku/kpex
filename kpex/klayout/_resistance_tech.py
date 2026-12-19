@@ -24,9 +24,10 @@
 
 """Translate resistance materials and KLayout solver settings to the existing request."""
 
+import dataclasses
 from dataclasses import dataclass
 import sys
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional, Union
 
 from kpex.rcx25.r._materials import Conductor, RExtractionTechError, ResistanceMaterials, Via
 from kpex.util.number_range import DELAUNAY_B, NON_NEGATIVE_MICROMETERS, NON_NEGATIVE_SQUARE_MICROMETERS
@@ -61,10 +62,26 @@ class KLayoutResistanceOptions:
             raise RExtractionTechError("skip_simplify must be a boolean")
 
     def populate(self, tech: RExtractorTech, materials: ResistanceMaterials, layer_id: Callable[[int, int], int]):
+        """
+        Adds one conductor or via per GDS pair, which stands for all LVS layers on it:
+        KLayout joins each cut once per via of its layer, in parallel (#930)
+        """
+        def model(layer: Union[Conductor, Via]) -> Union[Conductor, Via]:
+            return dataclasses.replace(layer, canonical_layer_name='', lvs_layer_name='')
+
         # Looking up a layer can allocate its ID. Visit the cut before either of its conductors.
         tech.skip_simplify = self.skip_simplify
+        first_by_id: Dict[int, Union[Conductor, Via]] = {}
         for layer in materials.layers:
             identifier = layer_id(*layer.gds_pair)
+            first = first_by_id.setdefault(identifier, layer)
+            if first is not layer:
+                if model(first) != model(layer):
+                    raise RExtractionTechError(
+                        f"{layer.canonical_layer_name} (LVS {layer.lvs_layer_name}): its resistance model differs "
+                        f"from the one of LVS layer {first.lvs_layer_name}, on the same GDS pair {layer.gds_pair}, "
+                        f"but the resistance extraction has one per GDS pair")
+                continue
             match layer:
                 case Conductor():
                     entry = tech.conductors.add()
