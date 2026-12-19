@@ -27,7 +27,7 @@ Checks of a resistance extraction request (`kpex.request.RExtractionRequest`) fr
 e.g. read from a saved PEX input. They need no KLayout bindings
 """
 
-from kpex.rcx25.r._materials import RExtractionTechError, check_layers
+from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError, check_layers
 from kpex.util.number_range import POSITIVE_NUMBER
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
 
@@ -43,8 +43,19 @@ def check_request(request: RExtractionRequest):
             f"database unit {POSITIVE_NUMBER.error_message(f'{request.database_unit_um} µm')}")
     check_layers(request.layers)
     conductor_ids = {c.layer.id for c in request.layers.conductors}
-    for connection in request.tap_connections:
+    layer_ids = conductor_ids | {v.layer.id for v in request.layers.vias}
+    # NOTE: an absent layer reference reads as layer 0. Such a tap layer, or one that is a conductor,
+    #       would join each shape of the conductor to the substrate (see RExtractor.substrate_joined_node_ids)
+    for index, connection in enumerate(request.tap_connections):
+        if not connection.HasField('tap_layer'):
+            raise RExtractionTechError(f"tap connection {index}: no tap layer")
+        tap_layer = connection.tap_layer
+        text = f"tap connection of layer {tap_layer.id} ({tap_layer.lvs_layer_name or '?'})"
+        if tap_layer.id in layer_ids:
+            raise RExtractionTechError(f"{text}: the tap layer is a conductor or via of the request")
+        if tap_layer.id >= LAYER_ID_LIMIT:
+            raise RExtractionTechError(f"{text}: the layer ID must be below {LAYER_ID_LIMIT}")
+        if not connection.HasField('conductor'):
+            raise RExtractionTechError(f"{text}: no conductor")
         if connection.conductor.id not in conductor_ids:
-            raise RExtractionTechError(f"tap connection of layer {connection.tap_layer.id} "
-                                       f"({connection.tap_layer.lvs_layer_name or '?'}): "
-                                       f"its layer {connection.conductor.id} is no conductor")
+            raise RExtractionTechError(f"{text}: its layer {connection.conductor.id} is no conductor")

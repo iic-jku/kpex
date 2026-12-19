@@ -314,19 +314,37 @@ def test_invalid_resistance_options_are_rejected_before_extraction(name: str, va
 
 
 def request_layers(sheet_resistance: float = 1.0, kind: int = RExtractionLayers.Conductor.KIND_WIRE,
-                   via_resistance: float = 1.0, via_layer_id: int = 2, top_layer_id: int = 1) -> RExtractionLayers:
+                   via_resistance: float = 1.0, conductor_ids: Tuple[int, int] = (0, 1), via_layer_id: int = 2,
+                   bottom_layer_id: int = 0, top_layer_id: int = 1, absent: str = '') -> RExtractionLayers:
+    """
+    Two conductors, the first of the kind and sheet resistance, and a via, as read from a saved request
+
+    :param absent: the layer reference to leave out: of the first 'conductor', of the 'via',
+                   or its 'bottom_conductor' or 'top_conductor'
+    """
     layers = RExtractionLayers()
-    for layer_id, resistance in ((0, sheet_resistance), (1, 1.0)):
-        conductor = layers.conductors.add(kind=kind if layer_id == 0 else RExtractionLayers.Conductor.KIND_WIRE,
+    for index, (layer_id, resistance) in enumerate(zip(conductor_ids, (sheet_resistance, 1.0))):
+        conductor = layers.conductors.add(kind=kind if index == 0 else RExtractionLayers.Conductor.KIND_WIRE,
                                           sheet_resistance_ohm_per_square=resistance)
         conductor.layer.id = layer_id
         conductor.layer.canonical_layer_name = f'metal{layer_id}'
     via = layers.vias.add(resistance_ohm_um2=via_resistance)
     via.layer.id = via_layer_id
     via.layer.canonical_layer_name = 'via'
-    via.bottom_conductor.id = 0
+    via.bottom_conductor.id = bottom_layer_id
     via.top_conductor.id = top_layer_id
-    return layers
+    match absent:
+        case '':
+            pass
+        case 'conductor':
+            layers.conductors[0].ClearField('layer')
+        case 'via':
+            via.ClearField('layer')
+        case 'bottom_conductor' | 'top_conductor':
+            via.ClearField(absent)
+        case _:
+            raise NotImplementedError(f"Leaving out the layer reference {absent!r}")
+    return RExtractionLayers.FromString(layers.SerializeToString())
 
 
 @pytest.mark.parametrize('changes', [
@@ -334,7 +352,12 @@ def request_layers(sheet_resistance: float = 1.0, kind: int = RExtractionLayers.
     dict(sheet_resistance=0.0), dict(sheet_resistance=-0.0), dict(sheet_resistance=math.ulp(0.0)),
     dict(sheet_resistance=sys.float_info.max), dict(via_resistance=0.0), dict(via_resistance=math.ulp(0.0)),
     dict(kind=RExtractionLayers.Conductor.KIND_SUBSTRATE),  # the last kind
+    dict(kind=RExtractionLayers.Conductor.KIND_IMPLANT, sheet_resistance=0.0),
+    dict(kind=RExtractionLayers.Conductor.KIND_IMPLANT, sheet_resistance=-0.0),
     dict(via_layer_id=(1 << 24) - 1),  # the extraction adds its own layers from 2^24 on
+    # An absent layer reference reads as layer 0, which an explicit one can still be: of a conductor,
+    # and of the conductor below it (the defaults), of the conductor above a via, and of a via
+    dict(), dict(bottom_layer_id=1, top_layer_id=0), dict(conductor_ids=(5, 1), bottom_layer_id=5, via_layer_id=0),
 ], ids=str)
 def test_valid_request_layers(changes: Dict[str, Any]):
     check_layers(request_layers(**changes))
@@ -352,6 +375,15 @@ def test_valid_request_layers(changes: Dict[str, Any]):
     (dict(via_layer_id=1 << 24), r'via layer 16777216.*below 16777216'),
     (dict(top_layer_id=2), r'via.*above it, 2, is no conductor'),
     (dict(top_layer_id=3), r'via.*above it, 3, is no conductor'),
+    (dict(top_layer_id=0), r'via layer 2 \(via\): the layers below and above it are the same, 0'),
+    (dict(kind=RExtractionLayers.Conductor.KIND_IMPLANT, sheet_resistance=math.ulp(0.0)),
+     r'metal0.*an implant has no sheet resistance, got 5e-324 Ω per square'),
+    (dict(kind=RExtractionLayers.Conductor.KIND_IMPLANT, sheet_resistance=1.0), r'metal0.*implant.*got 1.0 Ω'),
+    # NOTE: each absent reference would read as layer 0, which is free or a conductor here
+    (dict(absent='conductor'), r'^conductor 0: no layer$'),
+    (dict(conductor_ids=(5, 1), bottom_layer_id=5, absent='via'), r'^via 0: no layer$'),
+    (dict(absent='bottom_conductor'), r'^via layer 2 \(via\): no layer below it$'),
+    (dict(bottom_layer_id=1, absent='top_conductor'), r'^via layer 2 \(via\): no layer above it$'),
 ], ids=lambda value: value if isinstance(value, str) else str(value))
 def test_invalid_request_layers_are_rejected_before_extraction(changes: Dict[str, Any], message: str):
     with pytest.raises(RExtractionTechError, match=message):
@@ -363,6 +395,20 @@ def test_invalid_request_layers_are_rejected_before_extraction(changes: Dict[str
     with pytest.raises(RExtractionTechError, match=message):
         RExtractor(solver).extract(request)
     solver.solve.assert_not_called()
+
+
+@pytest.mark.parametrize('kind, sheet_resistance, resistance', [
+    (RExtractionLayers.Conductor.KIND_WIRE, 1.0, 9.0),
+    (RExtractionLayers.Conductor.KIND_IMPLANT, 0.0, 0.0),
+], ids=['resistive_wire', 'ideal_implant'])
+def test_strip_resistance_follows_its_conductor(kind: int, sheet_resistance: float, resistance: float):
+    # NOTE: the valid neighbors of a resistive implant, which the request check rejects
+    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                             {0: kdb.Region(kdb.Box(0, 0, 1000, 100))},
+                                             [(0, 50, 50, 'A'), (0, 950, 50, 'B')])
+    request.layers.CopyFrom(request_layers(sheet_resistance=sheet_resistance, kind=kind))
+    network, = extractor.extract(request).networks
+    assert [element.resistance for element in network.elements] == [pytest.approx(resistance, rel=1e-12, abs=0)]
 
 
 def test_klayout_algorithms_follow_the_conductor_kinds():
@@ -421,20 +467,53 @@ def test_request_check_needs_no_klayout():
 import sys
 sys.modules['klayout'] = None
 from kpex.rcx25.r.r_extraction_request import RExtractionTechError, check_request
-from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
-try:
-    check_request(RExtractionRequest())
-except RExtractionTechError as error:
-    assert 'database unit' in str(error), error
-else:
-    raise AssertionError('a request without database unit passed')
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
+
+def rejection(request: RExtractionRequest) -> str:
+    try:
+        check_request(request)
+    except RExtractionTechError as error:
+        return str(error)
+    raise AssertionError(f'the request passed: {request}')
+
+assert 'database unit' in rejection(RExtractionRequest())
+request = RExtractionRequest(database_unit_um=0.001)
+request.layers.conductors.add(kind=RExtractionLayers.Conductor.KIND_WIRE).layer.id = 0
+request.tap_connections.add().conductor.id = 0
+assert rejection(RExtractionRequest.FromString(request.SerializeToString())) == 'tap connection 0: no tap layer'
 """)
     assert check.returncode == 0, check.stderr
 
 
-@pytest.mark.parametrize('database_unit_um', [math.ulp(0.0), 0.001, sys.float_info.max])
-def test_valid_request_database_unit(database_unit_um: float):
-    check_request(RExtractionRequest(database_unit_um=database_unit_um, layers=request_layers()))
+def tap_connection_request(tap_layer_id: int = 9, tap_conductor_id: int = 1, absent: str = '',
+                           database_unit_um: float = 0.001) -> Tuple[RExtractor, RExtractionRequest]:
+    """
+    The request of a strip on conductor 0, of the layers of request_layers, and the tap connection of the layers,
+    as read from a saved request
+
+    :param absent: the layer reference of the tap connection to leave out: 'tap_layer' or 'conductor'
+    """
+    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                             {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 50, 50, 'A')])
+    request.database_unit_um = database_unit_um
+    request.layers.CopyFrom(request_layers())
+    connection = request.tap_connections.add()
+    connection.tap_layer.id = tap_layer_id
+    connection.tap_layer.lvs_layer_name = 'tap'
+    connection.conductor.id = tap_conductor_id
+    if absent:
+        connection.ClearField(absent)
+    return extractor, RExtractionRequest.FromString(request.SerializeToString())
+
+
+@pytest.mark.parametrize('changes', [
+    dict(database_unit_um=math.ulp(0.0)), dict(), dict(database_unit_um=sys.float_info.max),
+    # NOTE: an explicit reference to conductor 0, and the largest ID of a tap layer, which no layer lists
+    dict(tap_conductor_id=0), dict(tap_layer_id=(1 << 24) - 1),
+], ids=str)
+def test_valid_requests(changes: Dict[str, Any]):
+    _, request = tap_connection_request(**changes)
+    check_request(request)
 
 
 @pytest.mark.parametrize('changes,message', [
@@ -446,18 +525,15 @@ def test_valid_request_database_unit(database_unit_um: float):
     (dict(database_unit_um=math.nan), r'database unit.*> 0'),
     (dict(tap_conductor_id=2), r'tap connection of layer 9 \(tap\): its layer 2 is no conductor'),
     (dict(tap_conductor_id=7), r'tap connection of layer 9 \(tap\): its layer 7 is no conductor'),
+    # NOTE: each absent reference would read as layer 0, the conductor of the strip
+    (dict(absent='tap_layer'), r'^tap connection 0: no tap layer$'),
+    (dict(absent='conductor'), r'^tap connection of layer 9 \(tap\): no conductor$'),
+    (dict(tap_layer_id=0), r'^tap connection of layer 0 \(tap\): the tap layer is a conductor or via of the request$'),
+    (dict(tap_layer_id=2), r'^tap connection of layer 2 \(tap\): the tap layer is a conductor or via'),
+    (dict(tap_layer_id=1 << 24), r'^tap connection of layer 16777216 \(tap\): the layer ID must be below 16777216$'),
 ], ids=str)
 def test_invalid_requests_are_rejected_before_extraction(changes: Dict[str, Any], message: str):
-    _, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
-                                     {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 50, 50, 'A')])
-    request.layers.CopyFrom(request_layers())
-    connection = request.tap_connections.add()
-    connection.tap_layer.id = 9
-    connection.tap_layer.lvs_layer_name = 'tap'
-    connection.conductor.id = 1
-    check_request(request)
-    connection.conductor.id = changes.get('tap_conductor_id', connection.conductor.id)
-    request.database_unit_um = changes.get('database_unit_um', request.database_unit_um)
+    _, request = tap_connection_request(**changes)
     with pytest.raises(RExtractionTechError, match=message):
         check_request(request)
     solver = mock.Mock()

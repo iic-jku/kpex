@@ -129,7 +129,10 @@ def check_layers(layers: RExtractionLayers):
             raise RExtractionTechError(f"{text}: the layer ID must be below {LAYER_ID_LIMIT}")
         layer_ids.add(layer_id)
 
-    for conductor in layers.conductors:
+    # NOTE: an absent layer reference reads as layer 0, which can be a layer of the request
+    for index, conductor in enumerate(layers.conductors):
+        if not conductor.HasField('layer'):
+            raise RExtractionTechError(f"conductor {index}: no layer")
         text = description('conductor', conductor.layer)
         check_id(text, conductor.layer.id)
         if conductor.kind not in kinds:
@@ -139,16 +142,25 @@ def check_layers(layers: RExtractionLayers):
         if resistance not in NON_NEGATIVE_NUMBER:
             raise RExtractionTechError(f"{text}: sheet resistance "
                                        f"{NON_NEGATIVE_NUMBER.error_message(f'{resistance} Ω per square')}")
+        if conductor.kind == ConductorKind.KIND_IMPLANT and resistance != 0:
+            raise RExtractionTechError(f"{text}: an implant has no sheet resistance, got {resistance} Ω per square")
     conductor_ids = set(layer_ids)
-    for via in layers.vias:
+    for index, via in enumerate(layers.vias):
+        if not via.HasField('layer'):
+            raise RExtractionTechError(f"via {index}: no layer")
         text = description('via', via.layer)
         check_id(text, via.layer.id)
         if via.resistance_ohm_um2 not in NON_NEGATIVE_NUMBER:
             raise RExtractionTechError(f"{text}: resistance times cut area "
                                        f"{NON_NEGATIVE_NUMBER.error_message(f'{via.resistance_ohm_um2} Ω·µm²')}")
-        for side, conductor in (('below', via.bottom_conductor), ('above', via.top_conductor)):
+        for side, field in (('below', 'bottom_conductor'), ('above', 'top_conductor')):
+            if not via.HasField(field):
+                raise RExtractionTechError(f"{text}: no layer {side} it")
+            conductor = getattr(via, field)
             if conductor.id not in conductor_ids:
                 raise RExtractionTechError(f"{text}: the layer {side} it, {conductor.id}, is no conductor")
+        if via.bottom_conductor.id == via.top_conductor.id:
+            raise RExtractionTechError(f"{text}: the layers below and above it are the same, {via.top_conductor.id}")
 
 
 def _endpoint(tech: TechInfo, description: str, side: str, name: LayerName) -> GDSPair:
