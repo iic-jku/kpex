@@ -34,16 +34,17 @@ from __future__ import annotations
 from dataclasses import replace
 import hashlib
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import allure
 import pytest
 from google.protobuf.json_format import MessageToDict
 
 from kpex.common.artifacts import ArtifactError
+from kpex.tech_catalog import read_technology_catalog
 from kpex.tech_diff import compare_catalogs, path_text
 from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
-from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset, TechnologyDataset
+from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset, TechnologyDataset, TechnologyDatasetFile
 from kpex_protobuf.kpex.tech.tech_diff_pb2 import TechnologyChange
 from scripts.gen_tech_pb import export_magic_extraction, import_magic_extraction
 from scripts.gen_tech_pb.corner_data import TABLE_DIRECTORY, build_corner_capacitance, read_corner_document
@@ -62,6 +63,10 @@ RULES = MagicExtractionRules(
 
 # Coefficients of the small test technology (tests/common/tech_catalog.py) for each variant.
 SCALES = {'': 1.0, 'lc': 0.5, 'hc': 2.0}
+# The upstream file of the synthetic deck, as the corner tables and the deck catalog record it.
+SOURCE_URI, SOURCE_REVISION, SOURCE_SHA256 = 'urn:kpex:test:deck', 'test-1', 'cd' * 32
+# The overlap coefficient of the high corner in a deck that changes it.
+CHANGED_OVERLAP = (' defaultoverlap     m2 metal2 m1 metal1 100.0', ' defaultoverlap     m2 metal2 m1 metal1 99.0')
 
 
 def statements(scale: float) -> str:
@@ -115,8 +120,9 @@ def corner_document(deck_path: Path) -> Dict[str, Any]:
         'schema_version': 1, 'technology_id': 'test-µm', 'side_halo': 8.0,
         'source_variants': {'low': ['lc'], 'high': ['hc']},
         'provenance': {'data_revision': 'test-1', 'sources': [
-            {'id': 'extraction-table', 'description': 'Synthetic extraction section', 'uri': 'urn:kpex:test:deck',
-             'revision': 'test-1', 'options': {'preprocessed_sha256': digest, 'area_unit': 'aF/um2'}}],
+            {'id': 'extraction-table', 'description': 'Synthetic extraction section', 'uri': SOURCE_URI,
+             'revision': SOURCE_REVISION, 'sha256': SOURCE_SHA256,
+             'options': {'preprocessed_sha256': digest, 'area_unit': 'aF/um2'}}],
             'history': [{'revision': 'test-1', 'date': '2026-12-19', 'summary': 'Synthetic tables',
                          'reason': 'Test the import', 'source_ids': ['extraction-table']}]},
         'capacitance': {'nominal': corner(SCALES['']), 'low': corner(SCALES['lc']), 'high': corner(SCALES['hc'])},
@@ -131,7 +137,7 @@ def deck_catalog(tmp_path: Path) -> Path:
         def edit(dataset: TechnologyDataset):
             if all(source.id != 'extraction-table' for source in dataset.provenance.sources):
                 dataset.provenance.sources.add(id='extraction-table', description='Synthetic extraction section',
-                                               uri='urn:kpex:test:deck', revision='test-1')
+                                               uri=SOURCE_URI, revision=SOURCE_REVISION, sha256=SOURCE_SHA256)
             for row in dataset.capacitance.capacitance.substrates:
                 row.area_capacitance, row.perimeter_capacitance = 10 * scale, 20 * scale
             for row in dataset.capacitance.capacitance.sidewalls:
@@ -166,8 +172,7 @@ def test_a_changed_source_is_a_reviewable_candidate_with_its_new_identity(tmp_pa
     deck_path = write_deck(tmp_path, deck())
     document = corner_document(deck_path)
     base = deck_catalog(tmp_path)
-    changed = write_deck(tmp_path / 'new', deck().replace(' defaultoverlap     m2 metal2 m1 metal1 100.0',
-                                                          ' defaultoverlap     m2 metal2 m1 metal1 99.0'))
+    changed = write_deck(tmp_path / 'new', deck().replace(*CHANGED_OVERLAP))
     identity = SourceIdentity('urn:kpex:test:deck-2', 'test-2', 'ab' * 32)
     candidate = write_candidate_catalog(base, changed, document, RULES, tmp_path / 'candidate', identity)
     diff = compare_catalogs(base, candidate)
@@ -183,6 +188,73 @@ def test_a_changed_source_is_a_reviewable_candidate_with_its_new_identity(tmp_pa
                    if path_text(change.path).startswith(source)}
         assert changes == {f'{source}.uri': 'urn:kpex:test:deck-2', f'{source}.revision': 'test-2',
                            f'{source}.sha256': 'ab' * 32, f"{source}.options[key='preprocessed_sha256']": digest}
+
+
+@allure.feature('MAGIC import')
+def test_the_rows_come_from_the_bytes_that_the_recorded_digest_identifies(tmp_path: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch):
+    # A deck that changes between hashing and parsing would give rows of a file that the candidate
+    # doesn't cite. Changing it right after its bytes are read simulates that.
+    deck_path = write_deck(tmp_path, deck())
+    document = corner_document(deck_path)
+    base = deck_catalog(tmp_path)
+    read_bytes = Path.read_bytes
+
+    def read_then_change(path: Path) -> bytes:
+        data = read_bytes(path)
+        if path == deck_path:
+            path.write_text(deck().replace(*CHANGED_OVERLAP), encoding='utf-8')
+        return data
+
+    monkeypatch.setattr(Path, 'read_bytes', read_then_change)
+    candidate = write_candidate_catalog(base, deck_path, document, RULES, tmp_path / 'candidate')
+    monkeypatch.undo()
+    assert CHANGED_OVERLAP[1] in deck_path.read_text(encoding='utf-8')
+    assert list(compare_catalogs(base, candidate).changes) == []
+
+
+@allure.feature('MAGIC import')
+def test_reimporting_the_recorded_source_after_another_needs_its_identity(tmp_path: Path):
+    # A candidate of another deck cites that deck. Re-importing the recorded deck into it must not keep
+    # citing the other one: without an identity it is rejected, with one the provenance names it.
+    deck_path = write_deck(tmp_path, deck())
+    document = corner_document(deck_path)
+    base = deck_catalog(tmp_path)
+    changed = write_deck(tmp_path / 'new', deck().replace(*CHANGED_OVERLAP))
+    other = write_candidate_catalog(base, changed, document, RULES, tmp_path / 'other',
+                                    SourceIdentity('urn:kpex:test:deck-2', 'test-2', 'ab' * 32))
+    with pytest.raises(MagicExtractionError, match=r"Capacitance dataset 'nominal' of .* cites urn:kpex:test:deck-2 "
+                                                   r"\(revision test-2, SHA256 abab.*\) for 'extraction-table', "
+                                                   r"not the recorded source"):
+        write_candidate_catalog(other, deck_path, document, RULES, tmp_path / 'restored')
+    assert not (tmp_path / 'restored').exists()
+
+    restored = write_candidate_catalog(other, deck_path, document, RULES, tmp_path / 'restored',
+                                       SourceIdentity(SOURCE_URI, SOURCE_REVISION, SOURCE_SHA256))
+    assert [change for change in compare_catalogs(base, restored).changes
+            if change.aspect == TechnologyChange.DATA] == []
+    digest = hashlib.sha256(deck_path.read_bytes()).hexdigest()
+    for dataset_id in ('nominal', 'low', 'high'):
+        sources = read_technology_catalog(restored).datasets[(TechnologyDatasetFile.CAPACITANCE, dataset_id)] \
+            .provenance.sources
+        source = next(source for source in sources if source.id == 'extraction-table')
+        assert (source.uri, source.revision, source.sha256, source.options['preprocessed_sha256']) == \
+            (SOURCE_URI, SOURCE_REVISION, SOURCE_SHA256, digest)
+
+
+@allure.feature('MAGIC import')
+@pytest.mark.parametrize('identity', [None, SourceIdentity('urn:kpex:test:deck-2', 'test-2', 'ab' * 32)],
+                         ids=['recorded', 'new'])
+def test_imported_datasets_must_cite_the_source(identity: Optional[SourceIdentity], tmp_path: Path):
+    # Rows from the deck in a dataset whose provenance doesn't name it would have no source.
+    deck_path = write_deck(tmp_path, deck())
+    base = deck_catalog(tmp_path)
+    edit_dataset(base, 'capacitance', lambda d: d.provenance.sources.pop())
+    deck_file = deck_path if identity is None else write_deck(tmp_path / 'new', deck().replace(*CHANGED_OVERLAP))
+    with pytest.raises(MagicExtractionError, match=r"Capacitance dataset 'nominal' of .* needs exactly one "
+                                                   r"'extraction-table' source, got 0"):
+        write_candidate_catalog(base, deck_file, corner_document(deck_path), RULES, tmp_path / 'candidate', identity)
+    assert not (tmp_path / 'candidate').exists()
 
 
 @allure.feature('MAGIC import')
@@ -297,12 +369,12 @@ def test_corners_need_agreeing_variants_and_applicable_omissions(tmp_path: Path)
     document = corner_document(deck_path)
     document['source_variants']['low'] = ['lc', 'hc']
     with pytest.raises(MagicExtractionError, match=r'Variants \(lc\) and \(hc\) of low differ'):
-        import_corner_tables(deck_path, document, RULES)
+        import_corner_tables(deck_path, deck_path.read_text(encoding='utf-8'), document, RULES)
 
     unused = MagicOmission(('defaultareacap', 'm2', 'metal2', 'x', 'well'), 'stale')
     stale = MagicExtractionRules(RULES.style, RULES.layers, (*RULES.omissions, unused))
     with pytest.raises(MagicExtractionError, match=r"Omission rules match no statement: \[\('defaultareacap', 'm2'"):
-        import_corner_tables(deck_path, corner_document(deck_path), stale)
+        import_corner_tables(deck_path, deck_path.read_text(encoding='utf-8'), corner_document(deck_path), stale)
 
 
 @allure.feature('MAGIC import')

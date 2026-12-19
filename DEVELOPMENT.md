@@ -315,6 +315,9 @@ Import rules:
 - The variants of one corner must give the same rows
 - A file other than the recorded preprocessed source needs `--source-uri`, `--source-revision`
   and `--source-sha256` of its upstream file. They replace the source record of the imported datasets
+- Each imported dataset of the base catalog must cite the extraction source exactly once. Without
+  the source options, the base must already cite the recorded source, e.g. not a candidate of
+  another file
 
 Re-importing the recorded `sky130A` file reproduces the bundled catalog byte for byte. The
 candidate keeps the data revisions. Record an accepted change in the corner tables, the recipe

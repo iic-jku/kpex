@@ -53,6 +53,7 @@ from kpex.tech_tables import row_key
 from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import (
     CapacitanceDataset, TechnologyCatalog, TechnologyDataset, TechnologyDatasetFile, TechnologyProvenance,
+    TechnologySource,
 )
 from scripts.gen_tech_pb.corner_data import build_corner_capacitance, extraction_table_source, table_units
 
@@ -397,16 +398,16 @@ def import_variant(path: Path, text: str, rules: MagicExtractionRules,
     return side_halo, tables.result(), tables.omitted
 
 
-def import_corner_tables(path: Path, document: Dict[str, Any],
+def import_corner_tables(path: Path, text: str, document: Dict[str, Any],
                          rules: MagicExtractionRules) -> Dict[str, Tuple[float, Dict[str, List[List[Any]]]]]:
     """
-    The side halo and base tables of nominal, low and high: the nominal variant `()` and the source
-    variants of the corner tables, which must agree for each corner. Every omission must apply.
+    The side halo and base tables of nominal, low and high from the text of path: the nominal variant
+    `()` and the source variants of the corner tables, which must agree for each corner. Every
+    omission must apply.
     """
     expected = table_units()
     if expected != dict(_MICRON_UNITS):
         raise NotImplementedError(f'Converting {_MICRON_UNITS} to the table units {expected} is not implemented')
-    text = path.read_text(encoding='utf-8')
     corners = {'nominal': [_NOMINAL_VARIANT], **{corner: list(document['source_variants'][corner])
                                                  for corner in ('low', 'high')}}
     result: Dict[str, Tuple[float, Dict[str, List[List[Any]]]]] = {}
@@ -574,22 +575,31 @@ def write_extraction_style(extract_path: Path, catalog_path: Path, scenario_id: 
     return output
 
 
-def _candidate_dataset(dataset: TechnologyDataset, side_halo: float, tables: Dict[str, Any],
-                       source_id: str, digest: str, identity: Optional[SourceIdentity]) -> TechnologyDataset:
-    candidate = TechnologyDataset()
-    candidate.CopyFrom(dataset)
-    candidate.capacitance.side_halo = side_halo
-    candidate.capacitance.capacitance.CopyFrom(build_corner_capacitance(tables))
-    if identity is not None:
-        _record_source(candidate.provenance, source_id, digest, identity)
-    return candidate
+def _source_entries(provenance: TechnologyProvenance, source_id: str, where: str,
+                    required: bool) -> List[TechnologySource]:
+    """The provenance's entry for the source, if any; an imported dataset must cite it exactly once."""
+    entries = [source for source in provenance.sources if source.id == source_id]
+    if len(entries) > 1 or (required and not entries):
+        raise MagicExtractionError(f"{where} needs exactly one '{source_id}' source, got {len(entries)}")
+    return entries
 
 
-def _record_source(provenance: TechnologyProvenance, source_id: str, digest: str, identity: SourceIdentity):
-    for source in provenance.sources:
-        if source.id == source_id:
-            source.uri, source.revision, source.sha256 = identity.uri, identity.revision, identity.sha256
-            source.options['preprocessed_sha256'] = digest
+def _check_recorded_source(entry: TechnologySource, recorded: TechnologySource, digest: str, where: str,
+                           extract_path: Path):
+    # Without a new identity, the base must already cite the recorded source: it would otherwise keep
+    # attributing the imported rows to another file.
+    cited = entry.options.get('preprocessed_sha256')
+    if (entry.uri, entry.revision, entry.sha256) != (recorded.uri, recorded.revision, recorded.sha256) \
+            or cited not in (None, digest):
+        raise MagicExtractionError(
+            f"{where} cites {entry.uri} (revision {entry.revision}, SHA256 {entry.sha256 or 'unknown'}, preprocessed "
+            f"SHA256 {cited or 'unknown'}) for '{entry.id}', not the recorded source: give the URI, revision and "
+            f"SHA256 of the upstream file of {extract_path}")
+
+
+def _record_source(entry: TechnologySource, digest: str, identity: SourceIdentity):
+    entry.uri, entry.revision, entry.sha256 = identity.uri, identity.revision, identity.sha256
+    entry.options['preprocessed_sha256'] = digest
 
 
 def write_candidate_catalog(base_catalog: Path, extract_path: Path, document: Dict[str, Any],
@@ -600,41 +610,58 @@ def write_candidate_catalog(base_catalog: Path, extract_path: Path, document: Di
     capacitance datasets. Unchanged files keep their bytes. Returns the candidate catalog path.
     """
     validate_output_directory(out_dir)
-    digest = hashlib.sha256(extract_path.read_bytes()).hexdigest()
+    # The digest and the rows come from the same bytes, read once: a file that changes meanwhile
+    # can't give rows that the recorded digest doesn't identify.
+    source_bytes = extract_path.read_bytes()
+    digest = hashlib.sha256(source_bytes).hexdigest()
     source = extraction_table_source(document)
     recorded = source.options.get('preprocessed_sha256')
     if identity is None and digest != recorded:
         raise MagicExtractionError(f'{extract_path} is not the recorded preprocessed source (SHA256 {recorded}): '
                                    'give the URI, revision and SHA256 of its upstream file')
-    imported = import_corner_tables(extract_path, document, rules)
+    imported = import_corner_tables(extract_path, source_bytes.decode('utf-8'), document, rules)
     contents = read_technology_catalog(base_catalog)
     if contents.catalog.technology_id != document['technology_id']:
         raise MagicExtractionError(f"{base_catalog} is a catalog of '{contents.catalog.technology_id}', "
                                    f"not of '{document['technology_id']}'")
     catalog = TechnologyCatalog()
     catalog.CopyFrom(contents.catalog)
-    if identity is not None:
-        _record_source(catalog.provenance, source.id, digest, identity)
+    missing = sorted(set(imported) - {item.id for item in catalog.datasets
+                                      if item.kind == TechnologyDatasetFile.CAPACITANCE})
+    if missing:
+        raise MagicExtractionError(f'{base_catalog} has no capacitance datasets {missing}')
+    # The catalog's own provenance may list the source as well, the imported datasets must.
+    where = f'The provenance of {base_catalog}'
+    entries = [(entry, where) for entry in _source_entries(catalog.provenance, source.id, where, False)]
+    candidates: Dict[str, TechnologyDataset] = {}
+    for dataset_id in imported:
+        candidate = TechnologyDataset()
+        candidate.CopyFrom(contents.datasets[(TechnologyDatasetFile.CAPACITANCE, dataset_id)])
+        where = f"Capacitance dataset '{dataset_id}' of {base_catalog}"
+        entries.extend((entry, where) for entry in _source_entries(candidate.provenance, source.id, where, True))
+        candidates[dataset_id] = candidate
+    for entry, where in entries:
+        if identity is None:
+            _check_recorded_source(entry, source, digest, where, extract_path)
+        else:
+            _record_source(entry, digest, identity)
     with tempfile.TemporaryDirectory(prefix='.kpex-magic-import-', dir=out_dir.parent) as temp:
         staging = Path(temp) / out_dir.name
         staging.mkdir()
-        missing = sorted(set(imported) - {item.id for item in catalog.datasets
-                                          if item.kind == TechnologyDatasetFile.CAPACITANCE})
-        if missing:
-            raise MagicExtractionError(f'{base_catalog} has no capacitance datasets {missing}')
         references = [catalog.shared, *(item.file for item in catalog.datasets)]
         for item in catalog.datasets:
             if item.kind != TechnologyDatasetFile.CAPACITANCE or item.id not in imported:
                 continue
             side_halo, base = imported[item.id]
-            tables = {**document['capacitance'][item.id], 'base': base}
-            dataset = contents.datasets[(item.kind, item.id)]
-            candidate = _candidate_dataset(dataset, side_halo, tables, source.id, digest, identity)
+            dataset, candidate = contents.datasets[(item.kind, item.id)], candidates[item.id]
+            candidate.capacitance.side_halo = side_halo
+            candidate.capacitance.capacitance.CopyFrom(
+                build_corner_capacitance({**document['capacitance'][item.id], 'base': base}))
             # Rows of unordered tables may come in another order: keep the file of unchanged data.
             if compare_messages(dataset, candidate):
-                data = serialize_message(candidate)
-                _write(staging, item.file.path, data)
-                item.file.sha256 = hashlib.sha256(data).hexdigest()
+                serialized = serialize_message(candidate)
+                _write(staging, item.file.path, serialized)
+                item.file.sha256 = hashlib.sha256(serialized).hexdigest()
         for reference in references:
             target = staging.joinpath(*PurePosixPath(reference.path).parts)
             if not target.exists():
