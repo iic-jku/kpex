@@ -808,6 +808,9 @@ def test_terminals_of_the_same_index_or_label_have_nodes_of_their_own():
     pytest.param((0.0, 10.0), 0.0, id='shorted'),
     # NOTE: just short of cancelling conductances, the resistance is large, but finite (exactly 2^52 + 1 Ω)
     pytest.param((1.0, -math.nextafter(1.0, 2.0)), 2.0 ** 52 + 1, id='nearly_cancelling'),
+    # NOTE: of conductances that cancel, the rounding of each one is lost, or would be all that remains
+    pytest.param((3.0, -4.0, -12.0, 10.0), 10.0, id='cancelling_beside_another'),
+    pytest.param((1e-300, -1e-300, 1e100), 1e100, id='cancelling_beside_a_small_one'),
     # NOTE: the conductance of a resistance below 1 / max overflows, the sum of two below 2 / max
     pytest.param((2.0 ** -1023,) * 2, 2.0 ** -1024, id='conductances_add_up_beyond_largest'),
     pytest.param((2.0 ** -1030,) * 2, 2.0 ** -1031, id='subnormal'),
@@ -826,9 +829,12 @@ def test_resistors_in_parallel_join_as_one(resistances: Tuple[float, ...], expec
 @allure.tag("R", "Solver")
 @pytest.mark.parametrize('resistances', [
     pytest.param((10.0, -10.0), id='cancelling'),
+    # NOTE: conductances that cancel exactly, but not once rounded, to a large resistance of either sign
+    pytest.param((3.0, -4.0, -12.0), id='cancelling_after_rounding_to_negative'),
+    pytest.param((10.0, -15.0, -30.0), id='cancelling_after_rounding_to_positive'),
     pytest.param((1e300, -math.nextafter(1e300, math.inf)), id='beyond_largest'),
 ])
-def test_resistors_in_parallel_without_finite_resistance_are_rejected(resistances: Tuple[float, float]):
+def test_resistors_in_parallel_without_finite_resistance_are_rejected(resistances: Tuple[float, ...]):
     solver = FixedSolver(ResistanceNetwork((PIN_A, PIN_B), tuple(resistor(PIN_A, PIN_B, r) for r in resistances)))
     with pytest.raises(RExtractionTechError, match=r"network of net 'A,B' has resistors of .* Ω in parallel "
                                                    r"between nodes 3 and 7, whose conductances cancel"):
