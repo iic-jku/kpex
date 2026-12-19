@@ -34,7 +34,7 @@ import allure
 import klayout.db as kdb
 import klayout.rdb as rdb
 
-from kpex.klayout.diagnostic_markers import add_diagnostic_categories
+from kpex.klayout.diagnostic_markers import add_diagnostic_categories, klayout_shape
 from kpex.rcx25.extraction_reporter import ExtractionReporter
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D, Ring
 from kpex_protobuf.kpex.geometry.shapes_pb2 import Box, Edge, Path as PathShape, Point
@@ -171,6 +171,12 @@ assert list(element.shapes) == [DiagnosticShape(kind=DiagnosticShape.PATH, path=
         with self.assertRaisesRegex(NotImplementedError, 'location kind 0'):
             node_marker(node)
 
+    def test_result_without_networks_adds_no_categories(self):
+        # As the report did before the markers: no empty categories of the resistor networks
+        reporter = ExtractionReporter(cell_name='test', dbu=0.001)
+        reporter.output_rex_result(RExtractionResult())
+        self.assertEqual(category_names(reporter.report.each_category()), [])
+
     def test_resistance_report_round_trip(self):
         # Exercise the actual output adapter with repeated IDs and names. The
         # wire's negative half-grid center must follow KLayout's integer rule.
@@ -266,9 +272,30 @@ assert list(element.shapes) == [DiagnosticShape(kind=DiagnosticShape.PATH, path=
         ])
         self.assertEqual(values('Diagnostics.none'), [])
 
-    def test_unhandled_diagnostic_shape_kind(self):
+    def test_diagnostic_shape_of_unknown_kind(self):
+        # A kind of a later schema is not drawn somewhere else: it needs an adapter that knows it
         report = rdb.ReportDatabase('')
-        markers = DiagnosticCategory(name='Diagnostics', markers=[{'title': 'empty', 'shapes': [DiagnosticShape()]}])
-        with self.assertRaisesRegex(NotImplementedError, 'diagnostic shape kind 0'):
+        markers = DiagnosticCategory(name='Diagnostics',
+                                     markers=[{'title': 'new', 'shapes': [DiagnosticShape(kind=99)]}])
+        with self.assertRaisesRegex(NotImplementedError, 'diagnostic shape kind 99'):
             add_diagnostic_categories(report, report.create_cell('test'), report.create_category('Parent'),
                                       [markers], dbu=0.001)
+
+    def test_diagnostic_shape_without_the_shape_of_its_kind_is_rejected(self):
+        # Unset, a box reads as the box at the origin, and a box of another shape's coordinates would show
+        # a marker where nothing is: both are invalid, while the box itself is drawn
+        path = PathShape(points=[Point(x=5, y=6), Point(x=7, y=10)], width=5)
+        for shape, message in [
+            (DiagnosticShape(), 'diagnostic shape without kind'),
+            (DiagnosticShape(kind=DiagnosticShape.BOX), 'diagnostic shape of kind BOX with no shape instead of box'),
+            (DiagnosticShape(kind=DiagnosticShape.BOX, path=path),
+             'diagnostic shape of kind BOX with path instead of box'),
+            (DiagnosticShape(kind=DiagnosticShape.EDGE, box=Box(lower_left=Point(x=0, y=0),
+                                                                upper_right=Point(x=3, y=4))),
+             'diagnostic shape of kind EDGE with box instead of edge'),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, f'^{message}$'):
+                klayout_shape(shape)
+        box = DiagnosticShape(kind=DiagnosticShape.BOX,
+                              box=Box(lower_left=Point(x=0, y=0), upper_right=Point(x=3, y=4)))
+        self.assertEqual(klayout_shape(box), kdb.Polygon(kdb.Box(0, 0, 3, 4)))

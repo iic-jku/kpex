@@ -248,5 +248,7 @@ class ExtractionReporter:
 
     def output_rex_result(self,
                           result: pex_result_pb2.RExtractionResult):
-        add_diagnostic_categories(self.report, self.cell, self.cat_rex_result_networks,
-                                  resistance_diagnostics(result), self.dbu)
+        # NOTE: no empty categories for a result without networks
+        if result.networks:
+            add_diagnostic_categories(self.report, self.cell, self.cat_rex_result_networks,
+                                      resistance_diagnostics(result), self.dbu)
