@@ -29,7 +29,7 @@ import json
 import os
 from pathlib import Path
 import shutil
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, Optional, Tuple
 from unittest import mock
 
 import allure
@@ -465,6 +465,29 @@ def test_reduction_needs_an_input_of_resistances(tmp_path: Path, prepared_inputs
     source.write_bytes(prepared_inputs(PLATE, ('--mode', 'CC')))
     assert_rejected(replay(tmp_path / 'out', source, '--reduce', 'floating'),
                     '--reduce floating needs an input of --mode R or RC')
+
+
+# NOTE: the input gives the mode, so the options that need capacitances are checked against it, as a live run
+#       checks them against --mode: either coupling policy, and the device capacitance checks, also of an input with
+#       the device layer shapes, which a black-box preparation from the layout saves. A replay without them is the
+#       control
+@pytest.mark.parametrize('options,reason', [
+    ((), None),
+    (('--coupling', 'coupled'), '--coupling needs an input of --mode C, CC or RC'),
+    (('--coupling', 'grounded'), '--coupling needs an input of --mode C, CC or RC'),
+    (('--check-device-caps',), '--check-device-caps needs an input of --mode C, CC or RC'),
+])
+def test_capacitance_options_need_an_input_of_capacitances(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                           options: Tuple[str, ...], reason: Optional[str]):
+    source = tmp_path / 'input.pb'
+    source.write_bytes(prepared_inputs(NFET, ('--mode', 'R', '--layout', NFET.gds_path, '--blackbox', 'y')))
+    assert read_pex_input(source).HasField('device_layer_shapes')
+    run = replay(tmp_path / 'out', source, *options)
+    if reason is None:
+        assert run.code == 0, run.output
+        assert run.written()
+    else:
+        assert_rejected(run, reason)
 
 
 CUT_MOS = Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_with_mos.gds.gz'))

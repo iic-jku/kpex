@@ -129,6 +129,12 @@ class PEXInputReplay:
         if args.reduce_mode != ReductionMode.NONE and not mode.need_resistance():
             raise ArtifactError(f"--reduce {args.reduce_mode} needs an input of --mode R or RC, "
                                 f"a {mode} netlist has no nodes to reduce")
+        if not mode.need_capacitance():
+            for option, given in (('--coupling', args.coupling_policy is not None),
+                                  ('--check-device-caps', args.device_capacitance_reference_path is not None)):
+                if given:
+                    raise ArtifactError(f"{option} needs an input of --mode C, CC or RC, "
+                                        f"a {mode} extraction has no capacitances")
 
         tech = pex_input_technology(self.message)
         if args.device_capacitance_reference_path is not None:
