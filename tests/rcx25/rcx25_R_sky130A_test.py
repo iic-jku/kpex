@@ -27,16 +27,20 @@ import math
 from pathlib import Path
 
 import allure
+import klayout.db as kdb
 import pytest
 from unittest import mock
 
 from kpex.common.pex_result import read_pex_result
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
+from kpex.kpex_cli import KpexCLI
 from kpex.netlist.netlist_format import NetlistFormat
 from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
+from tests.common.cli_runner import run_cli
+from tests.common.lvsdb_fixtures import klayout_exe_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
@@ -48,6 +52,39 @@ tags = ("PEX", "2.5D", "MAGIC")
 
 pex_whiteboxed = RCX25Extraction(pdk=PDKTestConfig(PDKName.SKY130A), pex_mode=PEXMode.R, blackbox=False)
 pex_blackboxed = RCX25Extraction(pdk=PDKTestConfig(PDKName.SKY130A), pex_mode=PEXMode.R, blackbox=True)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.slow
+@pytest.mark.parametrize('shear', [0, 1, 50], ids=['sloping-stub', 'one-dbu-shear', 'sheared'])
+def test_oblique_gate_keeps_device_terminal_at_center(tmp_path: Path, shear: int):
+    if klayout_exe_path() is None:
+        pytest.skip('needs the KLayout executable')
+    layout = kdb.Layout()
+    layout.read(pex_whiteboxed.pdk.gds_path('test_patterns', 'nfet_li1.gds.gz'))
+    poly = layout.top_cell().shapes(layout.layer(66, 20))
+    if shear:
+        poly.clear()
+        poly.insert(kdb.Polygon([kdb.Point(x, y) for x, y in (
+            (600 - shear, 105), (600, 1155), (600, 1325), (770, 1325),
+            (770, 1155), (750, 1155), (750 - shear, 105))]))
+    else:
+        # A dangling 45° stub at the head carries no through current.
+        poly.insert(kdb.Path([kdb.Point(685, 1250), kdb.Point(685, 1325), kdb.Point(2806, 3446)], 150))
+    gds, netlist = tmp_path / 'gate.gds', tmp_path / 'gate.spice'
+    layout.write(str(gds))
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--gds', str(gds),
+                                           '--cell', 'nfet_li1', '--2.5D', '--mode', 'R',
+                                           '--out-dir', str(tmp_path / 'out'), '--out-netlist', str(netlist)])
+    assert code == 0, output
+    circuit, = SpiceReader().read(netlist).subcircuits
+    transistor, = [e for e in circuit.elements if e.kind == 'X']
+    assert transistor.nodes[1] == 'G.P0.poly'
+    gate, = [e for e in circuit.elements if e.kind == 'R' and transistor.nodes[1] in e.nodes]
+    # About 710 nm between contact and gate centers at 48.2 Ω/sq, 150 nm wide.
+    # The wider head and point contact affect spreading by a fraction of a square.
+    assert gate.value == pytest.approx(48.2 * 710 / 150, abs=48.2 / 2)
 
 
 @allure.parent_suite(parent_suite)

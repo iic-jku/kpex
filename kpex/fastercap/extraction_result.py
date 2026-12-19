@@ -38,7 +38,7 @@ from .result_collection import CAPACITANCE_DERIVATION, _FasterCapSources
 from ..common.artifacts import ArtifactError, artifact_path, artifact_reference, sha256_file, verify_artifacts
 from ..common.pex_result import PEX_RESULT_SCHEMA_VERSION
 from ..common.solver_identity import host_solver_identity
-from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
+from ..plugin.field_solver_registry import FASTERCAP_BACKEND_NAME
 from ..version import __version__
 
 if TYPE_CHECKING:

@@ -155,6 +155,6 @@ and reports `REJECTED`. The revised study exits with status `0` and
 reports `STABILIZED`.
 
 Run `poetry run pytest tests/calibration/overlap_study_test.py -k grounded_pilot_28um`
-to check the table from the native CSVs. With the `Palace` calibration backend
+to check the table from the native CSVs. With the `Palace` field-solver backend
 installed, this also replays the initial and [second](evidence/palace-28um/qualification.pb.json)
 reports without a solver.

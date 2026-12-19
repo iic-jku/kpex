@@ -23,21 +23,8 @@ syntax = "proto3";
 package kpex.calibration;
 
 import "kpex/result/artifact.proto";
-import "google/protobuf/any.proto";
-import "kpex/result/capacitance_matrix.proto";
 import "kpex/result/solver_execution.proto";
-
-message CalibrationSolveOptions {
-    // Maximum concurrent solver processes, 1..32; not a memory limit.
-    uint32 jobs = 1;
-    // Requested child OpenMP/numerical-library threads, 1..256; build-dependent.
-    uint32 threads_per_job = 10;
-    // Positive finite wall-clock deadline per solver process, excluding queueing and export.
-    double solver_timeout_seconds = 20;
-    // A registered backend protobuf message, checked against SolverIdentity.
-    // Unknown message types and options are rejected, never treated as defaults.
-    google.protobuf.Any solver_controls = 30;
-}
+import "kpex/result/solver_run.proto";
 
 // Immutable index written before execution. Each case checkpoint is durable
 // independently, so collection does not depend on a successful batch ending.
@@ -46,24 +33,8 @@ message CalibrationRunManifest {
     string kpex_version = 10;
     kpex.result.ArtifactReference preparation = 20;
     kpex.result.SolverIdentity solver = 30;
-    CalibrationSolveOptions options = 40;
-    repeated CalibrationRunCase cases = 50;
-}
-message CalibrationRunCase {
-    string case_id = 1;
-    string checkpoint_path = 10;
-    string log_path = 20;
-    string primary_input_path = 30;
-    repeated kpex.result.ArtifactReference inputs = 40;
-    repeated kpex.result.SolverOutputSpecification outputs = 50;
-}
-message CalibrationRunCheckpoint {
-    uint32 schema_version = 1;
-    string case_id = 10;
-    kpex.result.SolverExecution execution = 20;
-    kpex.result.ArtifactReference log = 30;
-    // Native solver outputs, including failed/partial output, retained byte-for-byte.
-    repeated kpex.result.SolverOutputArtifact outputs = 40;
+    kpex.result.SolverRunOptions options = 40;
+    repeated kpex.result.SolverRunCase cases = 50;
 }
 // Present only after every scheduled process has reached a terminal state.
 // A finished batch may still contain failed processes or invalid matrices.
@@ -77,24 +48,7 @@ message CalibrationCollection {
     uint32 schema_version = 1;
     kpex.result.ArtifactReference run_manifest = 10;
     bool execution_complete = 20;
-    repeated CalibrationCaseResult cases = 30;
+    repeated kpex.result.SolverRunCaseResult cases = 30;
     // Includes copied input/provenance, checkpoints, raw logs and native reports, excluding this file.
     repeated kpex.result.ArtifactReference artifacts = 40;
-}
-message CalibrationCaseResult {
-    string case_id = 1;
-    enum CollectionStatus {
-        STATUS_UNSPECIFIED = 0;
-        COLLECTED = 1; // Parsed raw evidence only; numerical qualification has not run.
-        INCOMPLETE = 2;
-        EXECUTION_FAILED = 3;
-        INVALID_RESULT = 4;
-    }
-    CollectionStatus status = 10;
-    kpex.result.SolverExecution execution = 20;
-    repeated kpex.result.CapacitanceEvaluation evaluations = 30;
-    kpex.result.CapacitanceDerivation primary_derivation = 40;
-    repeated string diagnostics = 50;
-    // A registered backend protobuf message. Missing statistics stay absent.
-    google.protobuf.Any solver_statistics = 60;
 }

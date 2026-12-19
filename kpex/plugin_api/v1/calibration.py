@@ -22,73 +22,46 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Provisional calibration backend API: core runs processes and retains evidence.
+"""Provisional calibration API of field-solver backends: refinement qualification.
 
-Factories are registered in kpex.calibration_backends.v1. Loading a factory must
-not require the solver executable or its mesher: saved results remain readable
-on machines without either. Native collection must preserve directed values,
-units, conductor identity, boundary conditions and how each matrix was derived.
+A backend implements these methods besides FieldSolverBackend (see field_solver)
+to qualify calibration measurements by refinement. Raise CalibrationError for a
+run or measurement that cannot be qualified.
 """
 
 from dataclasses import dataclass
 from typing import List, Protocol, Sequence, Tuple, TYPE_CHECKING
 
 from ...calibration.validation import CalibrationError
-from ...calibration.execution_options import SolveOptions
 
 if TYPE_CHECKING:
-    from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
-    from pathlib import Path
     from google.protobuf.any_pb2 import Any
-    from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase
     from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementLevel
-    from kpex_protobuf.kpex.calibration.solving_pb2 import (
-        CalibrationCaseResult, CalibrationRunCase, CalibrationRunCheckpoint,
-        CalibrationRunManifest, CalibrationSolveOptions,
-    )
     from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
+    from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase, SolverRunCaseResult, SolverRunOptions
     from ...calibration.qualification_evidence import QualificationMeasurement
 
 
 @dataclass(frozen=True)
 class RefinementControls:
     parameter_value: float
-    fixed: 'CalibrationSolveOptions'
+    fixed: 'SolverRunOptions'
     scene: 'PEX25DScene'
     independently_controlled: bool
 
 
-class CalibrationBackend(Protocol):
-    """Solver-owned preparation and interpretation; core owns process execution.
+class CalibrationQualification(Protocol):
+    """Solver-owned refinement semantics; the host compares the refined measurements."""
 
-    Preparation and collection are serial. Argument construction can run
-    concurrently for distinct cases; do not mutate the process environment or
-    shared runtime state. Return artifacts explicitly instead of scanning output
-    directories, and keep offline collection independent of native libraries.
-    """
+    def validate_qualification(self, solver: 'SolverIdentity', cases: Sequence['SolverRunCase']):
+        """Reject a run that cannot qualify a measurement, e.g. of an unsupported solver version."""
+        ...
 
-    @classmethod
-    def solver_name(cls) -> str: ...
-
-    def default_executable(self) -> str: ...
-    def default_options(self) -> 'SolveOptions': ...
-    def options_message(self, options: 'SolveOptions') -> 'CalibrationSolveOptions': ...
-    def options_from_message(self, options: 'CalibrationSolveOptions') -> 'SolveOptions': ...
-    def solver_identity(self, executable: str) -> 'SolverIdentity': ...
-    def prepare_case(self, scene: 'PEX25DScene', directory: 'Path', options: 'SolveOptions',
-                     solver: 'SolverIdentity', case: 'CalibrationRunCase') -> Tuple[List['Path'], 'Path']: ...
-    def execution_arguments(self, case: 'CalibrationRunCase', solver: 'SolverIdentity', root: 'Path',
-                            options: 'SolveOptions') -> Tuple[str, ...]: ...
     def supported_refinement_axes(self) -> Tuple[int, ...]: ...
     def required_refinement_axes(self) -> Tuple[int, ...]: ...
-    def validate_run(self, manifest: 'CalibrationRunManifest', *, qualification: bool): ...
-    def collect_result(self, case: 'CalibrationRunCase', checkpoint: 'CalibrationRunCheckpoint',
-                       pattern: 'CalibrationCase', root: 'Path', version: str,
-                       record: 'CalibrationCaseResult'): ...
-    def verify_result(self, case: 'CalibrationRunCase', checkpoint: 'CalibrationRunCheckpoint',
-                      pattern: 'CalibrationCase', root: 'Path', record: 'CalibrationCaseResult', version: str): ...
     def refinement_controls(self, measurement: 'QualificationMeasurement', axis: int) -> RefinementControls: ...
-    def refinement_statistics(self, record: 'CalibrationCaseResult') -> 'Any': ...
+    def refinement_statistics(self, record: 'SolverRunCaseResult') -> 'Any': ...
     def refinement_inputs(self, measurement: 'QualificationMeasurement', axis: int) -> Tuple[Tuple[str, str], ...]:
         """Return stable names and digests for evidence invariant on this axis.
 
@@ -99,3 +72,6 @@ class CalibrationBackend(Protocol):
         """
         ...
     def refinement_diagnostics(self, axis: int, levels: Sequence['CalibrationRefinementLevel']) -> List[str]: ...
+
+
+__all__ = ['CalibrationError', 'CalibrationQualification', 'RefinementControls']

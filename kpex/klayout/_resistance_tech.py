@@ -26,7 +26,7 @@
 
 from dataclasses import dataclass
 import sys
-from typing import Callable
+from typing import Callable, Optional
 
 from kpex.rcx25.r._materials import Conductor, RExtractionTechError, ResistanceMaterials, Via
 from kpex.util.number_range import DELAUNAY_B, NON_NEGATIVE_MICROMETERS, NON_NEGATIVE_SQUARE_MICROMETERS
@@ -36,7 +36,7 @@ from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 @dataclass(frozen=True)
 class KLayoutResistanceOptions:
     substrate_algorithm: RExtractorTech.Algorithm
-    wire_algorithm: RExtractorTech.Algorithm
+    wire_algorithm: Optional[RExtractorTech.Algorithm]
     delaunay_b: float
     delaunay_amax: float  # µm²
     via_merge_distance: float  # µm
@@ -46,6 +46,8 @@ class KLayoutResistanceOptions:
         # Unknown enum numbers would silently select the native default algorithm.
         algorithms = (RExtractorTech.ALGORITHM_SQUARE_COUNTING, RExtractorTech.ALGORITHM_TESSELATION)
         for name, value in (('substrate_algorithm', self.substrate_algorithm), ('wire_algorithm', self.wire_algorithm)):
+            if name == 'wire_algorithm' and value is None:
+                continue
             if type(value) is not int or value not in algorithms:
                 choices = ', '.join(RExtractorTech.Algorithm.Name(option) for option in algorithms)
                 raise RExtractionTechError(f"{name} must be one of {choices}")
@@ -67,7 +69,10 @@ class KLayoutResistanceOptions:
                 case Conductor():
                     entry = tech.conductors.add()
                     entry.resistance = layer.sheet_resistance_ohms
-                    entry.algorithm = self.wire_algorithm if layer.is_wire else self.substrate_algorithm
+                    # The default wire algorithm depends on each net's geometry.
+                    algorithm = self.wire_algorithm if layer.is_wire else self.substrate_algorithm
+                    if algorithm is not None:
+                        entry.algorithm = algorithm
                     entry.triangulation_min_b = self.delaunay_b
                     entry.triangulation_max_area = self.delaunay_amax
                 case Via():

@@ -27,8 +27,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from typing import *
 
-import klayout.db as kdb
-
 from ._summary import (
     DeviceTerminalKey, ExtractionSummary, LABEL_TIE_RESISTANCE, MIN_NODE_CAPACITANCE, NetCoupleKey, NetworkNodeNames,
     add_capacitance, add_resistance, label_port_names, merged_small_capacitances, node_names_by_network,
@@ -36,12 +34,15 @@ from ._summary import (
 )
 from .capacitance_distributor import CapacitanceDistributor, NodePair
 from .c.capacitance_integrals import EdgeCapacitanceProfile, _clipped_overlap_capacitance
-from .exclusion import Exclusions, Interval, edge_part
+from ..common.planar_geometry import GridArea, GridSegment, Interval
 from ..types import CellName, LayerName, NetName
 
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 import kpex_protobuf.kpex.tech.process_parasitics_pb2 as process_parasitics_pb2
+
+if TYPE_CHECKING:
+    from .exclusion import Exclusions
 
 
 @dataclass
@@ -68,9 +69,9 @@ class SidewallCap:  # see Magic EdgeCap, extractInt.c L444
     length: float      # length in µm
     tech_spec: process_parasitics_pb2.CapacitanceInfo.SidewallCapacitance
 
-    # the edge of net1, and the one of net2 facing it (same direction), to distribute the capacitance (in DBU)
-    inside_edge: Optional[kdb.Edge] = None
-    outside_edge: Optional[kdb.Edge] = None
+    # the edge of net1, and the one of net2 facing it (same direction), to distribute the capacitance
+    inside_edge: Optional[GridSegment] = None
+    outside_edge: Optional[GridSegment] = None
     profile: Optional[EdgeCapacitanceProfile] = None
 
 
@@ -90,8 +91,8 @@ class OverlapCap:
     unshielded_area: float  # in µm^2
     tech_spec: process_parasitics_pb2.CapacitanceInfo.OverlapCapacitance
 
-    # the overlap of both nets, to distribute the capacitance (in DBU)
-    area: Optional[kdb.Region] = None
+    # the overlap of both nets, to distribute the capacitance
+    area: Optional[GridArea] = None
 
 
 @dataclass(frozen=True)
@@ -119,8 +120,8 @@ class SideOverlapKey:
 @dataclass(frozen=True)
 class FringeExclusionSpan:
     """Grid edges used for marker intersection and the fringe strip's fractional interval on them."""
-    inside_edge: kdb.Edge
-    facing_edge: kdb.Edge
+    inside_edge: GridSegment
+    facing_edge: GridSegment
     interval: Interval
 
 
@@ -130,13 +131,13 @@ class SideOverlapCap:
     cap_value: float  # femto farad
 
     # the edge of the inside net, and the middle of the polygon of the outside net along it (same direction),
-    # to distribute the capacitance (in DBU)
-    inside_edge: Optional[kdb.Edge] = None
-    outside_edge: Optional[kdb.Edge] = None
+    # to distribute the capacitance
+    inside_edge: Optional[GridSegment] = None
+    outside_edge: Optional[GridSegment] = None
 
     # the near side of that polygon along it, which tells the part of the outside net at exclusion blocks,
     # as the fringe mostly ends there, also of a polygon that goes on across a block (see kept_edge_caps)
-    near_edge: Optional[kdb.Edge] = None
+    near_edge: Optional[GridSegment] = None
     profile: Optional[EdgeCapacitanceProfile] = None
 
     def __str__(self) -> str:
@@ -148,7 +149,8 @@ class CellExtractionResults:
     cell_name: CellName
 
     # NOTE: the capacitances keep their geometry (OverlapCap.area, SidewallCap.inside_edge, ...) only if asked to,
-    #       e.g. to place them on the resistor network (RC mode), as it takes memory on large layouts
+    #       e.g. to place them on the resistor network (RC mode), as it takes memory on large layouts.
+    #       The geometry is in the database units of the extraction, in the coordinates of the layout
     keep_capacitance_geometry: bool = False
 
     # NOTE: the substrate has no nodes of its own, so its side of a capacitance goes to the nodes of its wells
@@ -165,6 +167,13 @@ class CellExtractionResults:
     sideoverlap_table: Dict[SideOverlapKey, List[SideOverlapCap]] = field(default_factory=lambda: defaultdict(list))
 
     r_extraction_result: pex_result_pb2.RExtractionResult = field(default_factory=lambda: pex_result_pb2.RExtractionResult())
+
+    @property
+    def needs_capacitance_geometry(self) -> bool:
+        """
+        :return: whether the capacitances need their geometry: to keep it, or to clip them at the exclusion markers
+        """
+        return self.keep_capacitance_geometry or self.exclusions is not None
 
     def net_of_capacitance(self, net_name: NetName) -> NetName:
         """
@@ -236,19 +245,16 @@ class CellExtractionResults:
             cap.cap_value = 0.0
             return []
 
-        original_area = cap.area.area()
-        kept_area = cap.area - exclusions.excluded_area(cap.area, key.layer_top, key.layer_bot)
-
+        original_area, kept_parts = exclusions.kept_overlap_parts(cap.area, key.net_top, key.layer_top,
+                                                                  key.net_bot, key.layer_bot)
         parts: List[OverlapCap] = []
-        top_areas = [] if kept_area.is_empty() else exclusions.area_parts(kept_area, key.net_top, key.layer_top)
-        for top_area, part_top in top_areas:
-            for area, part_bot in exclusions.area_parts(top_area, key.net_bot, key.layer_bot):
-                if self.are_apart(key.net_top, part_top, key.layer_top, key.net_bot, part_bot, key.layer_bot):
-                    value = _clipped_overlap_capacitance(cap.cap_value, original_area, area.area())
-                    parts.append(replace(cap,
-                                         key=replace(key, net_top=part_top, net_bot=part_bot),
-                                         cap_value=value,
-                                         area=area))
+        for part in kept_parts:
+            if self.are_apart(key.net_top, part.part_top, key.layer_top, key.net_bot, part.part_bot, key.layer_bot):
+                value = _clipped_overlap_capacitance(cap.cap_value, original_area, part.area_dbu2)
+                parts.append(replace(cap,
+                                     key=replace(key, net_top=part.part_top, net_bot=part.part_bot),
+                                     cap_value=value,
+                                     area=part.area))
         cap.cap_value = sum(part.cap_value for part in parts)  # NOTE: also for the report, which has the capacitance
         return parts
 
@@ -264,7 +270,7 @@ class CellExtractionResults:
                        inside_layer_name: LayerName,
                        outside_net_name: NetName,
                        outside_layer_name: LayerName,
-                       facing_edge: kdb.Edge,
+                       facing_edge: GridSegment,
                        fringe_span: Optional[FringeExclusionSpan] = None
                        ) -> List[Tuple[SidewallCap | SideOverlapCap, NetName, NetName]]:
         """
@@ -304,8 +310,8 @@ class CellExtractionResults:
                                               cap_value=cap.profile.between(*interval) if cap.profile is not None else
                                               cap.cap_value * (interval[1] - interval[0]),
                                               profile=cap.profile.part(*interval) if cap.profile is not None else None,
-                                              inside_edge=edge_part(cap.inside_edge, interval),
-                                              outside_edge=edge_part(cap.outside_edge, interval)),
+                                              inside_edge=cap.inside_edge.part(interval),
+                                              outside_edge=cap.outside_edge.part(interval)),
                                       part_inside, part_outside))
         cap.cap_value = sum(part[0].cap_value for part in parts)  # NOTE: also for the report, which has the capacitance
         return parts

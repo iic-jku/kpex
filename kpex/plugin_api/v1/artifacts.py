@@ -22,11 +22,11 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Artifact helpers for calibration backends and offline result readers.
+"""Artifact helpers for field-solver backends and offline result readers.
 
 These helpers use strict protobuf JSON by default, reject symlinks and unsafe relative paths,
 and preserve exact-byte hashes. Import them only when handling saved artifacts.
-They raise ArtifactError, which calibration records like CalibrationError.
+They raise ArtifactError, which hosts record like FieldSolverError.
 """
 
 from ...common.artifacts import ArtifactError, artifact_path, artifact_reference, read_message, sha256_file, write_message

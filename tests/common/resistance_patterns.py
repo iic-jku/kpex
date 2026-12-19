@@ -26,7 +26,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Tuple
+from typing import Sequence, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
@@ -41,15 +41,23 @@ def write_strip_lvsdb(path: Path, layer: LayerInfo, lvs_names: Tuple[str, str, s
                        length_dbu: int, width_dbu: int, dbu: float = 0.001) -> Path:
     """Place A/B ports on opposite ends of a rectangular conductor with no contacts."""
     assert length_dbu > 0 and width_dbu > 0
+    ends = [(kdb.Point(x, width_dbu // 2), kdb.Box(x, 0, x + 1, width_dbu)) for x in (0, length_dbu)]
+    return write_wire_lvsdb(path, layer, lvs_names, kdb.Polygon(kdb.Box(0, 0, length_dbu, width_dbu)),
+                            ends, dbu)
+
+
+def write_wire_lvsdb(path: Path, layer: LayerInfo, lvs_names: Tuple[str, str, str], wire: kdb.Polygon,
+                      ends: Sequence[Tuple[kdb.Point, kdb.Box]], dbu: float = 0.001) -> Path:
+    """Write a conductor with two labeled pin boxes."""
     layout = kdb.Layout()
     layout.dbu = dbu
     top = layout.create_cell('strip')
     drawing, pins, labels = [layout.layer(pair.layer, pair.datatype)
                              for pair in (layer.drw_gds_pair, layer.pin_gds_pair, layer.label_gds_pair)]
-    top.shapes(drawing).insert(kdb.Box(0, 0, length_dbu, width_dbu))
-    for x, name in ((0, 'A'), (length_dbu, 'B')):
-        top.shapes(pins).insert(kdb.Box(x, 0, x + 1, width_dbu))
-        top.shapes(labels).insert(kdb.Text(name, kdb.Trans(x, width_dbu // 2)))
+    top.shapes(drawing).insert(wire)
+    for (point, box), name in zip(ends, ('A', 'B'), strict=True):
+        top.shapes(pins).insert(box)
+        top.shapes(labels).insert(kdb.Text(name, kdb.Trans(point.x, point.y)))
     lvsdb = kdb.LayoutVsSchematic(kdb.RecursiveShapeIterator(layout, top, []))
     conductor = lvsdb.make_layer(drawing, lvs_names[0])
     pin_shapes = conductor if pins == drawing else lvsdb.make_layer(pins, lvs_names[1])

@@ -35,7 +35,7 @@ from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
     MaxwellCapacitanceMatrix as Matrix, CapacitanceDerivation as Derivation,
     ElectrostaticBoundaryConditions as Boundary,
 )
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCaseResult
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationMatrixDiagnostics as Diagnostics, CalibrationQualificationTolerance as Tolerance,
     CalibrationRefinementResult, CalibrationRefinementAxis as Axis,
@@ -115,7 +115,7 @@ def test_energy_symmetry_does_not_replace_independent_charge_evidence(kind: str,
     elif kind == 'different-boundary':
         energy.native_matrix.boundary_conditions.outer_boundary = Boundary.GROUND
         energy.measured_matrix.boundary_conditions.outer_boundary = Boundary.GROUND
-    record = CalibrationCaseResult(status=CalibrationCaseResult.COLLECTED, primary_derivation=method,
+    record = SolverRunCaseResult(status=SolverRunCaseResult.COLLECTED, primary_derivation=method,
                                    evaluations=[energy] if kind == 'energy-only' else [energy, charge])
     diagnostics, errors = _physical(SimpleNamespace(record=record), Tolerance(absolute_floor_f=1e-18))
     assert bool(errors) == (kind != 'agree')
@@ -131,7 +131,7 @@ def test_reactions_and_energy_are_not_independent_charge_evidence():
     # Both arise from the same discrete operator. Exact agreement and symmetry
     # cannot replace an independent integration of the surface electric field.
     reaction, energy = evaluation(Derivation.DISCRETE_REACTION), evaluation(Derivation.FIELD_ENERGY)
-    record = CalibrationCaseResult(status=CalibrationCaseResult.COLLECTED,
+    record = SolverRunCaseResult(status=SolverRunCaseResult.COLLECTED,
                                    primary_derivation=Derivation.DISCRETE_REACTION,
                                    evaluations=[reaction, energy])
     diagnostics, errors = _physical(SimpleNamespace(record=record), Tolerance(absolute_floor_f=1e-18))
@@ -164,13 +164,14 @@ def test_refinement_rejects_changed_physical_boundary_or_derivation(
     from kpex.calibration.qualification import _refinement
     from kpex.calibration.qualification_evidence import QualificationMeasurement, QualificationRun
     from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest, CalibrationCase
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, CalibrationRunManifest, CalibrationSolveOptions
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, CalibrationRunManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunOptions
     from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementStudy, CalibrationQualificationStatus as Status
     from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
 
     levels = {}
     for index, name in enumerate(('coarse', 'medium', 'reference')):
-        record = CalibrationCaseResult(status=CalibrationCaseResult.COLLECTED,
+        record = SolverRunCaseResult(status=SolverRunCaseResult.COLLECTED,
                                        primary_derivation=Derivation.FIELD_ENERGY,
                                        evaluations=[evaluation(), evaluation(Derivation.FIELD_ENERGY)])
         run = QualificationRun(Path('.'), str(index), CalibrationCollection(), CalibrationRunManifest(),
@@ -191,10 +192,10 @@ def test_refinement_rejects_changed_physical_boundary_or_derivation(
     # Isolate shared refinement semantics from solver-specific control parsing.
     backend = SimpleNamespace(
         refinement_controls=lambda item, axis: RefinementControls(
-            10.0 ** (-int(item.run.run_sha256)), CalibrationSolveOptions(), item.scene, True),
+            10.0 ** (-int(item.run.run_sha256)), SolverRunOptions(), item.scene, True),
         refinement_statistics=lambda record: Any(), refinement_inputs=lambda measurement, axis: (),
         refinement_diagnostics=lambda axis, levels: [])
-    monkeypatch.setattr('kpex.calibration.qualification.calibration_backend', lambda name: backend)
+    monkeypatch.setattr('kpex.calibration.qualification.qualification_backend', lambda name: backend)
     result = _refinement(CalibrationRefinementStudy(axis=axis,
                                                   collection_ids=list(levels)),
                          levels['reference'], levels, Tolerance(absolute_floor_f=1e-20), [])
@@ -215,14 +216,14 @@ def test_evaluation_sources_belong_to_the_same_execution(change: str):
     from kpex.calibration.run_artifacts import validate_evaluation_sources
     from kpex.calibration.validation import CalibrationError
     from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint
-    checkpoint = CalibrationRunCheckpoint()
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
+    checkpoint = SolverRunCheckpoint()
     checkpoint.log.path = 'cases/pattern/solver.log'
     checkpoint.log.sha256 = 'a' * 64
     pattern = CalibrationCase(id='pattern')
     pattern.measurement.conductor_order.extend(['A', 'B'])
     pattern.measurement.reference.profile = 'substrate'
-    record = CalibrationCaseResult(primary_derivation=Derivation.SURFACE_CHARGE, evaluations=[evaluation()])
+    record = SolverRunCaseResult(primary_derivation=Derivation.SURFACE_CHARGE, evaluations=[evaluation()])
     value = record.evaluations[0]
     value.source_artifacts.append(checkpoint.log)
     if change == 'missing':

@@ -264,6 +264,7 @@ def test_explicit_ideal_and_small_positive_materials_remain_distinct():
 
 
 @pytest.mark.parametrize('name,value', [
+    ('wire_algorithm', 0), ('substrate_algorithm', None),
     ('wire_algorithm', 79), ('substrate_algorithm', 0), ('wire_algorithm', True), ('substrate_algorithm', 1.0),
     ('delaunay_b', math.nan), ('delaunay_b', -math.ulp(0.0)), ('delaunay_b', math.nextafter(DELAUNAY_B_MAX, math.inf)),
     ('delaunay_amax', -1.0), ('delaunay_amax', math.inf), ('delaunay_amax', False),

@@ -24,7 +24,8 @@
 from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from unittest import mock
 
 import allure
 import klayout.db as kdb
@@ -344,6 +345,7 @@ def test_pin_at_shared_corner_does_not_require_a_path_across_the_corner():
 @pytest.mark.parametrize('metal,algorithm,upper,resistance', [
     # One DBU below the tip both ports lie on the same square-counting cross-section.
     (diamond(3, 3), RExtractorTech.ALGORITHM_SQUARE_COUNTING, 2, 0.0),
+    # Explicit square counting records KLayout's native cross-section short (#922).
     (kdb.Region(kdb.Box(-3, -3, 3, 3)), RExtractorTech.ALGORITHM_SQUARE_COUNTING, 3, 0.0),
     (diamond(3, 3), RExtractorTech.ALGORITHM_TESSELATION, 3, 2.0),
 ])
@@ -358,6 +360,242 @@ def test_connected_pin_locations_and_resistance(metal: kdb.Region, algorithm: RE
     element, = saved.elements
     assert {element.node_a.node_id, element.node_b.node_id} == {a.node_id, b.node_id}
     assert element.resistance == pytest.approx(resistance)
+
+
+def test_automatic_wire_algorithm_is_local_to_each_net_and_layer():
+    tech, _ = via_stack('box')
+    tech.ClearField('vias')
+    for conductor in tech.conductors:
+        conductor.ClearField('algorithm')
+        conductor.triangulation_min_b = 0.5
+    before = tech.SerializeToString()
+    # Swap the layers between nets to expose a stale choice. Pins at different
+    # heights on separate strips still count exactly ten squares.
+    straight = kdb.Region(kdb.Box(0, -50, 1000, 50))
+    straight.insert(kdb.Box(0, 150, 1000, 250))
+    diagonal = kdb.Region(kdb.Path([kdb.Point(0, 0), kdb.Point(10100, 10100)], 141))
+    for i, j in ((0, 1), (1, 0)):
+        ports = {i: [kdb.Point(50, 50), kdb.Point(10050, 10050)],
+                 j: [kdb.Point(x, y) for y in (0, 200) for x in (0, 1000)]}
+        network = extract_resistor_network(tech, {i: diagonal, j: straight}, ports, {}, 0.001)
+        # At 45° the snapped width is 100√2 DBU and the pin separation 10000√2 DBU.
+        assert [e.resistance() for e in network.each_element() if e.a().layer() == i] == pytest.approx([100], rel=0.01)
+        assert [e.resistance() for e in network.each_element() if e.a().layer() == j] == pytest.approx([10, 10])
+        assert tech.SerializeToString() == before
+
+
+def wire_squares(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
+                 terminals: Sequence[kdb.Polygon] = (), algorithm: Optional[RExtractorTech.Algorithm] = None,
+                 via_ends: bool = False) -> float:
+    """One Ω per square. Keep the port kinds and indexes observable after reduction."""
+    from tests.rcx25.rcx25_test_helpers import effective_resistance
+
+    tech, _ = via_stack('box')
+    tech.skip_simplify = False
+    if algorithm is None:
+        tech.conductors[0].ClearField('algorithm')
+    else:
+        tech.conductors[0].algorithm = algorithm
+    tech.conductors[0].triangulation_min_b = 0.5
+    regions = {0: metal}
+    pin_layer = 0
+    if via_ends:
+        # Two disconnected pads centered on the cuts. Their only path is through
+        # the wire and the two 60 × 60 nm vias, each below one microohm.
+        pin_layer = 1
+        regions[1] = kdb.Region()
+        regions[3] = kdb.Region()
+        tech.vias[0].resistance = 1e-9
+        for pin in pins:
+            regions[1].insert(kdb.Box(pin, pin).enlarged(60, 60))
+            regions[3].insert(kdb.Box(pin, pin).enlarged(30, 30))
+    network = extract_resistor_network(tech, regions, {pin_layer: list(pins)}, {0: list(terminals)}, 0.001)
+    ports = [(str(klp.RNodeType.VertexPort), i) for i in range(len(pins))]
+    ports.extend((str(klp.RNodeType.PolygonPort), i) for i in range(len(terminals)))
+    nodes = {(str(n.type()), n.port_index()): str(n.object_id())
+             for n in network.each_node() if n.type() != klp.RNodeType.Internal}
+    assert set(nodes) == set(ports)
+    resistances = {}
+    for element in network.each_element():
+        for node in (element.a(), element.b()):
+            if node.type() != klp.RNodeType.Internal:
+                assert nodes[str(node.type()), node.port_index()] == str(node.object_id())
+        resistances[frozenset((str(element.a().object_id()), str(element.b().object_id())))] = element.resistance()
+    return effective_resistance(resistances, nodes[ports[0]], nodes[ports[1]])
+
+
+@pytest.mark.parametrize('simplify', [False, True])
+@pytest.mark.parametrize('inset', [0, 100])
+def test_oblique_terminal_preserves_contacts_on_both_islands(simplify: bool, inset: int):
+    # A single terminal bridges two islands. Its center lies in the gap.
+    # Both islands must connect even when they only share edges with the terminal.
+    tech, _ = via_stack('box')
+    tech.skip_simplify = not simplify
+    tech.conductors[0].ClearField('algorithm')
+    tech.conductors[0].triangulation_min_b = 0.5
+    metal = kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, 100), kdb.Point(900, 110), kdb.Point(900, 0)]))
+    metal.insert(kdb.Box(1100, 0, 2000, 100))
+    terminal = kdb.Polygon(kdb.Box(900 - inset, 0, 1100 + inset, 100))
+    network = extract_resistor_network(tech, {0: metal}, {0: [kdb.Point(0, 50), kdb.Point(2000, 50)]},
+                                        {0: [terminal]}, 0.001)
+    piece, = RExtractor.network_pieces(network)
+    port, = [node for node in piece if node.type() == klp.RNodeType.PolygonPort]
+    assert port.location() == terminal.bbox().to_dtype(0.001)
+    assert {node.port_index() for node in piece if node.type() == klp.RNodeType.VertexPort} == {0, 1}
+    contacts = [edge for edge in network.each_element()
+                if port.object_id() in (edge.a().object_id(), edge.b().object_id())]
+    assert len(contacts) >= 2
+    if simplify:
+        assert len(contacts) == 2
+        assert all(edge.resistance() > 0 for edge in contacts)
+
+
+@pytest.mark.parametrize('x,y', [(800, 5), (800, 110), (801, 5)])
+def test_oblique_terminal_needs_metal_contact(x: int, y: int):
+    # A shared edge carries current, one corner or a one-DBU gap does not.
+    metal = kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, 100), kdb.Point(800, 110), kdb.Point(800, 0)]))
+    port = kdb.Polygon(kdb.Box(x, y, x + 50, y + 90))
+    pin = kdb.Point(0, 50)
+    if (x, y) == (800, 5):
+        assert wire_squares(metal, [pin], [port]) == pytest.approx(wire_squares(metal, [pin, kdb.Point(800, 50)]))
+    else:
+        with pytest.raises(RuntimeError, match='terminal 0 on layer 0'):
+            wire_squares(metal, [pin], [port])
+
+
+def test_one_dbu_contact_cannot_join_a_neighbor_at_a_corner():
+    # Each grid point on this one-step interface also touches another metal island.
+    # A vertex there would turn a point-only touch into an electrical connection.
+    metal = kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, 100), kdb.Point(800, 110), kdb.Point(800, 0)]))
+    for y, dy in ((50, -20), (51, 20)):
+        metal.insert(kdb.Polygon([kdb.Point(800, y), kdb.Point(840, y + dy), kdb.Point(840, y + 2 * dy)]))
+    port = kdb.Polygon(kdb.Box(800, 50, 850, 51))
+    with pytest.raises(RuntimeError, match='unambiguous contact'):
+        wire_squares(metal, [kdb.Point(0, 50)], [port])
+
+
+@pytest.mark.parametrize('angle', [0, 0.05, 1, 5, 15, 30, 45])
+@pytest.mark.parametrize('clip', [False, True])
+def test_oblique_terminal_centers(angle: float, clip: bool):
+    # Neither a slight rotation nor clipping a terminal at a sloping boundary should
+    # change its contact model, lose a device node or make the native mesh fail.
+    rotate = kdb.ICplxTrans(1.0, angle, False, 0, 0)
+    metal = kdb.Region(rotate * kdb.Polygon(kdb.Box(0, -75, 10000, 75)))
+    caps = [rotate * kdb.Polygon(kdb.Box(x, -75, x + 75, 75)) for x in (0, 9925)]
+    if clip:
+        caps = [next((metal & kdb.Region(p.bbox().enlarged(1, 1))).each()) for p in caps]
+    actual = wire_squares(metal, terminals=caps)
+    centers = [p.bbox().center() for p in caps]
+    assert actual == pytest.approx(wire_squares(metal, pins=centers))
+    assert actual == pytest.approx(centers[0].distance(centers[1]) / 150, rel=0.01)
+
+
+@pytest.mark.parametrize('angle,extra,scale,delta', [
+    (0, '', 1, 0), (30, '', 1, 0), (45, '', 1, 0), (0, 'tap', 1, 0), (0, 'another-island', 1, 0),
+    (90, 'mirror', 2, 0), (0, 'mirror', 1, -1), (0, 'mirror', 1, 1),
+    (45, 'mirror', 2, 0), (0, 'sliver', 1, 0), (45, 'sliver', 1, 0), (0, 'vias', 1, 0), (45, 'vias', 1, 0),
+    (0, 'two-bends', 1, 0), (30, 'two-bends', 1, 0), (45, 'two-bends', 1, 0),
+])
+def test_right_angle_wire_resistance(angle: int, extra: str, scale: int, delta: int):
+    # Neither a mirror reflection nor a one-DBU difference in arm widths
+    # changes the current path. The reflected arms have unequal lengths.
+    length = 2000 if extra != 'mirror' else 1700
+    width = 150 + delta
+    bend = kdb.Region(kdb.Box(0, 0, length, 150)) + kdb.Region(kdb.Box(length - width, 0, length, 2000))
+    rotate = kdb.ICplxTrans(scale, angle, extra == 'mirror', 0, 0)
+    pins = [rotate * kdb.Point(75, 75), rotate * kdb.Point(length - 75, 1925)]
+    # An unloaded tap or a pin on a disconnected island must not hide a bend.
+    if extra == 'tap':
+        pins.append(kdb.Point(1925, 75))
+    if extra == 'another-island':
+        bend.insert(kdb.Box(500, 500, 650, 650))
+        pins.append(kdb.Point(575, 575))
+    if extra == 'sliver':
+        bend.insert(kdb.Box(0, 150, 300, 151))
+    if extra == 'two-bends':
+        bend.insert(kdb.Box(1850, 1850, 4000, 2000))
+        pins[1] = rotate * kdb.Point(3925, 1925)
+    metal = bend.transformed(rotate)
+    measured = wire_squares(metal, pins, via_ends=extra == 'vias')
+    if angle % 90 == 0:
+        # A plain L must use the same rectilinear model as a second corner,
+        # an end via or a one-DBU sliver. Its known corner error is #927
+        # (25.053 squares in KLayout 0.30.14 versus the 24.227 estimate).
+        native = wire_squares(metal, pins, algorithm=RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                              via_ends=extra == 'vias')
+        assert measured == pytest.approx(native)
+        return
+    # Each straight section ends at the corner square. For the 0.56-square corner
+    # estimate, see University of Washington, Electrical Resistance Prediction,
+    # https://courses.washington.edu/mengr487/the_labs/Lab3.pdf#page=5
+    # Allow half a square for the point contacts at the ends of the arms.
+    expected = (length - width - 75) / 150 + 1775 / width + 0.56
+    if extra == 'two-bends':
+        expected = (1775 + 1700 + 1925) / 150 + 2 * 0.56
+    assert measured == pytest.approx(expected, abs=0.5)
+
+
+@pytest.mark.parametrize('segments,relative', [(50, 0.01), pytest.param(500, 0.05, marks=pytest.mark.slow)])
+def test_oblique_meander_resistance(segments: int, relative: float):
+    points = [kdb.Point(i * 2000, (i % 2) * 2000) for i in range(segments + 1)]
+    metal = kdb.Region(kdb.Path(points, 150).polygon())
+    # Each right-angle turn replaces one centerline square by the 0.56-square
+    # estimate above. The default mesh coarsens on long nets. DEVELOPMENT.md
+    # reports errors of 0.7% and 4% for the two lengths, respectively.
+    expected = segments * 2000 * 2 ** 0.5 / 150 - (segments - 1) * 0.44
+    assert wire_squares(metal, [points[0], points[-1]]) == pytest.approx(expected, rel=relative)
+
+
+@pytest.mark.parametrize('automatic', [(), (0,), (0, 1)])
+def test_wire_tessellation_failure_names_net_and_automatic_layers(automatic: Tuple[int, ...]):
+    # KLayout extracts the net in one call. It may not identify the failing
+    # layer, so report all automatic mesh choices, never an inferred culprit.
+    regions = {0: diamond(100, 100), 1: diamond(200, 200), 2: kdb.Region(kdb.Box(-50, -50, 50, 50))}
+    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_TESSELATION, regions,
+                                             [(0, -50, 0, 'A'), (0, 50, 0, 'B')])
+    for layer in (*automatic, 2):
+        request.tech.conductors[layer].ClearField('algorithm')
+    failure = RuntimeError('triangle is not orientable')
+    with mock.patch.object(klp, 'RNetExtractor') as native:
+        native.return_value.extract.side_effect = failure
+        with pytest.raises(RExtractionTechError) as caught:
+            extractor.extract(request)
+    native.return_value.extract.assert_called_once()
+    message = str(caught.value)
+    assert 'net A,B' in message and str(failure) in message
+    assert ('automatic tessellation' in message) == bool(automatic)
+    for layer in range(3):
+        assert (f'metal{layer} (ID {layer})' in message) == (layer in automatic)
+    cause = caught.value.__cause__
+    assert cause is failure or cause.__cause__ is failure
+
+
+@pytest.mark.parametrize('algorithm,native', [
+    (RExtractorTech.ALGORITHM_SQUARE_COUNTING, klp.Algorithm.SquareCounting),
+    (RExtractorTech.ALGORITHM_TESSELATION, klp.Algorithm.Tesselation),
+])
+def test_right_angle_wire_respects_explicit_algorithm(algorithm: RExtractorTech.Algorithm,
+                                                      native: klp.Algorithm):
+    # An explicit algorithm retains the caller's mesh settings, even at a bend.
+    bend = kdb.Region(kdb.Path([kdb.Point(0, 0), kdb.Point(800, 0), kdb.Point(800, 1200)], 100))
+    pins = [kdb.Point(50, 0), kdb.Point(800, 1150)]
+    tech = klp.RExtractorTech()
+    conductor = klp.RExtractorTechConductor()
+    conductor.algorithm = native
+    conductor.layer = 0
+    conductor.resistance = 1.0
+    conductor.triangulation_min_b = 0.5
+    tech.add_conductor(conductor)
+    graph = klp.RNetExtractor(0.001).extract(tech, {0: bend}, {0: pins}, {})
+    branch, = graph.each_element()
+    assert wire_squares(bend, pins, algorithm=algorithm) == pytest.approx(branch.resistance())
+
+
+def test_unknown_wire_algorithm_is_not_a_default():
+    tech, regions = via_stack('box')
+    tech.conductors[0].algorithm = 79
+    with pytest.raises(RExtractionTechError, match='algorithm 79'):
+        extract_stack(tech, regions)
 
 
 def test_coincident_pins_keep_their_short_and_sheet_resistance():
