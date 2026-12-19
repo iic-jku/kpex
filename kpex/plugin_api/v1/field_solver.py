@@ -70,9 +70,10 @@ class FieldSolverBackend(Protocol):
 
     def prepare_case(self, scene: 'PEX25DScene', directory: 'Path', options: SolveOptions,
                      solver: 'SolverIdentity', case: 'SolverRunCase') -> Tuple[List['Path'], 'Path']:
-        """Write the solver input of one case below directory and declare its outputs in case.outputs.
+        """Write the solver input of one case below directory and record it in case.
 
-        Return every written input and the primary one, which is among them.
+        Declare the outputs in case.outputs and the conductors of the native matrix in
+        case.conductor_ids. Return every written input and the primary one, which is among them.
         """
         ...
 

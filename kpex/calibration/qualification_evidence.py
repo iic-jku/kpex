@@ -33,7 +33,9 @@ from ..common.artifacts import artifact_path, read_message, sha256_file, verify_
 from .backend import qualification_backend
 from .prepared_input import read_preparation
 from .validation import CalibrationError
-from .run_artifacts import collect_case, verify_checkpoint_outputs, validate_evaluation_sources
+from ..common.field_solver import FieldSolverError
+from ..common.field_solver_run import verify_checkpoint_outputs
+from .run_artifacts import collect_case, validate_evaluation_sources
 from ..common.capacitance_evaluation import select_evaluation
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceEvaluation
 
@@ -100,7 +102,7 @@ def verify_collected_case(manifest: CalibrationRunManifest, case: 'SolverRunCase
     try:
         collect_case(backend, case, checkpoint, root, manifest.solver,
                      backend.options_from_message(manifest.options), pattern, collected)
-    except CalibrationError as exc:
+    except (CalibrationError, FieldSolverError) as exc:
         raise CalibrationError(f"Cannot verify collected case '{record.case_id}': {exc}") from exc
     if collected.status != SolverRunCaseResult.COLLECTED:
         raise CalibrationError(f"Cannot verify collected case '{record.case_id}': "
@@ -182,7 +184,10 @@ def read_measurement(run: QualificationRun, case_id: str) -> QualificationMeasur
             raise CalibrationError(f"Collected case '{case_id}' does not identify a successful solver execution")
         if checkpoint.log.path != case.log_path:
             raise CalibrationError(f"Collected case '{case_id}' has inconsistent log provenance")
-        missing = verify_checkpoint_outputs(case, checkpoint, run_root)
+        try:
+            missing = verify_checkpoint_outputs(case, checkpoint, run_root)
+        except FieldSolverError as exc:
+            raise CalibrationError(f"Collected case '{case_id}': {exc}") from exc
         if missing:
             raise CalibrationError('Required solver outputs missing: ' + ', '.join(missing))
         for item in [checkpoint.log, *(output.artifact for output in checkpoint.outputs)]:

@@ -224,8 +224,8 @@ jobs:
           # Remove coordinated source pins after the releases tracked in #748.
           case "$plugin" in
             gmsh) ref=608a0f30aed6554ea42cee0623bbfea1e6c0b82b ;;
-            palace) ref=ab3d9a2cecc2d71b4012f65044eaf4ff5861bf1a ;;
-            kqcircuits) ref=310ba86d05374cabfb4118f79a6dd0309a800572 ;;
+            palace) ref=4bb25fee409caf095f21ee654f4d4d9417184c1a ;;
+            kqcircuits) ref=5e1320e99590af52514f30d54f603abcb4d583db ;;
             *) ref= ;;
           esac
           if [ -n "$ref" ]; then

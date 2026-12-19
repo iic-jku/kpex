@@ -36,12 +36,14 @@ from google.protobuf.empty_pb2 import Empty
 import pytest
 
 from kpex.common.artifacts import ArtifactError, artifact_path, artifact_reference, read_message, write_message, sha256_file
-from kpex.common.field_solver import SolveOptions
+from kpex.common.field_solver import FieldSolverError, SolveOptions
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
-from kpex.calibration.solve import CalibrationSolveResult, _execute, solve_calibration
+from kpex.calibration.solve import CalibrationSolveResult, solve_calibration
 from kpex.calibration.collect import collect_calibration
-from kpex.calibration.run_artifacts import validate_output_specifications, verify_checkpoint_outputs
+from kpex.common.field_solver_run import (
+    collect_run_case, execute_run_case, prepare_run_case, validate_output_specifications, verify_checkpoint_outputs,
+)
 from kpex.calibration.validation import CalibrationError
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest, CalibrationCollection
@@ -89,6 +91,16 @@ class EvidenceBackend:
             inputs.append(path)
             case.outputs.add(path=f'cases/{case.case_id}/results/{name}.pb', role=Role.NUMERICAL_REPORT, required=True)
         case.outputs.add(path=f'cases/{case.case_id}/optional.msh', role=Role.MESH, required=False)
+        conductors = list(evaluation(Derivation.SURFACE_CHARGE).native_matrix.conductor_ids)
+        if self.mode == 'no-conductors':
+            conductors = []
+        elif self.mode == 'repeated-conductor':
+            conductors.append(conductors[0])
+        elif self.mode == 'unnamed-conductor':
+            conductors.append('')
+        elif self.mode == 'without-reference':
+            conductors.remove('substrate')
+        case.conductor_ids.extend(conductors)
         program = directory / 'produce.py'
         header = Path(__file__).read_text(encoding='utf-8').split('"""')[0]
         code = ("from pathlib import Path\nimport shutil\n"
@@ -165,9 +177,10 @@ def test_invalidated_case_keeps_only_actual_execution_evidence(tmp_path: Path, m
         wrapper.chmod(0o755)
         solver.executable_path = str(wrapper.resolve())
         solver.executable_sha256 = sha256_file(wrapper)
-    manifest = CalibrationRunManifest(solver=solver)
-    case = manifest.cases.add(case_id='test', log_path='cases/test/solver.log',
-                              checkpoint_path='cases/test/checkpoint.pb.json')
+    recorded = SolverIdentity()
+    recorded.CopyFrom(solver)
+    case = SolverRunCase(case_id='test', log_path='cases/test/solver.log',
+                         checkpoint_path='cases/test/checkpoint.pb.json')
     directory = tmp_path / 'cases/test'
     directory.mkdir(parents=True)
     inputs, primary = backend.prepare_case(None, directory / 'inputs', options, solver, case)
@@ -176,14 +189,15 @@ def test_invalidated_case_keeps_only_actual_execution_evidence(tmp_path: Path, m
     if mode == 'stale':
         inputs[0].write_bytes(b'changed')
     with mock.patch.object(backend, 'execution_arguments', wraps=backend.execution_arguments) as command:
-        _execute(case, manifest, tmp_path, options, backend, threading.Event())
+        returned = execute_run_case(case, solver, tmp_path, options, backend, threading.Event())
     assert command.call_count == (0 if mode == 'stale' else 1)
 
     checkpoint = read_message(tmp_path / case.checkpoint_path, SolverRunCheckpoint())
+    assert checkpoint == returned
     assert checkpoint.execution.status == SolverExecution.FAILED
     subject = 'executable' if mode == 'refresh-solver' else 'charge.pb'
     assert subject in checkpoint.execution.diagnostic and 'changed' in checkpoint.execution.diagnostic
-    assert manifest.solver == solver
+    assert solver == recorded
     expected = [] if mode == 'stale' else [solver.executable_path, str(primary)]
     assert list(checkpoint.execution.arguments) == expected
     if mode != 'during':
@@ -280,13 +294,59 @@ def test_shared_execution_collects_multiple_declared_outputs_without_tool_file_a
     assert read_message(again.manifest_path, CalibrationCollection()) == collection
 
 
+# A backend that prepared other conductors cannot produce the matrix that collection
+# expects. Recording them lets the host reject such a case before the solver runs.
+@pytest.mark.parametrize('mode,message', [('no-conductors', 'has no prepared conductors'),
+                                          ('repeated-conductor', r"repeats prepared conductors: \['A'\]"),
+                                          ('unnamed-conductor', 'has an unnamed prepared conductor')])
+def test_preparation_records_distinct_named_conductors(tmp_path: Path, mode: str, message: str):
+    backend = EvidenceBackend(mode)
+    case = SolverRunCase(case_id='test', log_path='cases/test/solver.log',
+                         checkpoint_path='cases/test/checkpoint.pb.json')
+    (tmp_path / 'cases/test').mkdir(parents=True)
+    with pytest.raises(FieldSolverError, match=message):
+        prepare_run_case(backend, None, tmp_path, case, backend.default_options(),
+                         backend.solver_identity(sys.executable))
+    # The written inputs stay accounted for, even if the preparation is rejected
+    assert [item.path for item in case.inputs] == [
+        'cases/test/inputs/charge.pb', 'cases/test/inputs/energy.pb', 'cases/test/inputs/produce.py']
+
+
+@pytest.mark.parametrize('mode', ['without-reference'])
+def test_calibration_rejects_other_prepared_conductors_before_solving(evidence_run: CalibrationSolveResult):
+    root = evidence_run.manifest_path.parent
+    case, = read_message(evidence_run.manifest_path, CalibrationRunManifest()).cases
+    checkpoint = read_message(root / case.checkpoint_path, SolverRunCheckpoint())
+    assert checkpoint.execution.status == SolverExecution.FAILED
+    assert ("Prepared conductors differ from the measured signals and reference: missing ['substrate'], "
+            "unexpected []") in checkpoint.execution.diagnostic
+    assert not checkpoint.execution.arguments and not (root / case.log_path).exists()
+    assert (evidence_run.successful_cases, evidence_run.failed_cases) == (0, 1)
+
+
+@pytest.mark.parametrize('mode', ['success'])
+@pytest.mark.parametrize('conductors', [['A', 'B'], ['A', 'B', 'substrate', 'C']])
+def test_collection_requires_native_matrices_of_exactly_the_case_conductors(
+        evidence_run: CalibrationSolveResult, conductors: List[str]):
+    # The backend collects all its conductors, a missing or an additional one is a contract violation.
+    root = evidence_run.manifest_path.parent
+    manifest = read_message(evidence_run.manifest_path, CalibrationRunManifest())
+    case, = manifest.cases
+    checkpoint = read_message(root / case.checkpoint_path, SolverRunCheckpoint())
+    backend = EvidenceBackend('success')
+    record = SolverRunCaseResult(case_id=case.case_id)
+    with pytest.raises(FieldSolverError, match="Case 'plates': the native matrix does not have exactly"):
+        collect_run_case(backend, case, checkpoint, root, manifest.solver, backend.default_options(),
+                         conductors, record)
+
+
 @pytest.mark.parametrize('path', ['../outside', '/absolute', 'cases/other/report',
                                   'cases/a/inputs/source', 'cases/a/INPUTS/source',
                                   'cases/a/solver.log', 'cases/a/checkpoint.pb.json'])
 def test_output_declaration_cannot_overwrite_input_or_another_case(path: str):
     case = SolverRunCase(case_id='a', log_path='cases/a/solver.log', checkpoint_path='cases/a/checkpoint.pb.json')
     case.outputs.add(path=path, role=Role.NUMERICAL_REPORT, required=True)
-    with pytest.raises(CalibrationError):
+    with pytest.raises(FieldSolverError):
         validate_output_specifications(case)
 
 
@@ -309,5 +369,5 @@ def test_output_declarations_and_checkpoint_hashes_are_verified(tmp_path: Path, 
         checkpoint.outputs[0].role = Role.MESH
     elif kind == 'changed-bytes':
         path.write_bytes(b'changed')
-    with pytest.raises(ArtifactError if kind == 'changed-bytes' else CalibrationError):
+    with pytest.raises(ArtifactError if kind == 'changed-bytes' else FieldSolverError):
         verify_checkpoint_outputs(case, checkpoint, tmp_path)

@@ -29,6 +29,7 @@ import "kpex/result/artifact.proto";
 import "kpex/result/capacitance_matrix.proto";
 import "kpex/result/solver_conductor.proto";
 import "kpex/result/solver_execution.proto";
+import "kpex/result/solver_run.proto";
 import "kpex/tech/tech_selection.proto";
 
 message RExtractionResult {
@@ -56,6 +57,9 @@ message FieldSolverCapacitanceResult {
     // The matrix of the nets of the netlist, in charge rows, transformed from native_matrix:
     // its symmetrization, then the aggregation of the conductors into the nets of the netlist
     TransformedCapacitanceMatrix netlist_matrix = 110;
+    // The scheduling and numerical controls of a field-solver backend (kpex extract --field-solver),
+    // with which its collection reads the outputs again. Absent for FasterCap (kpex extract --fastercap).
+    SolverRunOptions options = 120;
 }
 
 // A node of the netlist that a capacitance is on.

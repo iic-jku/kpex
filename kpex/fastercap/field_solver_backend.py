@@ -24,6 +24,7 @@
 
 """FasterCap field-solver backend: controls, result provenance and refinement semantics."""
 
+import os
 from pathlib import Path
 import re
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -41,7 +42,7 @@ from .fastercap_error import FasterCapError
 from .fastercap_runner import _solver_text
 from .result_collection import CAPACITANCE_DERIVATION, _FasterCapSources, _input_path
 from ..common.artifacts import artifact_path
-from ..calibration.run_artifacts import output_for_role
+from ..common.field_solver_run import output_for_role
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole as Role
 from kpex_protobuf.kpex.result.solver_run_pb2 import (
     SolverRunCase, SolverRunCaseResult, SolverRunCheckpoint, SolverRunOptions,
@@ -181,7 +182,9 @@ class FasterCapBackend:
         return FASTERCAP_BACKEND_NAME
 
     def default_executable(self) -> str:
-        return 'FasterCap'
+        """The executable of kpex extract --fastercap: KPEX_FASTERCAP_EXE, else FasterCap."""
+        from ..env import EnvVar
+        return os.environ.get(EnvVar.FASTERCAP_EXE, EnvVar.FASTERCAP_EXE.default_value)
 
     def default_options(self) -> 'FasterCapSolveOptions':
         from .calibration_execution import FasterCapSolveOptions
@@ -205,7 +208,8 @@ class FasterCapBackend:
                      solver: 'SolverIdentity', case: SolverRunCase) -> Tuple[List[Path], Path]:
         from .calibration_execution import export_inputs
         from .fastercap_runner import _supports_numerical_report
-        inputs = export_inputs(scene, directory, options)
+        inputs, conductors = export_inputs(scene, directory, options)
+        case.conductor_ids.extend(conductors)
         primary = next(path for path in inputs if path.suffix == '.lst')
         if _supports_numerical_report(Version(solver.version)):
             case.outputs.add(path=f'cases/{case.case_id}/numerical-report.json', role=Role.NUMERICAL_REPORT, required=True)

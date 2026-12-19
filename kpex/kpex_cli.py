@@ -49,8 +49,11 @@ from typing import *
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
     from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
+    from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
-    from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult, RCX25ExtractionSettings
+    from kpex_protobuf.kpex.result.pex_result_pb2 import (
+        ExtractionInputProvenance, FieldSolverCapacitanceResult, PEXResult, RCX25ExtractionSettings,
+    )
     from .fastercap.pex25d_exporter import FasterCapDeck
     from .pex25d.accounting import SceneCapacitanceMap
 
@@ -69,8 +72,8 @@ from .common.pex_result import (
     input_artifacts, read_pex_result, remove_pex_result, stale_result_problems, write_pex_result,
 )
 from .common.path_validation import (
-    FileValidationResult, check_file_spelling, create_directory, create_file_directory, output_alias_problems,
-    same_file, validate_files, write_destination
+    FileValidationResult, check_file_spelling, create_directory, create_file_directory, lies_in,
+    output_alias_problems, same_file, validate_files, write_destination
 )
 from .env import EnvVar, Env
 from ._pex_input_replay import PEXInputReplay, PreparationOption
@@ -78,6 +81,7 @@ from .extraction_engine import ExtractionEngine
 from .layout_format import LayoutFormat, SUPPORTED_LAYOUT_FORMATS, layout_format
 from .fastercap.fastercap_input_builder import FasterCapInputBuilder
 from .fastercap.fastercap_error import FasterCapError
+from .common.field_solver import FieldSolverError
 from .fastcap.fastcap_runner import run_fastcap, fastcap_parse_capacitance_matrix
 from .fastcap.output_interpreter import FastCapOutputInterpreter
 from .klayout.connectivity_snapshot import ConnectivityNetlist, connectivity_netlist, export_connectivity_snapshot
@@ -234,6 +238,8 @@ CLI_LOG_NAMES: Final[Tuple[str, str]] = ('kpex_plain.log', 'kpex.log')
 _MAGIC_DIRECTORY_PREFIX: Final[str] = 'magic_'
 _SOLVER_INPUT_DIRECTORY: Final[str] = 'FasterCap_Input_Files'
 _GEOMETRY_DIRECTORY: Final[str] = 'Geometries'
+# The run directory of the --field-solver backend, which it replaces with each run
+_FIELD_SOLVER_RUN_DIRECTORY: Final[str] = 'FieldSolver_Run'
 
 # A --board-stack that ends in it names a TechnologyDataset protobuf JSON file, else a packaged board stack
 BOARD_STACK_FILE_SUFFIX: Final[str] = '.json'
@@ -283,7 +289,7 @@ class _MagicOutputPaths(NamedTuple):
 
 
 class _FieldSolverOutputPaths(NamedTuple):
-    log: str
+    log: Optional[str]  # None where the run directory of the backend has it
     raw_csv: str
     average_csv: str
     expanded_netlist: str
@@ -304,14 +310,17 @@ class _FieldSolverOutputPaths(NamedTuple):
                 name = 'FasterCap'
             case ExtractionEngine.FASTCAP2:
                 name = 'FastCap2'
+            case ExtractionEngine.FIELD_SOLVER:
+                name = 'FieldSolver'
             case _:
                 raise NotImplementedError(f'Field solver output paths for {engine!r}')
         prefix = Path(args.output_dir_path) / f'{args.effective_cell_name}_{name}'
         fastercap = engine == ExtractionEngine.FASTERCAP
-        return cls(log=f'{prefix}_Output.txt', raw_csv=f'{prefix}_Result_Matrix_Raw.csv',
+        backend = engine == ExtractionEngine.FIELD_SOLVER
+        return cls(log=None if backend else f'{prefix}_Output.txt', raw_csv=f'{prefix}_Result_Matrix_Raw.csv',
                    average_csv=f'{prefix}_Result_Matrix_Avg.csv', expanded_netlist=f'{prefix}_Expanded_Netlist.cir',
                    reduced_netlist=f'{prefix}_Reduced_Netlist.cir',
-                   expanded_netlist_csv=f'{prefix}_Expanded_Netlist.csv' if fastercap else None,
+                   expanded_netlist_csv=f'{prefix}_Expanded_Netlist.csv' if fastercap or backend else None,
                    report=f'{prefix}_Report.json' if fastercap else None)
 
 
@@ -391,8 +400,8 @@ class KpexCLI:
         if include_threads:
             group_special.add_argument("--threads", dest='num_threads', type=int,
                                        default=os.cpu_count() * 4,
-                                       help="number of threads (e.g. for FasterCap) "
-                                            "(default is %(default)s)")
+                                       help="number of threads (e.g. for FasterCap, "
+                                            "a --field-solver takes at most 256) (default is %(default)s)")
 
     @staticmethod
     def _add_pex_setup_arguments(parser: argparse.ArgumentParser,
@@ -536,6 +545,19 @@ class KpexCLI:
         group_pex_options.add_argument("--2.5D", dest="run_2_5D",
                                       action='store_true', default=False,
                                       help="Run 2.5D analytical engine (default is %(default)s)")
+        group_pex_options.add_argument("--field-solver", dest="field_solver", metavar="NAME", default=None,
+                                      help="Run an installed field-solver backend, given as name or "
+                                           "distribution:name, on the physical scene of FasterCap (default: none)")
+
+    @staticmethod
+    def _add_field_solver_arguments(parser: argparse.ArgumentParser):
+        group = parser.add_argument_group("Field-Solver Options")
+        group.add_argument("--field-solver-exe", dest="field_solver_exe_path", metavar="PATH", default=None,
+                           help="Executable of the --field-solver backend (default: the backend's)")
+        group.add_argument("--field-solver-options", dest="field_solver_options_path", metavar="FILE",
+                           type=Path, default=None,
+                           help="Numerical controls of the --field-solver backend, as its complete control "
+                                "message in protobuf JSON (default: the backend's)")
 
 
     @staticmethod
@@ -908,6 +930,7 @@ class KpexCLI:
         KpexCLI._add_extraction_options(parser_extract)
         KpexCLI._add_tech_arguments(parser_extract)
         KpexCLI._add_fastercap_arguments(parser_extract)
+        KpexCLI._add_field_solver_arguments(parser_extract)
         KpexCLI._add_magic_arguments(parser_extract)
         if arg_list is None:
             arg_list = sys.argv[1:]
@@ -982,6 +1005,7 @@ class KpexCLI:
                                          'it needs --2.5D')
                 extracting = [option for option, given in (
                     ('--magic', args.run_magic), ('--fastercap', args.run_fastercap), ('--fastcap', args.run_fastcap),
+                    ('--field-solver', args.field_solver is not None),
                     ('--check-device-caps', args.device_capacitance_reference_path is not None),
                     ('--report-caps', args.report_caps)) if given]
                 if extracting:
@@ -1004,6 +1028,12 @@ class KpexCLI:
             parser = parser_extract if args.command == 'extract' else parser_pex25d
             parser.error("--port-labels top needs --layout, also with --lvsdb, "
                          "as the LVS database has flattened its labels")
+        # NOTE: they configure only the backend of --field-solver, and a run without one would ignore them
+        if args.command == 'extract' and args.field_solver is None:
+            for option, attribute in (('--field-solver-exe', 'field_solver_exe_path'),
+                                      ('--field-solver-options', 'field_solver_options_path')):
+                if getattr(args, attribute) is not None:
+                    parser_extract.error(f"{option} configures the backend of --field-solver, which is not given")
         # NOTE: before the first write, to --out-result, also of a run that fails (see main);
         #       the files of the run are checked once validate_args knows them (#804)
         outputs = KpexCLI.other_output_files(args)
@@ -1029,6 +1059,9 @@ class KpexCLI:
         for engine_attr in ('run_magic', 'run_fastcap', 'run_fastercap', 'run_2_5D'):
             if not hasattr(args, engine_attr):
                 setattr(args, engine_attr, False)
+        if not hasattr(args, 'field_solver'):
+            args.field_solver = None
+        args.run_field_solver = args.field_solver is not None
 
         # environmental variables and their defaults
         args.fastcap_exe_path = env[EnvVar.FASTCAP_EXE]
@@ -1097,6 +1130,7 @@ class KpexCLI:
         unsupported = [name for name, given in (
             ('--from-result', not replay and args.from_result_path is not None),
             ('--magic', args.run_magic), ('--fastercap', args.run_fastercap), ('--fastcap', args.run_fastcap),
+            ('--field-solver', args.field_solver is not None),
             ('--schematic', args.schematic_path is not None),
             ('--check-device-caps', args.device_capacitance_reference_path is not None),
             ('--exclusion-markers', args.exclusion_marker_mode != ExclusionMarkerMode.IGNORE),
@@ -1230,7 +1264,7 @@ class KpexCLI:
             args.tech_info = TechInfo.from_catalog(args.tech_catalog_path, args.dielectric_filter,
                                                    scenario_id=args.corner, expected_technology=str(args.pdk))
             selection = args.tech_info.selection
-            if args.command == 'pex25d' or args.run_fastcap or args.run_fastercap:
+            if args.command == 'pex25d' or args.run_fastcap or args.run_fastercap or args.run_field_solver:
                 selection.require_physical_stack(args.tech_info.tech.process_stack)
             if getattr(args, 'device_capacitance_reference_path', None) == '':
                 selection.require_device_references()
@@ -1301,25 +1335,26 @@ class KpexCLI:
         # 'extract' has; a dump run has no engine to disagree with.
         if args.command == 'extract':
             # check engines VS input possiblities
-            match (args.run_magic, args.run_fastcap, args.run_fastercap, args.run_2_5D,
+            match (args.run_magic, args.run_fastcap, args.run_fastercap, args.run_2_5D, args.run_field_solver,
                    args.layout_path, args.lvsdb_path):
-                case (True, _, _, _, None, _):
+                case (True, _, _, _, _, None, _):
                     error(f"Running PEX engine MAGIC requires --layout (--lvsdb not possible)")
                     found_errors = True
-                case (False, False, False, False, _, _): # at least one engine must be activated
+                case (False, False, False, False, False, _, _): # at least one engine must be activated
                     error("No PEX engines activated")
                     engine_help = """
-            | Argument     | Description                     |
-            | ------------ | ------------------------------- |
-            | --2.5D       | Run KPEX/2.5D analytical engine |
-            | --fastcap    | Run KPEX/FastCap2 3D engine     |
-            | --fastercap  | Run KPEX/FasterCap 3D engine    |
-            | --magic      | Run MAGIC wrapper engine        |
+            | Argument            | Description                            |
+            | ------------------- | -------------------------------------- |
+            | --2.5D              | Run KPEX/2.5D analytical engine        |
+            | --fastcap           | Run KPEX/FastCap2 3D engine            |
+            | --fastercap         | Run KPEX/FasterCap 3D engine           |
+            | --field-solver NAME | Run an installed field-solver backend  |
+            | --magic             | Run MAGIC wrapper engine               |
             """
                     subproc(f"\n\nPlease activate one or more engines using the arguments:")
                     rich.print(rich.markdown.Markdown(engine_help, style='argparse.text'))
                     found_errors = True
-                case (_, _, _, _, None, None) if replay_path is None:
+                case (_, _, _, _, _, None, None) if replay_path is None:
                     error(f"Neither --layout nor --lvsdb was given")
                     found_errors = True
 
@@ -1368,6 +1403,7 @@ class KpexCLI:
             engine_names = [name for name, is_run in (('MAGIC', args.run_magic),
                                                       ('FasterCap', args.run_fastercap),
                                                       ('FastCap2', args.run_fastcap),
+                                                      (f'field solver {args.field_solver}', args.run_field_solver),
                                                       ('2.5D', args.run_2_5D)) if is_run]
 
             args.netlist_format = NetlistFormat(args.netlist_format)
@@ -1404,6 +1440,17 @@ class KpexCLI:
                       f"which would overwrite each other: run them one at a time, "
                       f"or take their netlists from the run directory")
                 found_errors = True
+
+            # NOTE: before the layout or the LVS database is read. Loading a backend never runs its solver.
+            if args.run_field_solver and not found_errors:
+                from .field_solver_extraction import select_field_solver
+                try:
+                    args.field_solver_selection = select_field_solver(
+                        args.field_solver, args.field_solver_exe_path, args.field_solver_options_path,
+                        args.num_threads)
+                except (FieldSolverError, ArtifactError) as exc:
+                    error(f"--field-solver {args.field_solver}: {exc}")
+                    raise ArgumentValidationError(str(exc)) from exc
 
             # NOTE: before the layout or the LVS database is read, which takes long for a large layout,
             #       but after the cheap checks, as it reads the result and hashes the inputs
@@ -1639,7 +1686,8 @@ class KpexCLI:
         # LVSDB input has already been through, and whose LVS database --from-result reads.
         needs_lvs = getattr(args, 'input_mode', None) == InputMode.LAYOUT and \
                     (args.command != 'extract' or
-                     (args.run_fastcap or args.run_fastercap or args.run_2_5D) and args.from_result_path is None)
+                     (args.run_fastcap or args.run_fastercap or args.run_field_solver or args.run_2_5D)
+                      and args.from_result_path is None)
 
         # NOTE: unknown with --from-result if the arguments fail before its result is read: then --out-result
         #       stays unwritten, as it could be one of them (#804)
@@ -1671,7 +1719,8 @@ class KpexCLI:
                 # An earlier result names the exact database bytes. An external --lvsdb skips LVS
                 # but can share the run directory, so metadata must still preserve that database.
                 database = Path(KpexCLI.run_lvs_database_path(args))
-                stems = (KpexCLI.kpex_2_5d_result_stem(args), KpexCLI.fastercap_result_stem(args))
+                stems = (KpexCLI.kpex_2_5d_result_stem(args), KpexCLI.fastercap_result_stem(args),
+                         KpexCLI.field_solver_result_stem(args))
                 if database.exists() and any(Path(stem + encoding.suffix).exists()
                                              for stem in stems for encoding in ProtobufEncoding):
                     previous_database = database
@@ -1746,6 +1795,11 @@ class KpexCLI:
             if args.run_fastcap:
                 solver_paths = _FieldSolverOutputPaths.of(args, ExtractionEngine.FASTCAP2)
                 problems.extend(KpexCLI.unsafe_solver_outputs(solver_paths, args.output_netlist_path))
+            if args.run_field_solver:
+                solver_paths = _FieldSolverOutputPaths.of(args, ExtractionEngine.FIELD_SOLVER)
+                problems.extend(KpexCLI.unsafe_solver_outputs(solver_paths, args.output_netlist_path))
+                problems.extend(KpexCLI.unsafe_preparation_files([KpexCLI.field_solver_scene_path(args)]))
+                problems.extend(KpexCLI.field_solver_run_problems(args))
             if args.run_2_5D and not args.prepare_only:
                 problems.extend(KpexCLI.unsafe_2_5d_outputs(args))
             if replay_path is not None:
@@ -1843,26 +1897,23 @@ class KpexCLI:
         self.run_result.add_file(kind, path, engine=engine, netlist_format=netlist_format, reduced=reduced,
                                  ports=ports)
 
-    def build_fastercap_input(self,
-                              args: argparse.Namespace,
-                              pex_context: KLayoutExtractionContext,
-                              tech_info: TechInfo,
-                              exclusions: Optional[Exclusions]) -> Tuple[FasterCapDeck, str, SceneCapacitanceMap]:
+    @staticmethod
+    def build_physical_scene(args: argparse.Namespace,
+                             pex_context: KLayoutExtractionContext,
+                             tech_info: TechInfo,
+                             exclusions: Optional[Exclusions]) -> PEX25DScene:
         """
-        :return: the solver input, the path of the physical scene that it was exported from, and its capacitance map
+        :return: the physical scene of the field solvers
         """
-        from dataclasses import replace
-        from .fastercap.pex25d_exporter import FasterCapSceneExporter
-        from .plugin_api.v1 import ExportError
-        from .pex25d.accounting import SceneCapacitanceMap
-        from .pex25d import write
-
         rule('Process stackup')
         builder = FasterCapInputBuilder(pex_context, tech_info, pex_context.substrate_net_name,
                                         args.k_void, args.delaunay_amax, args.delaunay_b, exclusions)
-        scene = builder.build_scene()
-        scene_path = str(self.field_solver_scene_path(args))
-        directory = os.path.dirname(scene_path)
+        return builder.build_scene()
+
+    def solver_output_check(self, error_type: Type[Exception]) -> Callable[[Path], None]:
+        """
+        :return: a check of a solver input before writing it, which raises error_type
+        """
         metadata = [Path(path) for path in self.run_result.paths()]
         protected = {path for file in metadata for path in (file, *file.parents)}
 
@@ -1874,11 +1925,42 @@ class KpexCLI:
                     return
                 for reserved in protected:
                     if same_file(path, reserved):
-                        raise FasterCapError(f'{path} would overwrite {reserved}')
+                        raise error_type(f'{path} would overwrite {reserved}')
             except (OSError, RuntimeError) as exc:
-                raise FasterCapError(f'Cannot check solver output {path}: {exc}') from exc
+                raise error_type(f'Cannot check solver output {path}: {exc}') from exc
             self.require_unlinked_outputs([path])
+        return check_output
 
+    def write_physical_scene(self,
+                             scene: PEX25DScene,
+                             path: Path,
+                             check_output: Callable[[Path], None]) -> Tuple[str, SceneCapacitanceMap]:
+        """
+        :param path: of the scene, in the solver input of the engine whose saved result refers to it
+        :return: the path of the physical scene, and its capacitance map
+        """
+        from .pex25d.accounting import SceneCapacitanceMap
+        from .pex25d import write
+
+        scene_path = str(path)
+        os.makedirs(os.path.dirname(scene_path), exist_ok=True)
+        check_output(Path(scene_path))
+        write(scene, scene_path)
+        self.run_result.add_file(FileKind.PEX25D_SCENE, scene_path)
+        return scene_path, SceneCapacitanceMap(scene)
+
+    def build_fastercap_input(self,
+                              args: argparse.Namespace,
+                              scene: PEX25DScene,
+                              check_output: Callable[[Path], None]) -> FasterCapDeck:
+        """
+        :return: the solver input, exported from the physical scene
+        """
+        from dataclasses import replace
+        from .fastercap.pex25d_exporter import FasterCapSceneExporter
+        from .plugin_api.v1 import ExportError
+
+        directory = os.path.dirname(self.fastercap_scene_path(args))
         rule('FasterCap Input File Generation')
         try:
             deck = FasterCapSceneExporter().export_deck(
@@ -1887,9 +1969,6 @@ class KpexCLI:
                              geometry_check=args.geometry_check, write_stl=True))
         except ExportError as exc:
             raise FasterCapError(f'Cannot export physical FasterCap scene: {exc}') from exc
-        check_output(Path(scene_path))
-        write(scene, scene_path)
-        self.run_result.add_file(FileKind.PEX25D_SCENE, scene_path)
         # Preserve the existing location of the geometry preview artifacts.
         geometry_directory = self.geometry_directory(args)
         os.makedirs(geometry_directory, exist_ok=True)
@@ -1902,7 +1981,7 @@ class KpexCLI:
                 os.replace(path, target)
                 path = target
             paths.append(path)
-        return replace(deck, paths=paths), scene_path, SceneCapacitanceMap(scene)
+        return replace(deck, paths=paths)
 
 
     def run_fastercap_extraction(self,
@@ -1921,16 +2000,12 @@ class KpexCLI:
         info(f"Configure number of OpenMP threads (environmental variable OMP_NUM_THREADS) as {args.num_threads}")
 
         paths = _FieldSolverOutputPaths.of(args, ExtractionEngine.FASTERCAP)
-        log_path, raw_csv_path, avg_csv_path = paths.log, paths.raw_csv, paths.average_csv
-        expanded_netlist_path, reduced_netlist_path = paths.expanded_netlist, paths.reduced_netlist
-        expanded_netlist_csv_path = paths.expanded_netlist_csv
+        log_path = paths.log
         result_stem = self.fastercap_result_stem(args)
         result_path = result_stem + args.pex_result_format.suffix
 
         from .fastercap.fastercap_error import FasterCapExecutionError
         from .fastercap.extraction_result import _prepare_layout
-        from .common.capacitance_transformation import capacitance_matrix
-        from .common.capacitance_matrix import CapacitanceMatrix, symmetrized_capacitance_matrix
 
         remove_pex_result(result_stem)
         prepared = _prepare_layout(
@@ -1949,14 +2024,88 @@ class KpexCLI:
         self.run_result.add_file(FileKind.LOG, log_path, engine=ExtractionEngine.FASTERCAP)
         if completed.report is not None:
             self.run_result.add_file(FileKind.LOG, str(prepared.report), engine=ExtractionEngine.FASTERCAP)
-        substrate_net_name = pex_context.substrate_net_name
-        net_name = (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
-            if exclusions is not None else None
+        net_name = self.netlist_net_name(pex_context, exclusions)
         result = completed.collect(lambda labels: scene_accounting.netlist_aggregation(labels, net_name))
         write_pex_result(Path(result_path), result)
         info(f"Wrote FasterCap result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.FASTERCAP)
         field = result.top_cell_extraction_result.c_result.field_solver_result
+        self.write_field_solver_netlists(args, ExtractionEngine.FASTERCAP, paths, pex_context, field, exclusions)
+        self._fastercap_extracted_csv_path = paths.expanded_netlist_csv
+
+    def run_field_solver_extraction(self,
+                                    args: argparse.Namespace,
+                                    pex_context: KLayoutExtractionContext,
+                                    scene: PEX25DScene,
+                                    exclusions: Optional[Exclusions]):
+        """
+        :param scene: the physical scene that the backend prepares its case from
+        """
+        import threading
+        from .common.field_solver_run import execute_run_case
+        from .field_solver_extraction import layout_extraction_result, prepare_layout_case, remove_field_solver_run
+
+        selection = args.field_solver_selection
+        rule(f'Field-Solver Execution: {selection.solver.name}')
+        engine = ExtractionEngine.FIELD_SOLVER
+        paths = _FieldSolverOutputPaths.of(args, engine)
+        result_stem = self.field_solver_result_stem(args)
+        result_path = result_stem + args.pex_result_format.suffix
+        root = self.field_solver_run_directory(args)
+
+        # Again, as links can have changed since argument validation, e.g. during LVS
+        problems = self.field_solver_run_problems(args)
+        if problems:
+            raise FieldSolverError('; '.join(problems))
+        # A failed rerun leaves neither the result nor the run that it refers to
+        remove_pex_result(result_stem)
+        remove_field_solver_run(root)
+        # The run keeps its own scene: the saved results of other engines refer to theirs
+        scene_path, scene_accounting = self.write_physical_scene(
+            scene, self.field_solver_scene_path(args), self.solver_output_check(FieldSolverError))
+        case = prepare_layout_case(selection, scene, root, scene_accounting.parts)
+        info(f"Prepared {len(case.conductor_ids)} conductors in {root}")
+        checkpoint = execute_run_case(case, selection.solver, root, selection.options, selection.backend,
+                                      threading.Event())
+        if checkpoint.HasField('log'):
+            self.run_result.add_file(FileKind.LOG, str(root / checkpoint.log.path), engine=engine)
+        result = layout_extraction_result(selection, case, checkpoint, root, args.effective_cell_name,
+                                          self.run_directory(args), Path(scene_path), scene_accounting,
+                                          self.netlist_net_name(pex_context, exclusions))
+        write_pex_result(Path(result_path), result)
+        info(f"Wrote field-solver result to: {result_path}")
+        self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=engine)
+        field = result.top_cell_extraction_result.c_result.field_solver_result
+        self.write_field_solver_netlists(args, engine, paths, pex_context, field, exclusions)
+
+    @staticmethod
+    def netlist_net_name(pex_context: KLayoutExtractionContext,
+                         exclusions: Optional[Exclusions]) -> Optional[Callable[[str], str]]:
+        """
+        :return: the net of the netlist of a body of the physical scene, None if that is its name
+        """
+        substrate_net_name = pex_context.substrate_net_name
+        return (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
+            if exclusions is not None else None
+
+    def write_field_solver_netlists(self,
+                                    args: argparse.Namespace,
+                                    engine: ExtractionEngine,
+                                    paths: _FieldSolverOutputPaths,
+                                    pex_context: KLayoutExtractionContext,
+                                    field: FieldSolverCapacitanceResult,
+                                    exclusions: Optional[Exclusions]):
+        """
+        Write the capacitance matrices and netlists of a saved field-solver result.
+
+        :param field: the saved result: the CSV files have its native matrix, the netlists its netlist matrix
+        """
+        from .common.capacitance_transformation import capacitance_matrix
+        from .common.capacitance_matrix import CapacitanceMatrix, symmetrized_capacitance_matrix
+
+        raw_csv_path, avg_csv_path = paths.raw_csv, paths.average_csv
+        expanded_netlist_path, reduced_netlist_path = paths.expanded_netlist, paths.reduced_netlist
+        expanded_netlist_csv_path = paths.expanded_netlist_csv
         native_matrix = field.native_matrix
 
         # The solver can run for hours after argument validation.
@@ -1969,7 +2118,7 @@ class KpexCLI:
         CapacitanceMatrix(conductor_names=native_labels,
                           rows=symmetrized_capacitance_matrix(native_matrix).rows).write_csv(avg_csv_path)
         for csv_path in (raw_csv_path, avg_csv_path):
-            self.run_result.add_file(FileKind.CAPACITANCE_MATRIX, csv_path, engine=ExtractionEngine.FASTERCAP)
+            self.run_result.add_file(FileKind.CAPACITANCE_MATRIX, csv_path, engine=engine)
 
         netlist_expander = NetlistExpander()
         expanded_netlist = netlist_expander.expand(
@@ -1995,19 +2144,19 @@ class KpexCLI:
         rule()
 
         info(f"Wrote expanded netlist CSV to: {expanded_netlist_csv_path}")
-        self.run_result.add_file(FileKind.NETLIST_CSV, expanded_netlist_csv_path, engine=ExtractionEngine.FASTERCAP)
+        self.run_result.add_file(FileKind.NETLIST_CSV, expanded_netlist_csv_path, engine=engine)
 
-        netlist_printer = self.create_netlist_printer(args, ExtractionEngine.FASTERCAP, pex_context.tech)
+        netlist_printer = self.create_netlist_printer(args, engine, pex_context.tech)
         netlist_printer.write(expanded_netlist, expanded_netlist_path)
         info(f"Wrote expanded netlist to: {expanded_netlist_path}")
-        self.add_netlist(FileKind.NETLIST, expanded_netlist_path, ExtractionEngine.FASTERCAP,
+        self.add_netlist(FileKind.NETLIST, expanded_netlist_path, engine,
                          pex_context.annotated_top_cell.name)
 
         # FIXME: should this be already reduced?
         if args.output_netlist_path:
             netlist_printer.write(expanded_netlist, args.output_netlist_path)
             info(f"Copied expanded SPICE netlist to: {args.output_netlist_path}")
-            self.add_netlist(FileKind.OUT_NETLIST, args.output_netlist_path, ExtractionEngine.FASTERCAP,
+            self.add_netlist(FileKind.OUT_NETLIST, args.output_netlist_path, engine,
                              pex_context.annotated_top_cell.name)
 
         netlist_reducer = NetlistReducer()
@@ -2015,10 +2164,8 @@ class KpexCLI:
                                                  top_cell_name=pex_context.annotated_top_cell.name)
         netlist_printer.write(reduced_netlist, reduced_netlist_path)
         info(f"Wrote reduced netlist to: {reduced_netlist_path}")
-        self.add_netlist(FileKind.NETLIST, reduced_netlist_path, ExtractionEngine.FASTERCAP,
+        self.add_netlist(FileKind.NETLIST, reduced_netlist_path, engine,
                          pex_context.annotated_top_cell.name, reduced=True)
-
-        self._fastercap_extracted_csv_path = expanded_netlist_csv_path
 
     def run_magic_extraction(self,
                              args: argparse.Namespace):
@@ -2505,6 +2652,33 @@ class KpexCLI:
         args.rcx25_inputs.extraction_geometry.CopyFrom(reference)
 
     @staticmethod
+    def field_solver_result_stem(args: argparse.Namespace) -> str:
+        """
+        :return: the path of the saved result of the --field-solver backend, without the suffix of its encoding
+        """
+        return os.path.join(args.output_dir_path, f"{args.effective_cell_name}_FieldSolver_Result")
+
+    @classmethod
+    def field_solver_run_directory(cls, args: argparse.Namespace) -> Path:
+        return cls.run_directory(args) / _FIELD_SOLVER_RUN_DIRECTORY
+
+    @classmethod
+    def field_solver_run_problems(cls, args: argparse.Namespace) -> List[str]:
+        """
+        :return: a problem for each file that an option names in the run directory of the field-solver backend,
+                 by any name: each run removes it before the backend prepares its case, and only the backend
+                 writes into it, as the saved result refers to its files by hash
+        """
+        root = cls.field_solver_run_directory(args)
+        problems = [f'{description} lies in the field-solver run directory {root}, which the run removes first'
+                    for description, path in cls.input_files(args) if lies_in(path, root)]
+        problems.extend(f'{description} lies in the field-solver run directory {root}, '
+                        f'which only the backend writes'
+                        for description, path in cls.out_result_file(args) + cls.other_output_files(args)
+                        if lies_in(path, root))
+        return problems
+
+    @staticmethod
     def fastercap_result_stem(args: argparse.Namespace) -> str:
         """
         :return: the path of the saved result of FasterCap, without the suffix of its encoding
@@ -2567,7 +2741,8 @@ class KpexCLI:
                   ('--from-result', getattr(args, 'from_result_path', None)),
                   ('--from-pex-input', getattr(args, 'from_pex_input_path', None)),
                   ('--gerber-settings', getattr(args, 'gerber_settings_path', None)),
-                  ('--board-stack', KpexCLI.board_stack_file(args)))
+                  ('--board-stack', KpexCLI.board_stack_file(args)),
+                  ('--field-solver-options', getattr(args, 'field_solver_options_path', None)))
         return [(f'{option} {path}', Path(path)) for option, path in inputs if path]
 
     @staticmethod
@@ -2808,12 +2983,14 @@ class KpexCLI:
             paths = _MagicOutputPaths.for_mode(cls.run_directory(args), args.effective_cell_name, mode,
                                                analyze=True, pre_flatten=True)
             yield from (Path(path) for path in paths if path is not None)
-        for engine in (ExtractionEngine.FASTERCAP, ExtractionEngine.FASTCAP2):
+        for engine in (ExtractionEngine.FASTERCAP, ExtractionEngine.FASTCAP2, ExtractionEngine.FIELD_SOLVER):
             yield from (Path(path) for path in _FieldSolverOutputPaths.of(args, engine) if path is not None)
         yield from cls.solver_deck_files(args)
+        yield cls.field_solver_run_directory(args)
         yield from cls.extraction_layout_paths(args)
-        for stem in (cls.fastercap_result_stem(args), cls.kpex_2_5d_result_stem(args),
-                     cls.connectivity_snapshot_stem(args), cls.extraction_geometry_stem(args)):
+        for stem in (cls.fastercap_result_stem(args), cls.field_solver_result_stem(args),
+                     cls.kpex_2_5d_result_stem(args), cls.connectivity_snapshot_stem(args),
+                     cls.extraction_geometry_stem(args)):
             for encoding in ProtobufEncoding:
                 yield Path(stem + encoding.suffix)
         for name in ('input.pb', 'report.rdb.gz', 'netlist.csv'):
@@ -2830,7 +3007,7 @@ class KpexCLI:
     def solver_deck_files(cls, args: argparse.Namespace) -> Iterator[Path]:
         from .fastercap.deck_paths import DeckPaths
         from .fastercap.pex25d_exporter import FasterCapSceneExporter
-        scene = cls.field_solver_scene_path(args)
+        scene = cls.fastercap_scene_path(args)
         yield scene
         yield from DeckPaths.of(scene.parent, FasterCapSceneExporter.default_prefix)
 
@@ -2847,14 +3024,18 @@ class KpexCLI:
         if args.run_fastercap or args.run_fastcap:
             yield from cls.solver_deck_files(args)
             yield from cls.solver_geometry_files(args)
+        if args.run_field_solver:
+            yield cls.field_solver_scene_path(args)
+            yield cls.field_solver_run_directory(args)
         for enabled, engine in ((args.run_fastercap, ExtractionEngine.FASTERCAP),
-                                (args.run_fastcap, ExtractionEngine.FASTCAP2)):
+                                (args.run_fastcap, ExtractionEngine.FASTCAP2),
+                                (args.run_field_solver, ExtractionEngine.FIELD_SOLVER)):
             if enabled:
                 yield from (Path(path) for path in _FieldSolverOutputPaths.of(args, engine) if path is not None)
         if needs_lvs:
             yield from cls.lvs_output_files(args)
         if (args.saved_result is None and args.input_mode != InputMode.PEX_INPUT
-                and (args.run_2_5D or args.run_fastercap or args.run_fastcap)):
+                and (args.run_2_5D or args.run_fastercap or args.run_fastcap or args.run_field_solver)):
             yield from cls.extraction_layout_paths(args)
         if args.run_2_5D:
             yield from cls.in_place_2_5d_outputs(args)
@@ -2878,7 +3059,7 @@ class KpexCLI:
     @classmethod
     def solver_geometry_files(cls, args: argparse.Namespace) -> Iterator[Path]:
         """Reserve layout-dependent panel and preview names and their links before meshing."""
-        for directory, suffixes in ((cls.field_solver_scene_path(args).parent, ('.geo', '.stl')),
+        for directory, suffixes in ((cls.fastercap_scene_path(args).parent, ('.geo', '.stl')),
                                     (cls.geometry_directory(args), ('.stl',))):
             if args.out_result_path is not None:
                 destination = write_destination(args.out_result_path)
@@ -2923,8 +3104,13 @@ class KpexCLI:
         return cls.run_directory(args) / _GEOMETRY_DIRECTORY
 
     @classmethod
-    def field_solver_scene_path(cls, args: argparse.Namespace) -> Path:
+    def fastercap_scene_path(cls, args: argparse.Namespace) -> Path:
         return cls.run_directory(args) / _SOLVER_INPUT_DIRECTORY / 'FasterCap_Input.pex25d.scene.pb'
+
+    @classmethod
+    def field_solver_scene_path(cls, args: argparse.Namespace) -> Path:
+        from .field_solver_extraction import LAYOUT_CASE_ID
+        return cls.field_solver_run_directory(args) / f'{LAYOUT_CASE_ID}.pex25d.scene.pb'
 
     @classmethod
     def extraction_layout_paths(cls, args: argparse.Namespace) -> Tuple[Path, Path, Path, Path]:
@@ -2956,6 +3142,8 @@ class KpexCLI:
                           ('the extraction geometry', cls.extraction_geometry_stem(args))]
         if args.run_fastercap:
             stems.append(('the FasterCap result', cls.fastercap_result_stem(args)))
+        if args.run_field_solver:
+            stems.append(('the field-solver result', cls.field_solver_result_stem(args)))
         files = []
         if stems:
             files = [(f'{description} {stem + encoding.suffix} of the run', Path(stem + encoding.suffix))
@@ -3665,6 +3853,7 @@ class KpexCLI:
         result.engines = [engine for engine, is_run in ((ExtractionEngine.MAGIC, args.run_magic),
                                                         (ExtractionEngine.FASTERCAP, args.run_fastercap),
                                                         (ExtractionEngine.FASTCAP2, args.run_fastcap),
+                                                        (ExtractionEngine.FIELD_SOLVER, args.run_field_solver),
                                                         (ExtractionEngine.K25D, args.run_2_5D)) if is_run]
         result.mode = str(args.pex_mode) if args.run_2_5D else None
         result.inputs = {name: os.path.abspath(path) if path is not None else None
@@ -3782,7 +3971,8 @@ class KpexCLI:
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                         except (LVSDBError, RExtractionTechError, CExtractionTechError, DeviceModelError,
                                 RCNetlistCheckError, SpiceReaderError, VacaskWriterError, DSPFNetlistError,
-                                FasterCapError, ArtifactError, ExclusionError, DeviceCapacitanceCheckError) as e:
+                                FasterCapError, FieldSolverError, ArtifactError, ExclusionError,
+                                DeviceCapacitanceCheckError) as e:
                             error(str(e))
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
             finally:
@@ -3929,7 +4119,7 @@ class KpexCLI:
             log_peak_memory('MAGIC')
 
         # no need to run LVS etc if only running magic engine
-        if not (args.run_fastcap or args.run_fastercap or args.run_2_5D):
+        if not (args.run_fastcap or args.run_fastercap or args.run_field_solver or args.run_2_5D):
             return
 
         schematic = self.read_schematic(args)
@@ -4017,17 +4207,21 @@ class KpexCLI:
                                                      exclusions.removed_device_blocks if exclusions is not None
                                                      else ())
 
-        if args.run_fastcap or args.run_fastercap:
-            self.run_result.enter(Stage.FASTERCAP if args.run_fastercap else Stage.FASTCAP2)
+        if args.run_fastcap or args.run_fastercap or args.run_field_solver:
+            fastercap_input = args.run_fastcap or args.run_fastercap
+            self.run_result.enter(Stage.FASTERCAP if args.run_fastercap
+                                  else Stage.FASTCAP2 if args.run_fastcap else Stage.FIELD_SOLVER)
             check_field_solver_devices(pex_context.top_circuit, tech_info.device_models,
                                        args.blackbox_devices, exclusions)
             if exclusions is not None:
                 warn_of_ports_without_nodes(exclusions, "The netlist of a field solver")
-            deck, scene_path, scene_accounting = self.build_fastercap_input(args=args,
-                                                                            pex_context=pex_context,
-                                                                            tech_info=tech_info,
-                                                                            exclusions=exclusions)
-            log_peak_memory('the FasterCap input')
+            scene = self.build_physical_scene(args, pex_context, tech_info, exclusions)
+            if fastercap_input:
+                check_output = self.solver_output_check(FasterCapError)
+                deck = self.build_fastercap_input(args, scene, check_output)
+                scene_path, scene_accounting = self.write_physical_scene(scene, self.fastercap_scene_path(args),
+                                                                         check_output)
+                log_peak_memory('the FasterCap input')
             if args.run_fastercap:
                 self.run_fastercap_extraction(args=args,
                                               pex_context=pex_context,
@@ -4044,6 +4238,13 @@ class KpexCLI:
                                             exclusions=exclusions,
                                             scene_accounting=scene_accounting)
                 log_peak_memory('FastCap2')
+            if args.run_field_solver:
+                self.run_result.enter(Stage.FIELD_SOLVER)
+                self.run_field_solver_extraction(args=args,
+                                                 pex_context=pex_context,
+                                                 scene=scene,
+                                                 exclusions=exclusions)
+                log_peak_memory('the field solver')
 
         if args.run_2_5D:
             self._run_2_5d(args, tech_info, pex_context, snapshot, geometry, exclusions, schematic)

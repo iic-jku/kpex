@@ -50,6 +50,9 @@ message SolverRunCase {
     string primary_input_path = 30;
     repeated ArtifactReference inputs = 40;
     repeated SolverOutputSpecification outputs = 50;
+    // The conductors of the native matrix, as the backend prepared them, in no particular order.
+    // Each names a conductor of the scene: a net, or a part of a net that the scene accounts separately.
+    repeated string conductor_ids = 60;
 }
 
 // Execution state of one case, written durably before, during and after its process.
