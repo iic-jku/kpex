@@ -173,6 +173,10 @@ class PEXInputReplay:
             raise ArtifactError('The database unit of the result differs from the PEX input')
         if extraction.exclusion_outcome.ListFields() and not self.message.HasField('exclusions'):
             raise ArtifactError('The result records exclusions absent from the PEX input')
+        # NOTE: the netlists of a result leave out the devices it removes, so they must be those of the cut cells
+        cut_device_ids = sorted(removed.device_id for removed in self.message.exclusions.removed_devices)
+        if sorted(extraction.exclusion_outcome.removed_device_ids) != cut_device_ids:
+            raise ArtifactError('The devices the result removes differ from those of the cut cells of the PEX input')
         problems = stale_result_problems(result, self.message.connectivity)
         if problems:
             raise ArtifactError('The result differs from the PEX input: ' + ', '.join(problems))

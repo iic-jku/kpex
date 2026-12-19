@@ -424,6 +424,38 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
     assert_same_netlists(direct, rewritten)
 
 
+CUT_MOS = Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_with_mos.gds.gz'))
+
+
+# NOTE: the netlists of a result leave out the devices it removes, which must be those the input cut: without the
+#       MOSFET of the cut cell, a rewrite would put it back into the netlist, and with it twice, the result would claim
+#       to remove a device more often than the cut cells have it. The unchanged result is the control
+@pytest.mark.parametrize('change', ['none', 'missing', 'repeated'])
+def test_result_removes_exactly_the_devices_of_the_cut_cells(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                             change: str):
+    source = tmp_path / 'input.pb'
+    source.write_bytes(prepared_inputs(CUT_MOS, ('--mode', 'CC', '--layout', CUT_MOS.gds_path, '--cut', 'block=X')))
+    first = replay(tmp_path / 'first', source)
+    assert first.code == 0, first.output
+    cut_device_ids = [removed.device_id for removed in read_pex_input(source).exclusions.removed_devices]
+    assert len(cut_device_ids) == 1 and list(exclusion_outcome(first).removed_device_ids) == cut_device_ids
+
+    def alter(result: PEXResult):
+        removed = result.top_cell_extraction_result.rcx25_extraction.exclusion_outcome.removed_device_ids
+        if change == 'missing':
+            del removed[:]
+        elif change == 'repeated':
+            removed.append(removed[0])
+
+    rewrite_result(first.result_path, alter)
+    rewritten = replay(tmp_path / 'rewritten', source, '--from-result', str(first.result_path))
+    if change == 'none':
+        assert rewritten.code == 0, rewritten.output
+        assert_same_netlists(first, rewritten)
+    else:
+        assert_rejected(rewritten, 'The devices the result removes differ from those of the cut cells')
+
+
 def test_grounded_input_cannot_request_coupled_output(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
     source = tmp_path / 'input.pb.json'
     source.write_bytes(prepared_inputs(PLATE, ('--mode', 'C', '--corner', 'capiche-low-c'), '.pb.json'))
