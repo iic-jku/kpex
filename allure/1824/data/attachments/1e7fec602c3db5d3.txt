@@ -1,0 +1,45 @@
+SUBPROCESS __kpex__:kpex_cli.py:3661 main extract --pdk ihp-sg13g2 --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\exclusion_plates_2_markers.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n --layout 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\exclusion_plates_2_markers.gds.gz' --exclusion-markers tie
+INFO     __kpex__:kpex_cli.py:1515 No explicit top cell specified, using top cell 'exclusion_plates_2_markers'
+INFO     __kpex__:kpex_cli.py:1529 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_2_markers__exclusion_plates_2_markers\kpex_result.json
+INFO     __kpex__:kpex_cli.py:3903 Peak memory (resident set size) after preparing the LVSDB: 535.7 MiB
+INFO     __kpex__:kpex_cli.py:3915 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:3915 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:3915 (30, 2) -> (metal3_pin_con)
+INFO     __kpex__:kpex_cli.py:2457 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_2_markers__exclusion_plates_2_markers\exclusion_plates_2_markers_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2467 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_2_markers__exclusion_plates_2_markers\exclusion_plates_2_markers_k25d_pex_geometry.pb
+INFO     __kpex__:kpex_cli.py:2301 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:r_extractor.py:423 LVSDB: found 2pins
+INFO     __kpex__:extractor.py:554 Peak memory (resident set size) after the resistance extraction: 535.7 MiB
+INFO     __kpex__:extractor.py:624 Peak memory (resident set size) after the capacitance extraction: 535.7 MiB
+INFO     __kpex__:kpex_cli.py:3130 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_2_markers__exclusion_plates_2_markers\exclusion_plates_2_markers_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3242 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3242 C1;P;Q;1.458;
+SUBPROCESS __kpex__:kpex_cli.py:3245 D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_2_markers__exclusion_plates_2_markers\exclusion_plates_2_markers_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3273 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_2_markers__exclusion_plates_2_markers\exclusion_plates_2_markers_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3307 Peak memory (resident set size) after the netlist: 535.7 MiB
+INFO     __kpex__:kpex_cli.py:3737 Peak memory (resident set size) after the run: 535.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:3661 main extract --pdk ihp-sg13g2 --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\exclusion_plates_1_marker.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n --layout 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\exclusion_plates_1_marker.gds.gz' --exclusion-markers tie
+INFO     __kpex__:kpex_cli.py:1515 No explicit top cell specified, using top cell 'exclusion_plates_1_marker'
+INFO     __kpex__:kpex_cli.py:1529 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_1_marker__exclusion_plates_1_marker\kpex_result.json
+INFO     __kpex__:kpex_cli.py:3903 Peak memory (resident set size) after preparing the LVSDB: 535.7 MiB
+INFO     __kpex__:kpex_cli.py:3915 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:3915 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:3915 (30, 2) -> (metal3_pin_con)
+INFO     __kpex__:kpex_cli.py:2457 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_1_marker__exclusion_plates_1_marker\exclusion_plates_1_marker_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2467 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_1_marker__exclusion_plates_1_marker\exclusion_plates_1_marker_k25d_pex_geometry.pb
+INFO     __kpex__:kpex_cli.py:2301 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:r_extractor.py:423 LVSDB: found 2pins
+INFO     __kpex__:extractor.py:554 Peak memory (resident set size) after the resistance extraction: 535.7 MiB
+INFO     __kpex__:extractor.py:624 Peak memory (resident set size) after the capacitance extraction: 535.7 MiB
+INFO     __kpex__:kpex_cli.py:3130 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_1_marker__exclusion_plates_1_marker\exclusion_plates_1_marker_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3242 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3245 D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_1_marker__exclusion_plates_1_marker\exclusion_plates_1_marker_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3273 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\exclusion_plates_1_marker__exclusion_plates_1_marker\exclusion_plates_1_marker_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3307 Peak memory (resident set size) after the netlist: 535.7 MiB
+INFO     __kpex__:kpex_cli.py:3737 Peak memory (resident set size) after the run: 535.7 MiB
