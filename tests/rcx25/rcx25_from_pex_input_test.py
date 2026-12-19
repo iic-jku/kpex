@@ -26,10 +26,11 @@
 
 import io
 import json
+import math
 import os
 from pathlib import Path
 import shutil
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 from unittest import mock
 
 import allure
@@ -49,7 +50,11 @@ from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind, RESULT_FILE_NAME
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
-from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult
+from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
+from kpex_protobuf.kpex.layout.layer_region_pb2 import LayerRegion
+from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RNetExtractionRequest
+from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult, RCX25ExtractionSettings
 from tests.common.cli_runner import run_cli
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName
@@ -57,7 +62,9 @@ from tests.common.pex_input_test import seal
 from tests.common.saved_pex_result import rewrite_result
 from tests.common.vacask import requires_vacask, vacask_port_admittance
 from tests.rcx25.rcx25_coupling_test import PLATES, network_of
-from tests.rcx25.rcx25_from_result_test import Design, Run, assert_same_netlists, extract
+from tests.rcx25.rcx25_from_result_test import (
+    A21O, NFET, VARACTOR, Design, Run, assert_same_netlists, extract, text_without_date,
+)
 from tests.rcx25.rcx25_simulation_test import SIMULATORS
 
 pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX', '2.5D')]
@@ -424,6 +431,375 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
     assert_same_netlists(direct, rewritten)
 
 
+# NOTE: the resistance extraction from a saved request, also of the parts of the layout that the LVS database lacks:
+#       device terminals and pins (nfet), wells joined at their taps through the substrate, with a reduced netlist
+#       (varactor), a standard cell (a21o), diagonal wires through an exclusion marker with ports (octagon), and cut
+#       cells, whose labels make the only names of two nets ports (#417). Each compares the extraction result, with
+#       the networks, their nodes and the capacitances at them, not only the netlists written from it
+@pytest.mark.parametrize('design,preparation,netlist_options,prepare_only', [
+    (NFET, ('--mode', 'R'), (), True),
+    (VARACTOR, ('--mode', 'RC'), ('--reduce', 'floating'), False),
+    (A21O, ('--mode', 'RC'), (), False),
+    (Design(PDKName.IHP_SG13G2, ('test_patterns', 'exclusion_wire_through_octagon.gds.gz')),
+     ('--mode', 'RC', '--exclusion-markers', 'ports'), (), False),
+    (Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_x2_wired_in_top.gds.gz')),
+     ('--mode', 'R', '--cut', 'block=X'), (), False),
+])
+def test_resistances_of_an_input_are_those_of_its_layout(tmp_path: Path, design: Design,
+                                                         preparation: Tuple[str, ...],
+                                                         netlist_options: Tuple[str, ...], prepare_only: bool):
+    source = tmp_path / 'input.pb'
+    options = ('--layout', design.gds_path, *preparation)
+    if prepare_only:
+        prepared = extract(tmp_path / 'prepared', design, *options, '--prepare-only', '--out-pex-input', str(source))
+        assert prepared.code == 0, prepared.output
+        direct = extract(tmp_path / 'direct', design, *options, *netlist_options)
+    else:
+        direct = extract(tmp_path / 'direct', design, *options, *netlist_options, '--out-pex-input', str(source))
+    assert direct.code == 0, direct.output
+    assert read_pex_input(source).HasField('r_extraction_request')
+    with mock.patch.object(kdb.Layout, 'read', side_effect=AssertionError('read a layout')):
+        again = replay(tmp_path / 'again', source, *netlist_options)
+    assert_same_netlists(direct, again)
+    direct_cell = read_pex_result(direct.result_path).top_cell_extraction_result
+    again_cell = read_pex_result(again.result_path).top_cell_extraction_result
+    assert direct_cell.r_result.networks
+    assert again_cell == direct_cell
+
+
+def test_reduction_needs_an_input_of_resistances(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
+    source = tmp_path / 'input.pb'
+    source.write_bytes(prepared_inputs(PLATE, ('--mode', 'CC')))
+    assert_rejected(replay(tmp_path / 'out', source, '--reduce', 'floating'),
+                    '--reduce floating needs an input of --mode R or RC')
+
+
+# NOTE: the input gives the mode, so the options that need capacitances are checked against it, as a live run
+#       checks them against --mode: either coupling policy, and the device capacitance checks, also of an input with
+#       the device layer shapes, which a black-box preparation from the layout saves. A replay without them is the
+#       control
+@pytest.mark.parametrize('options,reason', [
+    ((), None),
+    (('--coupling', 'coupled'), '--coupling needs an input of --mode C, CC or RC'),
+    (('--coupling', 'grounded'), '--coupling needs an input of --mode C, CC or RC'),
+    (('--check-device-caps',), '--check-device-caps needs an input of --mode C, CC or RC'),
+])
+def test_capacitance_options_need_an_input_of_capacitances(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                           options: Tuple[str, ...], reason: Optional[str]):
+    source = tmp_path / 'input.pb'
+    source.write_bytes(prepared_inputs(NFET, ('--mode', 'R', '--layout', NFET.gds_path, '--blackbox', 'y')))
+    assert read_pex_input(source).HasField('device_layer_shapes')
+    run = replay(tmp_path / 'out', source, *options)
+    if reason is None:
+        assert run.code == 0, run.output
+        assert run.written()
+    else:
+        assert_rejected(run, reason)
+
+
+def rewritten_input(tmp_path: Path, source: bytes, change: Callable[[PEXInput], None]) -> Path:
+    """
+    :return: the input with the change, sealed as a separate producer could
+    """
+    message = PEXInput.FromString(source)
+    change(message)
+    seal(message)
+    return write_pex_input(tmp_path / 'changed.pb', message)
+
+
+def without_net(name: str) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        requests = message.r_extraction_request.net_extraction_requests
+        index = next(index for index, request in enumerate(requests) if request.net_name == name)
+        del requests[index]
+    return change
+
+
+# NOTE: a preparation from the layout requests each net with shapes on the extracted layers or a device terminal,
+#       which the replay extracts and the netlist has, so a request without one would leave it out silently: the
+#       gate with its shapes, the bulk on the substrate without any, and all nets. The unchanged input is the
+#       control, and a net without either (varactor in test_resistances_of_an_input_are_those_of_its_layout) has none
+@pytest.mark.parametrize('change,reason', [
+    (None, None),
+    (without_net('G'), 'it lacks the nets G,'),
+    (without_net('sky130_gnd'), 'it lacks the nets sky130_gnd,'),
+    (lambda m: m.r_extraction_request.ClearField('net_extraction_requests'), 'it lacks the nets D, G, S, sky130_gnd,'),
+])
+def test_request_has_each_net_with_shapes_or_device_terminals(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                              change: Optional[Callable[[PEXInput], None]],
+                                                              reason: Optional[str]):
+    source = prepared_inputs(NFET, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        assert run.code == 0, run.output
+        networks = read_pex_result(run.result_path).top_cell_extraction_result.r_result.networks
+        assert {'D', 'G', 'S'} <= {network.net_name for network in networks}
+    else:
+        assert_rejected(run, reason)
+
+
+# NOTE: an unconnected device terminal refers to no net, ID 0, so the request needs none for it
+def test_request_needs_no_net_for_an_unconnected_terminal(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
+    design = Design(PDKName.SKY130A, ('test_patterns', 'cap_var_lvt_without_ptap_ring.gds.gz'))
+    source = tmp_path / 'input.pb'
+    source.write_bytes(prepared_inputs(design, ('--mode', 'R')))
+    devices = snapshot_top_circuit(read_pex_input(source).connectivity).devices
+    assert any(net_id == 0 for device in devices for net_id in device.terminal_net_ids)
+    run = replay(tmp_path / 'out', source)
+    assert run.code == 0, run.output
+
+
+def conductor(message: PEXInput, name: str) -> RExtractionLayers.Conductor:
+    return next(entry for entry in message.r_extraction_request.layers.conductors
+                if entry.layer.canonical_layer_name == name)
+
+
+def via(message: PEXInput, name: str) -> RExtractionLayers.Via:
+    return next(entry for entry in message.r_extraction_request.layers.vias if entry.layer.lvs_layer_name == name)
+
+
+def swap_ends(entry: RExtractionLayers.Via):
+    bottom, top = entry.bottom_conductor.id, entry.top_conductor.id
+    entry.bottom_conductor.id, entry.top_conductor.id = top, bottom
+
+
+def tie_tap_to(name: str) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        message.r_extraction_request.tap_connections[0].conductor.CopyFrom(conductor(message, name).layer)
+    return change
+
+
+# NOTE: the request has the resistances of the conductors and vias that the technology gives the extracted layers,
+#       so it must not contradict it, even where it keeps its own contract (see check_request): in a sheet
+#       resistance, also by the least amount, which the same computation from the same technology never gives, in the
+#       kind of a conductor, a via resistance or the conductors a via joins, or a tap connection to another conductor
+#       than that of the technology. The unchanged input is the control
+@pytest.mark.parametrize('change,reason', [
+    (None, None),
+    (lambda m: setattr(conductor(m, 'li1'), 'sheet_resistance_ohm_per_square', 25.6),
+     'resistances of li1 (LVS li_con)'),
+    (lambda m: setattr(conductor(m, 'li1'), 'sheet_resistance_ohm_per_square',
+                       math.nextafter(conductor(m, 'li1').sheet_resistance_ohm_per_square, math.inf)),
+     'resistances of li1 (LVS li_con)'),
+    (lambda m: setattr(conductor(m, 'poly'), 'kind', RExtractionLayers.Conductor.KIND_WELL),
+     'resistances of poly (LVS poly_con)'),
+    (lambda m: setattr(via(m, 'licon_poly_con'), 'resistance_ohm_um2', 2 * via(m, 'licon_poly_con').resistance_ohm_um2),
+     'resistances of licon1 (LVS licon_poly_con)'),
+    (lambda m: swap_ends(via(m, 'licon_nsd_con')), 'resistances of licon1 (LVS licon_nsd_con)'),
+    (tie_tap_to('poly'), 'in the tap connection of licon_ptap_con to poly'),
+])
+def test_request_has_the_resistances_of_the_technology(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                       change: Optional[Callable[[PEXInput], None]],
+                                                       reason: Optional[str]):
+    source = prepared_inputs(NFET, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        assert run.code == 0, run.output
+    else:
+        assert_rejected(run, reason)
+
+
+def net_shapes(message: PEXInput, net_name: str, lvs_layer_name: str) -> LayerRegion:
+    request = next(request for request in message.r_extraction_request.net_extraction_requests
+                   if request.net_name == net_name)
+    return next(entry for entry in request.region_by_layer if entry.layer.lvs_layer_name == lvs_layer_name)
+
+
+def gate_shapes(change: Callable[[LayerRegion, PEXInput], None]) -> Callable[[PEXInput], None]:
+    return lambda message: change(net_shapes(message, 'G', 'li_con'), message)
+
+
+def shift(entry: LayerRegion):
+    for point in entry.region.shapes[0].polygon.hull_points:
+        point.x += 1
+
+
+def repeat(entry: LayerRegion, message: PEXInput):
+    request = next(request for request in message.r_extraction_request.net_extraction_requests
+                   if request.net_name == 'G')
+    request.region_by_layer.add().CopyFrom(entry)
+
+
+# NOTE: the request has the shapes of each net on each extracted layer as the saved geometry has them, on the one
+#       layer ID of their GDS pair, so it must neither leave out the shapes of the gate, all or but its name, nor put
+#       them on an ID of no layer, or of another one (poly, of the gate too), on another layer, by a grid unit
+#       elsewhere, or twice. The unchanged input is the control
+@pytest.mark.parametrize('change,reason', [
+    (None, None),
+    (lambda m: next(request for request in m.r_extraction_request.net_extraction_requests
+                    if request.net_name == 'G').ClearField('region_by_layer'),
+     'it lacks the shapes of net G on LVS layer li_con, net G on LVS layer licon_poly_con, '
+     'net G on LVS layer poly_con'),
+    (lambda m: [request.Clear() or setattr(request, 'net_name', 'G')
+                for request in m.r_extraction_request.net_extraction_requests if request.net_name == 'G'],
+     'it lacks the shapes of net G on LVS layer li_con, net G on LVS layer licon_poly_con, '
+     'net G on LVS layer poly_con'),
+    (gate_shapes(lambda entry, m: setattr(entry.layer, 'id', 50001)),
+     'the layer ID 50001 of the shapes of net G on LVS layer li_con differs from'),
+    (gate_shapes(lambda entry, m: setattr(entry.layer, 'id', conductor(m, 'poly').layer.id)),
+     'of the shapes of net G on LVS layer li_con differs from'),
+    (gate_shapes(lambda entry, m: setattr(entry.layer, 'canonical_layer_name', 'met1')),
+     'it has the shapes of net G on LVS layer li_con on met1 rather than li1'),
+    (gate_shapes(lambda entry, m: shift(entry)),
+     'it has the shapes of net G on LVS layer li_con that differ from those of the saved geometry'),
+    (gate_shapes(repeat), 'or has them more than once'),
+])
+def test_request_has_the_shapes_of_the_saved_geometry(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                      change: Optional[Callable[[PEXInput], None]],
+                                                      reason: Optional[str]):
+    source = prepared_inputs(NFET, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        assert run.code == 0, run.output
+    else:
+        assert_rejected(run, reason)
+
+
+def gate_net(message: PEXInput) -> RNetExtractionRequest:
+    return next(request for request in message.r_extraction_request.net_extraction_requests
+                if request.net_name == 'G')
+
+
+def gate_pin_layers(message: PEXInput, with_request: bool) -> List[LayerRef]:
+    """The layers of the pins of the gate, of its net, which the extraction takes, and those of the request too"""
+    layers = [pin.layer for pin in gate_net(message).pins]
+    if with_request:
+        layers += [pin.layer for pin in message.r_extraction_request.pins if pin.net_name == 'G']
+    return layers
+
+
+def gate_terminal_layers(message: PEXInput, with_request: bool) -> List[LayerRef]:
+    """The layers of the regions of the gate terminal, of its net, and those of the request too"""
+    layers = [entry.layer for terminal in gate_net(message).device_terminals for entry in terminal.region_by_layer]
+    if with_request:
+        layers += [entry.layer for device in message.r_extraction_request.devices for terminal in device.terminals
+                   if terminal.net_name == 'G' for entry in terminal.region_by_layer]
+    return layers
+
+
+def on_gate(layers: Callable[[PEXInput, bool], List[LayerRef]], with_request: bool,
+            change: Callable[[LayerRef, PEXInput], None]) -> Callable[[PEXInput], None]:
+    def apply(message: PEXInput):
+        references = layers(message, with_request)
+        assert references
+        for reference in references:
+            change(reference, message)
+    return apply
+
+
+def layer_id_of(name: Optional[str]) -> Callable[[LayerRef, PEXInput], None]:
+    """
+    :param name: of the conductor whose ID the layer gets, None for an ID of no layer
+    """
+    return lambda reference, message: setattr(reference, 'id', 50001 if name is None else
+                                              conductor(message, name).layer.id)
+
+
+# NOTE: the extraction attaches a pin or device terminal to the shapes on its layer ID only, so it must be on the ID of
+#       the layer it names, as the gate pin on li1 and the gate terminal on poly: neither an ID of no layer, where it
+#       would be none without notice, in the copy of the net that the extraction takes alone or in that of the request
+#       too, nor the ID of another layer, nor a layer of other names than those of its GDS pair, an LVS name on a
+#       terminal included. A pin has the LVS name of its GDS pair (li_vpp), rather than that of the shapes (li_con).
+#       The order of the shapes doesn't matter. The unchanged input is the control
+@pytest.mark.parametrize('change,reason', [
+    (None, None),
+    (lambda m: gate_net(m).region_by_layer.reverse(), None),
+    (on_gate(gate_pin_layers, False, layer_id_of(None)), 'the layer ID 50001 of the pin G of net G differs from'),
+    (on_gate(gate_pin_layers, True, layer_id_of(None)), 'the layer ID 50001 of the pin G of net G differs from'),
+    (on_gate(gate_pin_layers, False, layer_id_of('poly')), 'of the pin G of net G differs from'),
+    (on_gate(gate_pin_layers, False, lambda reference, m: setattr(reference, 'canonical_layer_name', 'met1')),
+     'the pin G of net G is on met1 (LVS li_vpp) rather than li1 (LVS li_vpp)'),
+    (on_gate(gate_terminal_layers, False, layer_id_of(None)), 'has the layer ID 50001, which poly lacks'),
+    (on_gate(gate_terminal_layers, True, layer_id_of(None)), 'has the layer ID 50001, which poly lacks'),
+    (on_gate(gate_terminal_layers, False, layer_id_of('li1')), 'which is the one of li1'),
+    (on_gate(gate_terminal_layers, False, lambda reference, m: setattr(reference, 'lvs_layer_name', 'poly_con')),
+     'is on no layer of the technology, by its name alone'),
+])
+def test_request_has_the_layers_of_pins_and_terminals(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                      change: Optional[Callable[[PEXInput], None]],
+                                                      reason: Optional[str]):
+    source = prepared_inputs(NFET, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        control = tmp_path / 'control.pb'
+        control.write_bytes(source)
+        assert_same_netlists(replay(tmp_path / 'control', control), run)
+    else:
+        assert_rejected(run, reason)
+
+
+PTAP = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz'))
+
+
+def tap_layer_id(identifier: int) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        message.r_extraction_request.tap_connections[0].tap_layer.id = identifier
+    return change
+
+
+def repeat_tap_connection(message: PEXInput):
+    connections = message.r_extraction_request.tap_connections
+    connections.add().CopyFrom(connections[0])
+
+
+def tap_shapes_on(name: str) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        tap_layer_id = message.r_extraction_request.tap_connections[0].tap_layer.id
+        for request in message.r_extraction_request.net_extraction_requests:
+            for entry in request.region_by_layer:
+                if entry.layer.id == tap_layer_id:
+                    entry.layer.id = conductor(message, name).layer.id
+    return change
+
+
+# NOTE: the request connects each tap layer with shapes to its conductor, on the layer ID of its shapes, so it must
+#       neither leave out the connection of the ptap ring, nor put it on an ID of no layer, nor repeat it, nor put the
+#       shapes of the ring on the ID of the conductor, which would join them to it as metal. A preparation
+#       connects a tap layer without shapes too where the layout has the layer, as of the NFET, whose connection only
+#       the layout tells, so the request may leave it out or put it on an ID of its own. The unchanged inputs are the
+#       controls
+@pytest.mark.parametrize('design,change,reason', [
+    (PTAP, None, None),
+    (PTAP, lambda m: m.r_extraction_request.ClearField('tap_connections'),
+     'it lacks the tap connections of licon_ptap_con to li1, whose tap layers have shapes'),
+    (PTAP, tap_layer_id(50000), 'the layer ID 50000 of the tap connection of licon_ptap_con to li1 differs from'),
+    (PTAP, repeat_tap_connection, 'in the tap connection of licon_ptap_con to li1'),
+    (PTAP, tap_shapes_on('li1'), 'is the one of the layers on GDS pair'),
+    (NFET, lambda m: m.r_extraction_request.ClearField('tap_connections'), None),
+    (NFET, tap_layer_id(50000), None),
+])
+def test_request_connects_each_tap_layer_with_shapes(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                     design: Design, change: Optional[Callable[[PEXInput], None]],
+                                                     reason: Optional[str]):
+    source = prepared_inputs(design, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        assert run.code == 0, run.output
+    else:
+        assert_rejected(run, reason)
+
+
+# NOTE: whether a net that enters a marker has a port there follows from the marker mode of the settings, not from
+#       the saved blocks: an input prepared with ports, its settings changed to tie, extracts as a live run that ties.
+#       Only a resistance network shows the difference, which the live runs confirm first
+def test_marker_ports_follow_the_saved_marker_mode(tmp_path: Path):
+    design = Design(PDKName.IHP_SG13G2, ('test_patterns', 'exclusion_wire_through_octagon.gds.gz'))
+    source = tmp_path / 'ports.pb'
+    options = ('--layout', design.gds_path, '--mode', 'RC')
+    ports = extract(tmp_path / 'ports', design, *options, '--exclusion-markers', 'ports',
+                    '--out-pex-input', str(source))
+    tie = extract(tmp_path / 'tie', design, *options, '--exclusion-markers', 'tie')
+    assert ports.code == 0, ports.output
+    assert tie.code == 0, tie.output
+    assert [text_without_date(path) for path in ports.written().values()] != \
+           [text_without_date(path) for path in tie.written().values()]
+
+    def tied(message: PEXInput):
+        message.settings.exclusion_marker_mode = RCX25ExtractionSettings.EXCLUSION_MARKER_MODE_TIE
+
+    assert_same_netlists(tie, replay(tmp_path / 'again', rewritten_input(tmp_path, source.read_bytes(), tied)))
+
+
 CUT_MOS = Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_with_mos.gds.gz'))
 
 
@@ -463,9 +839,9 @@ def test_grounded_input_cannot_request_coupled_output(tmp_path: Path, prepared_i
 
 
 @pytest.mark.parametrize('arguments', [
-    ('--mode', 'RC'), ('--lvsdb', 'other'), ('--layout', 'other'), ('--tech-catalog', 'other'),
+    ('--lvsdb', 'other'), ('--layout', 'other'), ('--tech-catalog', 'other'),
     ('--schematic', 'other'), ('--magic',), ('--fastercap',),
-    ('--prepare-only',), ('--out-pex-input', 'other.pb'), ('--reduce', 'floating'), ('--cut', 'CELL'),
+    ('--prepare-only',), ('--out-pex-input', 'other.pb'), ('--cut', 'CELL'),
 ])
 def test_unsupported_options_rejected_before_reading_input(tmp_path: Path, arguments: Tuple[str, ...]):
     run = replay(tmp_path / 'out', tmp_path / 'missing.pb', *arguments)

@@ -1014,7 +1014,6 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 - with missing or mixed input sources, or a missing or invalid SHA256 for the technology or any supplied file
 - with LVS inputs that are incomplete, lack the SHA256 of their script, or are of a supplied LVS database
   or of another layout than the result's
-- with a prepared input for any mode except `C` or `CC`
 - without the connectivity snapshot of a layout-based result
 - whose connectivity snapshot, extraction geometry or LVS database artifact is missing, a symlink,
   outside the result's directory or changed
@@ -1057,7 +1056,7 @@ It has neither geometry, which the extraction geometry has, nor technology data.
 
 The extraction rejects a snapshot that its reader would reject, and writes none.
 
-### Prepared capacitance input
+### Prepared extraction input
 
 `kpex extract --2.5D` with `--out-pex-input PATH` saves one `kpex.request.PEXInput` with
 `schema_version` 1 before calculating capacitances. With `--prepare-only` the run stops after
@@ -1076,6 +1075,10 @@ the blocks of the exclusion markers and cut cells, and the devices of the cut ce
 from the layout, whose cells tell them. The extraction finds again what the connectivity and
 geometry tell: the nets that `--exclude-net` matches, and the nets within the blocks that nothing
 connects to the netlist.
+For `--mode R` and `RC`, it also contains the `RExtractionRequest` of the resistance extraction,
+as prepared from the LVS database: its conductors and vias, pins, devices and the shapes of each net.
+It repeats the shapes of the geometry on the conductor layers, as the resistance extraction takes
+its pins and the names of the nets in LVS from the LVS database, which the replay doesn't read.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
 LVS database and catalog paths record provenance only, as do the inputs of the LVS run that wrote
