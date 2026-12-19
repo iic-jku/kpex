@@ -182,6 +182,7 @@ def rcx25_pex_result(*,
                      substrate_net_name: Optional[NetName],
                      settings: RCX25ExtractionSettings,
                      exclusions: Optional[Exclusions],
+                     white_boxed_device_ids: Sequence[int],
                      database_unit_um: float,
                      inputs: ExtractionInputProvenance) -> PEXResult:
     """
@@ -189,6 +190,7 @@ def rcx25_pex_result(*,
     :param capacitances: on the nodes of the netlist (in fF), before small ones are merged
                          (see CellExtractionResults.distributed_capacitances), None without capacitances (R mode)
     :param substrate_net_name: the net of the capacitances to the substrate
+    :param white_boxed_device_ids: see RCX25NetlistExpander.white_boxed_device_ids
     :param database_unit_um: of the locations of the nodes of the resistor networks (the DBU)
     """
     result = PEXResult(schema_version=PEX_RESULT_SCHEMA_VERSION, kpex_version=__version__, inputs=inputs)
@@ -198,6 +200,7 @@ def rcx25_pex_result(*,
     extraction = cell.rcx25_extraction
     extraction.settings.CopyFrom(settings)
     extraction.exclusion_outcome.CopyFrom(exclusion_outcome(exclusions))
+    extraction.white_boxed_device_ids.extend(white_boxed_device_ids)
     extraction.database_unit_um = database_unit_um
     if capacitances is not None:
         references = node_references(r_result.networks)

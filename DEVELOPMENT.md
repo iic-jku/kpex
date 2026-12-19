@@ -933,6 +933,9 @@ as saved. It has:
 - the extraction settings: mode, black-boxing, side halo, scaling to fit the halo, port-label policy,
   dielectric filter and the exclusion options
 - what the exclusions removed: the IDs of the devices, the floating nets, the nets only cut cells name
+- the IDs of the metal capacitors that white-box mode (`--blackbox n`) removes, as the capacitances have
+  them from their plates. The netlists leave these out, and keep the other devices with their models,
+  but those that the exclusions removed
 - the input provenance in `PEXResult.inputs` (`kpex.result.ExtractionInputProvenance`), including the
   technology selection with its `resolved_technology_sha256`
 
@@ -999,7 +1002,9 @@ It writes the netlists from the result's connectivity snapshot, without reading 
 LVS database, or reading the extraction geometry, whose SHA256 it checks. A result without extraction
 geometry is accepted. A result is inconsistent with its snapshot if the snapshot is
 of another cell or substrate net, or lacks a net of its resistor networks or capacitances, a device or
-device terminal of its nodes, or a device that the exclusions removed. Then it writes no netlist.
+device terminal of its nodes, or a device that the exclusions removed. It is inconsistent with the
+device models of the technology if it white-boxes a device that is no metal capacitor, or in white-box
+mode keeps a metal capacitor that the exclusions did not remove. Then it writes no netlist.
 It skips the layer dumps, the exclusions, the extraction and the report, and keeps the result.
 
 `read_pex_result` rejects a result of the 2.5D engine:
@@ -1011,6 +1016,7 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
   lacks, or a resistance that is not finite and ≥ 0
 - with a capacitance on a node that the network of its net lacks, between a node and itself,
   twice between the same nodes, or not finite and ≥ 0
+- with white-boxed devices in black-box mode, a white-boxed device twice, or one that the exclusions removed
 - with missing or mixed input sources, or a missing or invalid SHA256 for the technology or any supplied file
 - with LVS inputs that are incomplete, lack the SHA256 of their script, or are of a supplied LVS database
   or of another layout than the result's

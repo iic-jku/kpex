@@ -47,7 +47,6 @@ from ..netlist.spice_netlist import SpiceElement, SpiceNetlist, SpiceSubcircuit
 from ..schematic_devices import SchematicDevices
 from .exclusion import listed_names
 from .extraction_results import ExtractionSummary
-from .netlist_expander import RCX25NetlistExpander
 from ..types import NetName
 from ..util.disjoint_sets import DisjointSets
 from ..klayout.parasitic_device_classes import (
@@ -93,14 +92,12 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
                      rc_netlist: kdb.Netlist,
                      top_cell_name: str,
                      summary: ExtractionSummary,
-                     blackbox_devices: bool,
-                     device_models: DeviceModels,
-                     removed_device_ids: Collection[int] = ()) -> List[str]:
+                     removed_device_ids: Collection[int] = (),
+                     white_boxed_device_ids: Collection[int] = ()) -> List[str]:
     """
-    :param blackbox_devices: whether the RC netlist keeps the devices, rather than the whiteboxed ones
-                             removed (see RCX25NetlistExpander)
-    :param device_models: the device models of the tech info, which tell the whiteboxed devices
     :param removed_device_ids: the devices the RC netlist leaves out, as a model has them (of cut cells)
+    :param white_boxed_device_ids: the devices the RC netlist leaves out, as the capacitances have them from their
+                                   plates (see RCX25NetlistExpander.white_boxed_device_ids)
     :return: the problems of the RC netlist, e.g. a device terminal that is not on
              the resistor network of its net, so that the resistances don't reach it
     """
@@ -190,7 +187,7 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
         _, device = devices.get(lvs_device.id(), (None, None))
         # NOTE: the ID of a removed device may be given to a parasitic one
         in_rc_netlist = device is not None and device.device_class().name == class_name
-        if blackbox_devices or not RCX25NetlistExpander.is_whiteboxed(class_name, device_models):
+        if lvs_device.id() not in white_boxed_device_ids:
             if not in_rc_netlist:
                 missing_devices[class_name].append(lvs_device.expanded_name())
         elif in_rc_netlist:

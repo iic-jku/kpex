@@ -65,7 +65,6 @@ def expand_ports(order: Sequence[str], schematic: Optional[SpiceNetlist] = None,
             circuit.connect_pin(pin, nets[connections[name]])
     expanded = RCX25NetlistExpander.expand(
         source, 'chip', summary if summary is not None else summarize_networks([], {}),
-        blackbox_devices=True, device_models=MODELS,
         substrate_net_name='bulk', schematic=schematic)
     return source, expanded
 

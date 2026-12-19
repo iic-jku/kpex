@@ -36,6 +36,7 @@ from kpex.klayout.parasitic_device_classes import (
 )
 from kpex.netlist.spice_reader import SpiceReader
 from kpex.rcx25.extraction_results import DeviceTerminalKey, ExtractionSummary, NetCoupleKey
+from kpex.rcx25.netlist_expander import RCX25NetlistExpander
 from kpex.rcx25.netlist_checks import (
     bulk_terminal_name,
     check_rc_netlist,
@@ -146,8 +147,10 @@ class Test(unittest.TestCase):
         device_models = device_models_pb2.DeviceModelsInfo()
         device_models.device_model_mappings.add(lvs_device_class_name='mim',
                                                 kind=device_models_pb2.DeviceModelMapping.KIND_METAL_CAPACITOR)
+        white_boxed = RCX25NetlistExpander.white_boxed_device_ids(rc.lvs.circuit_by_name('chip'),
+                                                                  DeviceModels(device_models), blackbox_devices, ())
         return check_rc_netlist(lvs_netlist=rc.lvs, rc_netlist=rc.netlist, top_cell_name='chip', summary=summary,
-                                blackbox_devices=blackbox_devices, device_models=DeviceModels(device_models))
+                                white_boxed_device_ids=white_boxed)
 
     def rc_netlist(self, mim_cap: bool = False, wire: bool = False) -> RCNetlist:
         lvs = lvs_netlist(mim_cap, wire)

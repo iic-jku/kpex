@@ -40,6 +40,7 @@ from .rcx25.extraction_result import mode_setting, port_label_policy_setting
 from .rcx25.pex_mode import PEXMode
 
 if TYPE_CHECKING:
+    from .device_models import DeviceModels
     from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
     from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult
 
@@ -146,8 +147,11 @@ class PEXInputReplay:
         if args.coupling_policy is None:
             args.coupling_policy = CouplingPolicy.GROUNDED if mode == PEXMode.C else CouplingPolicy.COUPLED
 
-    def verify_result(self, result: PEXResult):
-        """Compare a result to the file the caller supplied, never to its recorded path."""
+    def verify_result(self, result: PEXResult, device_models: DeviceModels):
+        """Compare a result to the file the caller supplied, never to its recorded path.
+
+        :param device_models: of the technology of the input, which tell the devices that white-box mode removes
+        """
         from .common.pex_result import stale_result_problems
 
         if not result.inputs.HasField('pex_input'):
@@ -163,6 +167,6 @@ class PEXInputReplay:
             raise ArtifactError('The database unit of the result differs from the PEX input')
         if extraction.exclusion_outcome.ListFields():
             raise ArtifactError('The result records exclusions absent from the PEX input')
-        problems = stale_result_problems(result, self.message.connectivity)
+        problems = stale_result_problems(result, self.message.connectivity, device_models)
         if problems:
             raise ArtifactError('The result differs from the PEX input: ' + ', '.join(problems))
