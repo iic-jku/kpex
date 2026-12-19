@@ -1,0 +1,4 @@
+SUBPROCESS __kpex__:netlist_cli.py:286 /home/runner/work/kpex/kpex/.venv/lib/python3.12/site-packages/pytest/__main__.py -m 'not slow and not smoke' --alluredir build/allure-results --color no
+ERROR    __kpex__:netlist_convert.py:105 The paths '/tmp/tmpaot66t6o/cell.options.inc' and '/tmp/tmpaot66t6o/cell.options.inc' refer to the same file
+SUBPROCESS __kpex__:netlist_cli.py:286 /home/runner/work/kpex/kpex/.venv/lib/python3.12/site-packages/pytest/__main__.py -m 'not slow and not smoke' --alluredir build/allure-results --color no
+ERROR    __kpex__:netlist_convert.py:105 The paths '/tmp/tmpaot66t6o/alias.inc' and '/tmp/tmpaot66t6o/alias.options.inc' refer to the same file
