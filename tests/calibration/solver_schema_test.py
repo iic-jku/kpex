@@ -38,6 +38,7 @@ from kpex.tech_info import TechInfo
 from tests.common.calibration_study import make_study, mock_solver
 
 from kpex.common.artifacts import ArtifactError, read_message, sha256_file, write_message
+from kpex.common.field_solver import FieldSolverError
 from kpex.calibration.backend import calibration_backend
 from kpex.plugin_api.v1.calibration import RefinementControls
 from kpex.calibration.collect import collect_calibration
@@ -46,8 +47,8 @@ from kpex.calibration.qualification import qualify_study, _refinement
 from kpex.calibration.qualification_evidence import QualificationMeasurement, read_collection, read_measurement
 from kpex.fastercap.calibration_execution import FasterCapSolveOptions, options_message, validate_options_message
 from kpex.calibration.validation import CalibrationError
-from kpex.fastercap.calibration_backend import (
-    FasterCapCalibrationBackend, controls_message, statistics_message,
+from kpex.fastercap.field_solver_backend import (
+    FasterCapBackend, controls_message, statistics_message,
 )
 from kpex_protobuf.kpex.calibration import solving_pb2, qualification_pb2
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
@@ -55,7 +56,8 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationStudy, CalibrationQualificationReport, CalibrationRefinementAxis as Axis,
     CalibrationQualificationStatus as Status, CalibrationRefinementLevel,
 )
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCaseResult, CalibrationCollection, CalibrationRunManifest
+from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, CalibrationRunManifest
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
 from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationControls, CalibrationStatistics
 
 
@@ -156,19 +158,19 @@ def test_typed_controls_round_trip(options: FasterCapSolveOptions, tmp_path: Pat
 @pytest.mark.parametrize('payload', [Any(), Any(type_url='unknown/type'),
                                     Any(type_url='type.googleapis.com/kpex.fastercap.CalibrationControls', value=b'\xff')])
 def test_missing_wrong_and_malformed_controls_rejected(payload: Any):
-    with pytest.raises(CalibrationError, match='CalibrationControls'):
+    with pytest.raises(FieldSolverError, match='CalibrationControls'):
         controls_message(payload)
 
 
 def test_valid_message_of_wrong_type_is_rejected():
     payload = Any()
     payload.Pack(CalibrationStatistics(input_panels=1))
-    with pytest.raises(CalibrationError, match='CalibrationControls'):
+    with pytest.raises(FieldSolverError, match='CalibrationControls'):
         controls_message(payload)
     payload.Pack(CalibrationControls())
-    with pytest.raises(CalibrationError, match='CalibrationStatistics'):
+    with pytest.raises(FieldSolverError, match='CalibrationStatistics'):
         statistics_message(payload)
-    with pytest.raises(CalibrationError, match='No calibration backend'):
+    with pytest.raises(CalibrationError, match='No field-solver backend'):
         calibration_backend('not-installed')
 
 
@@ -189,7 +191,7 @@ def test_backend_panel_refinement_boundaries(counts: List[int], expected: bool):
     levels = [CalibrationRefinementLevel(parameter_value=value) for value in (0.3, 0.2, 0.1)]
     for level, count in zip(levels, counts):
         level.solver_statistics.Pack(CalibrationStatistics(refined_panels=count))
-    diagnostics = FasterCapCalibrationBackend.refinement_diagnostics(Axis.ADAPTIVE_MESH_REFINEMENT, levels)
+    diagnostics = FasterCapBackend.refinement_diagnostics(Axis.ADAPTIVE_MESH_REFINEMENT, levels)
     assert (not diagnostics) == expected
 
 
@@ -221,7 +223,7 @@ def test_shared_qualification_accepts_backend_ordering_without_panels(
             return RefinementControls(by_hash[measurement.run.run_sha256], target.run.manifest.options,
                                       target.scene, True)
 
-        def refinement_statistics(self, record: CalibrationCaseResult) -> Any:
+        def refinement_statistics(self, record: SolverRunCaseResult) -> Any:
             payload = Any()
             payload.Pack(StringValue(value='independent mesh evidence'))
             return payload
@@ -233,7 +235,7 @@ def test_shared_qualification_accepts_backend_ordering_without_panels(
             assert [item.parameter_value for item in levels] == [1, 2, 3]
             return []
 
-    monkeypatch.setattr('kpex.calibration.qualification.calibration_backend', lambda _: LevelBackend())
+    monkeypatch.setattr('kpex.calibration.qualification.qualification_backend', lambda _: LevelBackend())
     pairs = study.cases[0].coupling_pairs
     if select_substrate:
         pairs.add(first_conductor_id='A', second_conductor_id='substrate')

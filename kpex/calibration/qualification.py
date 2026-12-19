@@ -33,7 +33,7 @@ import numpy as np
 from ..common.artifacts import read_message, sha256_file, validate_output_directory, verify_artifacts, write_message
 from .qualification_evidence import QualificationMeasurement, QualificationRun, read_collection, read_measurement
 from .validation import CalibrationError, validate_identifier
-from .backend import calibration_backend
+from .backend import qualification_backend
 from ..version import __version__
 from ..common.capacitance_evaluation import (charge_rows as matrix_charge_rows,
                                             validate_matrix_metadata, select_evaluation)
@@ -48,7 +48,7 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationStudy, CalibrationQualificationTolerance, CalibrationRefinementAxis as Axis,
     CalibrationRefinementResult, CalibrationRefinementStudy,
 )
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCaseResult
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
 
 METHOD_VERSION = 1
@@ -134,8 +134,8 @@ def _diagnose(matrix: Matrix, tolerance: CalibrationQualificationTolerance,
 def _physical(measurement: QualificationMeasurement, tolerance: CalibrationQualificationTolerance
               ) -> Tuple[List[CalibrationMatrixDiagnostics], List[str]]:
     record = measurement.record
-    if record.status != CalibrationCaseResult.COLLECTED:
-        return [], [f'Raw collection status: {CalibrationCaseResult.CollectionStatus.Name(record.status)}']
+    if record.status != SolverRunCaseResult.COLLECTED:
+        return [], [f'Raw collection status: {SolverRunCaseResult.CollectionStatus.Name(record.status)}']
     try:
         primary = select_evaluation(record.evaluations, record.primary_derivation)
         diagnostics = []
@@ -218,7 +218,7 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
         return result
     if len({level.run.run_sha256 for level in levels}) != len(levels):
         result.diagnostics.append('Repeated solver run is not independent refinement evidence')
-    backend = calibration_backend(target.run.manifest.solver.name)
+    backend = qualification_backend(target.run.manifest.solver.name)
     target_controls = backend.refinement_controls(target, spec.axis)
     rejected = False
     missing_matrix = False
@@ -255,7 +255,7 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
             result.diagnostics.append(f'{name}: fixed numerical controls changed or automatic refinement is active')
         diagnostics, errors = _physical(measurement, tolerance)
         level.matrix_diagnostics.extend(diagnostics)
-        if record.status == CalibrationCaseResult.COLLECTED:
+        if record.status == SolverRunCaseResult.COLLECTED:
             try:
                 entries.append(_tracked_entries(measurement, pairs))
             except CalibrationError as exc:
@@ -263,7 +263,7 @@ def _refinement(spec: CalibrationRefinementStudy, target: QualificationMeasureme
                 if str(exc) not in errors:
                     errors.append(str(exc))
         if errors:
-            rejected |= record.status != CalibrationCaseResult.INCOMPLETE
+            rejected |= record.status != SolverRunCaseResult.INCOMPLETE
             missing_matrix |= not diagnostics
             physical_messages.extend(f'{name}: {error}' for error in errors)
 
@@ -370,7 +370,7 @@ def _qualify_case(spec: CalibrationQualificationCaseStudy, measurements: Dict[st
                                                 units=reference.run.preparation.units)
     diagnostics, errors = _physical(reference, tolerance)
     result.reference_diagnostics.extend(diagnostics)
-    if reference.record.status == CalibrationCaseResult.COLLECTED:
+    if reference.record.status == SolverRunCaseResult.COLLECTED:
         # Preserve the selected raw matrix even when semantic checks reject this case.
         primary = next((item for item in reference.record.evaluations
                         if item.derivation == reference.record.primary_derivation), None)
@@ -391,12 +391,12 @@ def _qualify_case(spec: CalibrationQualificationCaseStudy, measurements: Dict[st
     result.diagnostics.extend(errors)
     for study in spec.refinements:
         result.refinements.append(_refinement(study, reference, measurements, tolerance, spec.coupling_pairs))
-    required_axes = calibration_backend(reference.run.manifest.solver.name).required_refinement_axes()
+    required_axes = qualification_backend(reference.run.manifest.solver.name).required_refinement_axes()
     missing = [Axis.Name(axis) for axis in required_axes
                if all(item.axis != axis for item in result.refinements)]
     if missing:
         result.diagnostics.append('Missing refinement evidence: ' + ', '.join(missing))
-    if (errors and reference.record.status != CalibrationCaseResult.INCOMPLETE
+    if (errors and reference.record.status != SolverRunCaseResult.INCOMPLETE
             or any(item.status == Status.REJECTED for item in result.refinements)):
         result.status = Status.REJECTED
     elif errors or missing or any(item.status != Status.STABILIZED for item in result.refinements):

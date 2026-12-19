@@ -25,6 +25,7 @@
 """Capacitance integrals and shielding independent of native geometry operations."""
 
 import math
+import sys
 from typing import List, Tuple
 
 import allure
@@ -102,6 +103,46 @@ def test_reversing_a_slanted_sidewall_reverses_its_fractional_interval():
     forward = sidewall_capacitance(2.0, 0.125, 0.625, 50.0, -0.125, 0, 0.25)
     reverse = sidewall_capacitance(2.0, 0.625, 0.125, 50.0, -0.125, 0.75, 1)
     assert forward == reverse == approx(0.2 * math.log(2.0))
+
+
+HUGE = sys.float_info.max
+
+
+@pytest.mark.parametrize('offset,separation', [
+    (0.5, 1.0),
+    (0.0, 0.5),
+    (-0.1, 0.4),  # A legitimately negative fitted offset raises the capacitance.
+    (-0.25, 0.25),  # At distance = -2 * offset both branches meet.
+    (-0.3, 0.25),  # Beyond it, half the distance bounds the separation.
+    (-HUGE, 0.25),
+])
+def test_parallel_sidewall_follows_its_signed_offset(offset: float, separation: float):
+    # One directed edge carries half of the full pair coefficient: 50 aF * 1 µm / separation / 2.
+    assert sidewall_capacitance(1.0, 0.5, 0.5, 50.0, offset) == approx(0.025 / separation)
+
+
+def test_extreme_sidewall_offsets_stay_finite_and_bounded():
+    # A huge offset leaves a vanishing but nonnegative capacitance, never NaN.
+    assert 0.0 <= sidewall_capacitance(1.0, 0.5, 0.5, 50.0, HUGE) < 1e-300
+    assert sidewall_capacitance(1.0, 0.25, 0.75, 50.0, HUGE) == 0.0
+    # The most negative offset uses half the distance along the whole slanted gap: mean of 2/d over [0.25, 0.75].
+    assert sidewall_capacitance(1.0, 0.25, 0.75, 50.0, -HUGE) == approx(0.1 * math.log(3.0))
+
+
+@pytest.mark.parametrize('overlap', [0.0, math.ulp(0.0)])
+@pytest.mark.parametrize('scale', [False, True])
+def test_vanishing_overlap_coefficient_leaves_no_fringe(overlap: float, scale: bool):
+    # The subnormal coefficient underflows to alpha = 0. Normalizing must not divide by that zero.
+    alpha = fringe_alpha(overlap)
+    assert fringe_capacitance(1.0, 0.0, 0.0, 1.0, 1.0, alpha, 40.0, fringe_normalization(alpha, 8.0, scale)) == 0.0
+
+
+def test_largest_overlap_coefficient_confines_the_fringe_to_the_edge():
+    # The fringe fraction saturates: a receiver at the edge gets the full 40 aF/µm, a distant one nothing.
+    alpha = fringe_alpha(HUGE)
+    normalization = fringe_normalization(alpha, 8.0, True)
+    assert fringe_capacitance(1.0, 0.0, 0.0, 1.0, 1.0, alpha, 40.0, normalization) == approx(0.04)
+    assert fringe_capacitance(1.0, 0.5, 0.5, 1.0, 1.0, alpha, 40.0, normalization) == 0.0
 
 
 def test_overlap_without_klayout():

@@ -23,7 +23,7 @@ syntax = "proto3";
 package kpex.calibration;
 
 import "kpex/calibration/patterns.proto";
-import "kpex/calibration/solving.proto";
+import "kpex/result/solver_run.proto";
 import "kpex/calibration/qualification.proto";
 
 // Requested experiment, not evidence that preparation, solving or fitting ran.
@@ -51,7 +51,7 @@ message CalibrationWorkflowRun {
     // Exact positive micrometers on patterns.grid_um, replacing its base margin.
     string domain_margin_um = 10;
     // Generated workflows run serially: jobs and threads_per_job must both be 1.
-    CalibrationSolveOptions options = 20;
+    kpex.result.SolverRunOptions options = 20;
 }
 
 message CalibrationWorkflowFit {

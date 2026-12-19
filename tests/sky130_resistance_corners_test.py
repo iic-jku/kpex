@@ -45,7 +45,7 @@ from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.rc_networks import build_network, port_admittance, spice_subcircuit
-from tests.common.resistance_patterns import extracted_strip
+from tests.common.resistance_patterns import extracted_strip, write_wire_lvsdb
 from tests.common.vacask import vacask_port_admittance, requires_vacask
 from tests.common.xyce import xyce_port_admittance, requires_xyce
 
@@ -65,6 +65,53 @@ SIMULATORS = [
     pytest.param(xyce_port_admittance, marks=requires_xyce, id='Xyce'),
     pytest.param(vacask_port_admittance, marks=requires_vacask, id='VACASK'),
 ]
+# Nominal li1 sheet resistance times the number of squares between the pins (#889).
+WIRE_OHMS = 12.8 * 9850 / 150
+
+
+def extract_wire(directory: Path, wire: kdb.Polygon, a: kdb.Point, b: kdb.Point,
+                 mode: str = 'R') -> Tuple[Path, SpiceScope]:
+    tech = TechInfo.parse_tech_def(PDK.SKY130A.config.tech_pb_json_path)
+    layer = next(layer for layer in tech.layers if layer.name == 'li1')
+    path = write_wire_lvsdb(directory / 'wire.lvsdb', layer, ('li_con', 'li_pin_con', 'li_label'),
+                            wire, [(p, kdb.Box(p, p).enlarged(25, 25)) for p in (a, b)])
+    destination = directory / 'wire.spice'
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
+                                           '--lvsdb', str(path), '--out-netlist', str(destination),
+                                           '--out-dir', str(directory / 'extract')])
+    assert code == 0, output
+    scope = next(s for s in SpiceRCNetlist.read(str(destination)).scopes if s.network.nodes())
+    assert scope.ports[:2] == ['A', 'B']
+    return destination, scope
+
+
+def extract_long_wire(directory: Path, dx: int, dy: int, mode: str = 'R') -> Tuple[Path, SpiceScope]:
+    # 10 µm of li1, 150 nm wide, with 50 nm pin boxes centered 75 nm from the ends.
+    wire = kdb.Path([kdb.Point(0, 0), kdb.Point(dx, dy)], 150).polygon()
+    a, b = [kdb.Point(round(t * dx), round(t * dy)) for t in (0.0075, 0.9925)]
+    return extract_wire(directory, wire, a, b, mode)
+
+
+@pytest.mark.parametrize('dx,dy,mode', [
+    (10000, 0, 'R'), (0, 10000, 'R'), (7071, 7071, 'R'), (7071, -7071, 'R'),
+    (8000, 6000, 'R'), (6000, 8000, 'RC'),
+])
+def test_wire_resistance_follows_length_along_wire(dx: int, dy: int, mode: str, tmp_path: Path):
+    _, scope = extract_long_wire(tmp_path, dx, dy, mode)
+    # Allow one percent for grid rounding and the point contacts
+    # of the oblique strips, less than one square over the 65.7 squares between pins.
+    actual = -1 / port_admittance(scope.network, scope.ports, frequency=0)[0, 1].real
+    assert actual == pytest.approx(WIRE_OHMS, rel=0.01 if dx and dy else 1e-5)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('simulator', SIMULATORS)
+def test_diagonal_wire_netlist_simulates_to_sheet_resistance(simulator: Callable, tmp_path: Path):
+    path, scope = extract_long_wire(tmp_path, 7071, 7071)
+    _, measured = simulator(str(path), scope.name, scope.ports, (0, 2), str(tmp_path))
+    expected = np.array([[1, -1], [-1, 1]]) / WIRE_OHMS
+    for matrix in measured:
+        np.testing.assert_allclose(matrix, expected, rtol=0.01, atol=0)
 
 
 @pytest.fixture(scope='module')

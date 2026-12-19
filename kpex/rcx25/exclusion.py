@@ -53,15 +53,14 @@ from typing import *
 
 import klayout.db as kdb
 
+from kpex.klayout.planar_geometry import grid_area, klayout_edge, klayout_region
 from kpex.klayout.via_geometry import partition_via_cuts, via_contact, via_grid_scale, via_grid_transform
 
 from ..common.capacitance_matrix import CapacitanceMatrix
+from ..common.planar_geometry import GridArea, GridSegment, Interval
 from ..types import GDSPair, LayerName, NetName
 
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
-
-
-Interval = Tuple[float, float]  # a part of an edge, by the parameter t ∈ [0, 1] along it
 
 
 class ExclusionError(Exception):
@@ -144,15 +143,6 @@ def intervals_within(edge: kdb.Edge, region: kdb.Region) -> List[Interval]:
                             for part in (kdb.Edges([edge]) & region).each())
 
 
-def edge_part(edge: kdb.Edge, interval: Interval) -> kdb.Edge:
-    """
-    :return: the part of the edge of the interval, rounded to the grid
-    """
-    def point(t: float) -> kdb.Point:
-        return kdb.Point(round(edge.x1 + t * edge.dx()), round(edge.y1 + t * edge.dy()))
-    return kdb.Edge(point(interval[0]), point(interval[1]))
-
-
 def listed_names(names: Sequence[str], listed_count: int = 20) -> str:
     """
     :return: the names for a message, of many only the first ones
@@ -198,6 +188,16 @@ class NetPiece:
     """
     name: str  # NOTE: stands for the net in the capacitance tables, until they go to the nodes of the piece
     region_by_layer: Dict[LayerName, kdb.Region]
+
+
+class OverlapPart(NamedTuple):
+    """
+    A part of an overlap of two plates that the exclusion markers don't leave out, on one part of each net
+    """
+    area: GridArea
+    area_dbu2: int
+    part_top: NetName
+    part_bot: NetName
 
 
 @dataclass(frozen=True)
@@ -1125,8 +1125,29 @@ class Exclusions:
             parts.append((rest, net_name))
         return parts
 
+    def kept_overlap_parts(self,
+                           area: GridArea,
+                           net_top: NetName,
+                           layer_top: LayerName,
+                           net_bot: NetName,
+                           layer_bot: LayerName) -> Tuple[int, List[OverlapPart]]:
+        """
+        :param area: the overlap of a plate of the top net on its layer and one of the bottom net on its layer,
+                     which may be the substrate
+        :return: its area (in DBU²), and its parts that the markers don't leave out (see excluded_area),
+                 by the parts of the nets they are on (see area_parts)
+        """
+        region = klayout_region(area)
+        kept = region - self.excluded_area(region, layer_top, layer_bot)
+        parts: List[OverlapPart] = []
+        top_areas = [] if kept.is_empty() else self.area_parts(kept, net_top, layer_top)
+        for top_area, part_top in top_areas:
+            for part, part_bot in self.area_parts(top_area, net_bot, layer_bot):
+                parts.append(OverlapPart(grid_area(part), part.area(), part_top, part_bot))
+        return region.area(), parts
+
     def edge_parts(self,
-                   edge: kdb.Edge,
+                   edge: GridSegment,
                    metal_side: int,
                    net_name: NetName,
                    layer_name: LayerName) -> List[Tuple[Interval, NetName]]:
@@ -1138,7 +1159,7 @@ class Exclusions:
         pieces = self.pieces_by_net.get(net_name, None)
         if pieces is None:
             return [((0.0, 1.0), net_name)]
-        metal_edge = edge.shifted(metal_side)
+        metal_edge = klayout_edge(edge).shifted(metal_side)
         parts: List[Tuple[Interval, NetName]] = []
         rest: List[Interval] = [(0.0, 1.0)]
         for piece in pieces:
@@ -1173,9 +1194,9 @@ class Exclusions:
         return excluded.merged()
 
     def kept_edge_parts(self,
-                        edge_a: kdb.Edge,
+                        edge_a: GridSegment,
                         layer_name_a: LayerName,
-                        edge_b: kdb.Edge,
+                        edge_b: GridSegment,
                         layer_name_b: LayerName) -> List[Interval]:
         """
         The capacitance between a plate and what its edge faces (e.g. a sidewall, a fringe)
@@ -1186,13 +1207,14 @@ class Exclusions:
         :param layer_name_b: the layer of what it faces, the substrate is below all plates of a model
         :return: the parts of the edges (their parameters) that the model doesn't have
         """
-        if not edge_a.bbox().enlarged(1, 1).touches(self.bbox):
+        plate_edge = klayout_edge(edge_a)
+        if not plate_edge.bbox().enlarged(1, 1).touches(self.bbox):
             return [(0.0, 1.0)]
 
         # NOTE: by the metal beside the edges rather than the edges, as they may be on the boundary of a marker,
         #       e.g. a plate within it up to there, or a wire outside that ends there
-        metal_edge_a = edge_a.shifted(-1)
-        metal_edge_b = edge_b.shifted(1)
+        metal_edge_a = plate_edge.shifted(-1)
+        metal_edge_b = klayout_edge(edge_b).shifted(1)
 
         excluded: List[Interval] = []
         for block in self.blocks_touching(metal_edge_a.bbox()):

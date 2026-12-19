@@ -37,7 +37,6 @@ from kpex.klayout.shapes_pb2_converter import ShapesConverter
 
 import kpex_protobuf.kpex.layout.device_pb2 as device_pb2
 import kpex_protobuf.kpex.layout.pin_pb2 as pin_pb2
-import kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 as r_extractor_tech_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 import kpex_protobuf.kpex.request.pex_request_pb2 as pex_request_pb2
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
@@ -76,8 +75,8 @@ class ExtractionReporter:
         return self.report.create_category("[R] Extraction Request")
 
     @cached_property
-    def cat_rex_tech(self) -> rdb.RdbCategory:
-        return self.report.create_category(self.cat_rex_request, "[R] Extraction Tech")
+    def cat_rex_layers(self) -> rdb.RdbCategory:
+        return self.report.create_category(self.cat_rex_request, "[R] Extraction Layers")
 
     @cached_property
     def cat_rex_request_devices(self) -> rdb.RdbCategory:
@@ -330,26 +329,25 @@ class ExtractionReporter:
         sh.insert(pin_point)
         self.output_shapes(cat_pin_layer, label.string, sh)
 
-    def output_rex_tech(self, tech: r_extractor_tech_pb2.RExtractorTech):
-        layer_by_id = {c.layer.id: c.layer for c in tech.conductors}
+    def output_rex_layers(self, layers: pex_request_pb2.RExtractionLayers):
+        layer_by_id = {c.layer.id: c.layer for c in layers.conductors}
 
-        self.report.create_category(self.cat_rex_tech, f"Skip simplify: {tech.skip_simplify}")
-        cat_conductors = self.report.create_category(self.cat_rex_tech, 'Conductors')
-        cat_vias = self.report.create_category(self.cat_rex_tech, 'Vias')
-        for c in tech.conductors:
+        cat_conductors = self.report.create_category(self.cat_rex_layers, 'Conductors')
+        cat_vias = self.report.create_category(self.cat_rex_layers, 'Vias')
+        for c in layers.conductors:
             self.report.create_category(
                 cat_conductors,
                 f"{c.layer.id}: {c.layer.canonical_layer_name} (LVS {c.layer.lvs_layer_name}), "
-                f"{round(c.resistance, 3)} Ω/□"
+                f"{round(c.sheet_resistance_ohm_per_square, 3)} Ω/□"
             )
-        for v in tech.vias:
+        for v in layers.vias:
             bot = layer_by_id[v.bottom_conductor.id].canonical_layer_name
             top = layer_by_id[v.top_conductor.id].canonical_layer_name
             self.report.create_category(
                 cat_vias,
                 f"{v.layer.id}: {v.layer.canonical_layer_name} (LVS {v.layer.lvs_layer_name}, "
                 f"{bot}↔︎{top}), "
-                f"{round(v.resistance, 3)} Ω·µm²"
+                f"{round(v.resistance_ohm_um2, 3)} Ω·µm²"
             )
 
     def output_net_extraction_request(self, request: pex_request_pb2.RNetExtractionRequest):
@@ -358,13 +356,15 @@ class ExtractionReporter:
         cat_device_terminals = self.report.create_category(cat_req, "Device Terminals")
         cat_layer_regions = self.report.create_category(cat_req, "Layer Regions")
         self.output_pins(request.pins, cat_pins)
+        if request.subcell_pins:
+            self.output_pins(request.subcell_pins, self.report.create_category(cat_req, "Subcell Pins"))
         self.output_device_terminals(terminals=request.device_terminals, category=cat_device_terminals)
         for l2r in request.region_by_layer:
             self.output_shapes(cat_layer_regions, f"Layer {l2r.layer.canonical_layer_name}",
                                self.shapes_converter.klayout_region(l2r.region))
 
     def output_rex_request(self, request: pex_request_pb2.RExtractionRequest):
-        self.output_rex_tech(request.tech)
+        self.output_rex_layers(request.layers)
         self.output_devices(request.devices)
         self.output_pins(request.pins, category=self.cat_rex_request_pins)
 

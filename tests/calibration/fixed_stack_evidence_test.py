@@ -31,7 +31,7 @@ from typing import Dict, List
 import pytest
 
 from kpex.common.artifacts import read_message, sha256_file
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCaseResult
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation
 from tests.common.calibration_study_evidence import STUDY_ROOT
 from tests.common.numeric_assertions import approx
@@ -64,7 +64,7 @@ def test_matched_comparison_table_and_remaining_solver_sensitivity():
     matrices: Dict[str, List[List[float]]] = {}
     pairs = ((1, 2), (2, 1), (1, 0), (0, 1), (2, 0), (0, 2))
     for stage in ('coarse', 'medium', 'fine'):
-        result = read_message(EVIDENCE / f'palace-{stage}/result.pb.json', CalibrationCaseResult())
+        result = read_message(EVIDENCE / f'palace-{stage}/result.pb.json', SolverRunCaseResult())
         for evaluation in result.evaluations:
             method = {Derivation.FIELD_ENERGY: 'energy', Derivation.SURFACE_CHARGE: 'charge'}[evaluation.derivation]
             matrix = evaluation.native_matrix

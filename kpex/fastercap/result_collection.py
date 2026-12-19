@@ -29,7 +29,7 @@ import ntpath
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import posixpath
 import re
-from typing import Collection, Final, List, Optional, Pattern, Tuple, TYPE_CHECKING
+from typing import Collection, Final, Optional, Pattern, Tuple, TYPE_CHECKING
 
 from packaging.version import InvalidVersion, Version
 
@@ -201,37 +201,3 @@ def collect_native_fastercap_matrix(log: Path, conductor_ids: Collection[str], *
         parsed = read_numerical_report(numerical_report, expected_input=expected_input,
                                        expected_version=expected_version, _sha256=_source_sha256)
     return native_fastercap_matrix(parsed, conductor_ids)
-
-
-def collect_fastercap_matrix(log: Path, signals: List[str], ground: str, *,
-                             numerical_report: Optional[Path] = None,
-                             expected_input: Optional[str] = None,
-                             expected_version: Optional[str] = None,
-                             _source_sha256: Optional[str] = None) -> Tuple[Matrix, Matrix]:
-    """
-    :return: the native matrix of the signals and the finite ground, exactly those,
-             and the principal submatrix of the signals with the ground held at zero
-    """
-    conductors = _measured_conductors(signals, ground)
-    native = collect_native_fastercap_matrix(log, conductors, numerical_report=numerical_report,
-                                             expected_input=expected_input, expected_version=expected_version,
-                                             _source_sha256=_source_sha256)
-    return native, _grounded_matrix(native, signals, ground)
-
-
-def _measured_conductors(signals: List[str], ground: str) -> List[str]:
-    if not signals or not all(signals) or len(set(signals)) != len(signals) or ground in signals or not ground:
-        raise FasterCapError('Measured conductors and ground must be distinct nonempty identities')
-    return [*signals, ground]
-
-
-def _grounded_matrix(native: Matrix, signals: List[str], ground: str) -> Matrix:
-    names = list(native.conductor_ids)
-    measured = Matrix(unit=Matrix.FARAD, conductor_ids=signals,
-                      conductor_selection=Matrix.GROUNDED_PRINCIPAL_SUBMATRIX,
-                      grounded_conductor_ids=[ground], index_convention=Matrix.EXCITATION_ROWS)
-    measured.boundary_conditions.CopyFrom(native.boundary_conditions)
-    positions = [names.index(name) for name in signals]
-    for i in positions:
-        measured.rows.add(values=[native.rows[i].values[j] for j in positions])
-    return measured

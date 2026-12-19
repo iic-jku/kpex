@@ -29,7 +29,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
-from typing import Callable, List
+from typing import Callable, List, Sequence
 from unittest import mock
 
 import allure
@@ -42,6 +42,7 @@ from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
     MaxwellCapacitanceMatrix as Matrix,
 )
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
+from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
 from tests.common.protobuf_binary import unknown_varint_field
 from tests.common.saved_fastercap_result import SavedFasterCapResult, save_fastercap_result
@@ -166,6 +167,70 @@ def test_conductors_must_be_exactly_those_of_the_solver_input(saved: SavedFaster
                                                              expected: List[str], message: str):
     with pytest.raises(ArtifactError, match=message):
         read_pex_result(saved.path, conductor_ids=expected)
+
+
+NET, FLOATING_BODY = ElectricalBody.NET, ElectricalBody.FLOATING_BODY
+
+
+def _conductor(conductor_id: str, kind: int, name: str, regions: Sequence[str] = (), layer: str = '',
+               ground_plane: bool = False) -> SolverConductor:
+    return SolverConductor(conductor_id=conductor_id, body=ElectricalBody(kind=kind, name=name),
+                           accounting_regions=regions, layer=layer, ground_plane=ground_plane)
+
+
+def _mapped(*conductors: SolverConductor) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        del capacitance(result).conductors[:]
+        capacitance(result).conductors.extend(conductors)
+    return change
+
+
+# Each axis of the matrix must be one distinct part of a net or floating body: else a consumer could
+# not tell which net a charge is on, or would count one part twice. Display names alone don't identify.
+@pytest.mark.parametrize('change,message', [
+    (lambda result: capacitance(result).ClearField('conductors'), 'conductor map needs the conductors'),
+    (_mapped(_conductor('A', NET, 'A')), 'conductor map needs the conductors'),
+    (_mapped(_conductor('A', NET, 'A'), _conductor('B', NET, 'B'), _conductor('C', NET, 'C')),
+     'conductor map needs the conductors'),
+    (_mapped(_conductor('B', NET, 'B'), _conductor('A', NET, 'A')), 'in its order'),
+    (_mapped(_conductor('A', ElectricalBody.KIND_UNSPECIFIED, 'A'), _conductor('B', NET, 'B')),
+     "'A' has unsupported body kind 0, supported: NET, FLOATING_BODY"),
+    (_mapped(_conductor('A', NET, 'A'), _conductor('B', max(ElectricalBody.Kind.values()) + 1, 'B')),
+     "'B' has unsupported body kind 3"),
+    (_mapped(_conductor('A', NET, 'A'), _conductor('B', FLOATING_BODY, '')),
+     "the FLOATING_BODY of the conductor 'B' has no name"),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ['r', 'r'])), 'repeated accounting region'),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', [''])), 'empty or repeated accounting region'),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', layer='met1')), 'a layer, but no accounting'),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', FLOATING_BODY, 'F', ground_plane=True)),
+     "ground plane 'B' is a FLOATING_BODY"),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ['r'], ground_plane=True)),
+     "ground plane 'B' is in accounting regions"),
+    (_mapped(_conductor('A', NET, 'N', ground_plane=True), _conductor('B', NET, 'M', ground_plane=True)),
+     r"\['A', 'B'\] are all the ground plane"),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N')), "'A' and 'B' are the same part of the NET 'N'"),
+    # Regions are a set: their order names no other part
+    (_mapped(_conductor('A', NET, 'N', ['r', 's']), _conductor('B', NET, 'N', ['s', 'r'])), 'the same part'),
+    (_mapped(_conductor('A', FLOATING_BODY, 'F'), _conductor('B', FLOATING_BODY, 'F')), 'the same part'),
+])
+def test_invalid_conductor_map_is_rejected(saved: SavedFasterCapResult, change: Callable[[PEXResult], None],
+                                           message: str):
+    rewrite_result(saved.path, change)
+    with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': .*{message}"):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('conductors', [
+    # a floating body named like a net is a body apart, as a scene names floating metal after its location
+    (_conductor('A', NET, 'N'), _conductor('B', FLOATING_BODY, 'N')),
+    # parts of one net that accounting separates: by region, by layer within it, or the ground plane
+    (_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ['r'])),
+    (_conductor('A', NET, 'N', ['r'], 'met1'), _conductor('B', NET, 'N', ['r'], 'met2')),
+    (_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ground_plane=True)),
+])
+def test_distinct_parts_of_bodies_are_accepted(saved: SavedFasterCapResult, conductors: Sequence[SolverConductor]):
+    rewrite_result(saved.path, _mapped(*conductors))
+    assert list(capacitance(read_pex_result(saved.path)).conductors) == list(conductors)
 
 
 def _source_is_input(result: PEXResult):

@@ -25,6 +25,7 @@
 
 import klayout.db as kdb
 
+from kpex.klayout.planar_geometry import grid_area
 from kpex.tech_info import TechInfo
 
 from kpex.rcx25.c.capacitance_integrals import _overlap_capacitance
@@ -175,7 +176,8 @@ class OverlapExtractor:
                                          shielded_area=0.0,  # TODO shielded_area_um2,
                                          unshielded_area=0.0,  # TODO unshielded_area_um2,
                                          tech_spec=overlap_cap_spec,
-                                         area=overlap_area)
+                                         area=grid_area(overlap_area)
+                                         if self.results.needs_capacitance_geometry else None)
 
                         self.results.add_overlap_cap(cap)
 
