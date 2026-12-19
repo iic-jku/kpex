@@ -32,10 +32,12 @@ from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import PurePath
+import re
 from typing import *
 
 import google.protobuf.json_format
 
+from kpex.common.artifacts import is_sha256_digest
 from kpex.common.atomic_output import copy_file_atomically, write_text_atomically
 from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import (
     FileFingerprint,
@@ -146,6 +148,32 @@ def fingerprint_differences(cached: LVSInputFingerprint,
         differences.append("the schematic changed")
 
     return differences
+
+
+def validate_lvs_input_fingerprint(fingerprint: LVSInputFingerprint, layout: FileFingerprint):
+    """
+    Checks the inputs of an LVS run that a saved extraction input or result records as provenance
+
+    :param layout: of which the extraction ran LVS, as it records it
+    :raise ValueError: naming the first missing or invalid value
+    """
+    for what, value in (('PDK', fingerprint.pdk), ('cell', fingerprint.cell_name),
+                        ('LVS script path', fingerprint.deck.script_path)):
+        if not value.strip():
+            raise ValueError(f"the LVS inputs have no {what}")
+    files = fingerprint.deck.sha256_by_relative_path
+    for relative_path, sha256 in sorted(files.items()):
+        if not relative_path or not is_sha256_digest(sha256):
+            raise ValueError(f"the LVS deck file '{relative_path}' needs a lowercase SHA256 digest")
+    # NOTE: the path of the machine that ran LVS, with its separators
+    script_name = re.split(r'[\\/]', fingerprint.deck.script_path)[-1]
+    if script_name not in files:
+        raise ValueError(f"the LVS deck lacks the digest of its script '{script_name}'")
+    for what, file in (('layout', fingerprint.layout), ('schematic', fingerprint.schematic)):
+        if not file.path.strip() or not is_sha256_digest(file.sha256):
+            raise ValueError(f"the LVS {what} needs a path and a lowercase SHA256 digest")
+    if fingerprint.layout.sha256 != layout.sha256:
+        raise ValueError("the LVS inputs have another layout than the extraction")
 
 
 def read_fingerprint(path: str) -> Optional[LVSInputFingerprint]:
