@@ -212,8 +212,8 @@ def duplicate_overlap(tech: Technology):
 @pytest.mark.parametrize('change,problem', [
     (duplicate_overlap, 'overlaps table has duplicate row keys'),
     (lambda t: setattr(t.process_parasitics.capacitance.overlaps[0], 'top_layer_name', 'FAKE'), 'unknown layers'),
-    (lambda t: setattr(t.process_parasitics.capacitance.sidewalls[0], 'offset', math.inf), 'Sidewall offset'),
-    (lambda t: setattr(t.process_parasitics.resistance.layers[0], 'resistance', -1), 'Resistance'),
+    (lambda t: setattr(t.process_parasitics.capacitance.sidewalls[0], 'offset', math.inf), r'\.offset is inf um'),
+    (lambda t: setattr(t.process_parasitics.resistance.layers[0], 'resistance', -1), r'\.resistance is -1\.0 mOhm/sq'),
 ])
 def test_replay_checks_resolved_technology_values(
         tmp_path: Path, prepared: PEXInput, change: Callable[[Technology], None], problem: str):

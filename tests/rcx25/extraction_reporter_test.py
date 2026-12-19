@@ -36,9 +36,9 @@ import klayout.rdb as rdb
 
 from kpex.rcx25.extraction_reporter import ExtractionReporter
 from kpex_protobuf.kpex.geometry.shapes_pb2 import Box, Point
-import kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 as r_extractor_tech_pb2
 from kpex_protobuf.kpex.layout.location_pb2 import Location
 from kpex_protobuf.kpex.r.r_network_pb2 import RNode
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RNetExtractionRequest
 from kpex_protobuf.kpex.result.pex_result_pb2 import RExtractionResult
 from tests.common.cli_runner import run_python_script
 
@@ -72,24 +72,42 @@ def category_names(categories: Iterable[rdb.RdbCategory]) -> List[str]:
 @allure.parent_suite("Unit Tests")
 @allure.tag("PEX", "2.5D", "Report")
 class Test(unittest.TestCase):
-    def test_r_extractor_tech_names_the_units_of_its_resistances(self):
+    def test_r_extraction_layers_name_the_units_of_their_resistances(self):
         # NOTE: the sheet resistance of a conductor, the area resistance of a via (resistance of a cut times its area)
-        tech = r_extractor_tech_pb2.RExtractorTech()
-        conductor = tech.conductors.add(resistance=0.125)
+        layers = RExtractionLayers()
+        conductor = layers.conductors.add(kind=RExtractionLayers.Conductor.KIND_WIRE,
+                                          sheet_resistance_ohm_per_square=0.125)
         conductor.layer.id = 1
         conductor.layer.canonical_layer_name = 'met1'
         conductor.layer.lvs_layer_name = 'met1_con'
-        via = tech.vias.add(resistance=0.18)
+        via = layers.vias.add(resistance_ohm_um2=0.18)
         via.layer.id = 2
         via.layer.canonical_layer_name = 'via'
         via.layer.lvs_layer_name = 'via_con'
         via.bottom_conductor.id = 1
         via.top_conductor.id = 1
         reporter = ExtractionReporter(cell_name='test', dbu=0.001, report_caps=False)
-        reporter.output_rex_tech(tech)
+        reporter.output_rex_layers(layers)
         names = category_names(reporter.report.each_category())
         self.assertIn('1: met1 (LVS met1_con), 0.125 Ω/□', names)
         self.assertIn('2: via (LVS via_con, met1↔︎met1), 0.18 Ω·µm²', names)
+
+    def test_net_request_reports_its_labels_in_subcells_apart(self):
+        # NOTE: they only name the ports of the models within exclusion markers, so they are no pins of the net
+        request = RNetExtractionRequest(net_name='N')
+        request.pins.add(label='A', net_name='N').layer.canonical_layer_name = 'met1'
+        request.subcell_pins.add(label='B', net_name='N').layer.canonical_layer_name = 'met1'
+        reporter = ExtractionReporter(cell_name='test', dbu=0.001, report_caps=False)
+        reporter.output_net_extraction_request(request)
+        names = category_names(reporter.report.each_category())
+        self.assertLess(names.index('Pins'), names.index('A (net N on layer met1)'), names)
+        self.assertLess(names.index('A (net N on layer met1)'), names.index('Subcell Pins'), names)
+        self.assertLess(names.index('Subcell Pins'), names.index('B (net N on layer met1)'), names)
+
+        reporter = ExtractionReporter(cell_name='test', dbu=0.001, report_caps=False)
+        del request.subcell_pins[:]
+        reporter.output_net_extraction_request(request)
+        self.assertNotIn('Subcell Pins', category_names(reporter.report.each_category()))
 
     def test_resistance_markers_without_klayout(self):
         # Parse a real protobuf in a fresh process, with both geometry and reporting blocked.

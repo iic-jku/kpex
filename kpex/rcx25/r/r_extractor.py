@@ -39,7 +39,7 @@ from kpex.types import DeviceID, Label, LayerName, NetName, TerminalID
 
 from kpex.klayout._resistance_tech import KLayoutResistanceOptions
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
-from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, PortLabelKey
+from kpex.klayout.lvsdb_extractor import PortLabelKey, pin_label_key
 from kpex.klayout.rex_core import extract_resistor_network
 from kpex.rcx25.exclusion import (
     BlockKind,
@@ -51,24 +51,25 @@ from kpex.rcx25.exclusion import (
     listed_names,
     polygons_by_center_inside,
 )
-from kpex.rcx25.r._materials import RExtractionTechError, resistance_materials
+from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError
+from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.util.disjoint_sets import DisjointSets
 
 import kpex_protobuf.kpex.layout.device_pb2 as device_pb2
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech as pb_RExtractorTech
-import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 import kpex_protobuf.kpex.request.pex_request_pb2 as pex_request_pb2
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 
 import klayout.db as kdb
 import klayout.pex as klp
 
 
-# NOTE: the layer of what is within an exclusion marker is the one of the layout plus this (see ideal_layer_id),
+# NOTE: the layer of what is within an exclusion marker is the one of the request plus this (see ideal_layer_id),
 #       only known to the resistance extraction, which identifies its layers by these IDs
-IDEAL_LAYER_ID_OFFSET = 1 << 24
+IDEAL_LAYER_ID_OFFSET = LAYER_ID_LIMIT
 
 
 def _conducting_elements(network: klp.RNetwork) -> Iterator[Tuple[klp.RElement, float]]:
@@ -303,7 +304,6 @@ def port_of_cut(strip: kdb.PolygonWithProperties,
 
 class RExtractor:
     def __init__(self,
-                 pex_context: KLayoutExtractionContext,
                  substrate_algorithm: pb_RExtractorTech.Algorithm = pb_RExtractorTech.ALGORITHM_SQUARE_COUNTING,
                  wire_algorithm: Optional[pb_RExtractorTech.Algorithm] = None,
                  delaunay_b: float = 0.5,
@@ -312,7 +312,6 @@ class RExtractor:
                  skip_simplify: bool = True,
                  exclusions: Optional[Exclusions] = None):
         """
-        :param pex_context: KLayout PEX extraction context
         :param substrate_algorithm: The KLayout PEXCore Algorithm for decomposing polygons.
                                     Square counting by default (https://github.com/KLayout/klayout/issues/2100)
         :param wire_algorithm: Override the geometry-dependent choice of square counting or tessellation
@@ -325,176 +324,34 @@ class RExtractor:
         :param skip_simplify: skip simplification of resistor network
         :param exclusions: within these, the network has no resistances (see split_at_exclusions)
         """
-        self.pex_context = pex_context
-        self.substrate_algorithm = substrate_algorithm
-        self.wire_algorithm = wire_algorithm
-        self.delaunay_b = delaunay_b
-        self.delaunay_amax = delaunay_amax
-        self.via_merge_distance = via_merge_distance
-        self.skip_simplify = skip_simplify
+        self.klayout_options = KLayoutResistanceOptions(
+            substrate_algorithm=substrate_algorithm,
+            wire_algorithm=wire_algorithm,
+            delaunay_b=delaunay_b,
+            delaunay_amax=delaunay_amax,
+            via_merge_distance=via_merge_distance,
+            skip_simplify=skip_simplify,
+        )
         self.exclusions = exclusions
 
-        self.shapes_converter = ShapesConverter(dbu=self.pex_context.dbu)
-
-    def prepare_r_extractor_tech_pb(self,
-                                    rex_tech: pb_RExtractorTech) -> pb_RExtractorTech:
-        """
-        Prepare KLayout PEXCore Technology Description based on the KPEX Tech Info data
-        :param rex_tech: RExtractorTech protobuffer message
-        """
-
-        materials = resistance_materials(
-            tech=self.pex_context.tech,
-            sources=((layer.gds_pair, layer.lvs_layer_name)
-                     for merged in self.pex_context.extracted_layers.values() for layer in merged.source_layers)
-        )
-        unmodeled_layers = [*self.pex_context.unmodeled_layers, *materials.unmodeled_layers]
-        wells_without_resistance = materials.wells_without_resistance
-        if wells_without_resistance:
-            warning("The resistance network leaves out these wells, as the tech info has no sheet resistance "
-                    "for them, so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets:\n" +
-                    '\n'.join(f"  - {well}" for well in sorted(wells_without_resistance)))
-
-        if unmodeled_layers:
-            raise RExtractionTechError(
-                "The tech info can't model these layers of the layout for the resistance extraction, "
-                "so their connections would be missing from the resistance network:\n" +
-                '\n'.join(f"  - {layer}" for layer in unmodeled_layers)
-            )
-
-        options = KLayoutResistanceOptions(
-            substrate_algorithm=self.substrate_algorithm,
-            wire_algorithm=self.wire_algorithm,
-            delaunay_b=self.delaunay_b,
-            delaunay_amax=self.delaunay_amax,
-            via_merge_distance=self.via_merge_distance,
-            skip_simplify=self.skip_simplify,
-        )
-        options.populate(rex_tech, materials, self.pex_context.annotated_layout.layer)
-
-        # NOTE: a via joins the conductors below and above it, but the layout may have none on one side,
-        #       e.g. a via without metal below, or a tech info that puts the layer below on another GDS pair
-        #       (gf180mcuD before #229), so the resistance network would miss the connection there
-        conductor_layer_ids = {c.layer.id for c in rex_tech.conductors}
-        vias_without_conductor: Set[str] = set()
-        for via in rex_tech.vias:
-            for side, conductor in (('below', via.bottom_conductor), ('above', via.top_conductor)):
-                if conductor.id in conductor_layer_ids:
-                    continue
-                layer_info = self.pex_context.annotated_layout.get_info(conductor.id)
-                gds_pair = (layer_info.layer, layer_info.datatype)
-                layer_name = self.pex_context.tech.canonical_layer_name_by_gds_pair.get(gds_pair, '?')
-                problem = 'has no shapes' if gds_pair not in self.pex_context.extracted_layers else 'is no conductor'
-                vias_without_conductor.add(f"{via.layer.canonical_layer_name} (LVS {via.layer.lvs_layer_name}): "
-                                           f"the layer {side} it, {layer_name} {gds_pair}, {problem}")
-
-        if vias_without_conductor:
-            raise RExtractionTechError(
-                "These vias have no conductor to join on one side, "
-                "so their connections would be missing from the resistance network:\n" +
-                '\n'.join(f"  - {via}" for via in sorted(vias_without_conductor))
-            )
-
-        if self.exclusions is not None:
-            self.add_ideal_layers(rex_tech)
-
-        return rex_tech
-
     @staticmethod
-    def add_ideal_layers(rex_tech: pb_RExtractorTech):
+    def add_ideal_layers(layers: RExtractionLayers):
         """
         Adds a copy without resistance of each conductor and via, for what is within an exclusion marker
         (see split_at_exclusions)
         """
-        for conductor in list(rex_tech.conductors):
-            ideal = rex_tech.conductors.add()
+        for conductor in list(layers.conductors):
+            ideal = layers.conductors.add()
             ideal.CopyFrom(conductor)
             ideal.layer.id = ideal_layer_id(conductor.layer.id)
-            ideal.resistance = 0
-        for via in list(rex_tech.vias):
-            ideal = rex_tech.vias.add()
+            ideal.sheet_resistance_ohm_per_square = 0
+        for via in list(layers.vias):
+            ideal = layers.vias.add()
             ideal.CopyFrom(via)
             ideal.layer.id = ideal_layer_id(via.layer.id)
             ideal.bottom_conductor.id = ideal_layer_id(via.bottom_conductor.id)
             ideal.top_conductor.id = ideal_layer_id(via.top_conductor.id)
-            ideal.resistance = 0
-
-    def prepare_request(self) -> pex_request_pb2.RExtractionRequest:
-        info(f"LVSDB: found {self.pex_context.top_circuit.pin_count()}pins")
-        rex_request = pex_request_pb2.RExtractionRequest()
-
-        # prepare tech info
-        self.prepare_r_extractor_tech_pb(rex_tech=rex_request.tech)
-
-        # prepare devices
-        devices_by_name = self.pex_context.devices_by_name
-        rex_request.devices.MergeFrom(devices_by_name.values())
-
-        # prepare pins
-        for pin_list in self.pex_context.pins_pb2_by_layer.values():
-            rex_request.pins.MergeFrom(pin_list)
-
-        # NOTE: a label without a pin shape makes no port of its net (e.g. of a wire without devices),
-        #       but where the net has a port anyway (e.g. as it has devices), a label that names the net
-        #       is the node of that port, rather than a device terminal (#405).
-        #       It stands in for a missing pin label only: beside a pin label that names the net, it would short
-        #       the metal to that one (of its name) or be a port of its own (of another name)
-        top_circuit = self.pex_context.top_circuit
-        nets_named_by_pins = {pin.net_name for pin in rex_request.pins
-                             if self.pex_context.pin_can_be_port(pin) and label_names_net(pin.label, pin.net_name)}
-        for pin_list in self.pex_context.text_label_pins_pb2_by_layer.values():
-            for pin in pin_list:
-                net = top_circuit.net_by_name(pin.net_name) if pin.net_name else None
-                if net is not None and net.pin_count() > 0 and pin.net_name not in nets_named_by_pins and \
-                        label_names_net(pin.label, pin.net_name):
-                    rex_request.pins.add().CopyFrom(pin)
-
-        net_request_by_name: Dict[NetName, pex_request_pb2.RNetExtractionRequest] = {}
-        def get_or_create_net_request(net_name: str):
-            v = net_request_by_name.get(net_name, None)
-            if not v:
-                v = rex_request.net_extraction_requests.add()
-                v.net_name = net_name
-                net_request_by_name[net_name] = v
-            return v
-
-        for pin in rex_request.pins:
-            get_or_create_net_request(pin.net_name).pins.add().CopyFrom(pin)
-
-        for device in rex_request.devices:
-            for terminal in device.terminals:
-                get_or_create_net_request(terminal.net_name).device_terminals.add().CopyFrom(terminal)
-
-        netlist = self.pex_context.lvsdb.netlist()
-        circuit = netlist.circuit_by_name(self.pex_context.annotated_top_cell.name)
-        # https://www.klayout.de/doc-qt5/code/class_Circuit.html
-        if not circuit:
-            circuits = [c.name for c in netlist.each_circuit()]
-            raise Exception(f"Expected circuit called {self.pex_context.annotated_top_cell.name} in extracted netlist, "
-                            f"only available circuits are: {circuits}")
-        LK = tech_pb2.ComputedLayerInfo.Kind
-        for net in circuit.each_net():
-            net_name = net.name or f"${net.cluster_id}"
-            for lvs_gds_pair, lyr_info in self.pex_context.extracted_layers.items():
-                for lyr in lyr_info.source_layers:
-                    li = self.pex_context.tech.computed_layer_info_by_gds_pair[lyr.gds_pair]
-                    match li.kind:
-                        case LK.KIND_PIN:
-                            continue  # skip
-                        case LK.KIND_REGULAR | LK.KIND_DEVICE_CAPACITOR | LK.KIND_DEVICE_CAPACITOR_PLATE | \
-                             LK.KIND_DEVICE_RESISTOR:
-                            r = self.pex_context.shapes_of_net(lyr.gds_pair, net)
-                            if not r:
-                                continue
-                            l2r = get_or_create_net_request(net_name).region_by_layer.add()
-                            l2r.layer.id = self.pex_context.annotated_layout.layer(*lvs_gds_pair)
-                            l2r.layer.canonical_layer_name = self.pex_context.tech.canonical_layer_name_by_gds_pair[lvs_gds_pair]
-                            l2r.layer.lvs_layer_name = lyr.lvs_layer_name
-                            self.shapes_converter.klayout_region_to_pb(r, l2r.region)
-                        case _:
-                            raise NotImplementedError()
-
-        return rex_request
+            ideal.resistance_ohm_um2 = 0
 
     @staticmethod
     def node_name(rn: klp.RNode, layer_name: LayerName, index: int) -> str:
@@ -519,13 +376,14 @@ class RExtractor:
         return f"{prefix}{index}.{layer_name}"
 
     def split_at_exclusions(self,
-                            tech: pb_RExtractorTech,
+                            layers: RExtractionLayers,
                             regions: Dict[int, kdb.Region],
                             vertex_ports: Dict[int, List[kdb.Point]],
                             vertex_port_pins: Dict[int, List[Tuple[Label, NetName]]],
                             polygon_ports: Dict[int, List[kdb.Polygon]],
                             polygon_port_device_terminals: PolygonPortTerminals,
-                            layer_names: Dict[int, LayerName]) -> NetSplit:
+                            layer_names: Dict[int, LayerName],
+                            dbu: float) -> NetSplit:
         """
         Takes the shapes of a net within the exclusion markers out of its network.
         A polygon port on the conductor beside each cut is its node, as a whole cut is one node, also of a wide wire.
@@ -540,13 +398,14 @@ class RExtractor:
               A piece outside a block keeps its full resistance and landing metal, even if it crosses the block.
               Partition before classification so a marker in a ring's empty hole cannot remove the ring.
 
-        :param tech: the conductors and vias, with their ideal copies
+        :param layers: the conductors and vias, with their ideal copies
         :param regions: the shapes of the net by layer ID
         :param vertex_ports: the pins by layer ID
         :param vertex_port_pins: what the pins are of, by layer ID
         :param polygon_ports: the device terminals by layer ID
         :param polygon_port_device_terminals: what the polygon ports are of
         :param layer_names: the canonical names of the conductors and vias, by layer ID
+        :param dbu: the size of the grid unit of the coordinates, in µm
         """
         split = NetSplit()
         exclusions = self.exclusions
@@ -569,7 +428,7 @@ class RExtractor:
                     polygon_port_device_terminals[layer_id].append(terminal)
 
         kept_for_vias: Dict[int, kdb.Region] = defaultdict(kdb.Region)
-        for via in {v.layer.id: v for v in tech.vias if not is_ideal(v.layer.id)}.values():
+        for via in {v.layer.id: v for v in layers.vias if not is_ideal(v.layer.id)}.values():
             shapes = regions.get(via.layer.id, None)
             # NOTE: most nets are far from the blocks
             if shapes is None or not shapes.bbox().touches(exclusions.bbox):
@@ -597,7 +456,7 @@ class RExtractor:
             kept_for_vias[via.bottom_conductor.id] += across
             kept_for_vias[via.top_conductor.id] += across
 
-        for layer_id in sorted({c.layer.id for c in tech.conductors if not is_ideal(c.layer.id)}):
+        for layer_id in sorted({c.layer.id for c in layers.conductors if not is_ideal(c.layer.id)}):
             shapes = regions.get(layer_id, None)
             if shapes is None or not shapes.bbox().touches(exclusions.bbox):
                 continue
@@ -672,7 +531,7 @@ class RExtractor:
             for strip_layer_id, conductor in ((layer_id, outside), (ideal_id, within_tie)):
                 for strip in (conductor & around_ports).merged().each():
                     port = port_of_cut(strip, lambda box: conductors_near.near(conductor, box), strip_width,
-                                       round(PORT_LENGTH_ALONG_CONDUCTOR / self.pex_context.dbu))
+                                       round(PORT_LENGTH_ALONG_CONDUCTOR / dbu))
                     split.has_cut_along_conductor |= port.bbox() != strip.bbox()
                     key = add_port(strip_layer_id, port)
                     split.cut_port_boxes[key] = port.bbox()
@@ -690,7 +549,7 @@ class RExtractor:
 
         # NOTE: a removed device stands for what its model has, and where it meets the rest of its net is a port,
         #       e.g. the terminal of a coil on its lead outside its marker
-        conductor_layer_ids = {c.layer.id for c in tech.conductors}
+        conductor_layer_ids = {c.layer.id for c in layers.conductors}
         for layer_id, port, terminal in removed_terminals:
             shapes = regions.get(layer_id, None)
             if layer_id not in conductor_layer_ids or shapes is None or shapes.is_empty():
@@ -966,7 +825,8 @@ class RExtractor:
                       resistor_network: klp.RNetwork,
                       layer_names: Dict[int, LayerName],
                       shorted: DisjointSets,
-                      resistances: Dict[Tuple[int, int], float]) -> List[klp.RNode]:
+                      resistances: Dict[Tuple[int, int], float],
+                      dbu: float) -> List[klp.RNode]:
         """
         The nodes of a resistor network in the order of their layers, the ports by their indexes,
         the internal nodes by their locations, nodes of the same location by their sets of shorted nodes:
@@ -981,9 +841,8 @@ class RExtractor:
 
         :param shorted: the nodes that KLayout shorts, whose resistors can be at any of them (see shorted_nodes)
         :param resistances: between the sets of shorted nodes (see resistances_between_shorted_nodes)
+        :param dbu: the size of the grid unit of the locations, in µm
         """
-        dbu = self.pex_context.dbu
-
         def location(rn: klp.RNode) -> Tuple[LayerName, str, int, int, int, int, int]:
             if rn.type() != klp.RNodeType.Internal:
                 # NOTE: a port by its index, as KLayout's location of a vertex port can differ from run to run
@@ -1015,17 +874,28 @@ class RExtractor:
     def extract(self, rex_request: pex_request_pb2.RExtractionRequest) -> pex_result_pb2.RExtractionResult:
         rex_result = pex_result_pb2.RExtractionResult()
 
+        check_request(rex_request)
+        dbu = rex_request.database_unit_um
+        shapes_converter = ShapesConverter(dbu=dbu)
+        circuit_net_names = set(rex_request.circuit_net_names)
+        layers = RExtractionLayers()
+        layers.CopyFrom(rex_request.layers)
+        if self.exclusions is not None:
+            self.add_ideal_layers(layers)
+        klayout_tech = pb_RExtractorTech()
+        self.klayout_options.populate(klayout_tech, layers)
+
         # dicts keyed by id / klayout_index
         layer_names: Dict[int, LayerName] = {}
 
         wire_layer_ids: Set[int] = set()
         via_layer_ids: Set[int] = set()
 
-        for c in rex_request.tech.conductors:
+        for c in layers.conductors:
             layer_names[c.layer.id] = c.layer.canonical_layer_name
             wire_layer_ids.add(c.layer.id)
 
-        for v in rex_request.tech.vias:
+        for v in layers.vias:
             layer_names[v.layer.id] = v.layer.canonical_layer_name
             via_layer_ids.add(v.layer.id)
 
@@ -1033,12 +903,7 @@ class RExtractor:
         node_layer_names: Dict[int, str] = {layer_id: f"{name}.excluded" if layer_id >= IDEAL_LAYER_ID_OFFSET else name
                                             for layer_id, name in layer_names.items()}
 
-        LP = tech_pb2.LayerInfo.Purpose
-        well_layer_ids: Set[int] = set()
-        for c in rex_request.tech.conductors:
-            computed_layer_info = self.pex_context.tech.computed_layer_info_by_name.get(c.layer.lvs_layer_name, None)
-            if computed_layer_info and computed_layer_info.layer_info.purpose in (LP.PURPOSE_NWELL, LP.PURPOSE_PWELL):
-                well_layer_ids.add(c.layer.id)
+        well_layer_ids = {c.layer.id for c in layers.conductors if c.kind == RExtractionLayers.Conductor.KIND_WELL}
 
         point_contact_layers_by_net: Dict[NetName, Set[LayerName]] = defaultdict(set)
         nets_with_isolated_wells: List[NetName] = []
@@ -1057,24 +922,24 @@ class RExtractor:
             for t in net_extraction_request.device_terminals:
                 for l2r in t.region_by_layer:
                     for sh in l2r.region.shapes:
-                        sh_kly = self.shapes_converter.klayout_shape(sh)
+                        sh_kly = shapes_converter.klayout_shape(sh)
                         polygon_ports[l2r.layer.id].append(sh_kly)
                         polygon_port_device_terminals[l2r.layer.id].append(t)
 
-            for pin in net_extraction_request.pins:
-                p = self.shapes_converter.klayout_point(pin.label_point)
+            for pin in itertools.chain(net_extraction_request.pins, net_extraction_request.subcell_pins):
+                p = shapes_converter.klayout_point(pin.label_point)
                 vertex_ports[pin.layer.id].append(p)
                 vertex_port_pins[pin.layer.id].append((pin.label, pin.net_name))
 
             for l2r in net_extraction_request.region_by_layer:
-                regions[l2r.layer.id] = self.shapes_converter.klayout_region(l2r.region)
+                regions[l2r.layer.id] = shapes_converter.klayout_region(l2r.region)
 
             split = NetSplit()
             if self.exclusions is not None:
-                split = self.split_at_exclusions(rex_request.tech, regions,
+                split = self.split_at_exclusions(layers, regions,
                                                  vertex_ports, vertex_port_pins,
                                                  polygon_ports, polygon_port_device_terminals,
-                                                 layer_names)
+                                                 layer_names, dbu)
                 if split.has_cut_along_conductor:
                     nets_with_cuts_along_conductors.append(net_extraction_request.net_name)
                 if split.abutting_block_indexes:
@@ -1085,14 +950,13 @@ class RExtractor:
 
             # NOTE: by the name KLayout gave the net, rather than the one of its labels in subcells,
             #       so that a net that the top cell joins has one port, at its first label (#404)
-            klayout_net_name = self.pex_context.klayout_net_names.get(net_extraction_request.net_name,
-                                                                      net_extraction_request.net_name)
-            keep_pins_of_top_circuit(klayout_net_name, vertex_ports, vertex_port_pins,
-                                     self.pex_context.port_label_keys)
+            keep_pins_of_top_circuit(net_extraction_request.lvs_name or net_extraction_request.net_name,
+                                     vertex_ports, vertex_port_pins,
+                                     {pin_label_key(pin) for pin in net_extraction_request.pins})
 
             try:
-                resistor_network = extract_resistor_network(rex_request.tech, regions, vertex_ports,
-                                                              polygon_ports, self.pex_context.dbu)
+                resistor_network = extract_resistor_network(klayout_tech, regions, vertex_ports,
+                                                              polygon_ports, dbu)
             except RuntimeError as exc:
                 raise RExtractionTechError(f"KLayout's resistance extraction fails for net "
                                            f"{net_extraction_request.net_name}: {exc}") from exc
@@ -1119,7 +983,7 @@ class RExtractor:
 
             shorted = self.shorted_nodes(resistor_network)
             resistances = self.resistances_between_shorted_nodes(resistor_network, shorted)
-            ordered_nodes = self.ordered_nodes(resistor_network, node_layer_names, shorted, resistances)
+            ordered_nodes = self.ordered_nodes(resistor_network, node_layer_names, shorted, resistances, dbu)
             node_order = {rn.object_id(): index for index, rn in enumerate(ordered_nodes)}
 
             # NOTE: in the order of their nodes, as they are named after their index (see find_net_pieces)
@@ -1176,8 +1040,8 @@ class RExtractor:
                             box = polygon_ports[rn.layer()][rn.port_index()].bbox()
                             p1, p2 = box.p1, box.p2
                         else:
-                            p1 = loc.p1.to_itype(self.pex_context.dbu)
-                            p2 = loc.p2.to_itype(self.pex_context.dbu)
+                            p1 = loc.p1.to_itype(dbu)
+                            p2 = loc.p2.to_itype(dbu)
                         r_node.location.box.lower_left.x = p1.x
                         r_node.location.box.lower_left.y = p1.y
                         r_node.location.box.upper_right.x = p2.x
@@ -1257,17 +1121,17 @@ class RExtractor:
                                                          node_ids_by_set)
             if self.exclusions is not None:
                 self.find_net_pieces(result_network, pieces, node_ids, nodes_within, split, regions, layer_names,
-                                     wire_layer_ids, well_layer_ids)
+                                     wire_layer_ids, well_layer_ids, circuit_net_names)
 
             retained = [piece for piece in pieces if piece[0].object_id() not in isolated_well_node_ids]
             if len(retained) > 1:
-                point_contact_layer_ids = self.point_contact_layer_ids(retained, regions, wire_layer_ids,
-                                                                       self.pex_context.dbu)
+                point_contact_layer_ids = self.point_contact_layer_ids(retained, regions, wire_layer_ids, dbu)
                 if point_contact_layer_ids:
                     # NOTE: by name, as an ideal layer has the one of its conductor
                     point_contact_layers_by_net[result_network.net_name].update(
                         layer_names[layer_id] for layer_id in point_contact_layer_ids)
-                node_ids = self.substrate_joined_node_ids(result_network, regions, layer_names, well_layer_ids)
+                node_ids = self.substrate_joined_node_ids(result_network, regions, layer_names, well_layer_ids,
+                                                          rex_request.tap_connections)
                 result_network.substrate_joined_node_ids.extend(sorted(node_ids))
 
             for _, node_ids in sorted(node_ids_by_set.items()):
@@ -1393,13 +1257,15 @@ class RExtractor:
                         regions: Dict[int, kdb.Region],
                         layer_names: Dict[int, LayerName],
                         wire_layer_ids: Set[int],
-                        well_layer_ids: Set[int]):
+                        well_layer_ids: Set[int],
+                        circuit_net_names: Set[NetName]):
         """
         Finds the pieces of a net with ports at exclusion markers (see NetPiece), by the nodes of its network:
         what resistors join outside the markers, and what is within each marker, with the ports at its cuts
 
         :param node_ids: the IDs of the network's nodes, by the object IDs of KLayout's nodes,
                          but of those it leaves out
+        :param circuit_net_names: the names of the nets of the circuit, which the names of the pieces avoid
         """
         if not split.regions_within:
             return
@@ -1423,7 +1289,7 @@ class RExtractor:
 
         def piece_name(name: str) -> str:
             # NOTE: not the name of another net, as a label can have any text
-            while self.pex_context.top_circuit.net_by_name(name) is not None:
+            while name in circuit_net_names:
                 name = f"{name}#"
             return name
 
@@ -1600,22 +1466,22 @@ class RExtractor:
                                   network: r_network_pb2.RNetwork,
                                   regions: Dict[int, kdb.Region],
                                   layer_names: Dict[int, LayerName],
-                                  well_layer_ids: Set[int]) -> Set[int]:
+                                  well_layer_ids: Set[int],
+                                  tap_connections: Iterable[pex_request_pb2.RExtractionRequest.TapConnection]) -> Set[int]:
         """
         :param regions: the shapes of the net, by layer ID
         :param layer_names: the canonical names of the conductors and vias, by layer ID
+        :param tap_connections: of the request
         :return: the nodes that the substrate or a well joins to the net of the network, as LVS does:
-                 the nodes on a well, and on the conductors joined to a tap (see SubstrateInfo.tap_connections)
+                 the nodes on a well, and on the conductors joined to a tap layer
         """
         well_layer_names = {layer_names[layer_id] for layer_id in well_layer_ids}
         node_ids = {n.node_id for n in network.nodes if n.layer_name in well_layer_names}
 
-        tech = self.pex_context.tech
-        layout = self.pex_context.annotated_layout
-        for connection in tech.tech.substrate.tap_connections:
-            conductor_layer_id = layout.layer(*tech.gds_pair(connection.conductor_layer_name))
-            tap_layer_id = layout.layer(*tech.gds_pair(connection.tap_lvs_layer_name))
-            if conductor_layer_id not in layer_names or conductor_layer_id not in regions or tap_layer_id not in regions:
+        for connection in tap_connections:
+            conductor_layer_id = connection.conductor.id
+            tap_layer_id = connection.tap_layer.id
+            if conductor_layer_id not in regions or tap_layer_id not in regions:
                 continue
             conductor = regions[conductor_layer_id]
             if ideal_layer_id(conductor_layer_id) in regions:

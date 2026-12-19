@@ -43,8 +43,9 @@ from ..klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME, P
 
 class RCX25NetlistExpander:
     @staticmethod
-    def is_whiteboxed(device_class: kdb.DeviceClass, device_models: DeviceModels) -> bool:
+    def is_whiteboxed(device_class_name: str, device_models: DeviceModels) -> bool:
         """
+        :param device_class_name: an LVS device class
         :return: whether white-box mode (--blackbox n) removes the devices of the class,
                  as their capacitances are extracted from their plates and fingers (e.g. MIM and MOM caps)
 
@@ -53,7 +54,7 @@ class RCX25NetlistExpander:
               while the MOS capacitors and varactors are capacitor classes,
               whose capacitance (of the gate oxide) the extraction doesn't have
         """
-        return device_class.name in device_models.metal_capacitor_class_names
+        return device_class_name in device_models.metal_capacitor_class_names
 
     @staticmethod
     def white_boxed_device_ids(circuit: kdb.Circuit,
@@ -69,7 +70,7 @@ class RCX25NetlistExpander:
             return []
         return sorted(device.id() for device in circuit.each_device()
                       if device.id() not in removed_device_ids
-                      and RCX25NetlistExpander.is_whiteboxed(device.device_class(), device_models))
+                      and RCX25NetlistExpander.is_whiteboxed(device.device_class().name, device_models))
 
     @staticmethod
     def expand(extracted_netlist: kdb.Netlist,

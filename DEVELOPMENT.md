@@ -166,9 +166,21 @@ JSON names will become compatibility contracts when the format is stabilized.
 
 Selection resolves a fresh, complete `Technology` before `TechInfo` builds any lookup caches.
 R/C table keys must match the default scenario's coverage: a missing row is not an explicit
-zero. Duplicate rows, unknown layers, mismatched dataset kinds or IDs, nonfinite values and
-negative R/C coefficients are errors. Negative fitted sidewall offsets remain valid.
+zero. Duplicate rows, unknown layers and mismatched dataset kinds or IDs are errors.
 No runtime overlays or implicit fallback to nominal values are applied.
+
+The schema declares the unit and value domain of each R/C coefficient and the key fields of
+each table row (`protos/kpex/tech/table_schema.proto`). Loading checks every value against
+its own domain and names the rejected row by its key:
+
+- Sheet, contact and via resistances and all capacitance coefficients: finite and ≥ 0.
+  Zero is an explicit value, e.g. the perimeter capacitance of a MIM plate
+- Fitted sidewall separation offsets: finite, of either sign. Extraction bounds the effective
+  separation below by half the distance
+- `side_halo`: finite and > 0
+
+Key fields state directed roles: `top_layer_name`/`bottom_layer_name` of an overlap and
+`in_layer_name`/`out_layer_name` of a fringe row. The reversed pair is a different row.
 
 `physical_stack_matches` must be true before field-solver extraction or PEX25D export.
 An analytical-only scenario may use the nominal stack for layer identities without claiming
@@ -1200,12 +1212,30 @@ resolved technology, determine the conductor sheets and the cuts that join them.
 Ω per square. Each contact or via specifies its lower and upper conductor and the resistance of one cut
 times its area in Ω·µm². An ideal implant endpoint has exactly zero resistance.
 
-Resolving these properties needs no KLayout bindings. The KLayout adapter assigns layer IDs and adds
-the solver settings to `RExtractorTech`. These settings select square counting or tessellation for wires
-and for substrate, wells and implants, control triangulation and via merging, and specify whether to
-simplify the network. The adapter adds one conductor or via per GDS pair, which stands for all LVS layers
-on it, as KLayout would join each cut once per via of its layer. LVS layers of one GDS pair with different
-resistance models are an error. Building the geometry and extracting the network still require KLayout.
+The resistance extraction request (`kpex.request.RExtractionRequest`) carries these properties as
+`RExtractionLayers`: one conductor or via per layer ID, standing for all LVS layers of its GDS pair,
+which must therefore resolve to the same properties. A conductor is a wire, a well, an implant or the
+substrate. The request names no extraction algorithm. Extraction rejects unknown kinds, repeated layer
+IDs or ones from 2²⁴ on, which it uses itself, vias without both conductors and resistances that are
+negative or not finite before any net is extracted.
+
+Resolving and checking these properties needs no KLayout bindings. A request prepared from an LVS
+database uses the layer indexes of its layout as layer IDs. The KLayout extraction translates the layers
+and its numerical settings to KLayout's `RExtractorTech`. These settings select square counting or
+tessellation for wires and for the other conductor kinds, control triangulation and via merging, and
+specify whether to simplify the network. Building the geometry and extracting the network still require
+KLayout.
+
+The request holds everything the extraction reads of the layout, so it runs without the LVS database:
+
+- The database unit, positive and finite, of all coordinates
+- The tap connections of the tech info whose conductor is in the request: where a conductor touches the
+  tap layer, LVS joins it to the substrate or a well
+- The names of all nets of the circuit, which the pieces of a net split at exclusion markers avoid
+- Per net, its name in the LVS netlist where KPEX names it after labels in subcells, which decides
+  the labels that name the net
+- Per net, its labels that can be ports, and those in subcells that only name the ports of the models
+  within exclusion markers
 
 By default, `R` and `RC` choose the wire algorithm separately for each net and conductor layer.
 They use tessellation for sloping edges. Separate islands of that net on the layer share
@@ -1533,7 +1563,7 @@ mesher.
 
 ## Reading PCB fabrication artwork
 
-`read_artwork` reads a directory or ZIP containing one two- or four-layer rigid
+`read_artwork` reads a directory or ZIP containing one two-, four- or six-layer rigid
 board. Copper, mask and profile regions share a top-view coordinate system.
 The import limit is 4,096 members and 128 MiB of uncompressed data. The
 step-and-repeat limit is 1,000,000 expanded block commands per image.
