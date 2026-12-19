@@ -24,6 +24,7 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from fractions import Fraction
 import itertools
 import math
 import re
@@ -752,13 +753,23 @@ class RExtractor:
         """
         if len(resistances) == 1:
             return resistances[0]
-        # NOTE: the conductance of a tiny resistance overflows, e.g. of 1e-310 Ω. Relative to the conductance
-        #       of a power of two at most the smallest resistance, none does, and their sum can't either.
-        #       Scaling by a power of two is exact, so the result is the same as of the conductances themselves
-        #       where those are normal floats
-        scale = math.ldexp(1.0, math.frexp(min(abs(r) for r in resistances))[1] - 1)
-        conductance = math.fsum(scale / r for r in resistances)
-        return math.inf if conductance == 0.0 else scale / conductance
+        if all(r > 0.0 for r in resistances) or all(r < 0.0 for r in resistances):
+            # NOTE: the conductance of a tiny resistance overflows, e.g. of 1e-310 Ω. Relative to the conductance
+            #       of a power of two at most the smallest resistance, none does, and their sum can't either.
+            #       Scaling by a power of two is exact, so the result is the same as of the conductances themselves
+            #       where those are normal floats. Conductances of one sign don't cancel, so the rounding of each
+            #       stays within that of their sum
+            scale = math.ldexp(1.0, math.frexp(min(abs(r) for r in resistances))[1] - 1)
+            return scale / math.fsum(scale / r for r in resistances)
+        # NOTE: conductances of either sign can cancel, which leaves only the rounding of each one, or loses a
+        #       small one to it, so they add up exactly, and the resistance is rounded once
+        conductance = sum(1 / Fraction(r) for r in resistances)
+        if conductance == 0:
+            return math.inf
+        try:
+            return float(1 / conductance)
+        except OverflowError:
+            return math.inf
 
     @classmethod
     def resistances_between_shorted_nodes(cls,
