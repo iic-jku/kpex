@@ -1,0 +1,31 @@
+SUBPROCESS __kpex__:kpex_cli.py:3658 main extract --pdk gf180mcuD --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\exclusion_rail_between_taps.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_gf180mcuD' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1530 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\kpex_result.json
+INFO     __kpex__:kpex_cli.py:3904 Peak memory (resident set size) after preparing the LVSDB: 690.7 MiB
+INFO     __kpex__:kpex_cli.py:3916 (22, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:3916 (21, 0) -> (nwell_con)
+INFO     __kpex__:kpex_cli.py:3916 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:3916 (33, 4404) -> (contact_ntap_con)
+INFO     __kpex__:kpex_cli.py:2453 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\exclusion_rail_between_taps_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2463 Wrote extraction geometry to: D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\exclusion_rail_between_taps_k25d_pex_geometry.pb
+INFO     __kpex__:kpex_cli.py:2294 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 1pins
+INFO     __kpex__:extractor.py:557 Peak memory (resident set size) after the resistance extraction: 690.7 MiB
+INFO     __kpex__:extractor.py:627 Peak memory (resident set size) after the capacitance extraction: 690.7 MiB
+INFO     __kpex__:kpex_cli.py:3126 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\exclusion_rail_between_taps_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3238 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3238 C1;A;SUB;14.52;
+SUBPROCESS __kpex__:kpex_cli.py:3238 C2;A,B;SUB;0.026;
+SUBPROCESS __kpex__:kpex_cli.py:3238 C3;A,B.$1.Metal1;SUB;0.026;
+SUBPROCESS __kpex__:kpex_cli.py:3238 C4;B;SUB;14.52;
+SUBPROCESS __kpex__:kpex_cli.py:3238 R1;A;A,B;;0.015
+SUBPROCESS __kpex__:kpex_cli.py:3238 R2;A;B;;44.97
+SUBPROCESS __kpex__:kpex_cli.py:3238 R3;A,B;A,B.$2.Nwell;;6.3
+SUBPROCESS __kpex__:kpex_cli.py:3238 R4;A,B.$1.Metal1;A,B.$3.Nwell;;6.3
+SUBPROCESS __kpex__:kpex_cli.py:3238 R5;A,B.$1.Metal1;B;;0.015
+SUBPROCESS __kpex__:kpex_cli.py:3241 D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\exclusion_rail_between_taps_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3269 Wrote expanded netlist to: D:\a\kpex\kpex\output_gf180mcuD\exclusion_rail_between_taps__exclusion_rail_between_taps\exclusion_rail_between_taps_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3303 Peak memory (resident set size) after the netlist: 690.7 MiB
+INFO     __kpex__:kpex_cli.py:3738 Peak memory (resident set size) after the run: 690.7 MiB
