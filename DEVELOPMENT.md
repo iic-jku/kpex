@@ -1033,6 +1033,8 @@ It has, independent of KLayout's objects:
 - the circuits: their nets, ports in order, devices with the net of each terminal and the value of each
   parameter, and subcircuit instances with the net of each port
 - the schematic names of the devices of the top circuit that correspond unambiguously
+- the ports of the schematic's circuit of the top circuit, in its order, which the ports of the
+  netlists follow (see [Top-level port order](#top-level-port-order))
 - the substrate net: a net of the top circuit, or a name the netlist lacks, which the RC netlist
   creates where a capacitance needs it
 
@@ -1041,7 +1043,9 @@ circuit regardless of case, as SPICE reads them; saved results refer to nets by 
 It has neither geometry, which the extraction geometry has, nor technology data.
 
 `kpex.common.connectivity_snapshot.read_connectivity_snapshot`, which needs no KLayout, rejects:
-- another schema version, or a file that is not a valid message of its encoding
+- another schema version, or a file that is not a valid message of its encoding. A snapshot of
+  an earlier version is to be regenerated from the original inputs, as version 1 had no schematic
+  port order
 - an ID that is 0 or not unique, or a reference to a device class, net or circuit that the snapshot lacks
 - a device class without name, of an unspecified type, with fewer terminals than its type fixes,
   or with names of terminals or parameters that are empty or not unique
@@ -1050,6 +1054,7 @@ It has neither geometry, which the extraction geometry has, nor technology data.
 - a subcircuit instance whose port nets do not match its circuit in number, or a circuit that
   instantiates itself, also through others
 - net names that are not unique regardless of case, or a missing or ambiguous substrate net
+- a schematic port without name, or schematic port names that are not unique regardless of case
 
 The extraction rejects a snapshot that its reader would reject, and writes none.
 
@@ -1065,8 +1070,8 @@ A prepared input contains `ExtractionConnectivity`, `ExtractionGeometry`, the re
 `Technology`, its `TechnologySelectionRecord` and the effective `RCX25ExtractionSettings`.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
-LVS database and catalog paths record provenance only, as do the inputs of the LVS run that wrote
-the database, if KPEX ran it (see the saved result above). Reading the input never opens them.
+schematic, LVS database and catalog paths record provenance only, as do the inputs of the LVS run
+that wrote the database, if KPEX ran it (see the saved result above). Reading the input never opens them.
 
 `kpex.common.pex_input.read_pex_input` checks the message and the relationships between its parts.
 
@@ -1281,7 +1286,9 @@ The `KPEX/2.5D` interface follows a defined order:
 Schematic selection uses the circuit named by the layout cell, ignoring case, or the sole
 subcircuit that no element calls. Ambiguous selection emits a warning and the existing
 schematic checks still report the problem. Names match ignoring case. Sorting compares
-case-insensitive names first, then exact spelling as a tie-breaker.
+case-insensitive names first, then exact spelling as a tie-breaker. The connectivity snapshot
+records the ports of the selected declaration, so `--from-result` and `--from-pex-input` keep
+the order without reading the schematic.
 
 Ordering preserves port membership, spelling and electrical connections. Coalesced labels
 in `CC` mode occupy the earliest matching schematic position. Missing schematic pins remain

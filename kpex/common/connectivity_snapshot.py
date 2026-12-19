@@ -41,7 +41,8 @@ if TYPE_CHECKING:
     )
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 
-CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION: Final[int] = 1
+# NOTE: 2 added the schematic port order, without which the netlists of a snapshot of 1 would have the layout's
+CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION: Final[int] = 2
 
 
 def snapshot_top_circuit(snapshot: ExtractionConnectivity) -> Circuit:
@@ -119,8 +120,10 @@ def validate_connectivity_snapshot(snapshot: ExtractionConnectivity):
     :raise ValueError: naming the first violation of the contract
     """
     if snapshot.schema_version != CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION:
+        earlier = 0 < snapshot.schema_version < CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION
         raise ValueError(f'unsupported schema version {snapshot.schema_version}, '
-                         f'supported: {CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION}')
+                         f'supported: {CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION}'
+                         f"{', regenerate it from the original inputs' if earlier else ''}")
     classes = _validated_device_classes(snapshot.device_classes)
     circuits: Dict[int, Circuit] = {}
     circuit_names: Set[str] = set()
@@ -151,6 +154,13 @@ def validate_connectivity_snapshot(snapshot: ExtractionConnectivity):
                              f"refer to it by substrate_net_id")
     else:
         raise ValueError('the substrate net is missing')
+    folded_port_names: Set[str] = set()
+    for name in snapshot.schematic_port_names:
+        if not name:
+            raise ValueError('a port of the schematic has no name')
+        if name.casefold() in folded_port_names:
+            raise ValueError(f"the schematic port name '{name}' is not unique regardless of case")
+        folded_port_names.add(name.casefold())
 
 
 def _check_id(object_id: int, what: str, present: Collection[int]):

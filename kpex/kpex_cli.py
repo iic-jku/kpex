@@ -1097,15 +1097,16 @@ class KpexCLI:
         unsupported = [name for name, given in (
             ('--from-result', not replay and args.from_result_path is not None),
             ('--magic', args.run_magic), ('--fastercap', args.run_fastercap), ('--fastcap', args.run_fastcap),
-            ('--schematic', args.schematic_path is not None),
             ('--check-device-caps', args.device_capacitance_reference_path is not None),
             ('--exclusion-markers', args.exclusion_marker_mode != ExclusionMarkerMode.IGNORE),
             ('--exclusion-marker-layer', args.exclusion_marker_layers), ('--exclude-net', args.excluded_net_patterns),
             ('--cut', args.cut_specifications), ('--cut-keep-net', args.cut_kept_net_patterns),
         ) if given]
         if replay:
+            # NOTE: the input's connectivity has the schematic's names and port order
             unsupported.extend(name for name, given in (
                 ('--layout', args.layout_path is not None), ('--lvsdb', args.lvsdb_path is not None),
+                ('--schematic', args.schematic_path is not None),
                 ('--tech-catalog', args.tech_catalog_path is not None), ('--prepare-only', args.prepare_only),
                 ('--out-pex-input', args.out_pex_input_path is not None),
             ) if given)
@@ -2279,8 +2280,7 @@ class KpexCLI:
                              report_path: str,
                              netlist_csv_path: Optional[str],
                              expanded_netlist_path: Optional[str],
-                             exclusions: Optional[Exclusions],
-                             schematic: Optional[SpiceNetlist] = None) -> ExtractionResults:
+                             exclusions: Optional[Exclusions]) -> ExtractionResults:
         """
         Extracts from a live layout or a validated PEX input, saves the result
         and writes its netlists from the same connectivity
@@ -2288,7 +2288,6 @@ class KpexCLI:
         :param pex_context: of the live layout, None for a PEX input
         :param snapshot: of the live layout (see export_2_5d_inputs), or of the PEX input
         :param geometry: of the snapshot
-        :param schematic: of --schematic, read (see read_schematic), for the port order and the device names
         """
         if pex_context is None:
             settings = args.pex_input_replay.message.settings
@@ -2367,7 +2366,6 @@ class KpexCLI:
                                       result=result,
                                       netlist_csv_path=netlist_csv_path,
                                       expanded_netlist_path=expanded_netlist_path,
-                                      schematic=schematic,
                                       device_capacitance_problems=device_capacitance_problems)
         return extraction_results
 
@@ -2444,7 +2442,7 @@ class KpexCLI:
         snapshot = export_connectivity_snapshot(netlist=pex_context.lvsdb.netlist(),
                                                 top_cell_name=pex_context.annotated_top_cell.name,
                                                 substrate_net_name=pex_context.substrate_net_name,
-                                                schematic_device_names=pex_context.schematic_names.device_names,
+                                                schematic_names=pex_context.schematic_names,
                                                 kpex_version=__version__)
         geometry = export_extraction_geometry(pex_context, snapshot, connectivity_sha256(snapshot), __version__)
         return snapshot, geometry
@@ -2471,6 +2469,7 @@ class KpexCLI:
                 connectivity=snapshot, extraction_geometry=geometry, technology=tech_info.tech,
                 technology_selection=inputs.technology, settings=settings, lvs_database=database,
                 layout=inputs.layout if inputs.HasField('layout') else None,
+                schematic=inputs.schematic if inputs.HasField('schematic') else None,
                 lvs_inputs=inputs.lvs_inputs if inputs.HasField('lvs_inputs') else None)
             self.verify_live_sources(args, inputs, self.run_directory(args))
             self.verify_lvs_deck(inputs)
@@ -3178,8 +3177,7 @@ class KpexCLI:
 
     def rewrite_kpex_2_5d_netlists(self,
                                    args: argparse.Namespace,
-                                   tech_info: TechInfo,
-                                   schematic: Optional[SpiceNetlist]):
+                                   tech_info: TechInfo):
         """
         Writes the netlists of the saved result of --from-result again, without extracting,
         from its connectivity snapshot, without the LVS database
@@ -3220,7 +3218,6 @@ class KpexCLI:
             result=result,
             netlist_csv_path=self.kpex_2_5d_output_path(args, 'netlist.csv'),
             expanded_netlist_path=self.kpex_2_5d_output_path(args, 'netlist.spice'),
-            schematic=schematic,
             device_capacitance_problems=[])
 
     def write_kpex_2_5d_netlists(self,
@@ -3230,13 +3227,12 @@ class KpexCLI:
                                  result: PEXResult,
                                  netlist_csv_path: Optional[str],
                                  expanded_netlist_path: Optional[str],
-                                 schematic: Optional[SpiceNetlist],
                                  device_capacitance_problems: List[str]):
         """
         Writes the netlists of a result of the 2.5D engine, as saved
 
-        :param connectivity: of the snapshot that the result refers to, as saved
-        :param schematic: of --schematic, read (see read_schematic), for the port order and the device names
+        :param connectivity: of the snapshot that the result refers to, as saved, with the schematic's
+                             device names and port order
         :param device_capacitance_problems: of the extraction, which fail the run with those of the netlists
         """
         outcome = result.top_cell_extraction_result.rcx25_extraction.exclusion_outcome
@@ -3301,16 +3297,15 @@ class KpexCLI:
                 substrate_net_name=connectivity.substrate_net_name,
                 removed_device_ids=removed_device_ids,
                 nets_only_named_by_cut_cells=outcome.nets_only_named_by_cut_cells,
-                schematic=schematic
+                schematic_port_names=connectivity.schematic_names.port_names
             )
 
-            if schematic is not None:
-                for message in use_schematic_device_names(lvs_netlist=connectivity.netlist,
-                                                          rc_netlist=expanded_netlist,
-                                                          names=connectivity.schematic_names,
-                                                          device_models=tech_info.device_models,
-                                                          top_cell_name=connectivity.top_cell_name):
-                    warning(message)
+            for message in use_schematic_device_names(lvs_netlist=connectivity.netlist,
+                                                      rc_netlist=expanded_netlist,
+                                                      names=connectivity.schematic_names,
+                                                      device_models=tech_info.device_models,
+                                                      top_cell_name=connectivity.top_cell_name):
+                warning(message)
 
             netlist_printer = self.create_netlist_printer(args, ExtractionEngine.K25D, tech_info)
             write_output_file(functools.partial(netlist_printer.write, expanded_netlist), expanded_netlist_path)
@@ -3932,16 +3927,18 @@ class KpexCLI:
         if not (args.run_fastcap or args.run_fastercap or args.run_2_5D):
             return
 
-        schematic = self.read_schematic(args)
+        # NOTE: the connectivity snapshot of a saved result or input has the schematic's names and port order
         if args.saved_result is not None:
-            self.rewrite_kpex_2_5d_netlists(args=args, tech_info=tech_info, schematic=schematic)
+            self.rewrite_kpex_2_5d_netlists(args=args, tech_info=tech_info)
             return
 
         if args.pex_input_replay is not None:
             replay = args.pex_input_replay.message
             self._run_2_5d(args, tech_info, pex_context=None, snapshot=replay.connectivity,
-                           geometry=replay.extraction_geometry, exclusions=None, schematic=None)
+                           geometry=replay.extraction_geometry, exclusions=None)
             return
+
+        schematic = self.read_schematic(args)
 
         rule('Prepare LVSDB')
         self.run_result.enter(Stage.LVS)
@@ -4046,7 +4043,7 @@ class KpexCLI:
                 log_peak_memory('FastCap2')
 
         if args.run_2_5D:
-            self._run_2_5d(args, tech_info, pex_context, snapshot, geometry, exclusions, schematic)
+            self._run_2_5d(args, tech_info, pex_context, snapshot, geometry, exclusions)
 
     def _run_2_5d(self,
                   args: argparse.Namespace,
@@ -4054,8 +4051,7 @@ class KpexCLI:
                   pex_context: Optional[KLayoutExtractionContext],
                   snapshot: ExtractionConnectivity,
                   geometry: ExtractionGeometry,
-                  exclusions: Optional[Exclusions],
-                  schematic: Optional[SpiceNetlist]):
+                  exclusions: Optional[Exclusions]):
         rule("kpex/2.5D PEX Engine")
         self.run_result.enter(Stage.K25D)
         report_path = self.kpex_2_5d_output_path(args, 'report.rdb.gz')
@@ -4076,8 +4072,7 @@ class KpexCLI:
             report_path=report_path,
             netlist_csv_path=netlist_csv_path,
             expanded_netlist_path=netlist_spice_path,
-            exclusions=exclusions,
-            schematic=schematic
+            exclusions=exclusions
         )
 
         self._rcx25_extracted_csv_path = netlist_csv_path
