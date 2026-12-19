@@ -37,10 +37,13 @@ import allure
 import klayout.db as kdb
 import pytest
 
-from kpex.common.artifacts import sha256_file
+from kpex.common.artifacts import ProtobufEncoding, sha256_file
 from kpex.common.pex_input import connectivity_sha256, pex_input_technology, read_pex_input
 from kpex.common.pex_result import read_pex_result
+from kpex.klayout.lvs_cache import deck_fingerprint
+from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.kpex_cli import KpexCLI
+from kpex.pdk_config import PDK
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.rcx25._capacitance_inputs import prepare_extraction
 from kpex.rcx25.extraction_results import ExtractionResults
@@ -127,6 +130,8 @@ def test_prepare_only_records_input_and_preserves_previous_results(tmp_path: Pat
     assert message.technology.process_parasitics.side_halo == 8
     assert message.lvs_database.sha256 == sha256_file(Path(NFET.lvsdb_path))
     assert not message.HasField('layout')
+    # NOTE: the LVS rule deck of a supplied database is unknown
+    assert not message.HasField('lvs_inputs')
     assert all(path.read_bytes() == b'earlier run' for path in previous)
     before = saved.read_bytes()
     retry = extract(tmp_path, NFET, '--prepare-only', '--mode', 'C')
@@ -157,6 +162,33 @@ def test_prepare_only_keeps_layout_and_generated_database_provenance(tmp_path: P
     assert message.layout.sha256 == sha256_file(Path(NFET.gds_path))
     assert message.lvs_database.sha256 == sha256_file(Path(NFET.lvsdb_path))
     assert message.lvs_database.path == next(f.path for f in run.cli.run_result.files if f.kind == FileKind.LVSDB)
+
+
+def test_layout_run_records_its_lvs_inputs_in_input_and_result(tmp_path: Path):
+    saved = tmp_path / 'prepared.pb'
+    run = extract_with_its_lvs(tmp_path / 'output', '--mode', 'CC', '--out-pex-input', str(saved))
+    assert run.code == 0 and run.written(), run.output
+    recorded = read_pex_input(saved).lvs_inputs
+    assert read_pex_result(run.result_path).inputs.lvs_inputs == recorded
+    assert recorded.deck == deck_fingerprint(PDK.SKY130A.config.pex_lvs_script_path)
+    assert (recorded.pdk, recorded.cell_name) == ('sky130A', 'nfet_li1')
+    assert recorded.layout.sha256 == sha256_file(Path(NFET.gds_path))
+    # NOTE: without --schematic, LVS compares with the dummy schematic of the run
+    assert recorded.schematic.path.startswith(str(tmp_path / 'output'))
+
+
+@pytest.mark.parametrize('prepare_only', [True, False])
+def test_lvs_deck_changed_during_the_run_publishes_nothing(tmp_path: Path, prepare_only: bool):
+    saved = tmp_path / 'prepared.pb'
+    changed = deck_fingerprint(PDK.SKY130A.config.pex_lvs_script_path)
+    changed.sha256_by_relative_path['sky130.lvs'] = '0' * 64
+    # NOTE: the deck as hashed again before publication, after LVS read it
+    with mock.patch('kpex.kpex_cli.deck_fingerprint', return_value=changed):
+        run = extract_with_its_lvs(tmp_path / 'output', '--mode', 'CC',
+                                   *(['--prepare-only', '--out-pex-input', str(saved)] if prepare_only else []))
+    assert run.code != 0 and 'changed during the run' in run.output, run.output
+    assert not saved.exists() and not run.written()
+    assert not list((tmp_path / 'output').rglob('*_k25d_pex_result.pb*'))
 
 
 @pytest.mark.parametrize('arguments', [
@@ -444,3 +476,22 @@ def test_failed_full_rerun_removes_old_result_before_checking_coupling(tmp_path:
                     '--pex-result-format', 'pb')
     assert retry.code == ExitCode.DIAGNOSTIC_ERRORS and 'use --blackbox y' in ' '.join(retry.output.split())
     assert not any(path.exists() for path in previous)
+
+
+@pytest.mark.parametrize('first,second', [('json', 'pb'), ('pb', 'json')])
+def test_failed_export_of_rerun_leaves_no_earlier_result(tmp_path: Path, first: str, second: str):
+    # The export of the connectivity snapshot and geometry is the first step of a live 2.5D run that can fail, and
+    # it precedes the exclusions and field solvers. The rerun writes another encoding, so that a stale file of
+    # either encoding would pass for its result or companions.
+    earlier = extract(tmp_path, NFET, '--mode', 'CC', '--pex-result-format', first)
+    assert earlier.code == 0, earlier.output
+    previous = [Path(f.path) for f in earlier.cli.run_result.files
+                if f.kind in (FileKind.PEX_RESULT, FileKind.CONNECTIVITY_SNAPSHOT, FileKind.EXTRACTION_GEOMETRY)]
+    assert len(previous) == 3 and all(path.exists() for path in previous)
+    with mock.patch.object(KLayoutExtractionContext, 'top_cell_bbox', return_value=kdb.Box()):
+        retry = extract(tmp_path, NFET, '--mode', 'CC', '--pex-result-format', second)
+    assert retry.code != 0 and 'no shapes to extract' in ' '.join(retry.output.split()), retry.output
+    suffix = ProtobufEncoding(first).suffix
+    stems = [str(path)[:-len(suffix)] for path in previous]
+    assert [stem + encoding.suffix for stem in stems for encoding in ProtobufEncoding
+            if Path(stem + encoding.suffix).exists()] == []
