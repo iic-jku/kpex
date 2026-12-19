@@ -22,16 +22,16 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Translate resistance materials and KLayout solver settings to the existing request."""
+"""Translate the conductor and via layers of a resistance extraction and KLayout's settings to KLayout's input."""
 
-import dataclasses
 from dataclasses import dataclass
 import sys
-from typing import Callable, Dict, Optional, Union
+from typing import Optional
 
-from kpex.rcx25.r._materials import Conductor, RExtractionTechError, ResistanceMaterials, Via
+from kpex.rcx25.r._materials import RExtractionTechError
 from kpex.util.number_range import DELAUNAY_B, NON_NEGATIVE_MICROMETERS, NON_NEGATIVE_SQUARE_MICROMETERS
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
 
 
 @dataclass(frozen=True)
@@ -61,45 +61,30 @@ class KLayoutResistanceOptions:
         if not isinstance(self.skip_simplify, bool):
             raise RExtractionTechError("skip_simplify must be a boolean")
 
-    def populate(self, tech: RExtractorTech, materials: ResistanceMaterials, layer_id: Callable[[int, int], int]):
-        """
-        Adds one conductor or via per GDS pair, which stands for all LVS layers on it:
-        KLayout joins each cut once per via of its layer, in parallel (#930)
-        """
-        def model(layer: Union[Conductor, Via]) -> Union[Conductor, Via]:
-            return dataclasses.replace(layer, canonical_layer_name='', lvs_layer_name='')
-
-        # Looking up a layer can allocate its ID. Visit the cut before either of its conductors.
+    def populate(self, tech: RExtractorTech, layers: RExtractionLayers):
+        """:param layers: validated (see check_layers)"""
+        K = RExtractionLayers.Conductor.Kind
         tech.skip_simplify = self.skip_simplify
-        first_by_id: Dict[int, Union[Conductor, Via]] = {}
-        for layer in materials.layers:
-            identifier = layer_id(*layer.gds_pair)
-            first = first_by_id.setdefault(identifier, layer)
-            if first is not layer:
-                if model(first) != model(layer):
-                    raise RExtractionTechError(
-                        f"{layer.canonical_layer_name} (LVS {layer.lvs_layer_name}): its resistance model differs "
-                        f"from the one of LVS layer {first.lvs_layer_name}, on the same GDS pair {layer.gds_pair}, "
-                        f"but the resistance extraction has one per GDS pair")
-                continue
-            match layer:
-                case Conductor():
-                    entry = tech.conductors.add()
-                    entry.resistance = layer.sheet_resistance_ohms
-                    # The default wire algorithm depends on each net's geometry.
-                    algorithm = self.wire_algorithm if layer.is_wire else self.substrate_algorithm
-                    if algorithm is not None:
-                        entry.algorithm = algorithm
-                    entry.triangulation_min_b = self.delaunay_b
-                    entry.triangulation_max_area = self.delaunay_amax
-                case Via():
-                    entry = tech.vias.add()
-                    entry.bottom_conductor.id = layer_id(*layer.bottom)
-                    entry.top_conductor.id = layer_id(*layer.top)
-                    entry.resistance = layer.resistance_ohm_um2
-                    entry.merge_distance = self.via_merge_distance
+        for conductor in layers.conductors:
+            match conductor.kind:
+                case K.KIND_WIRE:
+                    algorithm = self.wire_algorithm
+                case K.KIND_WELL | K.KIND_IMPLANT | K.KIND_SUBSTRATE:
+                    algorithm = self.substrate_algorithm
                 case _:
-                    raise NotImplementedError(f"Preparing KLayout resistance technology for {layer!r}")
-            entry.layer.id = identifier
-            entry.layer.canonical_layer_name = layer.canonical_layer_name
-            entry.layer.lvs_layer_name = layer.lvs_layer_name
+                    raise NotImplementedError(f"KLayout resistance algorithm for conductor kind {conductor.kind!r}")
+            entry = tech.conductors.add()
+            entry.layer.CopyFrom(conductor.layer)
+            entry.resistance = conductor.sheet_resistance_ohm_per_square
+            # The default wire algorithm depends on each net's geometry.
+            if algorithm is not None:
+                entry.algorithm = algorithm
+            entry.triangulation_min_b = self.delaunay_b
+            entry.triangulation_max_area = self.delaunay_amax
+        for via in layers.vias:
+            entry = tech.vias.add()
+            entry.layer.CopyFrom(via.layer)
+            entry.bottom_conductor.id = via.bottom_conductor.id
+            entry.top_conductor.id = via.top_conductor.id
+            entry.resistance = via.resistance_ohm_um2
+            entry.merge_distance = self.via_merge_distance

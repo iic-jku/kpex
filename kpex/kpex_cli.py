@@ -176,6 +176,7 @@ from .rcx25.extraction_result import (
 from .rcx25.netlist_expander import RCX25NetlistExpander
 from .rcx25.pex_mode import PEXMode
 from .rcx25.coupling import CouplingPolicy, CouplingPolicyError, apply_coupling_policy
+from .klayout.r_extraction_request import prepare_r_extraction_request
 from .rcx25.r.r_extractor import RExtractionTechError, RExtractor
 from .rcx25.c.device_capacitance_checks import (
     DeviceCapacitanceChecks, describe_device_capacitance_check,
@@ -2305,11 +2306,15 @@ class KpexCLI:
             device_capacitance_checks = DeviceCapacitanceChecks.prepare(
                 references, pex_context, args.layout.cell(args.effective_cell_name))
 
-        r_extractor = RExtractor(pex_context, exclusions=exclusions) if args.pex_mode.need_resistance() else None
+        r_extractor, r_request = None, None
+        if args.pex_mode.need_resistance():
+            r_extractor = RExtractor(exclusions=exclusions)
+            r_request = prepare_r_extraction_request(pex_context)
         extractor = prepare_extraction(
             snapshot, geometry, tech_info, args.rcx25_inputs.technology, settings, snapshot_sha256=snapshot_sha256,
             report_path=report_path, report_caps=args.report_caps,
-            r_extractor=r_extractor, exclusions=exclusions, device_capacitance_checks=device_capacitance_checks)
+            r_extractor=r_extractor, r_request=r_request, exclusions=exclusions,
+            device_capacitance_checks=device_capacitance_checks)
         extraction_results = extractor.extract()
         if device_capacitance_checks is not None:
             records = device_capacitance_checks.records()

@@ -27,13 +27,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Tuple
+from typing import Any, Dict, List, NamedTuple, Tuple, Type
 
 from google.protobuf.json_format import MessageToJson, Parse, ParseDict
+from google.protobuf.message import Message
 
 from kpex.tech_catalog import write_nominal_catalog
+from kpex.tech_tables import (
+    declared_quantity, keyed_tables, quantity_problems, row_key, row_key_fields, row_key_problems,
+)
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import (
     TechnologyCatalog, TechnologyDataset, TechnologyDatasetFile, TechnologyProvenance,
     TechnologyRevision, TechnologyScenario, TechnologySource,
@@ -51,12 +54,16 @@ from scripts.gen_tech_pb.tech_builder import (
 TABLE_DIRECTORY = Path(__file__).with_name('corners')
 
 
+def _unit(row: Type[Message], field: str) -> str:
+    return declared_quantity(row.DESCRIPTOR.fields_by_name[field]).unit
+
+
 # Units of the direct extraction-table rows in CapacitanceInfo. Keep the
 # sidewall numerator distinct from edge capacitance per unit length (#520).
-_AREA_UNIT = 'aF/um2'
-_EDGE_UNIT = 'aF/um'
-_NUMERATOR_UNIT = 'aF'
-_LENGTH_UNIT = 'um'
+_AREA_UNIT = _unit(CapacitanceInfo.OverlapCapacitance, 'capacitance')
+_EDGE_UNIT = _unit(CapacitanceInfo.SideOverlapCapacitance, 'capacitance')
+_NUMERATOR_UNIT = _unit(CapacitanceInfo.SidewallCapacitance, 'capacitance')
+_LENGTH_UNIT = _unit(CapacitanceInfo.SidewallCapacitance, 'offset')
 
 
 class _Table(NamedTuple):
@@ -69,25 +76,16 @@ _CapacitanceIndex = Dict[_Table, Dict[Tuple[str, ...], Tuple[float, ...]]]
 
 
 def _capacitance_index(capacitance: CapacitanceInfo) -> _CapacitanceIndex:
-    specifications = (
-        _Table('substrates', ('layer_name',), (('area_capacitance', _AREA_UNIT), ('perimeter_capacitance', _EDGE_UNIT))),
-        _Table('overlaps', ('top_layer_name', 'bottom_layer_name'), (('capacitance', _AREA_UNIT),)),
-        _Table('sidewalls', ('layer_name',), (('capacitance', _NUMERATOR_UNIT), ('offset', _LENGTH_UNIT))),
-        _Table('sideoverlaps', ('in_layer_name', 'out_layer_name'), (('capacitance', _EDGE_UNIT),)),
-    )
+    problems = quantity_problems(capacitance, 'capacitance') + row_key_problems(capacitance)
+    if problems:
+        raise ValueError('Invalid corner capacitance rows:\n' + '\n'.join(problems))
     result = {}
-    for table in specifications:
-        rows = {}
-        for row in getattr(capacitance, table.name):
-            key = tuple(getattr(row, field) for field in table.keys)
-            if key in rows:
-                raise ValueError(f'Duplicate {table.name} corner row {key}')
-            values = tuple(getattr(row, field) for field, _ in table.coefficients)
-            for (field, _), value in zip(table.coefficients, values, strict=True):
-                if not math.isfinite(value) or (field != 'offset' and value < 0):
-                    raise ValueError(f'Invalid {table.name} {field} for corner row {key}: {value}')
-            rows[key] = values
-        result[table] = rows
+    for name, rows in keyed_tables(capacitance).items():
+        row_type = capacitance.DESCRIPTOR.fields_by_name[name].message_type
+        coefficients = tuple((field.name, declared_quantity(field).unit) for field in row_type.fields
+                             if declared_quantity(field) is not None)
+        table = _Table(name, row_key_fields(row_type), coefficients)
+        result[table] = {row_key(row): tuple(getattr(row, field) for field, _ in coefficients) for row in rows}
     return result
 
 
