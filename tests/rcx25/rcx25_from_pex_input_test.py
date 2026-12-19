@@ -72,6 +72,7 @@ pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX',
 
 PLATE = Design(PDKName.SKY130A, ('test_patterns', PLATES))
 DEVICE = Design(PDKName.SKY130A, ('test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire.gds.gz'))
+MIM_CAP = Design(PDKName.GF180MCUD, ('test_patterns', 'cap_mim_m4m5.gds.gz'))
 OPTIONS = ('--halo', '10000', '--scale', 'n')
 
 
@@ -479,8 +480,9 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
 # NOTE: the resistance extraction from a saved request, also of the parts of the layout that the LVS database lacks:
 #       device terminals and pins (nfet), wells joined at their taps through the substrate, with a reduced netlist
 #       (varactor), a standard cell with the names and port order of its schematic (a21o), diagonal wires through an
-#       exclusion marker with ports (octagon), and cut cells, whose labels make the only names of two nets ports
-#       (#417). Each compares the extraction result, with the networks, their nodes and the capacitances at them,
+#       exclusion marker with ports (octagon), cut cells, whose labels make the only names of two nets ports
+#       (#417), and the plates of a MIM cap, on LVS layers that share a GDS pair (metal4_n_cap and metal4_cap).
+#       Each compares the extraction result, with the networks, their nodes and the capacitances at them,
 #       not only the netlists written from it
 @pytest.mark.parametrize('design,preparation,netlist_options,prepare_only', [
     (NFET, ('--mode', 'R'), (), True),
@@ -490,6 +492,7 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
      ('--mode', 'RC', '--exclusion-markers', 'ports'), (), False),
     (Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_x2_wired_in_top.gds.gz')),
      ('--mode', 'R', '--cut', 'block=X'), (), False),
+    (MIM_CAP, ('--mode', 'RC'), (), False),
 ])
 def test_resistances_of_an_input_are_those_of_its_layout(tmp_path: Path, design: Design,
                                                          preparation: Tuple[str, ...],
@@ -660,16 +663,28 @@ def shift(entry: LayerRegion):
         point.x += 1
 
 
-def repeat(entry: LayerRegion, message: PEXInput):
-    request = next(request for request in message.r_extraction_request.net_extraction_requests
-                   if request.net_name == 'G')
-    request.region_by_layer.add().CopyFrom(entry)
+def alone_on(net_name: str, lvs_layer_name: str, conductor_name: str) -> Callable[[PEXInput], None]:
+    """
+    :return: a change that puts the shapes of the net on the LVS layer on the ID of the conductor, without those of the
+             net there, which would be a second region of the layer (see check_request)
+    """
+    def change(message: PEXInput):
+        request = next(request for request in message.r_extraction_request.net_extraction_requests
+                       if request.net_name == net_name)
+        target_id = conductor(message, conductor_name).layer.id
+        indexes = [index for index, entry in enumerate(request.region_by_layer) if entry.layer.id == target_id]
+        moved, = [entry for entry in request.region_by_layer if entry.layer.lvs_layer_name == lvs_layer_name]
+        moved.layer.id = target_id
+        for index in reversed(indexes):
+            del request.region_by_layer[index]
+    return change
 
 
-# NOTE: the request has the shapes of each net on each extracted layer as the saved geometry has them, on the one
+# NOTE: the request has the shapes of each net on each of its layers as the saved geometry has them, on the one
 #       layer ID of their GDS pair, so it must neither leave out the shapes of the gate, all or but its name, nor put
-#       them on an ID of no layer, or of another one (poly, of the gate too), on another layer, by a grid unit
-#       elsewhere, or twice. The unchanged input is the control
+#       them on the ID of another layer (poly, of the gate too, whose own shapes leave it), on another layer, or by
+#       a grid unit elsewhere. An ID of no layer of the request, or a second region of a layer, is no valid request
+#       (see check_request). The unchanged input is the control
 @pytest.mark.parametrize('change,reason', [
     (None, None),
     (lambda m: next(request for request in m.r_extraction_request.net_extraction_requests
@@ -680,15 +695,11 @@ def repeat(entry: LayerRegion, message: PEXInput):
                 for request in m.r_extraction_request.net_extraction_requests if request.net_name == 'G'],
      'it lacks the shapes of net G on LVS layer li_con, net G on LVS layer licon_poly_con, '
      'net G on LVS layer poly_con'),
-    (gate_shapes(lambda entry, m: setattr(entry.layer, 'id', 50001)),
-     'the layer ID 50001 of the shapes of net G on LVS layer li_con differs from'),
-    (gate_shapes(lambda entry, m: setattr(entry.layer, 'id', conductor(m, 'poly').layer.id)),
-     'of the shapes of net G on LVS layer li_con differs from'),
+    (alone_on('G', 'li_con', 'poly'), 'of the shapes of net G on LVS layer li_con differs from'),
     (gate_shapes(lambda entry, m: setattr(entry.layer, 'canonical_layer_name', 'met1')),
      'it has the shapes of net G on LVS layer li_con on met1 rather than li1'),
     (gate_shapes(lambda entry, m: shift(entry)),
      'it has the shapes of net G on LVS layer li_con that differ from those of the saved geometry'),
-    (gate_shapes(repeat), 'or has them more than once'),
 ])
 def test_request_has_the_shapes_of_the_saved_geometry(tmp_path: Path, prepared_inputs: Callable[..., bytes],
                                                       change: Optional[Callable[[PEXInput], None]],
@@ -777,10 +788,32 @@ def test_request_has_the_layers_of_pins_and_terminals(tmp_path: Path, prepared_i
 PTAP = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz'))
 
 
+def move_tap_shapes(message: PEXInput, identifier: Optional[int]):
+    """Put the shapes on the tap layer on another layer ID, or leave them out without one"""
+    tap_layer_id = message.r_extraction_request.tap_connections[0].tap_layer.id
+    for request in message.r_extraction_request.net_extraction_requests:
+        entries: List[LayerRegion] = []
+        for entry in request.region_by_layer:
+            if entry.layer.id == tap_layer_id and identifier is None:
+                continue
+            entries.append(LayerRegion())
+            entries[-1].CopyFrom(entry)
+            if entry.layer.id == tap_layer_id:
+                entries[-1].layer.id = identifier
+        request.ClearField('region_by_layer')
+        request.region_by_layer.extend(entries)
+
+
 def tap_layer_id(identifier: int) -> Callable[[PEXInput], None]:
     def change(message: PEXInput):
+        move_tap_shapes(message, identifier)
         message.r_extraction_request.tap_connections[0].tap_layer.id = identifier
     return change
+
+
+def without_tap_connections(message: PEXInput):
+    move_tap_shapes(message, None)
+    message.r_extraction_request.ClearField('tap_connections')
 
 
 def repeat_tap_connection(message: PEXInput):
@@ -788,36 +821,56 @@ def repeat_tap_connection(message: PEXInput):
     connections.add().CopyFrom(connections[0])
 
 
-def tap_shapes_on(name: str) -> Callable[[PEXInput], None]:
-    def change(message: PEXInput):
-        tap_layer_id = message.r_extraction_request.tap_connections[0].tap_layer.id
-        for request in message.r_extraction_request.net_extraction_requests:
-            for entry in request.region_by_layer:
-                if entry.layer.id == tap_layer_id:
-                    entry.layer.id = conductor(message, name).layer.id
-    return change
-
-
 # NOTE: the request connects each tap layer with shapes to its conductor, on the layer ID of its shapes, so it must
-#       neither leave out the connection of the ptap ring, nor put it on an ID of no layer, nor repeat it, nor put the
-#       shapes of the ring on the ID of the conductor, which would join them to it as metal. A preparation
-#       connects a tap layer without shapes too where the layout has the layer, as of the NFET, whose connection only
-#       the layout tells, so the request may leave it out or put it on an ID of its own. The unchanged inputs are the
-#       controls
+#       neither leave out the connection of the ptap ring, with the shapes on its layer, which no other layer of the
+#       request may have (see check_request), nor repeat it, nor put the shapes of the ring on the ID of the conductor,
+#       which would join them to it as metal, where those of its net leave it. A layer ID is a name within the request,
+#       so the ring and its shapes may move to another one together. A preparation connects a tap layer without shapes
+#       too where the layout has the layer, as of the NFET, whose connection only the layout tells, so the request may
+#       leave it out or put it on an ID of its own. The unchanged inputs are the controls
 @pytest.mark.parametrize('design,change,reason', [
     (PTAP, None, None),
-    (PTAP, lambda m: m.r_extraction_request.ClearField('tap_connections'),
+    (PTAP, without_tap_connections,
      'it lacks the tap connections of licon_ptap_con to li1, whose tap layers have shapes'),
-    (PTAP, tap_layer_id(50000), 'the layer ID 50000 of the tap connection of licon_ptap_con to li1 differs from'),
+    (PTAP, tap_layer_id(50000), None),
     (PTAP, repeat_tap_connection, 'in the tap connection of licon_ptap_con to li1'),
-    (PTAP, tap_shapes_on('li1'), 'is the one of the layers on GDS pair'),
-    (NFET, lambda m: m.r_extraction_request.ClearField('tap_connections'), None),
+    (PTAP, alone_on('$2', 'licon_ptap_con', 'li1'), 'on LVS layer licon_ptap_con differs from'),
+    (NFET, without_tap_connections, None),
     (NFET, tap_layer_id(50000), None),
 ])
 def test_request_connects_each_tap_layer_with_shapes(tmp_path: Path, prepared_inputs: Callable[..., bytes],
                                                      design: Design, change: Optional[Callable[[PEXInput], None]],
                                                      reason: Optional[str]):
     source = prepared_inputs(design, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        assert run.code == 0, run.output
+    else:
+        assert_rejected(run, reason)
+
+
+def shapes_named(old: str, new: str) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        entries = [entry for request in message.r_extraction_request.net_extraction_requests
+                   for entry in request.region_by_layer if entry.layer.lvs_layer_name == old]
+        assert entries
+        for entry in entries:
+            entry.layer.lvs_layer_name = new
+    return change
+
+
+# NOTE: the LVS layers metal4_n_cap and metal4_cap of the MIM cap share a GDS pair, whose conductor stands for both, so
+#       the request has the shapes of a net on both in one region, named after the first of them in the LVS database,
+#       as a preparation names it. The unchanged input, with the union of the shapes of both, is the control
+@pytest.mark.parametrize('change,reason', [
+    (None, None),
+    (shapes_named('metal4_n_cap', 'metal4_cap'),
+     'rather than on metal4_n_cap, the first LVS layer of GDS pair (46, 0)'),
+])
+def test_request_has_the_shapes_of_a_gds_pair_in_one_region(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                             change: Optional[Callable[[PEXInput], None]],
+                                                             reason: Optional[str]):
+    source = prepared_inputs(MIM_CAP, ('--mode', 'R'))
     run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
     if reason is None:
         assert run.code == 0, run.output

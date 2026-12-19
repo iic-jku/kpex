@@ -744,13 +744,15 @@ def two_islands_with_tap(tap_layer_ids: Sequence[Optional[int]]) -> Tuple[RExtra
     Two pieces of one net, joined by LVS through the substrate where the conductor 0 touches the tap layer 9,
     as read from a saved request
 
-    :param tap_layer_ids: of the tap connections to conductor 0, None for one without tap layer
+    :param tap_layer_ids: of the tap connections to conductor 0, None for one without tap layer.
+                          The shape on the tap layer 9 is only there if one of them is 9, as the request has
+                          no shapes on other layers than its conductors, vias and tap layers
     """
-    left, right = kdb.Box(-10, 0, -6, 2), kdb.Box(6, 0, 10, 2)
-    extractor, request = request_for_regions(
-        RExtractorTech.ALGORITHM_SQUARE_COUNTING,
-        {0: kdb.Region(left) + kdb.Region(right), 9: kdb.Region(kdb.Box(8, 0, 9, 2))},
-        [(0, -8, 1, 'A'), (0, 8, 1, 'B')])
+    regions = {0: kdb.Region(kdb.Box(-10, 0, -6, 2)) + kdb.Region(kdb.Box(6, 0, 10, 2))}
+    if 9 in tap_layer_ids:
+        regions[9] = kdb.Region(kdb.Box(8, 0, 9, 2))
+    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING, regions,
+                                             [(0, -8, 1, 'A'), (0, 8, 1, 'B')])
     for tap_layer_id in tap_layer_ids:
         connection = request.tap_connections.add()
         connection.conductor.id = 0

@@ -1,0 +1,217 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""
+Reference cases of the resistance extraction: shapes whose resistances between terminals follow from the sheet
+and via resistances alone, extracted without an LVS database through the KLayout solver.
+
+Full-width terminals are equipotential, so between them the current in a uniform strip is uniform too.
+Square counting replaces each terminal and each cut by the center of its bounding box instead
+(see KLayout's pexSquareCountingRExtractor.h), and counts the squares between the centers.
+"""
+
+import math
+from typing import Dict, Optional, Sequence
+
+import allure
+import klayout.db as kdb
+import pytest
+
+from kpex.rcx25.r.r_extractor import RExtractor
+from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
+from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
+from tests.common.resistance_requests import (
+    PinSpecification, TerminalSpecification, add_net, klayout_solver, resistance_layers,
+)
+from tests.rcx25.rcx25_test_helpers import network_resistance, node_label
+
+
+pytestmark = [allure.parent_suite("Unit Tests"), allure.tag("R", "RExtractor")]
+
+SQUARE_COUNTING = RExtractorTech.ALGORITHM_SQUARE_COUNTING
+TESSELATION = RExtractorTech.ALGORITHM_TESSELATION
+ALGORITHMS = [pytest.param(SQUARE_COUNTING, id='square_counting'), pytest.param(TESSELATION, id='tessellation')]
+
+UM = 1000  # DBU
+
+
+def request_of(regions: Dict[int, kdb.Region],
+               pins: Sequence[PinSpecification] = (),
+               terminals: Sequence[TerminalSpecification] = (),
+               layers: Optional[RExtractionLayers] = None) -> RExtractionRequest:
+    """One net, on wires of 1 Ω per square unless layers are given, in a database unit of 1 nm"""
+    request = RExtractionRequest(database_unit_um=0.001, layers=layers or resistance_layers([1.0]))
+    add_net(request, regions, pins, terminals, net_name=None if pins else 'N')
+    return request
+
+
+def network_of(request: RExtractionRequest, algorithm: RExtractorTech.Algorithm, skip_simplify: bool = True) -> RNetwork:
+    network, = RExtractor(klayout_solver(algorithm, skip_simplify)).extract(request).networks
+    return network
+
+
+def resistance(request: RExtractionRequest, label_a: str, label_b: str, algorithm: RExtractorTech.Algorithm,
+               skip_simplify: bool = True) -> float:
+    return network_resistance(network_of(request, algorithm, skip_simplify), label_a, label_b)
+
+
+def strip(length: int, width: int = UM) -> kdb.Region:
+    return kdb.Region(kdb.Box(0, 0, length, width))
+
+
+@pytest.mark.parametrize('width_um, sheet_resistance', [(1, 1.0), (2, 1.0), (1, 0.125)])
+def test_uniform_strip_between_terminals(width_um: int, sheet_resistance: float):
+    # NOTE: the resistance scales with the sheet resistance and the inverse of the width
+    width = width_um * UM
+    request = request_of({0: strip(12 * UM, width)},
+                         terminals=[(0, kdb.Box(0, 0, UM, width), 'A'), (0, kdb.Box(11 * UM, 0, 12 * UM, width), 'B')],
+                         layers=resistance_layers([sheet_resistance]))
+    assert resistance(request, 'A', 'B', TESSELATION) == pytest.approx(sheet_resistance * 10 / width_um, rel=1e-9)
+    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(sheet_resistance * 11 / width_um, rel=1e-9)
+
+
+@pytest.mark.parametrize('skip_simplify', [True, False])
+@pytest.mark.parametrize('algorithm, expected', [
+    pytest.param(TESSELATION, {'AB': 4.0, 'BC': 5.0, 'AC': 9.0}, id='tessellation'),
+    pytest.param(SQUARE_COUNTING, {'AB': 5.0, 'BC': 6.0, 'AC': 11.0}, id='square_counting'),
+])
+def test_terminals_along_a_strip(algorithm: RExtractorTech.Algorithm, expected: Dict[str, float],
+                                 skip_simplify: bool):
+    # NOTE: the terminal in the middle is an equipotential region that the outer ones share, so its resistances add
+    #       up to theirs. Simplifying the network must not change the resistances between terminals
+    request = request_of({0: strip(12 * UM)}, terminals=[(0, kdb.Box(0, 0, UM, UM), 'A'),
+                                                         (0, kdb.Box(5 * UM, 0, 6 * UM, UM), 'B'),
+                                                         (0, kdb.Box(11 * UM, 0, 12 * UM, UM), 'C')])
+    network = network_of(request, algorithm, skip_simplify)
+    assert {pair: network_resistance(network, *pair) for pair in expected} == pytest.approx(expected, rel=1e-9)
+
+
+def test_parallel_strips_between_terminal_bars():
+    # NOTE: the bars are terminals, so each strip carries a uniform current: 10 squares of 1 µm in parallel
+    #       to 5 squares of 2 µm. Not with square counting, which joins the strips at the centers of the bars
+    bars = [kdb.Box(0, 0, UM, 5 * UM), kdb.Box(11 * UM, 0, 12 * UM, 5 * UM)]
+    shapes = kdb.Region(bars[0]) + kdb.Region(bars[1])
+    shapes.insert(kdb.Box(UM, 0, 11 * UM, UM))
+    shapes.insert(kdb.Box(UM, 3 * UM, 11 * UM, 5 * UM))
+    request = request_of({0: shapes}, terminals=[(0, bars[0], 'A'), (0, bars[1], 'B')])
+    assert resistance(request, 'A', 'B', TESSELATION) == pytest.approx(10 * 5 / (10 + 5), rel=1e-9)
+
+
+@pytest.mark.parametrize('algorithm', ALGORITHMS)
+def test_parallel_cuts_between_ideal_sheets(algorithm: RExtractorTech.Algorithm):
+    # NOTE: ideal sheets leave the cuts alone, each with its area resistance over its area, wherever it is:
+    #       2 Ω·µm² over 1 µm² in parallel to 2 Ω·µm² over 3 µm²
+    plate = kdb.Region(kdb.Box(0, 0, 10 * UM, 10 * UM))
+    cuts = kdb.Region(kdb.Box(UM, UM, 2 * UM, 2 * UM))
+    cuts.insert(kdb.Box(5 * UM, 5 * UM, 8 * UM, 6 * UM))
+    request = request_of({0: plate, 1: plate.dup(), 2: cuts},
+                         pins=[(0, UM // 2, UM // 2, 'A'), (1, 9 * UM + UM // 2, 9 * UM + UM // 2, 'B')],
+                         layers=resistance_layers([0.0, 0.0], [(0, 1, 2.0)]))
+    assert resistance(request, 'A', 'B', algorithm) == pytest.approx(1 / (1 / 2.0 + 3 / 2.0), rel=1e-9)
+
+
+@pytest.mark.parametrize('algorithm', ALGORITHMS)
+def test_cuts_in_series_between_ideal_sheets(algorithm: RExtractorTech.Algorithm):
+    # NOTE: 1 Ω·µm² over 2 µm², then 3 Ω·µm² over 4 µm²
+    plate = kdb.Region(kdb.Box(0, 0, 10 * UM, 10 * UM))
+    request = request_of({0: plate, 1: plate.dup(), 2: plate.dup(),
+                          3: kdb.Region(kdb.Box(0, 0, 2 * UM, UM)), 4: kdb.Region(kdb.Box(5 * UM, 5 * UM, 6 * UM, 9 * UM))},
+                         pins=[(0, UM // 2, UM // 2, 'A'), (2, 9 * UM + UM // 2, 9 * UM + UM // 2, 'B')],
+                         layers=resistance_layers([0.0, 0.0, 0.0], [(0, 1, 1.0), (1, 2, 3.0)]))
+    assert resistance(request, 'A', 'B', algorithm) == pytest.approx(1.0 / 2 + 3.0 / 4, rel=1e-9)
+
+
+def test_strips_and_cut_in_series():
+    # NOTE: 8 squares to the cut of 1 Ω·µm² over 1 µm², and 8 squares from it, between the edges of the terminals and
+    #       the cut. KLayout contacts a cut at a point, the center of its box. A smaller contact can only increase the
+    #       resistance, which the triangles of the tessellation keep finite
+    request = request_of({0: kdb.Region(kdb.Box(0, 0, 10 * UM, UM)), 1: kdb.Region(kdb.Box(9 * UM, 0, 19 * UM, UM)),
+                          2: kdb.Region(kdb.Box(9 * UM, 0, 10 * UM, UM))},
+                         terminals=[(0, kdb.Box(0, 0, UM, UM), 'A'), (1, kdb.Box(18 * UM, 0, 19 * UM, UM), 'B')],
+                         layers=resistance_layers([1.0, 1.0], [(0, 1, 1.0)]))
+    assert 8 + 1 + 8 < resistance(request, 'A', 'B', TESSELATION) < math.inf
+    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(9 + 1 + 9, rel=1e-9)
+
+
+def test_pins_at_the_ends_of_a_strip():
+    # NOTE: square counting takes the current parallel to the strip, from point to point. A point contact can only
+    #       increase the resistance over a contact across the whole end
+    request = request_of({0: strip(12 * UM)}, pins=[(0, 0, UM // 2, 'A'), (0, 12 * UM, UM // 2, 'B')])
+    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(12.0, rel=1e-9)
+    assert 12.0 < resistance(request, 'A', 'B', TESSELATION) < math.inf
+
+
+@pytest.mark.parametrize('gap', [1, UM])
+def test_gap_between_terminals(gap: int):
+    # NOTE: down to the smallest gap on the grid, 1 DBU: 1 mΩ at 1 Ω per square over 1 µm
+    request = request_of({0: strip(2 * UM + gap)},
+                         terminals=[(0, kdb.Box(0, 0, UM, UM), 'A'), (0, kdb.Box(UM + gap, 0, 2 * UM + gap, UM), 'B')])
+    assert resistance(request, 'A', 'B', TESSELATION) == pytest.approx(gap / UM, rel=1e-9)
+    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx((gap + UM) / UM, rel=1e-9)
+
+
+@pytest.mark.parametrize('width', [1, 2])
+def test_strip_of_extreme_aspect_ratio(width: int):
+    # NOTE: the narrowest strips on the grid, with terminals of one square, 10⁴ DBU apart. KLayout's triangulation
+    #       fails with an internal error on 1 and 2 DBU wide strips 10⁶ DBU long (KLayout 0.30.14)
+    length = 10 * UM
+    request = request_of({0: strip(length, width)},
+                         terminals=[(0, kdb.Box(0, 0, width, width), 'A'),
+                                    (0, kdb.Box(length - width, 0, length, width), 'B')])
+    assert resistance(request, 'A', 'B', TESSELATION) == pytest.approx((length - 2 * width) / width, rel=1e-9)
+    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx((length - width) / width, rel=1e-9)
+
+
+@pytest.mark.parametrize('algorithm', ALGORITHMS)
+def test_net_of_fewer_than_two_terminals(algorithm: RExtractorTech.Algorithm):
+    # NOTE: no resistor without two terminals, and no node without one
+    one = network_of(request_of({0: strip(12 * UM)}, terminals=[(0, kdb.Box(0, 0, UM, UM), 'A')]), algorithm)
+    assert ([node_label(node) for node in one.nodes], list(one.elements)) == (['A'], [])
+    none = network_of(request_of({0: strip(12 * UM)}), algorithm)
+    assert (list(none.nodes), list(none.elements)) == ([], [])
+
+
+@pytest.mark.parametrize('algorithm', ALGORITHMS)
+def test_empty_region_changes_nothing(algorithm: RExtractorTech.Algorithm):
+    terminals = [(0, kdb.Box(0, 0, UM, UM), 'A'), (0, kdb.Box(11 * UM, 0, 12 * UM, UM), 'B')]
+    layers = resistance_layers([1.0, 1.0], [(0, 1, 1.0)])
+    alone = request_of({0: strip(12 * UM)}, terminals=terminals, layers=layers)
+    with_empty = request_of({0: strip(12 * UM), 1: kdb.Region(), 2: kdb.Region()}, terminals=terminals, layers=layers)
+    assert network_of(with_empty, algorithm) == network_of(alone, algorithm)
+
+
+@pytest.mark.parametrize('algorithm, within', [
+    pytest.param(TESSELATION, 2.0, id='tessellation'),
+    pytest.param(SQUARE_COUNTING, 3.0, id='square_counting'),
+])
+def test_disconnected_pieces(algorithm: RExtractorTech.Algorithm, within: float):
+    pieces = strip(4 * UM) + strip(4 * UM).moved(6 * UM, 0)
+    request = request_of({0: pieces}, terminals=[(0, kdb.Box(0, 0, UM, UM), 'A'), (0, kdb.Box(3 * UM, 0, 4 * UM, UM), 'B'),
+                                                 (0, kdb.Box(6 * UM, 0, 7 * UM, UM), 'C'),
+                                                 (0, kdb.Box(9 * UM, 0, 10 * UM, UM), 'D')])
+    network = network_of(request, algorithm)
+    assert network_resistance(network, 'A', 'B') == pytest.approx(within, rel=1e-9)
+    assert network_resistance(network, 'C', 'D') == pytest.approx(within, rel=1e-9)
+    assert network_resistance(network, 'B', 'C') == math.inf
