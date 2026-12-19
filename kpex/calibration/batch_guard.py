@@ -37,7 +37,7 @@ import time
 from types import FrameType
 from typing import Final, Optional, Sequence, Tuple
 
-from .execution_options import THREAD_ENVIRONMENT_KEYS
+from ..common.field_solver import THREAD_ENVIRONMENT_KEYS
 from .resource_limits import check_memory_limit
 from .validation import CalibrationError, validate_number
 

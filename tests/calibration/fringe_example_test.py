@@ -36,7 +36,7 @@ from kpex.calibration.fringe_fit import FringeGeometry, FringeModel
 from kpex.calibration.qualification import QualificationEvaluation, charge_rows
 from kpex.calibration.validation import CalibrationError
 from kpex.common.artifacts import read_message, sha256_file
-from kpex.fastercap.calibration_backend import controls_message, statistics_message
+from kpex.fastercap.field_solver_backend import controls_message, statistics_message
 from kpex.kpex_cli import KpexCLI
 from kpex_protobuf.kpex.calibration.coefficients_pb2 import HALO_NORMALIZED
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, TRAINING, VALIDATION

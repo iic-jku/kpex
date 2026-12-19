@@ -22,16 +22,38 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Shared scheduling controls; numerical controls belong to each solver backend."""
+"""The domain error and scheduling controls shared by all field-solver backends.
+
+Numerical controls belong to each backend. Scheduling controls apply to every
+solver process, in calibration and in layout extraction.
+"""
 
 from dataclasses import dataclass
 import threading
-from .validation import CalibrationError, validate_number
+from typing import Any, Optional
+
+from .numbers import number_violation
 
 MAX_JOBS = 32
 MAX_THREADS_PER_JOB = 256
 THREAD_ENVIRONMENT_KEYS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
                            'VECLIB_MAXIMUM_THREADS', 'NUMEXPR_NUM_THREADS')
+
+
+class FieldSolverError(Exception):
+    """A field-solver backend cannot prepare, run or collect a case.
+
+    For example invalid or unsupported controls, an unsupported scene, or native
+    evidence that is missing, malformed or inconsistent with the prepared input.
+    """
+
+
+def validate_control(value: Any, name: str, minimum: float, maximum: Optional[float] = None,
+                     minimum_inclusive: bool = False):
+    """Require a finite number above the lower bound and at most the optional upper bound."""
+    violation = number_violation(value, name, minimum, maximum, minimum_inclusive)
+    if violation is not None:
+        raise FieldSolverError(violation)
 
 
 @dataclass(frozen=True)
@@ -44,5 +66,5 @@ class SolveOptions:
         for name, maximum in (('jobs', MAX_JOBS), ('threads_per_job', MAX_THREADS_PER_JOB)):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
-                raise CalibrationError(f'{name} must be an integer from 1 to {maximum}')
-        validate_number(self.solver_timeout_seconds, 'solver_timeout_seconds', 0, threading.TIMEOUT_MAX)
+                raise FieldSolverError(f'{name} must be an integer from 1 to {maximum}')
+        validate_control(self.solver_timeout_seconds, 'solver_timeout_seconds', 0, threading.TIMEOUT_MAX)

@@ -39,18 +39,17 @@ from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowRun, 
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix
 
 
-def read_palace_matrices(directory: Path, reference_conductor: str
-                         ) -> Tuple[MaxwellCapacitanceMatrix, MaxwellCapacitanceMatrix]:
+def read_palace_matrices(directory: Path) -> Tuple[MaxwellCapacitanceMatrix, MaxwellCapacitanceMatrix]:
+    """The native field-energy and surface-charge matrices of all conductors."""
     metadata_types = pytest.importorskip('klayout_pex_plugins.palace.protobuf.calibration_pb2')
     from klayout_pex_plugins.palace.results import read_matrix
 
     metadata = read_message(directory / 'calibration-input.pb.json', metadata_types.CalibrationInput())
     terminals = {terminal.index: terminal.conductor_id for terminal in metadata.terminals}
-    active = [name for name in terminals.values() if name != reference_conductor]
-    energy, _ = read_matrix(directory / 'terminal-C.csv', terminals, active,
-                            reference_conductor, metadata.outer_boundary)
-    charge, _ = read_matrix(
-        directory / 'surface-F.csv', terminals, active, reference_conductor, metadata.outer_boundary,
+    conductors = list(terminals.values())
+    energy = read_matrix(directory / 'terminal-C.csv', terminals, conductors, metadata.outer_boundary)
+    charge = read_matrix(
+        directory / 'surface-F.csv', terminals, conductors, metadata.outer_boundary,
         excitation_path=directory / 'terminal-V.csv',
         flux_indices={surface.terminal_index: surface.index for surface in metadata.flux_surfaces},
         declared_flux_indices={surface.index for surface in
@@ -64,7 +63,7 @@ def check_batch_measurement(directory: Path, run: CalibrationWorkflowRun, *, che
     """Bind the saved native CSVs to one requested case, run and collection."""
     receipt = (directory / 'resources.txt').read_text(encoding='utf-8').splitlines()
     assert {'Worker exit 0', 'Guard none', 'OOM kills before 0, last 0'} <= set(receipt)
-    energy, charge = read_palace_matrices(directory, 'subs')
+    energy, charge = read_palace_matrices(directory)
     if check_stamp:
         stamp = (directory / 'success.sha256').read_text(encoding='ascii')
         assert stamp.split()[0] == sha256_file(directory / 'collection.pb.json')
@@ -99,8 +98,7 @@ class PalaceRectangleEvidence:
         couplings = {}
         for pattern in patterns:
             for stage in stages:
-                energy, charge = read_palace_matrices(directory / 'cases' / pattern.id / stage,
-                                                      reference_conductor)
+                energy, charge = read_palace_matrices(directory / 'cases' / pattern.id / stage)
                 assert list(energy.conductor_ids) == list(charge.conductor_ids)
                 assert set(energy.conductor_ids) == {*pair, reference_conductor}
                 i, j = (list(energy.conductor_ids).index(name) for name in pair)

@@ -34,7 +34,7 @@ import pytest
 import numpy as np
 from google.protobuf.json_format import MessageToDict
 
-from kpex.fastercap.calibration_backend import statistics_message
+from kpex.fastercap.field_solver_backend import statistics_message
 from kpex.common.artifacts import ArtifactError, read_message, sha256_file, write_message
 from kpex.calibration.rectangle_fit import RectangleFit, RectangleObservation, fit_rectangles
 from kpex.calibration.patterns import read_patterns
@@ -535,7 +535,7 @@ def test_changed_raw_collection_is_detected(study: Tuple[CalibrationQualificatio
 
 
 def test_qualification_checks_recorded_tolerances(study: Tuple[CalibrationQualificationStudy, Path], tmp_path: Path):
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
 
     specification, path = study
     assert qualify_study(path, tmp_path / 'control').report.cases[0].status == Status.STABILIZED
@@ -548,7 +548,7 @@ def test_qualification_checks_recorded_tolerances(study: Tuple[CalibrationQualif
         manifest_path = collection_path.parent / collection.run_manifest.path
         case, = read_message(manifest_path, CalibrationRunManifest()).cases
         checkpoint_path = manifest_path.parent / case.checkpoint_path
-        checkpoint = read_message(checkpoint_path, CalibrationRunCheckpoint())
+        checkpoint = read_message(checkpoint_path, SolverRunCheckpoint())
         arguments = checkpoint.execution.arguments
         index, = [i for i, arg in enumerate(arguments) if arg.startswith('-t')]
         assert arguments[index] != '-t1e-08'

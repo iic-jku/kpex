@@ -1534,7 +1534,8 @@ def test_fastercap_rechecks_matrix_link_created_during_solve(tmp_path: Path):
     from kpex.common.artifacts import ArtifactError
     from kpex.tool_version_constraints import Tool
     from tests.common.saved_fastercap_result import (
-        CELL_NAME, fastercap_console, fastercap_extraction_args, fastercap_process, write_fastercap_deck,
+        CELL_NAME, fastercap_console, fastercap_extraction_args, fastercap_process, net_scene_accounting,
+        write_fastercap_deck,
     )
 
     saved = tmp_path / 'earlier.pb'
@@ -1553,7 +1554,7 @@ def test_fastercap_rechecks_matrix_link_created_during_solve(tmp_path: Path):
         launch.side_effect = link_matrix
         with pytest.raises(ArtifactError) as failure:
             KpexCLI().run_fastercap_extraction(fastercap_extraction_args(tmp_path), mock.Mock(),
-                                               files.deck(['A', 'B']), str(files.scene), None, mock.Mock())
+                                               files.deck(['A', 'B']), str(files.scene), None, net_scene_accounting())
     assert str(matrix) in str(failure.value)
     assert matrix.samefile(saved) and saved.read_bytes() == b'earlier result'
 
