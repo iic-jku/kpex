@@ -47,6 +47,7 @@ from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
 from kpex_protobuf.kpex.result.pex_result_pb2 import FieldSolverCapacitanceResult, PEXResult
 from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
+from tests.common.lvs_inputs import lvs_inputs
 from tests.common.numeric_assertions import approx
 from tests.common.protobuf_binary import unknown_varint_field
 from tests.common.saved_fastercap_result import SavedFasterCapResult, save_fastercap_result
@@ -462,6 +463,12 @@ def _given_lvs_database(result: PEXResult):
     _fingerprinted('lvs_database_input')(result)
 
 
+def _lvs_run(result: PEXResult):
+    """The layout and the inputs of the LVS that wrote the LVS database of the run"""
+    _fingerprinted('layout')(result)
+    result.inputs.lvs_inputs.CopyFrom(lvs_inputs(result.inputs.layout))
+
+
 # The inputs that the solver input derives from, as of a result of the 2.5D engine: without them,
 # a consumer could not tell a result of another layout, LVS run or technology
 @pytest.mark.parametrize('change,message', [
@@ -477,6 +484,11 @@ def _given_lvs_database(result: PEXResult):
     (_fingerprinted('schematic', 'x'), 'the schematic needs a lowercase SHA256 digest'),
     (lambda result: (_given_lvs_database(result), _fingerprinted('lvs_database_input', 'CD' * 32)(result)),
      'the LVS database needs a lowercase SHA256 digest'),
+    # LVS inputs name the run whose LVS wrote the database: KPEX does not know those of a given database
+    (lambda result: (_lvs_run(result), _given_lvs_database(result)),
+     'the LVS inputs need the LVS database that their run wrote and its layout'),
+    (lambda result: (_lvs_run(result), _fingerprinted('layout', 'ef' * 32)(result)),
+     'the LVS inputs have another layout than the extraction'),
     # the 2.5D engine's: the result of a field solver refers to its nets by name, its scene has the geometry
     (lambda result: result.inputs.connectivity_snapshot.CopyFrom(capacitance(result).scene),
      'a field-solver result derives from no PEX input, connectivity snapshot or extraction geometry'),
@@ -495,6 +507,8 @@ def test_invalid_extraction_inputs_are_rejected(saved: SavedFasterCapResult, cha
     _given_lvs_database,
     # --gds and --schematic, besides the LVS database of the run
     lambda result: (_fingerprinted('layout')(result), _fingerprinted('schematic')(result)),
+    # --gds, with the inputs of the run's LVS
+    _lvs_run,
 ])
 def test_extraction_inputs_of_each_input_mode_are_accepted(saved: SavedFasterCapResult,
                                                            change: Callable[[PEXResult], None]):

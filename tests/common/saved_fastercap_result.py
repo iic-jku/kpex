@@ -110,21 +110,46 @@ def net_scene_accounting() -> mock.Mock:
 
 
 def fastercap_extraction_args(output_dir: Path,
-                              encoding: ProtobufEncoding = ProtobufEncoding.BINARY) -> Namespace:
+                              encoding: ProtobufEncoding = ProtobufEncoding.BINARY,
+                              lvs_script: Optional[Path] = None) -> Namespace:
     """
     The arguments of run_fastercap_extraction, with an executable that exists, as the result hashes it,
     and the inputs of an extraction from a given LVS database (--lvsdb), as validation fingerprints them
+
+    :param lvs_script: for the inputs of an extraction from a layout instead, whose LVS ran with the deck
+                       of this script and wrote the LVS database into the output directory. Written here
     """
-    lvs_database = output_dir / 'given' / f'{CELL_NAME}.lvsdb'
-    lvs_database.parent.mkdir(parents=True, exist_ok=True)
-    lvs_database.write_bytes(b'LVS database')
-    inputs = extraction_input_provenance(technology=technology_selection(), lvs_database_path=str(lvs_database))
+    from kpex.klayout.lvs_cache import lvs_input_fingerprint
+
+    sources = output_dir / 'given'
+    sources.mkdir(parents=True, exist_ok=True)
+    if lvs_script is None:
+        lvs_database = sources / f'{CELL_NAME}.lvsdb'
+        lvs_database.write_bytes(b'LVS database')
+        inputs = extraction_input_provenance(technology=technology_selection(), lvs_database_path=str(lvs_database))
+        layout_path, schematic_path, lvsdb_path = None, None, str(lvs_database)
+    else:
+        layout, schematic = sources / f'{CELL_NAME}.gds', sources / f'{CELL_NAME}.spice'
+        layout.write_bytes(b'layout')
+        schematic.write_text('.subckt cell\n.ends\n', encoding='utf-8')
+        lvs_script.parent.mkdir(parents=True, exist_ok=True)
+        lvs_script.write_text('# LVS deck\n', encoding='utf-8')
+        lvs_database = output_dir / f'{CELL_NAME}.lvsdb.gz'
+        lvs_database.write_bytes(b'LVS database')
+        inputs = extraction_input_provenance(technology=technology_selection(), layout_path=str(layout),
+                                             schematic_path=str(schematic))
+        inputs.lvs_database_artifact.CopyFrom(artifact_reference(lvs_database, output_dir.absolute()))
+        inputs.lvs_inputs.CopyFrom(lvs_input_fingerprint(pdk='sky130A', klayout_version='0.30.14',
+                                                         lvs_script_path=str(lvs_script), script_parameters={},
+                                                         gds_path=str(layout), cell_name=CELL_NAME,
+                                                         schematic_path=str(schematic)))
+        layout_path, schematic_path, lvsdb_path = str(layout), str(schematic), None
     return Namespace(num_threads=1, output_dir_path=str(output_dir), effective_cell_name=CELL_NAME,
                      fastercap_exe_path=sys.executable, fastercap_tolerance=0.05, fastercap_d_coeff=0.5,
                      fastercap_ooc_condition=0, fastercap_auto_preconditioner=True,
                      fastercap_galerkin_scheme=False, fastercap_jacobi_preconditioner=False,
-                     pex_result_format=encoding, layout_path=None, schematic_path=None,
-                     lvsdb_path=str(lvs_database), extraction_inputs=inputs)
+                     pex_result_format=encoding, layout_path=layout_path, schematic_path=schematic_path,
+                     lvsdb_path=lvsdb_path, extraction_inputs=inputs)
 
 
 def write_fastercap_deck(directory: Path) -> FasterCapDeckFiles:

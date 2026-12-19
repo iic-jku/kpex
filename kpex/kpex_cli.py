@@ -1958,6 +1958,7 @@ class KpexCLI:
             if exclusions is not None else None
         result = completed.collect(lambda labels: scene_accounting.netlist_aggregation(labels, net_name))
         self.verify_live_sources(args, result.inputs, self.run_directory(args))
+        self.verify_lvs_deck(result.inputs)
         write_pex_result(Path(result_path), result)
         info(f"Wrote FasterCap result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.FASTERCAP)

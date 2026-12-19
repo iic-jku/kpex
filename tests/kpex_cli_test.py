@@ -1585,8 +1585,48 @@ def test_fastercap_extraction_fingerprints_its_inputs_before_reading_them(tmp_pa
     inputs, = recorded
     assert (inputs.lvs_database_input.path, inputs.lvs_database_input.sha256) == (lvsdb, sha256_file(Path(lvsdb)))
     assert not inputs.HasField('lvs_database_artifact') and not inputs.HasField('layout')
+    # NOTE: KPEX does not know the inputs of the LVS that wrote a given database
+    assert not inputs.HasField('lvs_inputs')
     assert inputs.technology.technology_id == 'sky130A'
     assert is_sha256_digest(inputs.technology.resolved_technology_sha256)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "FasterCap")
+def test_fastercap_extraction_from_layout_records_its_lvs(tmp_path: Path):
+    # The LVS of the run writes the database that the deck derives from: the inputs name it and the inputs of
+    # that LVS before the deck is built, as those of the 2.5D engine do. Without the KLayout executable (CI)
+    from kpex.common.artifacts import sha256_file
+    from kpex.klayout.lvs_cache import deck_fingerprint
+
+    lvsdb = lvsdb_fixture_path('sky130A', NFET_GDS_PATH)
+    executable = tmp_path / 'tools' / 'klayout'
+    executable.parent.mkdir()
+    executable.touch()
+    recorded = []
+
+    class DeckReached(Exception):
+        pass
+
+    def build(cli: KpexCLI, args: Any, **kwargs: Any):
+        recorded.append(args.extraction_inputs)
+        raise DeckReached
+
+    def run_lvs(*, lvsdb_path: str, **kwargs: Any):
+        shutil.copyfile(lvsdb, lvsdb_path)
+
+    with mock.patch.dict(os.environ, KPEX_FASTERCAP_EXE=sys.executable, KPEX_KLAYOUT_EXE=str(executable)), \
+            mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
+            mock.patch('kpex.kpex_cli.LVSRunner.run_klayout_lvs', side_effect=run_lvs), \
+            mock.patch.object(KpexCLI, 'build_fastercap_input', autospec=True, side_effect=build), \
+            pytest.raises(DeckReached):
+        run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastercap', '--layout', NFET_GDS_PATH,
+                                 '--cache-lvs', 'n', '--out-dir', str(tmp_path / 'out')])
+    inputs, = recorded
+    assert inputs.layout.sha256 == sha256_file(Path(NFET_GDS_PATH))
+    assert inputs.HasField('lvs_database_artifact') and not inputs.HasField('lvs_database_input')
+    assert inputs.lvs_inputs.deck == deck_fingerprint(PDK.SKY130A.config.pex_lvs_script_path)
+    assert inputs.lvs_inputs.layout == inputs.layout
 
 
 @allure.parent_suite("Unit Tests")

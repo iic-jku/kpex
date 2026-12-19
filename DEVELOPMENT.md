@@ -654,8 +654,8 @@ a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It ha
 - the log and report that the matrix is collected from
 - the inputs that the solver input derives from, in `PEXResult.inputs` as of a result of the 2.5D engine:
   the technology selection with its scenario and the SHA256 of its catalog and resolved data,
-  the LVS database that the run's LVS wrote or the fingerprint of the one given with `--lvsdb`,
-  and the fingerprints of the layout and schematic, if given
+  the LVS database that the run's LVS wrote, with the inputs of that LVS run, or the fingerprint
+  of the one given with `--lvsdb`, and the fingerprints of the layout and schematic, if given
 
 The internal `FasterCap` collector can reparse the saved report or console log
 without launching a solver. The caller supplies the deck's conductor IDs
@@ -684,8 +684,8 @@ the coefficient of the nets `g` and `h` is the sum of the coefficients of their 
 are negative. A capacitance left out goes nowhere: a coupling is not moved to the reference, and a
 conductor whose capacitance to the reference (its row sum) is left out keeps its couplings.
 The scene pins the physical input. Validation fingerprints the given inputs before they are read, and
-the run checks them again before it saves the result: an input that changes during the run fails it
-without a result. The result refers to nets by name, without connectivity snapshot or extraction geometry.
+the run checks them and the LVS deck again before it saves the result: an input that changes during
+the run fails it without a result. The result refers to nets by name, without connectivity snapshot or extraction geometry.
 The conductor map names the bodies as the scene does. A floating body is another body than a net
 of the same name, e.g. `neta` and the floating metal `neta`, whose conductor has a label of its own,
 e.g. `FLOATING:neta`.
@@ -709,6 +709,8 @@ e.g. `FLOATING:neta`.
 - inputs without the SHA256 of the resolved technology data or without the LVS database, a fingerprint
   without a lowercase SHA256, or a PEX input, connectivity snapshot or extraction geometry, which are
   inputs of the 2.5D engine
+- LVS inputs as those of a result of the 2.5D engine: incomplete, without the SHA256 of their script,
+  or of a given LVS database or of another layout than the result's
 - an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
 - a matrix without the log or report it is collected from
 

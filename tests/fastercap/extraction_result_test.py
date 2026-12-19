@@ -322,9 +322,11 @@ def test_missing_executable_is_reported(tmp_path: Path):
 
 
 # 'lvsdb': the LVS database given with --lvsdb changes while the solver runs, as a concurrent LVS run
-# would rewrite it: the result would record the fingerprint of another database than the deck's
+# would rewrite it: the result would record the fingerprint of another database than the deck's.
+# 'lvs-deck': the LVS deck of a layout run changes while the solver runs: the result would record
+# a deck that did not write its LVS database
 @pytest.mark.parametrize('change', ['none', 'before', 'path', 'panel-before', 'panel', 'executable', 'scene', 'launch',
-                                    'lvsdb'])
+                                    'lvsdb', 'lvs-deck'])
 def test_layout_binds_solver_and_deck_at_launch(tmp_path: Path, change: str):
     from packaging.version import Version
     from kpex.kpex_cli import KpexCLI
@@ -336,7 +338,8 @@ def test_layout_binds_solver_and_deck_at_launch(tmp_path: Path, change: str):
     program.write_bytes(b'original')
     program.chmod(0o755)
     digest = sha256_file(program)
-    args = fastercap_extraction_args(tmp_path)
+    lvs_script = tmp_path / 'lvs deck' / 'sky130A.lvs'
+    args = fastercap_extraction_args(tmp_path, lvs_script=lvs_script if change == 'lvs-deck' else None)
     args.fastercap_exe_path = program.name
     cli = KpexCLI()
     cli.run_result = mock.Mock()
@@ -372,6 +375,8 @@ def test_layout_binds_solver_and_deck_at_launch(tmp_path: Path, change: str):
             program.write_bytes(b'replacement')
         if change == 'lvsdb':
             Path(args.lvsdb_path).write_bytes(b'another LVS database')
+        if change == 'lvs-deck':
+            lvs_script.write_text('# another LVS deck\n', encoding='utf-8')
         return mock.Mock(returncode=0, stdout=io.StringIO(
             'Capacitance matrix is:\nDimension 1 x 1\ng1_A 2e-9\n'))
 
@@ -379,8 +384,8 @@ def test_layout_binds_solver_and_deck_at_launch(tmp_path: Path, change: str):
          mock.patch.object(Tool, 'detect_version', side_effect=detect), \
          mock.patch('kpex.common.solver_runner.subprocess.Popen', side_effect=launch) as start, \
          mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', side_effect=MatrixObserved):
-        expected = {'none': MatrixObserved, 'scene': ArtifactError, 'lvsdb': ArtifactError}.get(
-            change, FasterCapExecutionError)
+        expected = {'none': MatrixObserved, 'scene': ArtifactError, 'lvsdb': ArtifactError,
+                    'lvs-deck': ArtifactError}.get(change, FasterCapExecutionError)
         with pytest.raises(expected) as caught:
             cli.run_fastercap_extraction(args, mock.Mock(), deck, str(files.scene), None, net_scene_accounting())
 
@@ -394,9 +399,11 @@ def test_layout_binds_solver_and_deck_at_launch(tmp_path: Path, change: str):
             assert files.scene.name in str(caught.value)
         elif change == 'lvsdb':
             assert str(caught.value) == f"Extraction input '{args.lvsdb_path}' changed during the run (SHA256 mismatch)"
+        elif change == 'lvs-deck':
+            assert str(caught.value) == f"The LVS deck of '{lvs_script}' changed during the run"
         else:
             assert caught.value.result.returncode == (None if before_launch or change == 'launch' else 0)
-        if change in ('panel', 'executable', 'scene', 'lvsdb'):
+        if change in ('panel', 'executable', 'scene', 'lvsdb', 'lvs-deck'):
             assert 'g1_A' in log.read_text(encoding='utf-8')
         return
     assert 'old log' not in log.read_text(encoding='utf-8')
