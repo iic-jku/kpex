@@ -268,6 +268,8 @@ class _Contours:
     start_line: Optional[int] = None
     start: Optional[Tuple[Decimal, Decimal]] = None
     point: Tuple[Decimal, Decimal] = (Decimal(0), Decimal(0))
+    x: str = '0'
+    y: str = '0'
     operation: int = 2
     interpolation: int = 1
     quadrant: Optional[int] = None
@@ -340,7 +342,10 @@ class _Contours:
                 moved = True
             else:
                 value = coordinates.position(axis, raw, where)
-                x, y = (value, y) if axis == 'X' else (x, value)
+                if axis == 'X':
+                    x, self.x = value, raw
+                else:
+                    y, self.y = value, raw
                 moved = True
         # Gerber §4.7.2 requires the mode at the draw, not at G02/G03,
         # which may also precede moves, flashes or another mode change.
@@ -463,6 +468,16 @@ def normalized_artwork(text: str, filename: str, profile: bool, *,
                 ended = True
             elif not re.fullmatch(r'(?:G\d+|D\d+|[XYIJ][+-]?\d+)+', compact):
                 raise GerberError(f'{filename}:{cmd.line}: unsupported Gerber command {body[:40]}')
+            tokens = re.findall(r'([GXYIJD])([+-]?\d+)', compact)
+            has_xy = any(key in ('X', 'Y') for key, _ in tokens)
+            has_draw = any(key == 'D' and int(raw) == 1 for key, raw in tokens)
+            modal_draw = (not any(key == 'D' for key, _ in tokens)
+                          and contours.operation == 1
+                          and any(key in ('I', 'J') for key, _ in tokens))
+            # KLayout drops draws whose X and Y coordinates are both omitted,
+            # such as G75 full-circle arcs and zero-length draws.
+            if not has_xy and (has_draw or modal_draw):
+                compact = f'X{contours.x}Y{contours.y}' + compact
             contours.observe(compact, cmd.line, filename, coordinates)
             output.append(compact + '*')
     if contours.start_line is not None:

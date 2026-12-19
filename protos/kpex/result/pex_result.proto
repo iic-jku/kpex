@@ -27,6 +27,7 @@ import "kpex/klayout/lvs_input_fingerprint.proto";
 import "kpex/r/r_network.proto";
 import "kpex/result/artifact.proto";
 import "kpex/result/capacitance_matrix.proto";
+import "kpex/result/solver_conductor.proto";
 import "kpex/result/solver_execution.proto";
 import "kpex/result/solver_run.proto";
 import "kpex/tech/tech_selection.proto";
@@ -47,10 +48,15 @@ message FieldSolverCapacitanceResult {
     repeated SolverOutputArtifact outputs = 60;
     CapacitanceDerivation derivation = 70;
     // All conductors of the solver input (ALL_CONDUCTORS), with the native labels, values and order:
-    // not transposed, symmetrized or clipped. A netlist derives (C + Cᵀ) / 2 from it.
+    // not transposed, symmetrized or clipped. The netlist is written from netlist_matrix, transformed from it.
     MaxwellCapacitanceMatrix native_matrix = 80;
     // Those of log and outputs that native_matrix is collected from.
     repeated ArtifactReference source_artifacts = 90;
+    // What each conductor of native_matrix is, in its order, as the physical scene defines it
+    repeated SolverConductor conductors = 100;
+    // The matrix of the nets of the netlist, in charge rows, transformed from native_matrix:
+    // its symmetrization, then the aggregation of the conductors into the nets of the netlist
+    TransformedCapacitanceMatrix netlist_matrix = 110;
     // The scheduling and numerical controls of a field-solver backend (kpex extract --field-solver),
     // with which its collection reads the outputs again. Absent for FasterCap (kpex extract --fastercap).
     SolverRunOptions options = 120;
@@ -152,6 +158,8 @@ message ExtractionInputProvenance {
     }
     kpex.klayout.FileFingerprint layout = 30;    // --gds, if given
     kpex.klayout.FileFingerprint schematic = 40; // --schematic, if given
+    // With lvs_database_artifact: the inputs of the LVS run that wrote it, the LVS rule deck among them
+    kpex.klayout.LVSInputFingerprint lvs_inputs = 45;
     kpex.tech.TechnologySelectionRecord technology = 50;
     // Written by the extraction run, relative to the result's directory:
     // the circuit whose nets and devices the result refers to (see kpex.connectivity.ExtractionConnectivity)

@@ -31,11 +31,13 @@ from typing import Optional, TYPE_CHECKING
 import klayout.db as kdb
 
 from ..common.artifacts import ArtifactError
-from ..common.connectivity_snapshot import snapshot_substrate_net_name, snapshot_top_circuit
+from ..common.connectivity_snapshot import snapshot_device_name, snapshot_substrate_net_name, snapshot_top_circuit
 from ..klayout.extraction_geometry import ExtractionGeometryRegions
-from ..klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY, KLayoutExtractionContext
+from ..klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from ..log import (
     debug,
+    get_log_level,
+    LogLevel,
     warning,
     error,
     info,
@@ -46,6 +48,7 @@ from ..tech_info import TechInfo
 from ..types import GDSPair, LVSLayerName
 from ..util.peak_memory import log_peak_memory
 from .extraction_results import *
+from .c._diagnostics import CapacitanceDiagnostics
 from .extraction_reporter import ExtractionReporter
 from .exclusion import BlockKind, CutLayers, ExcludedBlock, Exclusions, listed_names
 from .netlist_expander import RCX25NetlistExpander
@@ -59,6 +62,8 @@ import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
 if TYPE_CHECKING:
     from .r.r_extractor import RExtractor
+    from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit
+    from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
 
@@ -83,14 +88,13 @@ def is_on_well(lvs_layer_name: LVSLayerName, tech_info: TechInfo) -> bool:
         computed_layer_info.layer_info.purpose in (LP.PURPOSE_NWELL, LP.PURPOSE_PWELL, LP.PURPOSE_DNWELL)
 
 
-def devices_of_cut_cells(exclusions: Exclusions,
-                         pex_context: KLayoutExtractionContext,
-                         tech_info: TechInfo) -> Dict[int, int]:
+def devices_of_cut_cells(exclusions: Exclusions, geometry: ExtractionGeometryRegions) -> Dict[int, int]:
     """
-    :return: the devices within the cut cells by their IDs, with the indexes of their blocks: those that a cell draws,
-             by the layers that LVS makes them from (see TechInfo.device_gds_pairs), at their terminals, but those
-             on the substrate, and on a tap, which goes on beyond the cell, unless the device is a tap
-             (see CutCellInstance.draws_device)
+    :param geometry: of the extraction, with its connectivity snapshot and tech info
+    :return: the devices of the top circuit within the cut cells by their IDs, with the indexes of their blocks:
+             those that a cell draws, by the layers that LVS makes them from (see TechInfo.device_gds_pairs),
+             at their terminals, but those on the substrate, and on a tap, which goes on beyond the cell,
+             unless the device is a tap (see CutCellInstance.draws_device)
 
     NOTE: by geometry, as the LVS netlist is flat
     """
@@ -98,12 +102,14 @@ def devices_of_cut_cells(exclusions: Exclusions,
     if not cut_block_indexes:
         return {}
 
-    lvsdb = pex_context.lvsdb
+    tech_info = geometry.tech
     substrate_lvs_layer_names = set(tech_info.tech.substrate.lvs_layer_names)
+    device_classes = {device_class.id: device_class for device_class in geometry.snapshot.device_classes}
     gds_pairs_by_class: Dict[str, Optional[Set[GDSPair]]] = {}
     blocks: Dict[int, int] = {}
-    for device in pex_context.top_circuit.each_device():
-        class_name = device.device_class().name
+    for device in snapshot_top_circuit(geometry.snapshot).devices:
+        device_class = device_classes[device.device_class_id]
+        class_name = device_class.name
         if class_name not in gds_pairs_by_class:
             gds_pairs_by_class[class_name] = tech_info.device_gds_pairs(class_name)
         gds_pairs = gds_pairs_by_class[class_name]
@@ -114,18 +120,16 @@ def devices_of_cut_cells(exclusions: Exclusions,
         on_taps: List[kdb.Region] = []
         is_a_tap = True
         bbox = kdb.Box()
-        for terminal_definition in device.device_class().terminal_definitions():
-            for reference in pex_context.terminal_refs[(device.id(), terminal_definition.id())]:
-                for index, shapes in pex_context.shapes_of_terminal(device, reference).items():
-                    lvs_layer_name = lvsdb.layer_name(index)
-                    if shapes.is_empty() or lvs_layer_name in substrate_lvs_layer_names:
-                        continue
-                    if is_on_tap(lvs_layer_name, tech_info):
-                        on_taps.append(shapes)
-                        continue
-                    terminals.append(shapes)
-                    bbox += shapes.bbox()
-                    is_a_tap &= is_on_well(lvs_layer_name, tech_info)
+        for terminal_index in range(len(device_class.terminal_names)):
+            for lvs_layer_name, shapes in geometry.terminal_shapes(device.id, terminal_index):
+                if shapes.is_empty() or lvs_layer_name in substrate_lvs_layer_names:
+                    continue
+                if is_on_tap(lvs_layer_name, tech_info):
+                    on_taps.append(shapes)
+                    continue
+                terminals.append(shapes)
+                bbox += shapes.bbox()
+                is_a_tap &= is_on_well(lvs_layer_name, tech_info)
         if is_a_tap:
             terminals += on_taps
             for shapes in on_taps:
@@ -135,7 +139,7 @@ def devices_of_cut_cells(exclusions: Exclusions,
                             if index in cut_block_indexes
                             and exclusions.blocks[index].cell_instance.draws_device(gds_pairs, terminals)), None)
         if block_index is not None:
-            blocks[device.id()] = block_index
+            blocks[device.id] = block_index
 
     unknown_classes = sorted(name for name, gds_pairs in gds_pairs_by_class.items() if gds_pairs is None)
     if unknown_classes:
@@ -144,48 +148,71 @@ def devices_of_cut_cells(exclusions: Exclusions,
     return blocks
 
 
-def add_filled_diffusion_to_cut_cells(exclusions: Exclusions,
-                                      pex_context: KLayoutExtractionContext,
-                                      tech_info: TechInfo):
+def add_filled_diffusion_to_cut_cells(exclusions: Exclusions, geometry: ExtractionGeometryRegions):
     """
     The cut cells stand for what LVS computes of their devices where the layout draws no diffusion,
     e.g. the drain of an LDMOS, across the gap to its gate
+
+    :param geometry: of the extraction, with its connectivity snapshot and tech info
     """
+    tech_info = geometry.tech
     diffusion_layer_names = set(tech_info.process_diffusion_layer_names)
     diffusion_gds_pairs = CutLayers.of_tech(tech_info).diffusion_gds_pairs
-    for device in pex_context.top_circuit.each_device():
-        block_index = exclusions.removed_device_blocks.get(device.id(), None)
+    terminal_counts = {device_class.id: len(device_class.terminal_names)
+                       for device_class in geometry.snapshot.device_classes}
+    for device in snapshot_top_circuit(geometry.snapshot).devices:
+        block_index = exclusions.removed_device_blocks.get(device.id, None)
         if block_index is None:
             continue
         instance = exclusions.blocks[block_index].cell_instance
-        for terminal_definition in device.device_class().terminal_definitions():
-            for reference in pex_context.terminal_refs[(device.id(), terminal_definition.id())]:
-                for index, shapes in pex_context.shapes_of_terminal(device, reference).items():
-                    lvs_layer_name = pex_context.lvsdb.layer_name(index)
-                    computed_layer_info = tech_info.computed_layer_info_by_name.get(lvs_layer_name, None)
-                    layer_name = computed_layer_info.original_layer_name if computed_layer_info is not None else None
-                    # NOTE: not the box of a ring (e.g. the collector of a Schottky diode), which is no gap of a device
-                    if layer_name in diffusion_layer_names and not is_on_tap(lvs_layer_name, tech_info):
-                        filled = shapes - instance.shapes_of_layout(diffusion_gds_pairs, shapes.bbox())
-                        if not filled.is_empty():
-                            exclusions.add_to_cut_cell(block_index, layer_name, filled)
+        for terminal_index in range(terminal_counts[device.device_class_id]):
+            for lvs_layer_name, shapes in geometry.terminal_shapes(device.id, terminal_index):
+                computed_layer_info = tech_info.computed_layer_info_by_name.get(lvs_layer_name, None)
+                layer_name = computed_layer_info.original_layer_name if computed_layer_info is not None else None
+                # NOTE: not the box of a ring (e.g. the collector of a Schottky diode), which is no gap of a device
+                if layer_name in diffusion_layer_names and not is_on_tap(lvs_layer_name, tech_info):
+                    filled = shapes - instance.shapes_of_layout(diffusion_gds_pairs, shapes.bbox())
+                    if not filled.is_empty():
+                        exclusions.add_to_cut_cell(block_index, layer_name, filled)
 
 
-def prepare_exclusions(exclusions: Exclusions,
-                       pex_context: KLayoutExtractionContext,
-                       tech_info: TechInfo):
+def net_shapes_by_conductor_layer(geometry: ExtractionGeometryRegions,
+                                  net_name: NetName) -> Dict[LayerName, kdb.Region]:
     """
-    Finds the nets within the exclusion blocks that nothing connects to the netlist,
+    :return: the shapes of the net by layer of the process stack (its diffusion and metal layers),
+             and by layer of its wells
+    """
+    tech_info = geometry.tech
+    lvs_layer_names_by_gds_pair = geometry.lvs_layer_names_by_gds_pair
+    well_gds_pairs = [gds_pair for gds_pair, lvs_layer_names in lvs_layer_names_by_gds_pair.items()
+                      if any(is_on_well(lvs_layer_name, tech_info) for lvs_layer_name in lvs_layer_names)]
+    shapes_by_layer: Dict[LayerName, kdb.Region] = {}
+    for gds_pair in [*tech_info.process_conductor_gds_pairs, *well_gds_pairs]:
+        shapes = kdb.Region()
+        for lvs_layer_name in lvs_layer_names_by_gds_pair.get(gds_pair, []):
+            net_shapes = geometry.shapes_by_net_name(lvs_layer_name, (net_name,)).get(net_name, None)
+            if net_shapes is not None:
+                shapes += net_shapes
+        if not shapes.is_empty():
+            shapes_by_layer[tech_info.canonical_layer_name_by_gds_pair[gds_pair]] = shapes
+    return shapes_by_layer
+
+
+def prepare_exclusions(exclusions: Exclusions, geometry: ExtractionGeometryRegions):
+    """
+    Finds the devices of the cut cells and the nets within the exclusion blocks that nothing connects to the netlist,
     and warns of what the extraction leaves out with the markers beyond what they stand for
+
+    :param geometry: of the extraction, with its connectivity snapshot and tech info
     """
     if not exclusions.blocks:
         return
 
-    exclusions.labels_by_net_name = pex_context.labels_by_net_name
-    exclusions.removed_device_blocks = devices_of_cut_cells(exclusions, pex_context, tech_info)
+    tech_info = geometry.tech
+    exclusions.removed_device_blocks = devices_of_cut_cells(exclusions, geometry)
     if exclusions.removed_device_blocks:
         info(f"The netlist leaves out the {len(exclusions.removed_device_blocks)} devices of the cut cells")
-        add_filled_diffusion_to_cut_cells(exclusions, pex_context, tech_info)
+        add_filled_diffusion_to_cut_cells(exclusions, geometry)
 
     K = tech_pb2.ComputedLayerInfo.Kind
     layers_within: Dict[NetName, Set[LayerName]] = defaultdict(set)
@@ -194,18 +221,17 @@ def prepare_exclusions(exclusions: Exclusions,
     nets_outside_markers: Set[NetName] = set()
     # NOTE: not the wells and the substrate below the markers, which are in the models of what they stand for
     for gds_pair in tech_info.process_conductor_gds_pairs:
-        extracted_layer = pex_context.extracted_layers.get(gds_pair, None)
-        if extracted_layer is None:
+        lvs_layer_names = geometry.lvs_layer_names_by_gds_pair.get(gds_pair, None)
+        if lvs_layer_names is None:
             continue
         layer_name = tech_info.canonical_layer_name_by_gds_pair[gds_pair]
         mask = exclusions.mask(layer_name)
         marker_mask = exclusions.mask(layer_name, kind=BlockKind.MARKER)
-        for source_layer in extracted_layer.source_layers:
-            kind = tech_info.computed_layer_info_by_name[source_layer.lvs_layer_name].kind
+        for lvs_layer_name in lvs_layer_names:
+            kind = tech_info.computed_layer_info_by_name[lvs_layer_name].kind
             if kind in (K.KIND_PIN, K.KIND_LABEL):
                 continue
-            shapes_by_net = pex_context.shapes_by_net_name_by_lvs_layer[source_layer.lvs_layer_name]
-            for net_name, shapes in shapes_by_net.items():
+            for net_name, shapes in geometry.shapes_by_net_name(lvs_layer_name).items():
                 for region, within, outside in ((mask, layers_within, nets_outside),
                                                 (marker_mask, layers_within_markers, nets_outside_markers)):
                     box = shapes.bbox()
@@ -218,20 +244,25 @@ def prepare_exclusions(exclusions: Exclusions,
                     if not (shapes - near).is_empty():
                         outside.add(net_name)
 
-    circuit = pex_context.top_circuit
-    blackbox_devices = pex_context.blackbox_devices
-    device_models = tech_info.device_models
+    circuit = snapshot_top_circuit(geometry.snapshot)
+    device_classes = {device_class.id: device_class for device_class in geometry.snapshot.device_classes}
+    whiteboxed_class_ids = set() if geometry.blackbox_devices else \
+        {device_class.id for device_class in geometry.snapshot.device_classes
+         if RCX25NetlistExpander.is_whiteboxed(device_class.name, tech_info.device_models)}
 
-    def is_whiteboxed(device: kdb.Device) -> bool:
-        return not blackbox_devices and RCX25NetlistExpander.is_whiteboxed(device.device_class(), device_models)
+    def is_removed(device: Circuit.Device) -> bool:
+        return device.id in exclusions.removed_device_blocks or device.device_class_id in whiteboxed_class_ids
 
-    def is_removed(device: kdb.Device) -> bool:
-        return device.id() in exclusions.removed_device_blocks or is_whiteboxed(device)
+    net_ids_by_name = {net.name: net.id for net in circuit.nets}
+    # the nets of the ports of the circuit and its subcircuit instances, and of the terminals of the devices it keeps
+    connected_net_ids = {port.net_id for port in circuit.ports} | \
+                        {net_id for instance in circuit.subcircuit_instances for net_id in instance.port_net_ids} | \
+                        {net_id for device in circuit.devices if not is_removed(device)
+                         for net_id in device.terminal_net_ids}
 
     def is_connected(net_name: NetName) -> bool:
-        net = circuit.net_by_name(net_name)
-        return net is None or net.pin_count() + net.subcircuit_pin_count() > 0 or \
-            any(not is_removed(terminal.device()) for terminal in net.each_terminal())
+        net_id = net_ids_by_name.get(net_name, None)
+        return net_id is None or net_id in connected_net_ids
 
     exclusions.floating_net_names = {net_name for net_name in layers_within
                                      if net_name not in nets_outside and not is_connected(net_name)}
@@ -257,29 +288,28 @@ def prepare_exclusions(exclusions: Exclusions,
             else block.region_of(computed_layer_info.original_layer_name)
         return region is not None and not (shapes & exclusions.regions.near(region, shapes.bbox())).is_empty()
 
-    def has_plates_within_a_block(device: kdb.Device) -> bool:
+    def has_plates_within_a_block(device: Circuit.Device) -> bool:
         """
         NOTE: all of them, as what a capacitance is left out by has both of its plates within one block
         """
         plates: List[List[Tuple[LVSLayerName, kdb.Region]]] = []
         box = kdb.Box()
-        for terminal in device.device_class().terminal_definitions():
+        for terminal_index in range(len(device_classes[device.device_class_id].terminal_names)):
             plate: List[Tuple[LVSLayerName, kdb.Region]] = []
-            for reference in pex_context.terminal_refs[(device.id(), terminal.id())]:
-                for index, shapes in pex_context.shapes_of_terminal(device, reference).items():
-                    lvs_layer_name = pex_context.lvsdb.layer_name(index)
-                    if not shapes.is_empty() and lvs_layer_name not in substrate_lvs_layer_names:
-                        plate.append((lvs_layer_name, shapes))
-                        box += shapes.bbox()
+            for lvs_layer_name, shapes in geometry.terminal_shapes(device.id, terminal_index):
+                if not shapes.is_empty() and lvs_layer_name not in substrate_lvs_layer_names:
+                    plate.append((lvs_layer_name, shapes))
+                    box += shapes.bbox()
             if plate:
                 plates.append(plate)
         return any(block.capacitance_pair is None and
                    all(any(is_plate_within(block, *part) for part in plate) for plate in plates)
                    for block in exclusions.blocks_touching(box))
 
-    lost_devices = [d.expanded_name() for d in circuit.each_device()
-                    if is_whiteboxed(d) and d.id() not in exclusions.removed_device_blocks
-                    and has_plates_within_a_block(d)]
+    lost_devices = [snapshot_device_name(device) for device in circuit.devices
+                    if device.device_class_id in whiteboxed_class_ids
+                    and device.id not in exclusions.removed_device_blocks
+                    and has_plates_within_a_block(device)]
     if lost_devices:
         warning(f"The netlist loses these devices within exclusion markers, as white-box mode (--blackbox n) "
                 f"removes them, and the capacitances of their plates are left out, use --blackbox y to keep them: "
@@ -303,6 +333,7 @@ class RCX25Extractor:
                  report_path: str,
                  report_caps: bool,
                  r_extractor: Optional[RExtractor] = None,
+                 r_request: Optional[RExtractionRequest] = None,
                  exclusions: Optional[Exclusions] = None,
                  device_capacitance_checks: Optional[DeviceCapacitanceChecks] = None,
                  *,
@@ -311,8 +342,9 @@ class RCX25Extractor:
         :param geometry: the validated geometry, connectivity snapshot and resolved technology
         :param recorded_technology: the selection recorded with the inputs. Pass None only for inputs
                                     prepared together in memory from the same technology.
-        :param r_extractor: only for R and RC modes, prepared from the same layout and exclusions
-        :param report_caps: the report has each capacitance contribution with its shapes (see ExtractionReporter)
+        :param r_extractor: only for R and RC modes, prepared with the same exclusions
+        :param r_request: only for R and RC modes, of the same layout (see prepare_r_extraction_request)
+        :param report_caps: the report has each capacitance contribution with its shapes (see CapacitanceDiagnostics)
         :param exclusions: what a model has the parasitics of (see exclusion.py), after prepare_exclusions
         """
         if recorded_technology is not None and not geometry.tech.matches_recorded_technology(recorded_technology):
@@ -321,11 +353,12 @@ class RCX25Extractor:
                       if selection is not None else "no catalog selection")
             raise ArtifactError(f"Extraction inputs require technology {recorded_technology.technology_id} "
                                 f"(SHA256 {recorded_technology.resolved_technology_sha256}), got {actual}")
-        if pex_mode.need_resistance() and r_extractor is None:
-            raise ValueError(f"Mode {pex_mode} requires a resistance extractor")
-        if not pex_mode.need_resistance() and r_extractor is not None:
+        if pex_mode.need_resistance() and (r_extractor is None or r_request is None):
+            raise ValueError(f"Mode {pex_mode} requires a resistance extractor and its request")
+        if not pex_mode.need_resistance() and (r_extractor is not None or r_request is not None):
             raise ValueError(f"Mode {pex_mode} does not use a resistance extractor")
         self.r_extractor = r_extractor
+        self.r_request = r_request
         self.geometry = geometry
         self.substrate_net_name = snapshot_substrate_net_name(geometry.snapshot)
         self.pex_mode = pex_mode
@@ -405,9 +438,9 @@ class RCX25Extractor:
 
         # TODO: for now, we always flatten and have only 1 cell
         cell_name = snapshot_top_circuit(self.geometry.snapshot).name
-        extraction_report = ExtractionReporter(cell_name=cell_name,
-                                               dbu=self.geometry.dbu,
-                                               report_caps=self.report_caps)
+        extraction_report = ExtractionReporter(cell_name=cell_name, dbu=self.geometry.dbu)
+        diagnostics = CapacitanceDiagnostics(contributions=self.report_caps,
+                                             edge_neighborhoods=get_log_level() == LogLevel.DEBUG)
         # NOTE: in RC mode, the capacitances go onto the resistor network, by their geometry
         cell_extraction_results = CellExtractionResults(
             cell_name=cell_name,
@@ -423,7 +456,8 @@ class RCX25Extractor:
         # that are not traceable beyond the Region.complex_op() calls
         try:
             self.extract_cell(results=cell_extraction_results,
-                              report=extraction_report)
+                              report=extraction_report,
+                              diagnostics=diagnostics)
         except RuntimeError as e:
             import traceback
             print(f"Caught a RuntimeError: {e}")
@@ -432,13 +466,15 @@ class RCX25Extractor:
 
         extraction_results.cell_extraction_results[cell_name] = cell_extraction_results
 
+        extraction_report.output_capacitance_diagnostics(diagnostics)
         extraction_report.save(self.report_path)
 
         return extraction_results
 
     def extract_cell(self,
                      results: CellExtractionResults,
-                     report: ExtractionReporter):
+                     report: ExtractionReporter,
+                     diagnostics: CapacitanceDiagnostics):
         dbu = self.geometry.dbu
 
         if self.exclusions is not None and not self.pex_mode.need_resistance():
@@ -508,10 +544,9 @@ class RCX25Extractor:
         # ------------------------------------------------------------------------
         # NOTE: before the capacitances, which go by the pieces of the nets with ports at exclusion markers (NetPiece)
         if self.r_extractor is not None:
-            rex_request = self.r_extractor.prepare_request()
-            report.output_rex_request(request=rex_request)
+            report.output_rex_request(request=self.r_request)
 
-            rex_result = self.r_extractor.extract(rex_request)
+            rex_result = self.r_extractor.extract(self.r_request)
             report.output_rex_result(result=rex_result)
 
             #
@@ -605,7 +640,7 @@ class RCX25Extractor:
                 tech_info=self.tech_info,
                 device_capacitor_plates=device_capacitor_plates,
                 results=results,
-                report=report
+                diagnostics=diagnostics
             )
             overlap_extractor.extract()
 
@@ -618,7 +653,7 @@ class RCX25Extractor:
                 device_capacitor_plates=device_capacitor_plates,
                 mos_channels=self.geometry.mos_channels,
                 results=results,
-                report=report
+                diagnostics=diagnostics
             )
             sidewall_and_fringe_extractor.extract()
             log_peak_memory('the capacitance extraction')

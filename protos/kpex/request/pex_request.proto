@@ -24,24 +24,85 @@ syntax = "proto3";
 package kpex.request;
 
 import "kpex/layout/device.proto";
+import "kpex/layout/layer_ref.proto";
 import "kpex/layout/pin.proto";
 import "kpex/layout/layer_region.proto";
-import "kpex/klayout/r_extractor_tech.proto";
 
 message RNetExtractionRequest { // for a single net
     string net_name = 10;
+    // The name of the net in the LVS netlist, made unique regardless of case, where KPEX names the net otherwise:
+    // after labels in subcells (#417, e.g. `$1.D` for `D`). Empty where the net keeps it.
+    // It decides which labels name the net (#404)
+    string lvs_name = 15;
     repeated kpex.layout.Device.Terminal device_terminals = 20;
+    // The labels on the net that can be ports of the circuit
     repeated kpex.layout.Pin pins = 30;
+    // The labels in subcells that are no pins of the circuit: they only name the ports of the models
+    // within exclusion markers
+    repeated kpex.layout.Pin subcell_pins = 35;
     repeated kpex.layout.LayerRegion region_by_layer = 40;   // wires, vias
 }
 
+// The conductor and via layers of a resistance extraction with their resistances,
+// independently of the algorithm that extracts the networks and its numerical settings.
+// A layer ID is assigned by the producer, unique among the conductors and vias and below 2^24.
+message RExtractionLayers {
+    message Conductor {
+        enum Kind {
+            KIND_UNSPECIFIED = 0;
+            // A routing layer, e.g. a metal, poly or the top plate of a MIM capacitor
+            KIND_WIRE = 1;
+            // A well, joined to its net through the substrate and taps (see RNetwork.substrate_joined_node_ids)
+            KIND_WELL = 2;
+            // An implant, which only locates device terminals, with a sheet resistance of zero
+            KIND_IMPLANT = 3;
+            // The substrate, where the technology describes it as a conducting layer
+            KIND_SUBSTRATE = 4;
+        }
+
+        kpex.layout.LayerRef layer = 10;   // required
+        Kind kind = 20;
+        // In Ω per square, finite and ≥ 0. Zero for an ideal conductor, whose shapes join without resistance
+        double sheet_resistance_ohm_per_square = 30;
+    }
+
+    // A contact or via layer, whose cuts join the conductor below them to the one above them
+    message Via {
+        kpex.layout.LayerRef layer = 10;               // required
+        // Required, two different conductors of the layers
+        kpex.layout.LayerRef bottom_conductor = 20;
+        kpex.layout.LayerRef top_conductor = 30;
+        // The resistance of a cut times its area, in Ω·µm², finite and ≥ 0. Zero for an ideal connection
+        double resistance_ohm_um2 = 40;
+    }
+
+    repeated Conductor conductors = 10;
+    repeated Via vias = 20;
+}
+
 message RExtractionRequest { // for multiple nets
-    kpex.klayout.RExtractorTech tech = 10;
+    // LVS joins a conductor to the substrate or a well where it touches a tap layer that is neither a conductor
+    // nor a via of the resistance extraction (e.g. the contacts over a tap), so the resistance network has no
+    // path there (see kpex.r.RNetwork.substrate_joined_node_ids)
+    message TapConnection {
+        kpex.layout.LayerRef tap_layer = 10;   // required, neither a conductor nor a via, and below 2^24
+        kpex.layout.LayerRef conductor = 20;   // required, a conductor of the layers
+    }
+
+    reserved 10;
+    reserved "tech";
+
+    // The size of the grid unit of all coordinates, in µm: positive and finite
+    double database_unit_um = 5;
+    RExtractionLayers layers = 11;
 
     repeated kpex.layout.Device devices = 20;
     repeated kpex.layout.Pin pins = 30;
 
     repeated RNetExtractionRequest net_extraction_requests = 40;
+    repeated TapConnection tap_connections = 50;
+    // The names of all nets of the circuit, which the names of the pieces of a net split by exclusion markers avoid
+    repeated string circuit_net_names = 60;
 }
 
 message PEXRequest {

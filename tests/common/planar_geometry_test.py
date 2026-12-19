@@ -23,11 +23,11 @@
 #
 
 """
-The integer geometry the validator's ``--strict`` tier is built on.
+The exact integer geometry, e.g. of the ``--strict`` tier of the PEX25D validator.
 
 Several cases here came out of a differential fuzz against shapely rather than
 out of inspection; where that is so, the test says which shape defeated which
-attempt. shapely is deliberately not a dependency — the point of this package
+attempt. shapely is deliberately not a dependency — the point of the PEX25D package
 is that it needs protobuf and nothing else — so the cases it found are frozen
 here as fixed tests.
 """
@@ -35,12 +35,14 @@ here as fixed tests.
 from __future__ import annotations
 
 import allure
+import pytest
 import unittest
 
-from kpex.pex25d.validator import (
-    Polygon, polygons_overlap, ring_is_collinear, ring_is_simple,
+from kpex.common.planar_geometry import (
+    GridPolygon, GridSegment, polygons_overlap, ring_is_collinear, ring_is_simple,
     ring_strictly_inside, rings_meet,
 )
+from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
 
 UNIT = [(0, 0), (2, 0), (2, 2), (0, 2)]
 L_SHAPE = [(0, 0), (4, 0), (4, 1), (1, 1), (1, 4), (0, 4)]
@@ -52,7 +54,7 @@ def square(x: int, y: int, size: int) -> list:
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("PEX25D", "Geometry")
-class Pex25DGeometryTest(unittest.TestCase):
+class PlanarGeometryTest(unittest.TestCase):
     # ------------------------------------------------------------- one ring
 
     def test_ring_is_simple(self):
@@ -110,77 +112,137 @@ class Pex25DGeometryTest(unittest.TestCase):
     # ------------------------------------------------------------- overlap
 
     def test_overlapping_and_disjoint_boxes(self):
-        assert polygons_overlap(Polygon(square(0, 0, 4)), Polygon(square(2, 2, 4)))
-        assert not polygons_overlap(Polygon(square(0, 0, 4)), Polygon(square(9, 9, 4)))
+        assert polygons_overlap(GridPolygon(square(0, 0, 4)), GridPolygon(square(2, 2, 4)))
+        assert not polygons_overlap(GridPolygon(square(0, 0, 4)), GridPolygon(square(9, 9, 4)))
 
     def test_touching_is_not_overlapping(self):
-        assert not polygons_overlap(Polygon(square(0, 0, 4)), Polygon(square(4, 0, 4)))
-        assert not polygons_overlap(Polygon(square(0, 0, 4)), Polygon(square(4, 4, 4)))
+        assert not polygons_overlap(GridPolygon(square(0, 0, 4)), GridPolygon(square(4, 0, 4)))
+        assert not polygons_overlap(GridPolygon(square(0, 0, 4)), GridPolygon(square(4, 4, 4)))
 
     def test_containment_counts(self):
-        assert polygons_overlap(Polygon(square(0, 0, 8)), Polygon(square(2, 2, 2)))
+        assert polygons_overlap(GridPolygon(square(0, 0, 8)), GridPolygon(square(2, 2, 2)))
 
     def test_identical_polygons_overlap(self):
         # Every vertex and every edge midpoint of each lies exactly ON the
         # other, so no sampled point is ever strictly inside. This is what the
         # vertical decomposition is for.
-        assert polygons_overlap(Polygon(square(0, 0, 4)), Polygon(square(0, 0, 4)))
+        assert polygons_overlap(GridPolygon(square(0, 0, 4)), GridPolygon(square(0, 0, 4)))
         assert polygons_overlap(
-            Polygon(square(0, 0, 8), [square(2, 2, 4)]),
-            Polygon(square(0, 0, 8), [square(2, 2, 4)]))
+            GridPolygon(square(0, 0, 8), [square(2, 2, 4)]),
+            GridPolygon(square(0, 0, 8), [square(2, 2, 4)]))
 
     def test_a_hole_is_not_part_of_the_polygon(self):
-        donut = Polygon(square(0, 0, 8), [square(2, 2, 4)])
-        assert not polygons_overlap(donut, Polygon(square(3, 3, 2)))
-        assert polygons_overlap(donut, Polygon(square(1, 3, 4)))
+        donut = GridPolygon(square(0, 0, 8), [square(2, 2, 4)])
+        assert not polygons_overlap(donut, GridPolygon(square(3, 3, 2)))
+        assert polygons_overlap(donut, GridPolygon(square(1, 3, 4)))
 
     def test_a_shape_filling_a_hole_exactly(self):
-        donut = Polygon(square(0, 0, 8), [square(2, 2, 4)])
-        assert not polygons_overlap(donut, Polygon(square(2, 2, 4)))
+        donut = GridPolygon(square(0, 0, 8), [square(2, 2, 4)])
+        assert not polygons_overlap(donut, GridPolygon(square(2, 2, 4)))
 
     def test_coincident_boundary_with_material_beyond_it(self):
         # From the shapely fuzz. The right-hand strip of the box is outside the
         # donut's hole and inside its material, but the two outlines share the
         # whole lower edge and both upper corners, so vertex-and-midpoint
         # sampling reported no overlap here.
-        donut = Polygon([(2, 0), (10, 0), (10, 8), (2, 8)],
-                        [[(6, 2), (9, 2), (9, 5), (6, 5)]])
-        assert polygons_overlap(donut, Polygon([(7, 2), (10, 2), (10, 5), (7, 5)]))
+        donut = GridPolygon([(2, 0), (10, 0), (10, 8), (2, 8)],
+                            [[(6, 2), (9, 2), (9, 5), (6, 5)]])
+        assert polygons_overlap(donut, GridPolygon([(7, 2), (10, 2), (10, 5), (7, 5)]))
 
     def test_an_l_shape_and_its_notch(self):
-        assert not polygons_overlap(Polygon(L_SHAPE), Polygon(square(1, 1, 3)))
-        assert polygons_overlap(Polygon(L_SHAPE),
-                                Polygon([(0, 0), (3, 0), (3, 1), (0, 1)]))
+        assert not polygons_overlap(GridPolygon(L_SHAPE), GridPolygon(square(1, 1, 3)))
+        assert polygons_overlap(GridPolygon(L_SHAPE),
+                                GridPolygon([(0, 0), (3, 0), (3, 1), (0, 1)]))
 
     def test_a_sliver_of_shared_area(self):
         # One grid unit of overlap is an overlap.
-        assert polygons_overlap(Polygon(square(0, 0, 4)),
-                                Polygon([(3, 3), (9, 3), (9, 9), (3, 9)]))
+        assert polygons_overlap(GridPolygon(square(0, 0, 4)),
+                                GridPolygon([(3, 3), (9, 3), (9, 9), (3, 9)]))
 
     def test_dense_reference_pour_and_antipad_with_coincident_copper_edge(self):
         # A bounding-box overlap with a large pour is common on real boards.
         # The pad inside an antipad touches its upper edge without shorting;
         # moving it one DBU through the edge creates positive overlap.
         holes = [square(5 + x * 12, 5 + y * 12, 8) for x in range(12) for y in range(8)]
-        plane = Polygon(square(0, 0, 160), holes)
-        assert not polygons_overlap(plane, Polygon(square(67, 45, 4)))
-        assert polygons_overlap(plane, Polygon(square(67, 46, 4)))
+        plane = GridPolygon(square(0, 0, 160), holes)
+        assert not polygons_overlap(plane, GridPolygon(square(67, 45, 4)))
+        assert polygons_overlap(plane, GridPolygon(square(67, 46, 4)))
 
     def test_crossing_between_integer_columns_at_large_grid_offset(self):
         # Two thin strips cross far from the midpoint of their common X span.
         # Translating above binary64's integer precision must preserve the result.
         start = 2 ** 60
-        diagonal = Polygon([(start, 0), (start + 100, 100), (start + 100, 101), (start, 1)])
-        horizontal = Polygon([(start, 22), (start + 100, 22), (start + 100, 23), (start, 23)])
+        diagonal = GridPolygon([(start, 0), (start + 100, 100), (start + 100, 101), (start, 1)])
+        horizontal = GridPolygon([(start, 22), (start + 100, 22), (start + 100, 23), (start, 23)])
         assert polygons_overlap(diagonal, horizontal)
 
     def test_overlap_is_symmetric(self):
         pairs = (
-            (Polygon(square(0, 0, 4)), Polygon(square(2, 2, 4))),
-            (Polygon(square(0, 0, 4)), Polygon(square(4, 0, 4))),
-            (Polygon(square(0, 0, 8), [square(2, 2, 4)]), Polygon(square(3, 3, 2))),
-            (Polygon(L_SHAPE), Polygon(square(1, 1, 3))),
+            (GridPolygon(square(0, 0, 4)), GridPolygon(square(2, 2, 4))),
+            (GridPolygon(square(0, 0, 4)), GridPolygon(square(4, 0, 4))),
+            (GridPolygon(square(0, 0, 8), [square(2, 2, 4)]), GridPolygon(square(3, 3, 2))),
+            (GridPolygon(L_SHAPE), GridPolygon(square(1, 1, 3))),
         )
         for first, second in pairs:
             with self.subTest(first=first.outer, second=second.outer):
                 assert polygons_overlap(first, second) == polygons_overlap(second, first)
+
+
+def polygon_message(outer, *holes) -> Polygon2D:
+    message = Polygon2D()
+    message.outer.points.extend(Point2D(x=x, y=y) for x, y in outer)
+    for hole in holes:
+        message.holes.add().points.extend(Point2D(x=x, y=y) for x, y in hole)
+    return message
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Geometry")
+class GridPolygonOfMessageTest(unittest.TestCase):
+    def test_keeps_the_points_of_each_ring_in_order(self):
+        # Neither winding nor the first point is normalized: a counterclockwise hull that starts at its upper right
+        # corner, a clockwise hole and a hole with a slanted edge keep their points as the message has them
+        outer = ((10, 10), (0, 10), (0, 0), (10, 0))
+        holes = (((2, 2), (2, 4), (4, 4), (4, 2)), ((6, 6), (8, 6), (8, 7)))
+        assert GridPolygon.of_message(polygon_message(outer, *holes)) == GridPolygon(outer, holes)
+
+    def test_without_holes(self):
+        assert GridPolygon.of_message(polygon_message(UNIT)) == GridPolygon(tuple(UNIT), ())
+
+    def test_takes_the_whole_range_of_the_message_coordinates(self):
+        # Point2D has 64 bits, beyond the 32 bits of KLayout's integer coordinates
+        outer = ((-2 ** 63, -2 ** 63), (2 ** 63 - 1, -2 ** 63), (2 ** 63 - 1, 2 ** 63 - 1))
+        assert GridPolygon.of_message(polygon_message(outer)).outer == outer
+
+    def test_checks_nothing(self):
+        # The validator reports broken rings itself, e.g. one of two points
+        polygon = GridPolygon.of_message(polygon_message(((0, 0), (1, 1)), ()))
+        assert polygon == GridPolygon(((0, 0), (1, 1)), ((),))
+
+
+# NOTE: the capacitances clipped at exclusion markers keep these parts for their placement on the resistor networks.
+#       Their end points round to the grid, half a grid step to the even grid point (Python's round), which another
+#       implementation has to match to place the capacitances on the same nodes
+@allure.parent_suite("Unit Tests")
+@allure.tag("Geometry")
+@pytest.mark.parametrize('segment, interval, part', [
+    # the whole segment, and an empty part at either end
+    (GridSegment(0, 0, 1000, 2000), (0.0, 1.0), GridSegment(0, 0, 1000, 2000)),
+    (GridSegment(0, 0, 1000, 2000), (0.0, 0.0), GridSegment(0, 0, 0, 0)),
+    (GridSegment(0, 0, 1000, 2000), (1.0, 1.0), GridSegment(1000, 2000, 1000, 2000)),
+    # on the grid, along a diagonal, also against the axes: the parameter goes from the first point
+    (GridSegment(0, 0, 1000, 2000), (0.25, 0.5), GridSegment(250, 500, 500, 1000)),
+    (GridSegment(1000, 2000, 0, 0), (0.25, 0.5), GridSegment(750, 1500, 500, 1000)),
+    # just below and just above half a grid step (1.4, 1.6)
+    (GridSegment(0, 0, 1000, 0), (0.0014, 0.0016), GridSegment(1, 0, 2, 0)),
+    # at half a grid step (0.5, 1.5, 2.5, 3.5), also below zero
+    (GridSegment(0, 0, 4, 0), (0.125, 0.375), GridSegment(0, 0, 2, 0)),
+    (GridSegment(0, 0, 4, 0), (0.625, 0.875), GridSegment(2, 0, 4, 0)),
+    (GridSegment(0, 0, -4, 0), (0.375, 0.625), GridSegment(-2, 0, -2, 0)),
+    # across the whole range of KLayout's coordinates, whose length is still exact in floating point
+    (GridSegment(-2 ** 31, 0, 2 ** 31 - 1, 0), (0.5, 1.0), GridSegment(0, 0, 2 ** 31 - 1, 0)),
+    # a point stays one
+    (GridSegment(5, -5, 5, -5), (0.25, 0.75), GridSegment(5, -5, 5, -5)),
+])
+def test_part_of_segment(segment: GridSegment, interval, part: GridSegment):
+    assert segment.part(interval) == part

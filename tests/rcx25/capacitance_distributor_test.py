@@ -28,7 +28,7 @@ from typing import *
 import unittest
 from unittest import mock
 
-import klayout.db as kdb
+from kpex.common.planar_geometry import GridPolygon, GridSegment
 from kpex.rcx25.c.capacitance_integrals import EdgeCapacitanceProfile
 
 from kpex.rcx25.capacitance_distributor import (
@@ -41,6 +41,7 @@ from kpex.rcx25.capacitance_distributor import (
 )
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
+from tests.common.grid_geometry import box_area
 
 
 def distributor(sites: Dict[Tuple[str, str], List[Tuple[float, float, str]]],
@@ -81,13 +82,13 @@ class Test(unittest.TestCase):
         sites = [NodeSite(0, 5, 'A'), NodeSite(10, 5, 'B')]
         sites.extend(NodeSite(x, 5, str(x)) for x in range(11, 101))
         with mock.patch('kpex.rcx25.capacitance_distributor.clip', wraps=clip) as clipping:
-            cell = area.clipped_to_cell(sites, 0, kdb.Point())
+            cell = area.clipped_to_cell(sites, 0, (0, 0))
         self.assertEqual([([(5.0, 0.0), (0, 0), (0, 10), (5.0, 10.0)], -1.0)], cell.contours)
         self.assertEqual(50, cell.area())
         self.assertEqual(1, clipping.call_count)
 
     # a wire of 100 µm x 1 µm (DBU 1 nm) on met1, with a node at each end
-    WIRE = kdb.Box(0, 0, 100000, 1000)
+    WIRE = box_area(0, 0, 100000, 1000)
     WIRE_SITES = {('W', 'met1'): [(0, 500, 'W'), (100000, 500, 'W.$1.met1')]}
 
     def assertFractions(self, expected: Dict[Tuple[str, str], float], obtained: Dict[Tuple[str, str], float]):
@@ -118,37 +119,36 @@ class Test(unittest.TestCase):
 
     def test_candidates_are_the_sites_that_can_be_nearest(self):
         sites = NodeSites(NodeSite(x, 0, f"N{x}") for x in range(0, 100001, 10000))
-        candidates = sites.candidates(kdb.Box(42000, -500, 48000, 500))
+        candidates = sites.candidates((42000, -500, 48000, 500), (45000, 0))
         self.assertEqual(['N40000', 'N50000'], [s.node_name for s in candidates])
 
     def test_wire_area_is_split_between_its_end_nodes(self):
         # NOTE: the capacitance of a wire between 2 nodes is half on each (π model)
         fractions = distributor(self.WIRE_SITES).area_fractions('W', 'met1', 'VSUBS', 'VSUBS',
-                                                                kdb.Region(self.WIRE))
+                                                                self.WIRE)
         self.assertFractions({('W', 'VSUBS'): 0.5, ('W.$1.met1', 'VSUBS'): 0.5}, fractions)
 
     def test_wire_area_is_split_in_proportion_to_the_geometry(self):
         sites = {('W', 'met1'): [(0, 500, 'W'), (25000, 500, 'W.$1.met1'), (100000, 500, 'W.$2.met1')]}
-        fractions = distributor(sites).area_fractions('W', 'met1', 'VSUBS', 'VSUBS', kdb.Region(self.WIRE))
+        fractions = distributor(sites).area_fractions('W', 'met1', 'VSUBS', 'VSUBS', self.WIRE)
         self.assertFractions({('W', 'VSUBS'): 0.125,
                               ('W.$1.met1', 'VSUBS'): 0.5,
                               ('W.$2.met1', 'VSUBS'): 0.375}, fractions)
 
     def test_area_of_a_polygon_with_a_hole(self):
         # a 100 x 100 frame (with a hole of 50 x 50 in its middle), with a node at its left and right side
-        polygon = kdb.Polygon(kdb.Box(0, 0, 100, 100))
-        polygon.insert_hole(kdb.Box(25, 25, 75, 75))
+        frame = GridPolygon(((0, 0), (0, 100), (100, 100), (100, 0)),
+                            (((25, 25), (75, 25), (75, 75), (25, 75)),))
         sites = {('F', 'met1'): [(0, 50, 'L'), (100, 50, 'R')]}
-        fractions = distributor(sites).area_fractions('F', 'met1', 'VSUBS', 'VSUBS', kdb.Region(polygon))
+        fractions = distributor(sites).area_fractions('F', 'met1', 'VSUBS', 'VSUBS', (frame,))
         self.assertFractions({('L', 'VSUBS'): 0.5, ('R', 'VSUBS'): 0.5}, fractions)
 
     def test_area_of_a_concave_polygon(self):
         # an L of a 100 x 10 bar (along x) and a 10 x 90 bar (along y, at x = 0..10),
         # with a node at the end of each bar and one at the corner
-        polygon = kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, 100), kdb.Point(10, 100),
-                               kdb.Point(10, 10), kdb.Point(100, 10), kdb.Point(100, 0)])
+        polygon = GridPolygon(((0, 0), (0, 100), (10, 100), (10, 10), (100, 10), (100, 0)))
         sites = {('L', 'met1'): [(5, 5, 'C'), (100, 5, 'X'), (5, 100, 'Y')]}
-        fractions = distributor(sites).area_fractions('L', 'met1', 'VSUBS', 'VSUBS', kdb.Region(polygon))
+        fractions = distributor(sites).area_fractions('L', 'met1', 'VSUBS', 'VSUBS', (polygon,))
         # NOTE: the bisectors are x = 52.5 and y = 52.5, so the corner node has both bars up to them
         self.assertFractions({('C', 'VSUBS'): (52.5 * 10 + 42.5 * 10) / 1900,
                               ('X', 'VSUBS'): 47.5 * 10 / 1900,
@@ -158,22 +158,22 @@ class Test(unittest.TestCase):
         # met2 wire V on top of met1 wire W, with nodes at the same ends
         sites = dict(self.WIRE_SITES)
         sites[('V', 'met2')] = [(0, 500, 'V'), (100000, 500, 'V.$1.met2')]
-        fractions = distributor(sites).area_fractions('W', 'met1', 'V', 'met2', kdb.Region(self.WIRE))
+        fractions = distributor(sites).area_fractions('W', 'met1', 'V', 'met2', self.WIRE)
         self.assertFractions({('W', 'V'): 0.5, ('W.$1.met1', 'V.$1.met2'): 0.5}, fractions)
 
     def test_sidewall_goes_to_the_node_pairs_facing_each_other(self):
         # wire V beside wire W (2 µm apart), V has its nodes at x = 0 and x = 50 µm
         sites = dict(self.WIRE_SITES)
         sites[('V', 'met1')] = [(0, 3500, 'V'), (50000, 3500, 'V.$1.met1')]
-        fractions = distributor(sites).edge_fractions('W', 'met1', kdb.Edge(0, 1000, 100000, 1000),
-                                                      'V', 'met1', kdb.Edge(0, 3000, 100000, 3000))
+        fractions = distributor(sites).edge_fractions('W', 'met1', GridSegment(0, 1000, 100000, 1000),
+                                                      'V', 'met1', GridSegment(0, 3000, 100000, 3000))
         self.assertFractions({('W', 'V'): 0.25,
                               ('W', 'V.$1.met1'): 0.25,
                               ('W.$1.met1', 'V.$1.met1'): 0.5}, fractions)
 
     def test_net_without_resistor_network_keeps_its_capacitance(self):
-        fractions = distributor({}).edge_fractions('W', 'met1', kdb.Edge(0, 1000, 100000, 1000),
-                                                   'V', 'met1', kdb.Edge(0, 3000, 100000, 3000))
+        fractions = distributor({}).edge_fractions('W', 'met1', GridSegment(0, 1000, 100000, 1000),
+                                                   'V', 'met1', GridSegment(0, 3000, 100000, 3000))
         self.assertEqual({('W', 'V'): 1.0}, fractions)
 
     def test_edge_distribution_integrates_nonuniform_capacitance(self):
@@ -182,7 +182,7 @@ class Test(unittest.TestCase):
         sites = {('A', 'metal'): [(0, 0, 'A0'), (100, 0, 'A1')]}
         profile = EdgeCapacitanceProfile(lambda start, stop: stop ** 2 - start ** 2)
         fractions = distributor(sites).edge_fractions(
-            'A', 'metal', kdb.Edge(0, 0, 100, 0), 'B', 'metal', kdb.Edge(0, 10, 100, 10), profile)
+            'A', 'metal', GridSegment(0, 0, 100, 0), 'B', 'metal', GridSegment(0, 10, 100, 10), profile)
         self.assertFractions({('A0', 'B'): 0.25, ('A1', 'B'): 0.75}, fractions)
 
     def test_distribution_after_clipping_uses_original_profile_coordinates(self):
@@ -191,7 +191,7 @@ class Test(unittest.TestCase):
         sites = {('A', 'metal'): [(25, 0, 'A0'), (75, 0, 'A1')]}
         profile = EdgeCapacitanceProfile(lambda start, stop: stop ** 2 - start ** 2).part(0.25, 0.75)
         fractions = distributor(sites).edge_fractions(
-            'A', 'metal', kdb.Edge(25, 0, 75, 0), 'B', 'metal', kdb.Edge(25, 10, 75, 10), profile)
+            'A', 'metal', GridSegment(25, 0, 75, 0), 'B', 'metal', GridSegment(25, 10, 75, 10), profile)
         self.assertFractions({('A0', 'B'): 0.375, ('A1', 'B'): 0.625}, fractions)
 
     def test_capacitance_without_geometry_stays_on_the_nets(self):
@@ -200,7 +200,7 @@ class Test(unittest.TestCase):
 
     def test_nodes_on_other_layers_if_none_on_the_layer_of_the_capacitance(self):
         fractions = distributor(self.WIRE_SITES).area_fractions('W', 'poly', 'VSUBS', 'VSUBS',
-                                                                kdb.Region(kdb.Box(0, 0, 10000, 1000)))
+                                                                box_area(0, 0, 10000, 1000))
         self.assertFractions({('W', 'VSUBS'): 1.0}, fractions)
 
     def test_substrate_under_a_well_goes_to_the_nodes_of_the_well(self):
@@ -208,11 +208,11 @@ class Test(unittest.TestCase):
         vdd = network('VDD', [('VDD', 'met4', 0, 500), ('VDD.$0.nwell', 'nwell', 100000, 500)])
         fractions = CapacitanceDistributor.from_networks(
             [vdd], substrate_layer_name='VSUBS', substrate_well_layer_names={'nwell'}
-        ).area_fractions('VDD', 'VSUBS', 'X', 'met1', kdb.Region(kdb.Box(0, 0, 10000, 1000)))
+        ).area_fractions('VDD', 'VSUBS', 'X', 'met1', box_area(0, 0, 10000, 1000))
         self.assertFractions({('VDD.$0.nwell', 'X'): 1.0}, fractions)
 
     def test_substrate_without_nodes_of_a_well_stays_on_its_net(self):
         # NOTE: the substrate is ideal, as the R extraction has it, rather than going to the metal above (#288)
         fractions = distributor(self.WIRE_SITES, substrate_layer_name='VSUBS').area_fractions(
-            'W', 'VSUBS', 'X', 'met2', kdb.Region(kdb.Box(90000, 0, 100000, 1000)))
+            'W', 'VSUBS', 'X', 'met2', box_area(90000, 0, 100000, 1000))
         self.assertFractions({('W', 'X'): 1.0}, fractions)
