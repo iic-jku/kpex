@@ -1,0 +1,4 @@
+SUBPROCESS __kpex__:pex25d_cli.py:722 /Users/runner/work/kpex/kpex/.venv/lib/python3.12/site-packages/pytest/__main__.py -m 'not slow and not smoke' --alluredir build/allure-results --color no
+INFO     __kpex__:pex25d_cli.py:600 Input is an unresolved PEX25DFile, resolving it first
+SUBPROCESS __kpex__:pex25d_cli.py:608 /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_cli_passes_only_explicit_4/deck/input.txt
+INFO     __kpex__:pex25d_cli.py:609 Wrote 1 file(s) with 'example' to /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_cli_passes_only_explicit_4/deck
