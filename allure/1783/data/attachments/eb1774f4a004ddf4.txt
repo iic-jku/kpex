@@ -1,0 +1,14 @@
+SUBPROCESS __kpex__:kpex_cli.py:3671 kpex extract --pdk sky130A --2.5D --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0 --out-pex-input /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb
+INFO     __kpex__:kpex_cli.py:1528 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: /private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/nfet_li1__nfet_li1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3915 Peak memory (resident set size) after preparing the LVSDB: 716.5 MiB
+INFO     __kpex__:kpex_cli.py:3927 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:3927 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:3927 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:3927 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:3927 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:3927 (66, 4401) -> (licon_nsd_con)
+ERROR    __kpex__:kpex_cli.py:3743 Cannot write protobuf artifact '/private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb': [Errno 17] File exists: '/private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb.0015bcf17f7c4701a1a15075b9c29dc9.tmp' -> '/private/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb'
+INFO     __kpex__:kpex_cli.py:3747 Peak memory (resident set size) after the run: 716.5 MiB
