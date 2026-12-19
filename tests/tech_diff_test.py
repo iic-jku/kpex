@@ -173,9 +173,11 @@ def test_provenance_and_descriptions_are_separate_from_data(tmp_path: Path):
         ('PROVENANCE', f'{DATASET}.provenance.data_revision'),
         ('PROVENANCE', f"{DATASET}.provenance.assumptions[id='synthetic'].description"),
         ('PROVENANCE', f"{DATASET}.provenance.history[revision='test-2']"),
+        ('PROVENANCE', f'{DATASET}.provenance.history'),
     ]
-    assert lines(diff)[-1].endswith(": date='2026-11-13', summary='Revise the description', "
+    assert lines(diff)[-2].endswith(": date='2026-11-13', summary='Revise the description', "
                                     "reason='Exercise provenance review', source_ids=['recipe'], references=[]")
+    assert lines(diff)[-1] == f"changed {DATASET}.provenance.history: ['test-1'] -> ['test-1', 'test-2']"
 
 
 @allure.feature('Technology diff')
@@ -230,6 +232,31 @@ def test_ordered_tables_report_a_reorder_and_unordered_tables_do_not():
     capacitance.overlaps.add(top_layer_name='met3', bottom_layer_name='met2', capacitance=2.0)
     reversed_rows = CapacitanceInfo(overlaps=list(capacitance.overlaps)[::-1])
     assert compare_messages(capacitance, reversed_rows) == []
+
+
+@allure.feature('Technology diff')
+@pytest.mark.parametrize(('before', 'after'), [
+    (('poly', 'met1'), ('insulator', 'poly', 'met1')),
+    (('poly', 'met1'), ('poly', 'insulator', 'met1')),
+    (('poly', 'met1'), ('poly', 'met1', 'insulator')),
+    (('insulator', 'poly', 'met1'), ('poly', 'met1')),
+    (('poly', 'met1', 'insulator'), ('poly', 'met1')),
+], ids=['add-first', 'add-between', 'add-last', 'remove-first', 'remove-last'])
+def test_ordered_tables_report_where_a_row_is_added_or_removed(before: Tuple[str, ...], after: Tuple[str, ...]):
+    # The same dielectric below the first or above the last layer is a different stack. The row alone, which
+    # is the same in both, can't tell them apart, so the whole sequence is reported. A pure reorder is above.
+    def stack(names: Tuple[str, ...]) -> ProcessStackInfo:
+        result = ProcessStackInfo()
+        for name in names:
+            result.layers.add(name=name)
+        return result
+
+    kind = 'added' if len(after) > len(before) else 'removed'
+    assert [change_text(change, ProcessStackInfo.DESCRIPTOR) for change in compare_messages(stack(before),
+                                                                                            stack(after))] == [
+        f"{kind} layers[name='insulator']: layer_type='LAYER_TYPE_UNSPECIFIED'",
+        f'changed layers: {list(before)} -> {list(after)}',
+    ]
 
 
 @allure.feature('Technology diff')

@@ -216,7 +216,8 @@ Comparison rules:
 
 - Rows match by their declared key fields, so a reversed layer pair is a removed and an added row
 - Reformatted files and reordered rows of unordered tables are equal
-- The order of ordered tables is data, e.g. the IC stack from the bottom up and the provenance history
+- The order of ordered tables is data, e.g. the IC stack from the bottom up and the provenance history.
+  When their key sequence changes, also by an added or removed row, the change lists the whole sequence
 - Each change is classified as data, provenance or description. Everything within
   `TechnologyProvenance` is provenance, its descriptions included
 - Without scenarios, datasets match by kind and ID
