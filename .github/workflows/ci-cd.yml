@@ -45,7 +45,8 @@ on:
 # NOTE: one run per event and ref (refs/pull/<number>/merge, branch or tag), with the jobs of the called
 #       workflows: a newer run cancels the superseded one, after a PR's next commit, the next push to
 #       main or the next dispatch on the same branch. A dispatch on a PR's branch and the PR's own run
-#       don't cancel each other. Release runs, which publish to PyPI, are never cancelled.
+#       don't cancel each other. A release run, which publishes to PyPI, has a group per tag, which
+#       no push or dispatch can cancel, and is not cancelled once in progress.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'release' }}
