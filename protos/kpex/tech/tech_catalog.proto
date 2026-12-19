@@ -26,6 +26,7 @@ package kpex.tech;
 import "kpex/tech/device_models.proto";
 import "kpex/tech/process_parasitics.proto";
 import "kpex/tech/process_stack.proto";
+import "kpex/tech/table_schema.proto";
 
 // Field numbers leave gaps for related additions. This schema is under development
 // before KPEX 1.0; field identities become a compatibility contract when stabilized.
@@ -127,7 +128,8 @@ message TechnologyRevision {
 }
 
 message CapacitanceDataset {
-    double side_halo = 1; // µm; belongs to the coefficient model, not the physical stack.
+    // Belongs to the coefficient model, not the physical stack.
+    double side_halo = 1 [(kpex.tech.quantity) = {unit: "um", domain: DOMAIN_POSITIVE}];
     CapacitanceInfo capacitance = 10;
 }
 

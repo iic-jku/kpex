@@ -1,0 +1,57 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+
+package kpex.tech;
+
+import "google/protobuf/descriptor.proto";
+
+// Machine-readable meaning of technology table fields, declared next to the
+// fields so that every consumer shares one definition.
+
+// The unit and the valid values of a numerical field.
+message Quantity {
+    // ASCII spelling, e.g. aF/um2 for attofarads per square micrometer.
+    string unit = 1;
+    enum Domain {
+        DOMAIN_UNSPECIFIED = 0;
+        DOMAIN_FINITE = 10;      // Any finite value, e.g. a signed fitted offset.
+        DOMAIN_NONNEGATIVE = 20; // Finite and >= 0. Zero is an explicit coefficient.
+        DOMAIN_POSITIVE = 30;    // Finite and > 0.
+    }
+    Domain domain = 10;
+}
+
+// The fields identifying a row among the rows of the same repeated field.
+// Their names state directed roles, e.g. top and bottom layer: reversing the
+// values identifies a different row.
+message TableRow {
+    repeated string key_fields = 1;
+}
+
+extend google.protobuf.FieldOptions {
+    Quantity quantity = 54400;
+}
+
+extend google.protobuf.MessageOptions {
+    TableRow table_row = 54400;
+}

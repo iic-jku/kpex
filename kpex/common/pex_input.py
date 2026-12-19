@@ -38,6 +38,7 @@ from .connectivity_snapshot import snapshot_top_circuit, validate_connectivity_s
 from .extraction_exclusions import validate_extraction_exclusions
 from .extraction_geometry import validate_device_layer_shapes, validate_extraction_geometry
 from .pex_result import validate_rcx25_setting_choices
+from ..klayout.lvs_cache import validate_lvs_input_fingerprint
 from ..tech_catalog import DatasetIdentity, TechnologySelection, _device_references, _id, _provenance, _validate_values
 from ..tech_identity import message_sha256
 from ..tech_info import TechDefError, TechInfo
@@ -54,7 +55,7 @@ from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 if TYPE_CHECKING:
     from google.protobuf.message import Message
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
-    from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
+    from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint, LVSInputFingerprint
     from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import SelectedDatasetIdentity, TechnologySelectionRecord
 
@@ -180,6 +181,10 @@ def _validate_components(message: PEXInput):
             fingerprint = getattr(message, field)
             if not fingerprint.path.strip() or not is_sha256_digest(fingerprint.sha256):
                 raise ValueError(f"Invalid {field} fingerprint")
+    if message.HasField('lvs_inputs'):
+        if not message.HasField('lvs_database') or not message.HasField('layout'):
+            raise ValueError("LVS inputs need the LVS database and the layout of their run")
+        validate_lvs_input_fingerprint(message.lvs_inputs, message.layout)
     if settings.mode not in (Settings.MODE_C, Settings.MODE_CC, Settings.MODE_R, Settings.MODE_RC):
         raise ValueError(f"Saved inputs require mode C, CC, R or RC, got mode {settings.mode}")
     if (settings.mode in (Settings.MODE_R, Settings.MODE_RC)) != message.HasField('r_extraction_request'):
@@ -268,19 +273,21 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
                       layout: Optional[FileFingerprint] = None,
                       device_layer_shapes: Optional[DeviceLayerShapes] = None,
                       exclusions: Optional[ExtractionExclusions] = None,
-                      r_extraction_request: Optional[RExtractionRequest] = None) -> PEXInput:
+                      r_extraction_request: Optional[RExtractionRequest] = None,
+                      lvs_inputs: Optional[LVSInputFingerprint] = None) -> PEXInput:
     """
     Copy the prepared messages and seal their relationship before any run-specific overrides.
 
     :param device_layer_shapes: of the layout of a black-box extraction, for the device capacitance checks
     :param exclusions: of the layout, if the settings leave anything out of the extraction
     :param r_extraction_request: of the layout, for the modes R and RC (see prepare_r_extraction_request)
+    :param lvs_inputs: of the LVS run that wrote the LVS database from the layout, if KPEX ran it
     """
     message = PEXInput(schema_version=PEX_INPUT_SCHEMA_VERSION, kpex_version=connectivity.kpex_version,
                        connectivity=connectivity, extraction_geometry=extraction_geometry,
                        technology=technology, technology_selection=technology_selection, settings=settings,
                        lvs_database=lvs_database, layout=layout, device_layer_shapes=device_layer_shapes,
-                       exclusions=exclusions, r_extraction_request=r_extraction_request)
+                       exclusions=exclusions, r_extraction_request=r_extraction_request, lvs_inputs=lvs_inputs)
     try:
         message.content_sha256 = _content_sha256(message)
         _validate_components(message)

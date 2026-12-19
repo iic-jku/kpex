@@ -88,6 +88,7 @@ include = [
     { path = "kpex_protobuf/kpex/result/solver_body_map_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/solver_run_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/solver_conductor_pb2.py", format = ["sdist", "wheel"] },
+    { path = "kpex_protobuf/kpex/result/diagnostic_markers_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/fastercap/calibration_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/workflow_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/solving_pb2.py", format = ["sdist", "wheel"] },
@@ -140,7 +141,8 @@ include = [
     { path = "kpex_protobuf/kpex/tech/device_models_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/tech/process_parasitics_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/tech/process_stack_pb2.py", format = ["sdist", "wheel"] },
-    { path = "kpex_protobuf/kpex/tech/substrate_pb2.py", format = ["sdist", "wheel"] }
+    { path = "kpex_protobuf/kpex/tech/substrate_pb2.py", format = ["sdist", "wheel"] },
+    { path = "kpex_protobuf/kpex/tech/table_schema_pb2.py", format = ["sdist", "wheel"] }
 ]
 
 [tool.poetry.group.test.dependencies]
