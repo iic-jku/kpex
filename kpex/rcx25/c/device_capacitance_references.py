@@ -27,10 +27,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 import json
 import math
 from typing import Any, Dict, List, Optional, Set, Tuple, TYPE_CHECKING
 
+from ...common.connectivity_snapshot import snapshot_device_name, snapshot_device_parameter, snapshot_top_circuit
 from ...device_models import DeviceModelError
 from ...netlist.expression.ngspice import NGSPICE_SYNTAX
 from ...netlist.expression.nodes import ExpressionError
@@ -39,7 +41,8 @@ from ...netlist.expression.scope import ParameterScope
 from ...util.unit_formatter import parse_spice_number
 
 if TYPE_CHECKING:
-    from ...klayout.lvsdb_extractor import KLayoutExtractionContext
+    from ...device_models import DeviceModels
+    from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
 
 
 class DeviceCapacitanceCheckError(Exception):
@@ -126,16 +129,20 @@ def read_device_capacitance_references(path: str) -> List[DeviceCapacitanceRefer
         raise DeviceCapacitanceCheckError(f'Invalid device-capacitance reference file {path}: {exc}') from exc
 
 
-def tech_device_capacitance_references(context: KLayoutExtractionContext) -> Tuple[
+def tech_device_capacitance_references(snapshot: ExtractionConnectivity, models: DeviceModels) -> Tuple[
         List[DeviceCapacitanceReference], List[str]]:
-    """Evaluate tech references and name metal capacitors without one; never use LVS C placeholders."""
-    models = context.tech.device_models
+    """
+    Evaluate tech references and name metal capacitors without one; never use LVS C placeholders.
+
+    :param snapshot: of the extraction, with the devices of its top circuit
+    """
+    device_classes = {device_class.id: device_class for device_class in snapshot.device_classes}
     references: List[DeviceCapacitanceReference] = []
     unchecked: List[str] = []
     parser = ExpressionParser(NGSPICE_SYNTAX)
-    for device in context.top_circuit.each_device():
-        name = device.expanded_name()
-        dc = device.device_class()
+    for device in snapshot_top_circuit(snapshot).devices:
+        name = snapshot_device_name(device)
+        dc = device_classes[device.device_class_id]
         if dc.name not in models.metal_capacitor_class_names:
             continue
         mapping = models.mapping_by_lvs_device_class_name[dc.name]
@@ -147,8 +154,8 @@ def tech_device_capacitance_references(context: KLayoutExtractionContext) -> Tup
             if len(names) != len(set(names)):
                 raise ValueError('duplicate model parameter names')
             values = {key.lower(): _number(value, key) for key, value in
-                      models.model_parameter_values(mapping, device).items()}
-            terminals = {terminal.name for terminal in dc.terminal_definitions()}
+                      models.model_parameter_values(mapping, partial(snapshot_device_parameter, dc, device)).items()}
+            terminals = set(dc.terminal_names)
             pairs = set()
             for spec in mapping.capacitance_references:
                 pair = frozenset(spec.terminal_names)
@@ -174,7 +181,7 @@ def tech_device_capacitance_references(context: KLayoutExtractionContext) -> Tup
                 references.append(DeviceCapacitanceReference(
                     name, dc.name, tuple(spec.terminal_names), capacitance,
                     source=spec.source, description=spec.description))
-        except (ExpressionError, DeviceModelError, ValueError, RuntimeError) as exc:
+        except (ExpressionError, DeviceModelError, ValueError) as exc:
             raise DeviceCapacitanceCheckError(
                 f'Tech-info capacitance reference for {name} ({dc.name}): {exc}') from exc
     if not references:

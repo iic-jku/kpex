@@ -24,17 +24,21 @@
 
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Tuple
 
 import allure
-import klayout.db as kdb
 import pytest
 
+from kpex.common.connectivity_snapshot import snapshot_top_circuit
+from kpex.klayout.extraction_geometry import ExtractionGeometryRegions
 from kpex.rcx25.c.device_capacitance_references import (
-    DeviceCapacitanceCheckError, read_device_capacitance_references, tech_device_capacitance_references,
+    DeviceCapacitanceCheckError, DeviceCapacitanceReference, read_device_capacitance_references,
+    tech_device_capacitance_references,
 )
-from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
-from tests.common.device_capacitance import REFERENCE, layout_context, reference_document, write_references
+from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import DeviceClass
+from tests.common.device_capacitance import (
+    REFERENCE, layout_geometry, reference_document, set_device_parameter, write_references,
+)
 
 pytestmark = [allure.parent_suite('Unit Tests'), allure.tag('RCX25', 'Device Capacitance References')]
 
@@ -91,22 +95,26 @@ def test_programmatic_references_enforce_numeric_invariants(changes: Dict[str, A
         replace(REFERENCE, **changes)
 
 
-def tech_reference_context() -> KLayoutExtractionContext:
-    context, _, _ = layout_context()
-    mapping = context.tech.device_models.mapping_by_lvs_device_class_name['cap_cmomf']
+def tech_reference_geometry() -> ExtractionGeometryRegions:
+    geometry, _, _ = layout_geometry()
+    mapping = geometry.tech.device_models.mapping_by_lvs_device_class_name['cap_cmomf']
     del mapping.capacitance_references[:]
     mapping.capacitance_references.add(
         terminal_names=['mim_top', 'mim_btm'], capacitance='W*l*m*density',
         parameters={'density': '1m'}, valid_when='w>0 && l>0 && m>0',
         source='test model', description='Nominal mutual low-frequency capacitance')
-    return context
+    return geometry
+
+
+def tech_references(geometry: ExtractionGeometryRegions) -> Tuple[List[DeviceCapacitanceReference], List[str]]:
+    return tech_device_capacitance_references(geometry.snapshot, geometry.tech.device_models)
 
 
 def test_tech_reference_uses_mapped_units_and_multiplier_once():
-    context = tech_reference_context()
-    device = next(context.top_circuit.each_device())
-    device.set_parameter('m', 3)
-    references, unchecked = tech_device_capacitance_references(context)
+    geometry = tech_reference_geometry()
+    device = snapshot_top_circuit(geometry.snapshot).devices[0]
+    set_device_parameter(geometry.snapshot, device, 'm', 3)
+    references, unchecked = tech_references(geometry)
     reference, = references
     assert reference.capacitance_f == pytest.approx(750e-15, rel=1e-14, abs=0)
     assert reference.min_ratio is reference.max_ratio is None
@@ -131,8 +139,8 @@ def test_tech_reference_uses_mapped_units_and_multiplier_once():
     ({'parameters': {'density': 'other', 'other': 'density'}}, 'depends on itself'),
 ])
 def test_invalid_tech_reference_is_a_named_domain_error(changes: Dict[str, Any], problem: str):
-    context = tech_reference_context()
-    spec = context.tech.device_models.mapping_by_lvs_device_class_name['cap_cmomf'].capacitance_references[0]
+    geometry = tech_reference_geometry()
+    spec = geometry.tech.device_models.mapping_by_lvs_device_class_name['cap_cmomf'].capacitance_references[0]
     for name, value in changes.items():
         if name == 'parameters':
             spec.parameters.clear()
@@ -143,36 +151,39 @@ def test_invalid_tech_reference_is_a_named_domain_error(changes: Dict[str, Any],
         else:
             setattr(spec, name, value)
     with pytest.raises(DeviceCapacitanceCheckError, match=problem) as error:
-        tech_device_capacitance_references(context)
+        tech_references(geometry)
     assert 'cap_cmomf' in str(error.value)
     assert error.value.__cause__ is not None
 
 
 def test_tech_reference_rejects_duplicate_terminal_pairs_in_either_order():
-    context = tech_reference_context()
-    mapping = context.tech.device_models.mapping_by_lvs_device_class_name['cap_cmomf']
+    geometry = tech_reference_geometry()
+    mapping = geometry.tech.device_models.mapping_by_lvs_device_class_name['cap_cmomf']
     mapping.capacitance_references.add().CopyFrom(mapping.capacitance_references[0])
     mapping.capacitance_references[1].terminal_names.reverse()
     with pytest.raises(DeviceCapacitanceCheckError, match='duplicate reference terminal pair'):
-        tech_device_capacitance_references(context)
+        tech_references(geometry)
 
 
 def test_tech_reference_names_missing_coverage_and_rejects_empty_selection():
-    context = tech_reference_context()
-    models = context.tech.device_models
+    geometry = tech_reference_geometry()
+    snapshot = geometry.snapshot
+    circuit = snapshot_top_circuit(snapshot)
+    models = geometry.tech.device_models
     mapping = models.mapping_by_lvs_device_class_name['cap_cmomf']
-    other_class = kdb.DeviceClassCapacitor()
-    other_class.name = 'unsupported_metal_cap'
-    context.top_circuit.netlist().add(other_class)
-    context.top_circuit.create_device(other_class, 'unchecked')
+    other_class = snapshot.device_classes.add(
+        id=max(c.id for c in snapshot.device_classes) + 1, name='unsupported_metal_cap', type=DeviceClass.CAPACITOR,
+        terminal_names=['A', 'B'])
+    circuit.devices.add(id=max(d.id for d in circuit.devices) + 1, name='unchecked', device_class_id=other_class.id,
+                        terminal_net_ids=[0, 0])
     models.mapping_by_lvs_device_class_name[other_class.name] = type(mapping)(
         lvs_device_class_name=other_class.name, kind=mapping.kind)
     models.metal_capacitor_class_names.add(other_class.name)
-    references, unchecked = tech_device_capacitance_references(context)
+    references, unchecked = tech_references(geometry)
     assert len(references) == 1
     assert unchecked == ['unchecked (unsupported_metal_cap)']
     del mapping.capacitance_references[:]
     with pytest.raises(DeviceCapacitanceCheckError, match='No tech-info capacitance references') as error:
-        tech_device_capacitance_references(context)
+        tech_references(geometry)
     assert '$1 (cap_cmomf)' in str(error.value)
     assert 'unchecked (unsupported_metal_cap)' in str(error.value)

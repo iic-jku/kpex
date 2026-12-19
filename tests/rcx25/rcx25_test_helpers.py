@@ -41,6 +41,7 @@ from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.pdk_config import PDK
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.util.disjoint_sets import DisjointSets
+from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
 from tests.common.csv_comparison import assert_csv_matches_expected
 from tests.common.layout_preview import attach_layout_preview
 from tests.common.lvsdb_fixtures import LVSDBFixture
@@ -220,3 +221,31 @@ def effective_resistance(resistances: Mapping[FrozenSet[str], float],
     currents[within.index(index[root_a])] = 1.0
     voltages = np.linalg.solve(conductances[np.ix_(within, within)], currents)
     return float(voltages[within.index(index[root_a])])
+
+
+def node_label(node: RNode) -> str:
+    """
+    :return: the name of the device terminal of a node at one, else the name of the node (e.g. the label of a pin)
+    """
+    return node.device_terminal.name if node.node_kind == RNode.KIND_DEVICE_TERMINAL else node.node_name
+
+
+def network_resistance(network: RNetwork, label_a: str, label_b: str) -> float:
+    """
+    :param label_a: the node_label of a node of the network
+    :param label_b: the node_label of another node of the network
+    :return: the resistance between the nodes, 0 if resistors of 0 Ω join them, infinite if nothing does
+    """
+    labels = {node.node_id: node_label(node) for node in network.nodes}
+    assert {label_a, label_b} <= set(labels.values()), f"no node {label_a} or {label_b} in {sorted(labels.values())}"
+    shorted = DisjointSets(labels.values())
+    for element in network.elements:
+        if element.resistance == 0.0:
+            shorted.union(labels[element.node_a.node_id], labels[element.node_b.node_id])
+    conductances: Dict[FrozenSet[str], float] = {}
+    for element in network.elements:
+        nodes = frozenset(shorted.find(labels[node.node_id]) for node in (element.node_a, element.node_b))
+        if element.resistance != 0.0 and len(nodes) == 2:
+            conductances[nodes] = conductances.get(nodes, 0.0) + 1.0 / element.resistance
+    return effective_resistance({nodes: 1.0 / conductance for nodes, conductance in conductances.items()},
+                                shorted.find(label_a), shorted.find(label_b))
