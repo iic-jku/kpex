@@ -60,6 +60,10 @@ import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 LayerIndexMap = Dict[int, int]  # maps layer indexes of LVSDB to annotated_layout
 LVSDBRegions = Dict[int, kdb.Region]  # maps layer index of annotated_layout to LVSDB region
 PortLabelKey = Tuple[int, int, int, Label]  # annotated layer ID, x, y, label, in extraction DBU
+
+
+def pin_label_key(pin: pin_pb2.Pin) -> PortLabelKey:
+    return pin.layer.id, pin.label_point.x, pin.label_point.y, pin.label
 PORT_LABEL_MODES = ('auto', 'top')
 
 # the property of the shapes of the plates of a device capacitor (see KLayoutExtractionContext.shapes_of_layer)
@@ -473,18 +477,14 @@ class KLayoutExtractionContext:
                                 if (pin.label_point.x, pin.label_point.y, pin.label) in top_texts_by_layer[gds_pair])
         if policy == 'auto' and not top_pins:
             return
-        self.port_label_keys = {self.pin_label_key(pin) for pin in (*top_pins, *top_text_pins)}
+        self.port_label_keys = {pin_label_key(pin) for pin in (*top_pins, *top_text_pins)}
         port_net_names = {pin.net_name for pin in (*top_pins, *top_text_pins)} | {self.substrate_net_name}
         for pin in list(self.top_circuit.each_pin()):
             if self.top_circuit.net_for_pin(pin.id()).name not in port_net_names:
                 self.top_circuit.remove_pin(pin.id())
 
-    @staticmethod
-    def pin_label_key(pin: pin_pb2.Pin) -> PortLabelKey:
-        return pin.layer.id, pin.label_point.x, pin.label_point.y, pin.label
-
     def pin_can_be_port(self, pin: pin_pb2.Pin) -> bool:
-        return self.port_label_keys is None or self.pin_label_key(pin) in self.port_label_keys
+        return self.port_label_keys is None or pin_label_key(pin) in self.port_label_keys
 
     def make_pins_of_pin_labels(self):
         """
@@ -858,28 +858,6 @@ class KLayoutExtractionContext:
             if net_shapes is not None:
                 shapes += net_shapes
         return shapes
-
-    def net_shapes_by_conductor_layer(self, net_name: NetName) -> Dict[LayerName, kdb.Region]:
-        """
-        :return: the shapes of the net by layer of the process stack (its diffusion and metal layers),
-                 and by layer of its wells
-        """
-        LP = tech_pb2.LayerInfo.Purpose
-
-        def is_well(layer_info: KLayoutExtractedLayerInfo) -> bool:
-            return any(self.tech.computed_layer_info_by_name[source_layer.lvs_layer_name].layer_info.purpose
-                       in (LP.PURPOSE_NWELL, LP.PURPOSE_PWELL, LP.PURPOSE_DNWELL)
-                       for source_layer in layer_info.source_layers
-                       if source_layer.lvs_layer_name in self.tech.computed_layer_info_by_name)
-
-        well_gds_pairs = [gds_pair for gds_pair, layer_info in self.extracted_layers.items() if is_well(layer_info)]
-
-        shapes_by_layer: Dict[LayerName, kdb.Region] = {}
-        for gds_pair in [*self.tech.process_conductor_gds_pairs, *well_gds_pairs]:
-            shapes = self.shapes_of_net(gds_pair, net_name)
-            if shapes is not None and not shapes.is_empty():
-                shapes_by_layer[self.tech.canonical_layer_name_by_gds_pair[gds_pair]] = shapes
-        return shapes_by_layer
 
     def shapes_of_layer(self,
                         gds_pair: GDSPair,

@@ -190,7 +190,7 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
         _, device = devices.get(lvs_device.id(), (None, None))
         # NOTE: the ID of a removed device may be given to a parasitic one
         in_rc_netlist = device is not None and device.device_class().name == class_name
-        if blackbox_devices or not RCX25NetlistExpander.is_whiteboxed(lvs_device.device_class(), device_models):
+        if blackbox_devices or not RCX25NetlistExpander.is_whiteboxed(class_name, device_models):
             if not in_rc_netlist:
                 missing_devices[class_name].append(lvs_device.expanded_name())
         elif in_rc_netlist:

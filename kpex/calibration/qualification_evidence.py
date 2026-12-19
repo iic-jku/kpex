@@ -30,22 +30,22 @@ from typing import Dict, Tuple, TYPE_CHECKING
 from google.protobuf.message import DecodeError
 
 from ..common.artifacts import artifact_path, read_message, sha256_file, verify_artifacts
-from .backend import calibration_backend
+from .backend import qualification_backend
 from .prepared_input import read_preparation
 from .validation import CalibrationError
-from .run_artifacts import verify_checkpoint_outputs, validate_evaluation_sources
+from .run_artifacts import collect_case, verify_checkpoint_outputs, validate_evaluation_sources
 from ..common.capacitance_evaluation import select_evaluation
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceEvaluation
 
-from kpex_protobuf.kpex.calibration.solving_pb2 import (
-    CalibrationCaseResult, CalibrationCollection, CalibrationRunCheckpoint, CalibrationRunManifest,
-)
+from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, CalibrationRunManifest
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult, SolverRunCheckpoint
 from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene, ResolvedDomain
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
 
 if TYPE_CHECKING:
-    from ..plugin_api.v1.calibration import CalibrationBackend
+    from ..plugin_api.v1.calibration import CalibrationQualification
     from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase, CalibrationManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ class QualificationRun:
 class QualificationMeasurement:
     run: QualificationRun
     pattern: 'CalibrationCase'
-    record: CalibrationCaseResult
+    record: SolverRunCaseResult
     scene: PEX25DScene
     solver_inputs: Tuple[Tuple[str, str], ...]
 
@@ -83,12 +83,30 @@ class QualificationMeasurement:
             raise CalibrationError(f"Case '{self.pattern.id}': {exc}") from exc
 
 
-def _qualification_backend(manifest: CalibrationRunManifest) -> 'CalibrationBackend':
+def _qualification_backend(manifest: CalibrationRunManifest) -> 'CalibrationQualification':
     # Keep plugins out of the portable evidence. Each fresh backend must
     # validate the manifest before interpreting a case with its controls.
-    backend = calibration_backend(manifest.solver.name)
-    backend.validate_run(manifest, qualification=True)
+    backend = qualification_backend(manifest.solver.name)
+    backend.options_from_message(manifest.options)
+    backend.validate_qualification(manifest.solver, manifest.cases)
     return backend
+
+
+def verify_collected_case(manifest: CalibrationRunManifest, case: 'SolverRunCase', checkpoint: SolverRunCheckpoint,
+                          pattern: 'CalibrationCase', root: Path, record: SolverRunCaseResult):
+    """Collect the case again from its saved evidence and require the saved record."""
+    backend = _qualification_backend(manifest)
+    collected = SolverRunCaseResult(case_id=record.case_id, execution=record.execution)
+    try:
+        collect_case(backend, case, checkpoint, root, manifest.solver,
+                     backend.options_from_message(manifest.options), pattern, collected)
+    except CalibrationError as exc:
+        raise CalibrationError(f"Cannot verify collected case '{record.case_id}': {exc}") from exc
+    if collected.status != SolverRunCaseResult.COLLECTED:
+        raise CalibrationError(f"Cannot verify collected case '{record.case_id}': "
+                               + '; '.join(collected.diagnostics or ['no native evaluation']))
+    if collected != record:
+        raise CalibrationError(f"Collected case '{record.case_id}' differs from its native evidence")
 
 
 def read_collection(path: Path, expected_hash: str) -> QualificationRun:
@@ -155,8 +173,8 @@ def read_measurement(run: QualificationRun, case_id: str) -> QualificationMeasur
                     bounds.upper_right.x + margin, bounds.upper_right.y + margin, bounds.upper_right.z + margin)):
         raise CalibrationError(f"Saved geometry or domain for '{case_id}' differs from the preparation")
 
-    if record.status == CalibrationCaseResult.COLLECTED:
-        checkpoint = read_message(run.artifact(artifact_path(run_root, case.checkpoint_path)), CalibrationRunCheckpoint())
+    if record.status == SolverRunCaseResult.COLLECTED:
+        checkpoint = read_message(run.artifact(artifact_path(run_root, case.checkpoint_path)), SolverRunCheckpoint())
         if (checkpoint.schema_version != 1 or checkpoint.case_id != case_id
                 or checkpoint.execution != record.execution or record.execution.status != SolverExecution.SUCCEEDED
                 or not record.execution.HasField('return_code') or record.execution.return_code != 0
@@ -177,10 +195,9 @@ def read_measurement(run: QualificationRun, case_id: str) -> QualificationMeasur
                 saved = run.artifact(artifact_path(run_root, item.path))
                 if run.artifacts.get(saved.relative_to(run.root).as_posix()) != item.sha256:
                     raise CalibrationError(f"Evaluation source for '{case_id}' has inconsistent hashes")
-        _qualification_backend(run.manifest).verify_result(
-            case, checkpoint, pattern, run_root, record, run.manifest.solver.version)
-    elif record.status not in (CalibrationCaseResult.INCOMPLETE, CalibrationCaseResult.EXECUTION_FAILED,
-                               CalibrationCaseResult.INVALID_RESULT):
+        verify_collected_case(run.manifest, case, checkpoint, pattern, run_root, record)
+    elif record.status not in (SolverRunCaseResult.INCOMPLETE, SolverRunCaseResult.EXECUTION_FAILED,
+                               SolverRunCaseResult.INVALID_RESULT):
         raise CalibrationError(f"Invalid collection status for '{case_id}'")
     inputs = []
     for item in case.inputs:

@@ -37,7 +37,7 @@ from kpex.calibration.fit_evidence import qualified_couplings
 from kpex.calibration.qualification import _refinement, _validated_study
 from kpex.calibration.qualification_evidence import QualificationMeasurement, read_collection, read_measurement
 from kpex.calibration.validation import CalibrationError
-from kpex.fastercap.calibration_backend import controls_message
+from kpex.fastercap.field_solver_backend import controls_message
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (

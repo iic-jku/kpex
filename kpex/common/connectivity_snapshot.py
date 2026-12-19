@@ -49,6 +49,11 @@ def snapshot_top_circuit(snapshot: ExtractionConnectivity) -> Circuit:
     return next(circuit for circuit in snapshot.circuits if circuit.id == snapshot.top_circuit_id)
 
 
+def snapshot_device_name(device: Circuit.Device) -> str:
+    """The name of a device, or else one of its ID, as KLayout's Device.expanded_name gives it, e.g. $3."""
+    return device.name or f"${device.id}"
+
+
 def snapshot_substrate_net_name(snapshot: ExtractionConnectivity) -> str:
     """The existing substrate net, or the one the netlist creates for substrate capacitances."""
     if snapshot.HasField('substrate_net_id'):

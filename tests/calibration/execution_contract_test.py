@@ -29,14 +29,14 @@ from pathlib import Path
 import shutil
 import sys
 import threading
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 from unittest import mock
 
 from google.protobuf.empty_pb2 import Empty
 import pytest
 
 from kpex.common.artifacts import ArtifactError, artifact_path, artifact_reference, read_message, write_message, sha256_file
-from kpex.calibration.execution_options import SolveOptions
+from kpex.common.field_solver import SolveOptions
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.solve import CalibrationSolveResult, _execute, solve_calibration
@@ -44,9 +44,9 @@ from kpex.calibration.collect import collect_calibration
 from kpex.calibration.run_artifacts import validate_output_specifications, verify_checkpoint_outputs
 from kpex.calibration.validation import CalibrationError
 from kpex.tech_info import TechInfo
-from kpex_protobuf.kpex.calibration.solving_pb2 import (
-    CalibrationRunCase, CalibrationRunCheckpoint, CalibrationRunManifest, CalibrationSolveOptions,
-    CalibrationCollection, CalibrationCaseResult,
+from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest, CalibrationCollection
+from kpex_protobuf.kpex.result.solver_run_pb2 import (
+    SolverRunCase, SolverRunCheckpoint, SolverRunOptions, SolverRunCaseResult,
 )
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceEvaluation, CapacitanceDerivation as Derivation
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity, SolverExecution, SolverArtifactRole as Role
@@ -63,8 +63,8 @@ class EvidenceBackend:
     def default_options(self) -> SolveOptions:
         return SolveOptions()
 
-    def options_message(self, options: SolveOptions) -> CalibrationSolveOptions:
-        message = CalibrationSolveOptions(jobs=options.jobs, threads_per_job=options.threads_per_job,
+    def options_message(self, options: SolveOptions) -> SolverRunOptions:
+        message = SolverRunOptions(jobs=options.jobs, threads_per_job=options.threads_per_job,
                                           solver_timeout_seconds=options.solver_timeout_seconds)
         message.solver_controls.Pack(Empty())
         return message
@@ -74,11 +74,13 @@ class EvidenceBackend:
         return SolverIdentity(name='contract-fixture', version='1', executable_path=str(path),
                               executable_sha256=sha256_file(path), operating_system='test', architecture='test')
 
-    def validate_run(self, manifest: CalibrationRunManifest, *, qualification: bool):
-        assert manifest.options.solver_controls.Is(Empty.DESCRIPTOR)
+    def options_from_message(self, options: SolverRunOptions) -> SolveOptions:
+        assert options.solver_controls.Is(Empty.DESCRIPTOR)
+        return SolveOptions(jobs=options.jobs, threads_per_job=options.threads_per_job,
+                            solver_timeout_seconds=options.solver_timeout_seconds)
 
     def prepare_case(self, scene: Any, directory: Path, options: SolveOptions,
-                     solver: SolverIdentity, case: CalibrationRunCase) -> Tuple[List[Path], Path]:
+                     solver: SolverIdentity, case: SolverRunCase) -> Tuple[List[Path], Path]:
         directory.mkdir()
         inputs = []
         for name, method in [('charge', Derivation.SURFACE_CHARGE), ('energy', Derivation.FIELD_ENERGY)]:
@@ -111,7 +113,7 @@ class EvidenceBackend:
         inputs.append(program)
         return inputs, program
 
-    def execution_arguments(self, case: CalibrationRunCase, solver: SolverIdentity, root: Path,
+    def execution_arguments(self, case: SolverRunCase, solver: SolverIdentity, root: Path,
                             options: SolveOptions) -> Tuple[str, ...]:
         # A backend may refresh both a prepared file and its in-memory reference.
         # Neither can change the evidence already written to the run manifest.
@@ -136,17 +138,20 @@ class EvidenceBackend:
             raise CalibrationError('Cannot construct command')
         return solver.executable_path, str(root / case.primary_input_path)
 
-    def collect_result(self, case: CalibrationRunCase, checkpoint: CalibrationRunCheckpoint,
-                       pattern: Any, root: Path, version: str, record: CalibrationCaseResult):
+    def collect_result(self, case: SolverRunCase, checkpoint: SolverRunCheckpoint, root: Path,
+                       solver: SolverIdentity, options: SolveOptions, conductor_ids: Sequence[str],
+                       record: SolverRunCaseResult):
         if self.mode == 'unreadable':
             artifact_path(root, f'cases/{case.case_id}/results/absent.pb')
         for item in checkpoint.outputs:
             if item.role == Role.NUMERICAL_REPORT:
                 value = CapacitanceEvaluation.FromString((root / item.artifact.path).read_bytes())
+                # The host derives the measured matrix from the native one
+                value.ClearField('measured_matrix')
                 value.source_artifacts.append(item.artifact)
                 record.evaluations.append(value)
         record.primary_derivation = Derivation.FIELD_ENERGY
-        record.status = CalibrationCaseResult.COLLECTED
+        record.status = SolverRunCaseResult.COLLECTED
 
 
 @pytest.mark.parametrize('mode', ['stale', 'before', 'refresh-input', 'refresh-solver', 'during'])
@@ -174,7 +179,7 @@ def test_invalidated_case_keeps_only_actual_execution_evidence(tmp_path: Path, m
         _execute(case, manifest, tmp_path, options, backend, threading.Event())
     assert command.call_count == (0 if mode == 'stale' else 1)
 
-    checkpoint = read_message(tmp_path / case.checkpoint_path, CalibrationRunCheckpoint())
+    checkpoint = read_message(tmp_path / case.checkpoint_path, SolverRunCheckpoint())
     assert checkpoint.execution.status == SolverExecution.FAILED
     subject = 'executable' if mode == 'refresh-solver' else 'charge.pb'
     assert subject in checkpoint.execution.diagnostic and 'changed' in checkpoint.execution.diagnostic
@@ -216,7 +221,7 @@ def evidence_run(tmp_path: Path, pattern_data: Dict[str, Any], tech_info: TechIn
 def test_checkpoint_and_collection_only_include_captured_log(evidence_run: CalibrationSolveResult, mode: str):
     root = evidence_run.manifest_path.parent
     case, = read_message(evidence_run.manifest_path, CalibrationRunManifest()).cases
-    checkpoint = read_message(root / case.checkpoint_path, CalibrationRunCheckpoint())
+    checkpoint = read_message(root / case.checkpoint_path, SolverRunCheckpoint())
     collection = read_message(evidence_run.collection_path, CalibrationCollection())
     log = root / case.log_path
     copied = evidence_run.collection_path.parent / 'runs' / case.log_path
@@ -226,7 +231,7 @@ def test_checkpoint_and_collection_only_include_captured_log(evidence_run: Calib
     expected = SolverExecution.TIMED_OUT if mode == 'timeout' else SolverExecution.FAILED
     assert checkpoint.execution.status == expected, checkpoint
     assert checkpoint.execution.HasField('return_code') == (mode in ('fail', 'timeout', 'replace-log', 'rewrite-log'))
-    assert collection.cases[0].status == CalibrationCaseResult.EXECUTION_FAILED
+    assert collection.cases[0].status == SolverRunCaseResult.EXECUTION_FAILED
     assert checkpoint.HasField('log') == captured
     assert (log in evidence_run.written_paths) == captured
     assert (copied in evidence_run.written_paths) == captured
@@ -253,11 +258,11 @@ def test_shared_execution_collects_multiple_declared_outputs_without_tool_file_a
     output = evidence_run
     collection = read_message(output.collection_path, CalibrationCollection())
     case, = collection.cases
-    assert case.status == {'success': CalibrationCaseResult.COLLECTED,
-                           'missing': CalibrationCaseResult.INVALID_RESULT,
-                           'fail': CalibrationCaseResult.EXECUTION_FAILED,
-                           'unreadable': CalibrationCaseResult.INVALID_RESULT}[mode]
-    checkpoint = read_message(tmp_path / 'run with spaces/cases/plates/checkpoint.pb.json', CalibrationRunCheckpoint())
+    assert case.status == {'success': SolverRunCaseResult.COLLECTED,
+                           'missing': SolverRunCaseResult.INVALID_RESULT,
+                           'fail': SolverRunCaseResult.EXECUTION_FAILED,
+                           'unreadable': SolverRunCaseResult.INVALID_RESULT}[mode]
+    checkpoint = read_message(tmp_path / 'run with spaces/cases/plates/checkpoint.pb.json', SolverRunCheckpoint())
     assert len(checkpoint.outputs) == (2 if mode in ('success', 'unreadable') else 1)
     assert checkpoint.execution.return_code == (7 if mode == 'fail' else 0)
     assert checkpoint.execution.controlled_environment['OMP_NUM_THREADS'] == '1'
@@ -279,7 +284,7 @@ def test_shared_execution_collects_multiple_declared_outputs_without_tool_file_a
                                   'cases/a/inputs/source', 'cases/a/INPUTS/source',
                                   'cases/a/solver.log', 'cases/a/checkpoint.pb.json'])
 def test_output_declaration_cannot_overwrite_input_or_another_case(path: str):
-    case = CalibrationRunCase(case_id='a', log_path='cases/a/solver.log', checkpoint_path='cases/a/checkpoint.pb.json')
+    case = SolverRunCase(case_id='a', log_path='cases/a/solver.log', checkpoint_path='cases/a/checkpoint.pb.json')
     case.outputs.add(path=path, role=Role.NUMERICAL_REPORT, required=True)
     with pytest.raises(CalibrationError):
         validate_output_specifications(case)
@@ -287,12 +292,12 @@ def test_output_declaration_cannot_overwrite_input_or_another_case(path: str):
 
 @pytest.mark.parametrize('kind', ['duplicate', 'case-collision', 'unknown-role', 'changed-role', 'changed-bytes'])
 def test_output_declarations_and_checkpoint_hashes_are_verified(tmp_path: Path, kind: str):
-    case = CalibrationRunCase(case_id='a', log_path='cases/a/solver.log', checkpoint_path='cases/a/checkpoint.pb.json')
+    case = SolverRunCase(case_id='a', log_path='cases/a/solver.log', checkpoint_path='cases/a/checkpoint.pb.json')
     case.outputs.add(path='cases/a/report.pb', role=Role.NUMERICAL_REPORT, required=True)
     path = tmp_path / 'cases/a/report.pb'
     path.parent.mkdir(parents=True)
     path.write_bytes(b'original')
-    checkpoint = CalibrationRunCheckpoint(case_id='a')
+    checkpoint = SolverRunCheckpoint(case_id='a')
     checkpoint.outputs.add(artifact=artifact_reference(path, tmp_path), role=Role.NUMERICAL_REPORT)
     if kind == 'duplicate':
         checkpoint.outputs.add().CopyFrom(checkpoint.outputs[0])

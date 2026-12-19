@@ -69,6 +69,16 @@ class GerberJob:
 _MAX_MEMBERS: Final[int] = 4096
 _MAX_UNPACKED_BYTES: Final[int] = 128 * 1024 * 1024
 
+_COPPER_LAYERS: Final[Tuple[Tuple[int, str], ...]] = ((2, 'two'), (4, 'four'), (6, 'six'))
+_COPPER_LAYER_COUNTS: Final[Tuple[int, ...]] = tuple(count for count, _ in _COPPER_LAYERS)
+_COPPER_LAYER_NAME: Final = re.compile(rf'L[1-{max(_COPPER_LAYER_COUNTS)}]')
+_INNER_COPPER_NAME: Final = re.compile(rf'[1-{max(_COPPER_LAYER_COUNTS) - 2}]')
+
+
+def _expected_copper_layers() -> str:
+    words = [word for _, word in _COPPER_LAYERS]
+    return ', '.join(words[:-1]) + ' or ' + words[-1]
+
 
 class _PackageError(GerberError):
     """The diagnostic already names the package or a filesystem member within it."""
@@ -143,7 +153,8 @@ def _mapping_for_name(name: str) -> Optional[str]:
     physical = re.fullmatch(r'\.g([23])l', suffix)
     if physical:
         return f'Copper,L{physical[1]},Inr'
-    inner = re.fullmatch(r'\.g([12])', suffix) or re.search(r'(?:^|[-_.])in([12])[-_.]cu$', path.stem)
+    inner = (re.fullmatch(rf'\.g({_INNER_COPPER_NAME.pattern})', suffix)
+             or re.search(rf'(?:^|[-_.])in({_INNER_COPPER_NAME.pattern})[-_.]cu$', path.stem))
     if inner:
         return f'Copper,L{int(inner[1]) + 1},Inr'
     for face, position in (('f', 'Top'), ('b', 'Bot')):
@@ -195,8 +206,8 @@ def _job(members: Dict[str, bytes]) -> Tuple[Dict[str, FileMapping], Optional[in
         doc = parse_job(members[path])
         specs = doc.get('GeneralSpecs', {})
         count = specs.get('LayerNumber')
-        if count is not None and (type(count) is not int or count not in (2, 4)):
-            raise ValueError(f'expected two or four copper layers, got {count!r}')
+        if count is not None and (type(count) is not int or count not in _COPPER_LAYER_COUNTS):
+            raise ValueError(f'expected {_expected_copper_layers()} copper layers, got {count!r}')
         project = specs.get('ProjectId', {})
         if not isinstance(project, dict):
             raise ValueError('ProjectId must be an object')
@@ -331,8 +342,9 @@ def inventory(path: Path, mappings: Mapping[str, FileMapping]) -> Tuple[
         inputs.append(ArtworkFile(name, function, polarity, text, attributes))
 
     copper_count = sum(item.function.startswith('Copper,') for item in inputs)
-    if copper_count not in (2, 4) or (layer_count is not None and layer_count != copper_count):
-        raise GerberError(f'Expected two or four copper layers, found {copper_count} (job {layer_count})')
+    if copper_count not in _COPPER_LAYER_COUNTS or (layer_count is not None and layer_count != copper_count):
+        raise GerberError(f'Expected {_expected_copper_layers()} copper layers, '
+                          f'found {copper_count} (job {layer_count})')
     checked = []
     roles: Dict[str, str] = {}
     for item in inputs:
@@ -341,7 +353,7 @@ def inventory(path: Path, mappings: Mapping[str, FileMapping]) -> Tuple[
         if kind == 'Copper':
             if fields == ['Copper', 'Bot']:
                 fields.insert(1, f'L{copper_count}')
-            if (len(fields) not in (3, 4) or not re.fullmatch(r'L[1-4]', fields[1])
+            if (len(fields) not in (3, 4) or not _COPPER_LAYER_NAME.fullmatch(fields[1])
                     or (len(fields) == 4 and fields[3] not in ('Plane', 'Signal', 'Mixed', 'Hatched'))):
                 raise GerberError(f'{item.path}: invalid copper order {item.function!r}')
             number = int(fields[1][1:])

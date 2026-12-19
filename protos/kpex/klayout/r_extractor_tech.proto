@@ -25,6 +25,8 @@ package kpex.klayout;
 
 import "kpex/layout/layer_ref.proto";
 
+// The input of KLayout's resistance extraction (klayout.pex.RExtractorTech): the layers of a request
+// (kpex.request.RExtractionLayers) with the numerical settings of KLayout's algorithms
 message RExtractorTech {
     enum Algorithm {
         ALGORTTHM_UNSPECIFIED = 0;

@@ -41,7 +41,7 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationReport, CalibrationQualificationStatus as Status,
     CalibrationQualificationStudy, CalibrationRefinementAxis as Axis,
 )
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowSpecification
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
@@ -88,7 +88,7 @@ FAILED_LAYOUT = 'w069_r138_oN046_l012'
 def test_missing_padding_measurement(common: Path):
     for attempt in ('initial', 'retry'):
         directory = common / 'failures' / attempt
-        checkpoint = read_message(directory / 'checkpoint.pb.json', CalibrationRunCheckpoint())
+        checkpoint = read_message(directory / 'checkpoint.pb.json', SolverRunCheckpoint())
         assert checkpoint.case_id == FAILED_LAYOUT
         assert checkpoint.execution.status == SolverExecution.FAILED
         assert checkpoint.execution.duration_seconds == 0
