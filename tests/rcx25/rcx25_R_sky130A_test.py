@@ -22,9 +22,10 @@
 # --------------------------------------------------------------------------------
 #
 
-from collections import Counter
+from collections import Counter, defaultdict
 import math
 from pathlib import Path
+from typing import Dict, FrozenSet, Set
 
 import allure
 import klayout.db as kdb
@@ -271,11 +272,19 @@ def test_no_resistor_between_pins_with_the_same_label():
 @allure.tag(*tags)
 def test_vias_within_mom_cap_l1m1m2():
     # The vias within the MOM capacitor (mcon_vpp, via1_vpp) are on the GDS pairs of the regular vias,
-    # so they are part of the resistance network (#228 reported them as unmodeled)
+    # so they are part of the resistance network (#228 reported them as unmodeled).
+    # Each cut has the resistance of one mcon or via1 cut, not half of it as two cuts in parallel (#930)
     results, _ = pex_whiteboxed.run_rcx25d_single_cell('cap_vpp_04p4x04p6_l1m1m2_noshield',
                                                           'cap_vpp_04p4x04p6_l1m1m2_noshield.gds.gz')
     assert {n.net_name for n in results.r_extraction_result.networks} >= {'C0', 'C1'}
-    assert results.summarize().resistances
+    cut_resistances: Dict[FrozenSet[str], Set[float]] = defaultdict(set)
+    for network in results.r_extraction_result.networks:
+        layer_by_node_id = {node.node_id: node.layer_name for node in network.nodes}
+        for element in network.elements:
+            layers = frozenset((layer_by_node_id[element.node_a.node_id], layer_by_node_id[element.node_b.node_id]))
+            if len(layers) == 2:
+                cut_resistances[layers].add(round(element.resistance, 6))
+    assert cut_resistances == {frozenset(('li1', 'met1')): {9.3}, frozenset(('met1', 'met2')): {4.5}}
 
 
 @allure.parent_suite(parent_suite)

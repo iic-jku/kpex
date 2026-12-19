@@ -216,7 +216,8 @@ Comparison rules:
 
 - Rows match by their declared key fields, so a reversed layer pair is a removed and an added row
 - Reformatted files and reordered rows of unordered tables are equal
-- The order of ordered tables is data, e.g. the IC stack from the bottom up and the provenance history
+- The order of ordered tables is data, e.g. the IC stack from the bottom up and the provenance history.
+  When their key sequence changes, also by an added or removed row, the change lists the whole sequence
 - Each change is classified as data, provenance or description. Everything within
   `TechnologyProvenance` is provenance, its descriptions included
 - Without scenarios, datasets match by kind and ID
@@ -727,6 +728,9 @@ solver before fitting coefficients.
 Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb`,
 a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It has:
 - the native matrix, as collected, and its derivation `SURFACE_CHARGE`
+- what each conductor of the matrix is, in its order, a `kpex.result.SolverConductor`: its body, a net or
+  a floating body with its name, and which part of the body it is where capacitance accounting separates
+  parts: its accounting regions, its layer in a region with an exclusion of a layer pair, or the ground plane
 - the solver identity, arguments, return code, duration and `OMP_NUM_THREADS`
 - the physical scene, the files of the solver input (the list file first), the log and the report,
   each with its path relative to the result's directory and the SHA256 of its bytes
@@ -753,6 +757,9 @@ A result larger than the reader accepts in its encoding (see below) fails the ru
 
 The symmetrized matrix is not saved, as it derives from the native one. The scene pins the
 physical input; the layout, LVS database and technology are not recorded yet.
+The conductor map names the bodies as the scene does. A floating body is another body than a net
+of the same name, e.g. `neta` and the floating metal `neta`, whose conductor has a label of its own,
+e.g. `FLOATING:neta`.
 `kpex.common.pex_result.read_pex_result` rejects:
 - a file name without the suffix of an encoding, `.pb` or `.pb.json`
 - a file that is not a valid message of its encoding, or has fields that the schema lacks
@@ -761,6 +768,11 @@ physical input; the layout, LVS database and technology are not recorded yet.
 - a matrix that is not finite, square and in farads, of all conductors of the solver input,
   with one native label each
 - other conductors than the expected ones, listing the missing and unexpected ones
+- a conductor map that lacks a conductor of the matrix, has another, or another order
+- a conductor of an unknown body kind or of a body without name, with an empty or repeated accounting
+  region, or a layer outside accounting regions
+- two conductors that are the same part of a body, as regions are a set, or more than one ground plane,
+  or a ground plane in accounting regions or of a floating body
 - an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
 - a matrix without the log or report it is collected from
 
@@ -1280,10 +1292,30 @@ resolved technology, determine the conductor sheets and the cuts that join them.
 Ω per square. Each contact or via specifies its lower and upper conductor and the resistance of one cut
 times its area in Ω·µm². An ideal implant endpoint has exactly zero resistance.
 
-Resolving these properties needs no KLayout bindings. The KLayout adapter assigns layer IDs and adds
-the solver settings to `RExtractorTech`. These settings select square counting or tessellation for wires
-and for substrate, wells and implants, control triangulation and via merging, and specify whether to
-simplify the network. Building the geometry and extracting the network still require KLayout.
+The resistance extraction request (`kpex.request.RExtractionRequest`) carries these properties as
+`RExtractionLayers`: one conductor or via per layer ID, standing for all LVS layers of its GDS pair,
+which must therefore resolve to the same properties. A conductor is a wire, a well, an implant or the
+substrate. The request names no extraction algorithm. Extraction rejects unknown kinds, repeated layer
+IDs or ones from 2²⁴ on, which it uses itself, vias without both conductors and resistances that are
+negative or not finite before any net is extracted.
+
+Resolving and checking these properties needs no KLayout bindings. A request prepared from an LVS
+database uses the layer indexes of its layout as layer IDs. The KLayout extraction translates the layers
+and its numerical settings to KLayout's `RExtractorTech`. These settings select square counting or
+tessellation for wires and for the other conductor kinds, control triangulation and via merging, and
+specify whether to simplify the network. Building the geometry and extracting the network still require
+KLayout.
+
+The request holds everything the extraction reads of the layout, so it runs without the LVS database:
+
+- The database unit, positive and finite, of all coordinates
+- The tap connections of the tech info whose conductor is in the request: where a conductor touches the
+  tap layer, LVS joins it to the substrate or a well
+- The names of all nets of the circuit, which the pieces of a net split at exclusion markers avoid
+- Per net, its name in the LVS netlist where KPEX names it after labels in subcells, which decides
+  the labels that name the net
+- Per net, its labels that can be ports, and those in subcells that only name the ports of the models
+  within exclusion markers
 
 By default, `R` and `RC` choose the wire algorithm separately for each net and conductor layer.
 They use tessellation for sloping edges. Separate islands of that net on the layer share
@@ -1611,7 +1643,7 @@ mesher.
 
 ## Reading PCB fabrication artwork
 
-`read_artwork` reads a directory or ZIP containing one two- or four-layer rigid
+`read_artwork` reads a directory or ZIP containing one two-, four- or six-layer rigid
 board. Copper, mask and profile regions share a top-view coordinate system.
 The import limit is 4,096 members and 128 MiB of uncompressed data. The
 step-and-repeat limit is 1,000,000 expanded block commands per image.

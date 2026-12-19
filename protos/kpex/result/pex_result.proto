@@ -27,6 +27,7 @@ import "kpex/klayout/lvs_input_fingerprint.proto";
 import "kpex/r/r_network.proto";
 import "kpex/result/artifact.proto";
 import "kpex/result/capacitance_matrix.proto";
+import "kpex/result/solver_conductor.proto";
 import "kpex/result/solver_execution.proto";
 import "kpex/tech/tech_selection.proto";
 
@@ -50,6 +51,8 @@ message FieldSolverCapacitanceResult {
     MaxwellCapacitanceMatrix native_matrix = 80;
     // Those of log and outputs that native_matrix is collected from.
     repeated ArtifactReference source_artifacts = 90;
+    // What each conductor of native_matrix is, in its order, as the physical scene defines it
+    repeated SolverConductor conductors = 100;
 }
 
 // A node of the netlist that a capacitance is on.

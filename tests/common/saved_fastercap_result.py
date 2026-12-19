@@ -33,12 +33,13 @@ import io
 import json
 from pathlib import Path
 import sys
-from typing import Any, Iterator, List, Optional, Sequence
+from typing import Any, Iterable, Iterator, List, Optional, Sequence
 from unittest import mock
 
 from kpex.common.artifacts import ProtobufEncoding, artifact_reference, write_message
 from kpex.common.solver_runner import SolverInputs, SolverRunResult
 from kpex.fastercap.pex25d_exporter import FasterCapDeck
+from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
 
 CELL_NAME = 'cell'
 FASTERCAP_VERSION = '6.3.0'  # as tests.common.fastercap_report.numerical_report names it
@@ -62,6 +63,17 @@ class SavedFasterCapResult:
     inputs: List[Path]  # the list file first
     log: Path
     report: Optional[Path]
+
+
+def net_conductors(conductor_ids: Iterable[str]) -> List[SolverConductor]:
+    """One conductor per net of these names, as a scene of nets without capacitance accounting has them"""
+    return [SolverConductor(conductor_id=name, body=ElectricalBody(kind=ElectricalBody.NET, name=name))
+            for name in conductor_ids]
+
+
+def net_scene_accounting() -> mock.Mock:
+    """The capacitance map of a scene of nets alone, for tests of the solver run rather than of the netlist"""
+    return mock.Mock(solver_conductors=mock.Mock(side_effect=net_conductors))
 
 
 def fastercap_extraction_args(output_dir: Path,
@@ -155,10 +167,12 @@ def write_fastercap_outputs(log: Path, report: Optional[Path], list_file: str,
 
 def save_fastercap_result(directory: Path, rows: Sequence[Sequence[float]], *,
                           conductor_ids: Sequence[str] = ('A', 'B'),
+                          conductors: Optional[Sequence[SolverConductor]] = None,
                           with_report: bool = True,
                           encoding: ProtobufEncoding = ProtobufEncoding.BINARY) -> SavedFasterCapResult:
     """
     :param rows: FasterCap's matrix in its micrometre scale, excitation rows in the order of conductor_ids
+    :param conductors: what the conductors are, by default nets of their names
     :param with_report: else the matrix is collected from the log, as of a FasterCap without numerical reports
     :param encoding: of the result, which extraction writes as binary protobuf by default
     """
@@ -183,7 +197,8 @@ def save_fastercap_result(directory: Path, rows: Sequence[Sequence[float]], *,
         inputs=SolverInputs(directory, solver, tuple(artifact_reference(path, directory) for path in files.inputs),
                             invocation),
         run=SolverRunResult(arguments, 0, 0.25),
-        controlled_environment={'OMP_NUM_THREADS': '1'}, native_matrix=matrix)
+        controlled_environment={'OMP_NUM_THREADS': '1'}, native_matrix=matrix,
+        conductors=net_conductors(conductor_ids) if conductors is None else conductors)
     path = write_message(directory / f'{CELL_NAME}_FasterCap_Result{encoding.suffix}', result, encoding=encoding)
     return SavedFasterCapResult(path=path, encoding=encoding, conductor_ids=list(conductor_ids), scene=scene,
                                 inputs=files.inputs, log=log, report=report)

@@ -1,0 +1,61 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""
+Checks of a resistance extraction request (`kpex.request.RExtractionRequest`) from whichever producer,
+e.g. read from a saved PEX input. They need no KLayout bindings
+"""
+
+from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError, check_layers
+from kpex.util.number_range import POSITIVE_NUMBER
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
+
+
+def check_request(request: RExtractionRequest):
+    """
+    Checks a resistance extraction request before an extraction uses it
+
+    :raises RExtractionTechError: where the request violates its contract
+    """
+    if request.database_unit_um not in POSITIVE_NUMBER:
+        raise RExtractionTechError(
+            f"database unit {POSITIVE_NUMBER.error_message(f'{request.database_unit_um} µm')}")
+    check_layers(request.layers)
+    conductor_ids = {c.layer.id for c in request.layers.conductors}
+    layer_ids = conductor_ids | {v.layer.id for v in request.layers.vias}
+    # NOTE: an absent layer reference reads as layer 0. Such a tap layer, or one that is a conductor,
+    #       would join each shape of the conductor to the substrate (see RExtractor.substrate_joined_node_ids)
+    for index, connection in enumerate(request.tap_connections):
+        if not connection.HasField('tap_layer'):
+            raise RExtractionTechError(f"tap connection {index}: no tap layer")
+        tap_layer = connection.tap_layer
+        text = f"tap connection of layer {tap_layer.id} ({tap_layer.lvs_layer_name or '?'})"
+        if tap_layer.id in layer_ids:
+            raise RExtractionTechError(f"{text}: the tap layer is a conductor or via of the request")
+        if tap_layer.id >= LAYER_ID_LIMIT:
+            raise RExtractionTechError(f"{text}: the layer ID must be below {LAYER_ID_LIMIT}")
+        if not connection.HasField('conductor'):
+            raise RExtractionTechError(f"{text}: no conductor")
+        if connection.conductor.id not in conductor_ids:
+            raise RExtractionTechError(f"{text}: its layer {connection.conductor.id} is no conductor")

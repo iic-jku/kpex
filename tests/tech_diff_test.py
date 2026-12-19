@@ -30,6 +30,7 @@ their declared keys, and nothing for a reformatted or reordered file of unchange
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 import shutil
 from typing import Callable, List, Tuple
@@ -172,9 +173,11 @@ def test_provenance_and_descriptions_are_separate_from_data(tmp_path: Path):
         ('PROVENANCE', f'{DATASET}.provenance.data_revision'),
         ('PROVENANCE', f"{DATASET}.provenance.assumptions[id='synthetic'].description"),
         ('PROVENANCE', f"{DATASET}.provenance.history[revision='test-2']"),
+        ('PROVENANCE', f'{DATASET}.provenance.history'),
     ]
-    assert lines(diff)[-1].endswith(": date='2026-11-13', summary='Revise the description', "
+    assert lines(diff)[-2].endswith(": date='2026-11-13', summary='Revise the description', "
                                     "reason='Exercise provenance review', source_ids=['recipe'], references=[]")
+    assert lines(diff)[-1] == f"changed {DATASET}.provenance.history: ['test-1'] -> ['test-1', 'test-2']"
 
 
 @allure.feature('Technology diff')
@@ -232,6 +235,31 @@ def test_ordered_tables_report_a_reorder_and_unordered_tables_do_not():
 
 
 @allure.feature('Technology diff')
+@pytest.mark.parametrize(('before', 'after'), [
+    (('poly', 'met1'), ('insulator', 'poly', 'met1')),
+    (('poly', 'met1'), ('poly', 'insulator', 'met1')),
+    (('poly', 'met1'), ('poly', 'met1', 'insulator')),
+    (('insulator', 'poly', 'met1'), ('poly', 'met1')),
+    (('poly', 'met1', 'insulator'), ('poly', 'met1')),
+], ids=['add-first', 'add-between', 'add-last', 'remove-first', 'remove-last'])
+def test_ordered_tables_report_where_a_row_is_added_or_removed(before: Tuple[str, ...], after: Tuple[str, ...]):
+    # The same dielectric below the first or above the last layer is a different stack. The row alone, which
+    # is the same in both, can't tell them apart, so the whole sequence is reported. A pure reorder is above.
+    def stack(names: Tuple[str, ...]) -> ProcessStackInfo:
+        result = ProcessStackInfo()
+        for name in names:
+            result.layers.add(name=name)
+        return result
+
+    kind = 'added' if len(after) > len(before) else 'removed'
+    assert [change_text(change, ProcessStackInfo.DESCRIPTOR) for change in compare_messages(stack(before),
+                                                                                            stack(after))] == [
+        f"{kind} layers[name='insulator']: layer_type='LAYER_TYPE_UNSPECIFIED'",
+        f'changed layers: {list(before)} -> {list(after)}',
+    ]
+
+
+@allure.feature('Technology diff')
 def test_repeated_row_keys_cannot_be_compared():
     capacitance = CapacitanceInfo()
     for value in (1.0, 2.0):
@@ -254,6 +282,31 @@ def test_cli_lists_the_changes_and_saves_the_complete_diff(encoding: ProtobufEnc
     assert f'changed {OVERLAP}.capacitance: 50.0 -> 51.0 aF/um2' in output.splitlines()
     assert '1 change: 1 data, 0 provenance, 0 description' in output
     assert read_message(report, TechnologyDiff(), encoding=encoding) == compare_catalogs(base, candidate)
+
+
+@allure.feature('Technology diff')
+@pytest.mark.parametrize('value', [0.0, 51.0, -math.ulp(0.0), -1.0, math.inf, math.nan],
+                         ids=['zero', 'finite', 'negative-subnormal', 'negative', 'inf', 'nan'])
+@pytest.mark.parametrize('in_base', [True, False], ids=['changed', 'added'])
+def test_cli_checks_the_values_of_datasets_that_no_scenario_selects(value: float, in_base: bool, tmp_path: Path):
+    # Resolving a scenario checks only the datasets it selects; comparing catalogs reads the others too.
+    # Infinity and NaN would also have no encoding in a JSON report. Zero is a valid coefficient.
+    base, candidate = catalog_pair(tmp_path)
+    if in_base:
+        edit_dataset(base, 'capacitance', lambda d: None, new_id='unused')
+    edit_dataset(candidate, 'capacitance',
+                 lambda d: setattr(d.capacitance.capacitance.overlaps[0], 'capacitance', value), new_id='unused')
+    report = tmp_path / 'diff.pb.json'
+    code, output = run_diff(str(base), str(candidate), '--report', str(report))
+    if math.isfinite(value) and value >= 0:
+        assert code == 0, output
+        assert read_message(report, TechnologyDiff()) == compare_catalogs(base, candidate)
+        return
+    assert code == 2, output
+    assert "capacitance dataset 'unused' in " in output
+    assert (f"capacitance.capacitance.overlaps[top_layer_name='met2', bottom_layer_name='met1'].capacitance "
+            f"is {value!r} aF/um2; expected a finite value >= 0") in output
+    assert not report.exists()
 
 
 @allure.feature('Technology diff')

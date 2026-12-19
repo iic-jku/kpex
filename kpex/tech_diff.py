@@ -210,12 +210,11 @@ class _Comparison:
                 self.add(TechnologyChange.ADDED, aspect, here, None, _message_value(after[key]))
             else:
                 self.messages(before[key], after[key], here, skip=row_key_fields(field.message_type), aspect=aspect)
-        if rows_ordered(field.message_type):
-            old_order = [key for key in before if key in after]
-            new_order = [key for key in after if key in before]
-            if old_order != new_order:
-                self.add(TechnologyChange.CHANGED, aspect, path + (_element(field.name),),
-                         _key_list(before, old_order), _key_list(after, new_order))
+        # Where a row of an ordered table is added or removed is data too, e.g. a dielectric below or above a
+        # metal, so any change of the key sequence reports the whole sequence.
+        if rows_ordered(field.message_type) and list(before) != list(after):
+            self.add(TechnologyChange.CHANGED, aspect, path + (_element(field.name),),
+                     _key_list(before, list(before)), _key_list(after, list(after)))
 
     def positional_rows(self, field: FieldDescriptor, old: Sequence[Message], new: Sequence[Message],
                         path: ChangePath, aspect: TechnologyChange.Aspect):
