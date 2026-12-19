@@ -949,6 +949,8 @@ class KpexCLI:
 
         from .calibration.cli import add_calibration_subparser
         add_calibration_subparser(subparsers)
+        from .technology_cli import add_technology_subparser
+        add_technology_subparser(subparsers)
 
         add_help_subcommand(subparsers)
         add_subcommand_sections(main_parser, subparsers, KpexCLI.SUBCOMMAND_SECTIONS)
@@ -958,7 +960,7 @@ class KpexCLI:
         if args.command is None:
             main_parser.print_help()
             sys.exit(ExitCode.USAGE)
-        if args.command == 'calibrate':
+        if args.command in ('calibrate', 'technology'):
             return args
         args.device_capacitance_references = None
         args.layout_format = KpexCLI._check_layout_input(args, parser_extract if args.command == 'extract'
@@ -2411,7 +2413,7 @@ class KpexCLI:
             repair_rdb(report_path)
 
         result = self.save_kpex_2_5d_result(args, connectivity, geometry.database_unit_um,
-                                             extraction_results, exclusions, settings)
+                                             extraction_results, exclusions, settings, tech_info.device_models)
         self.write_kpex_2_5d_netlists(args=args,
                                       connectivity=connectivity,
                                       tech_info=tech_info,
@@ -3122,7 +3124,7 @@ class KpexCLI:
 
         if args.pex_input_replay is not None:
             try:
-                args.pex_input_replay.verify_result(result)
+                args.pex_input_replay.verify_result(result, args.tech_info.device_models)
             except ArtifactError as exc:
                 return [f"--from-result {path}: {exc}"]
             args.saved_result = result
@@ -3227,13 +3229,16 @@ class KpexCLI:
                               database_unit_um: float,
                               extraction_results: ExtractionResults,
                               exclusions: Optional[Exclusions],
-                              settings: RCX25ExtractionSettings) -> PEXResult:
+                              settings: RCX25ExtractionSettings,
+                              device_models: DeviceModels) -> PEXResult:
         """
         Saves the result before any netlist derives from it (see write_kpex_2_5d_netlists)
 
+        :param device_models: of the tech info, which tell the white-boxed devices
         :return: the result as saved
         """
         cell_results, = extraction_results.cell_extraction_results.values()
+        removed_device_ids = set(exclusions.removed_device_blocks) if exclusions is not None else set()
         result = rcx25_pex_result(
             cell_name=connectivity.top_cell_name,
             r_result=cell_results.r_extraction_result,
@@ -3241,13 +3246,15 @@ class KpexCLI:
             substrate_net_name=connectivity.substrate_net_name,
             settings=settings,
             exclusions=exclusions,
+            white_boxed_device_ids=RCX25NetlistExpander.white_boxed_device_ids(
+                connectivity.top_circuit, device_models, settings.blackbox_devices, removed_device_ids),
             database_unit_um=database_unit_um,
             inputs=args.extraction_inputs)
         if args.pex_input_replay is None:
             self.verify_rcx25_inputs(args, args.extraction_inputs, self.run_directory(args))
             self.verify_lvs_deck(args.extraction_inputs)
         else:
-            args.pex_input_replay.verify_result(result)
+            args.pex_input_replay.verify_result(result, device_models)
             args.pex_input_replay.verify_file()
         result_path = self.kpex_2_5d_result_stem(args) + args.pex_result_format.suffix
         write_pex_result(Path(result_path), result)
@@ -3277,7 +3284,7 @@ class KpexCLI:
             snapshot = read_connectivity_snapshot(snapshot_path, sha256=reference.sha256)
         rule("kpex/2.5D netlists of a saved result")
         self.run_result.enter(Stage.K25D)
-        problems = stale_result_problems(result, snapshot)
+        problems = stale_result_problems(result, snapshot, tech_info.device_models)
         for problem in problems:
             error(problem)
         if problems:
@@ -3316,8 +3323,10 @@ class KpexCLI:
                              device names and port order
         :param device_capacitance_problems: of the extraction, which fail the run with those of the netlists
         """
-        outcome = result.top_cell_extraction_result.rcx25_extraction.exclusion_outcome
+        extraction = result.top_cell_extraction_result.rcx25_extraction
+        outcome = extraction.exclusion_outcome
         removed_device_ids = set(outcome.removed_device_ids)
+        white_boxed_device_ids = set(extraction.white_boxed_device_ids)
         summary = rcx25_result_summary(result)
         capacitance_by_undriven_net = undriven_nets(
             lvs_netlist=connectivity.netlist,
@@ -3373,10 +3382,9 @@ class KpexCLI:
                 extracted_netlist=connectivity.netlist,
                 top_cell_name=connectivity.top_cell_name,
                 summary=summary,
-                blackbox_devices=args.blackbox_devices,
-                device_models=tech_info.device_models,
                 substrate_net_name=connectivity.substrate_net_name,
                 removed_device_ids=removed_device_ids,
+                white_boxed_device_ids=white_boxed_device_ids,
                 nets_only_named_by_cut_cells=outcome.nets_only_named_by_cut_cells,
                 schematic_port_names=connectivity.schematic_names.port_names
             )
@@ -3401,9 +3409,8 @@ class KpexCLI:
                 rc_netlist=expanded_netlist,
                 top_cell_name=connectivity.top_cell_name,
                 summary=summary,
-                blackbox_devices=args.blackbox_devices,
-                device_models=tech_info.device_models,
-                removed_device_ids=removed_device_ids
+                removed_device_ids=removed_device_ids,
+                white_boxed_device_ids=white_boxed_device_ids
             )
             if args.schematic_path:
                 top_circuit = expanded_netlist.circuit_by_name(connectivity.top_cell_name)
@@ -3672,11 +3679,12 @@ class KpexCLI:
         'Extraction': ('extract',),
         'PEX25D': ('pex25d',),
         'Calibration': ('calibrate',),
+        'Technology': ('technology',),
         'Help': ('help',),
     }
     """How ``kpex --help`` groups the subcommands; every subcommand is in exactly one section."""
 
-    SUBCOMMANDS = ('extract', 'pex25d', 'calibrate', 'help')
+    SUBCOMMANDS = ('extract', 'pex25d', 'calibrate', 'technology', 'help')
     LEGACY_SUBCOMMAND = 'extract'
 
     @classmethod
@@ -3793,6 +3801,10 @@ class KpexCLI:
             if args.command == 'calibrate':
                 from .calibration.cli import run_calibration_command
                 run_calibration_command(args)
+                return
+            if args.command == 'technology':
+                from .technology_cli import run_technology_command
+                run_technology_command(args)
                 return
             # NOTE: by the spelling of --out-dir, before the run writes or removes any of its files, as only the OS
             #       knows which directory it names, if any. The logs, the run directory and its artifacts derive from

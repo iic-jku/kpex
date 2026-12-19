@@ -281,6 +281,9 @@ kpex extract --pdk sky130A --2.5D --mode CC \
   --corner calibration-candidate
 ```
 
+[`kpex technology diff`](../../../../../DEVELOPMENT.md#reviewing-technology-changes) lists
+the changed rows and the added fit evidence of the review scenario against `nominal`.
+
 The selected fit report determines which coefficients can change.
 
 | Input | Applied values for an accepted fit |

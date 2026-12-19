@@ -139,35 +139,6 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
         for terminal in device.terminals:
             get_or_create_net_request(terminal.net_name).device_terminals.add().CopyFrom(terminal)
 
-    netlist = pex_context.lvsdb.netlist()
-    circuit = netlist.circuit_by_name(pex_context.annotated_top_cell.name)
-    # https://www.klayout.de/doc-qt5/code/class_Circuit.html
-    if not circuit:
-        circuits = [c.name for c in netlist.each_circuit()]
-        raise Exception(f"Expected circuit called {pex_context.annotated_top_cell.name} in extracted netlist, "
-                        f"only available circuits are: {circuits}")
-    LK = tech_pb2.ComputedLayerInfo.Kind
-    for net in circuit.each_net():
-        net_name = net.name or f"${net.cluster_id}"
-        for lvs_gds_pair, lyr_info in pex_context.extracted_layers.items():
-            for lyr in lyr_info.source_layers:
-                li = pex_context.tech.computed_layer_info_by_gds_pair[lyr.gds_pair]
-                match li.kind:
-                    case LK.KIND_PIN:
-                        continue  # skip
-                    case LK.KIND_REGULAR | LK.KIND_DEVICE_CAPACITOR | LK.KIND_DEVICE_CAPACITOR_PLATE | \
-                         LK.KIND_DEVICE_RESISTOR:
-                        r = pex_context.shapes_of_net(lyr.gds_pair, net)
-                        if not r:
-                            continue
-                        l2r = get_or_create_net_request(net_name).region_by_layer.add()
-                        l2r.layer.id = pex_context.annotated_layout.layer(*lvs_gds_pair)
-                        l2r.layer.canonical_layer_name = pex_context.tech.canonical_layer_name_by_gds_pair[lvs_gds_pair]
-                        l2r.layer.lvs_layer_name = lyr.lvs_layer_name
-                        shapes_converter.klayout_region_to_pb(r, l2r.region)
-                    case _:
-                        raise NotImplementedError()
-
     tech = pex_context.tech
     layout = pex_context.annotated_layout
     conductors = {c.layer.id: c.layer for c in rex_request.layers.conductors}
@@ -180,6 +151,46 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
         entry.tap_layer.id = tap_layer_id
         entry.tap_layer.lvs_layer_name = connection.tap_lvs_layer_name
         entry.conductor.CopyFrom(conductors[conductor_layer_id])
+
+    # NOTE: only the shapes of the layers the request declares, not those of other layers of the net,
+    #       e.g. of a well without sheet resistance or of the diffusion of a tap
+    declared_layer_ids = {*conductors, *(v.layer.id for v in rex_request.layers.vias),
+                          *(c.tap_layer.id for c in rex_request.tap_connections)}
+
+    netlist = pex_context.lvsdb.netlist()
+    circuit = netlist.circuit_by_name(pex_context.annotated_top_cell.name)
+    # https://www.klayout.de/doc-qt5/code/class_Circuit.html
+    if not circuit:
+        circuits = [c.name for c in netlist.each_circuit()]
+        raise Exception(f"Expected circuit called {pex_context.annotated_top_cell.name} in extracted netlist, "
+                        f"only available circuits are: {circuits}")
+    LK = tech_pb2.ComputedLayerInfo.Kind
+    for net in circuit.each_net():
+        net_name = net.name or f"${net.cluster_id}"
+        # NOTE: one region per GDS pair, with the shapes of all its LVS layers, as the conductor or via of the
+        #       request stands for all of them (see resistance_materials): LVS layers can alias the same shapes,
+        #       e.g. metal4_cap and metal4_n_cap in gf180mcuD
+        for lvs_gds_pair, lyr_info in pex_context.extracted_layers.items():
+            li = pex_context.tech.computed_layer_info_by_gds_pair[lvs_gds_pair]
+            match li.kind:
+                case LK.KIND_PIN:
+                    continue  # skip
+                case LK.KIND_REGULAR | LK.KIND_DEVICE_CAPACITOR | LK.KIND_DEVICE_CAPACITOR_PLATE | \
+                     LK.KIND_DEVICE_RESISTOR:
+                    layer_id = layout.find_layer(*lvs_gds_pair)
+                    if layer_id not in declared_layer_ids:
+                        continue
+                    r = pex_context.shapes_of_net(lvs_gds_pair, net)
+                    if not r:
+                        continue
+                    l2r = get_or_create_net_request(net_name).region_by_layer.add()
+                    l2r.layer.id = layer_id
+                    l2r.layer.canonical_layer_name = pex_context.tech.canonical_layer_name_by_gds_pair[lvs_gds_pair]
+                    l2r.layer.lvs_layer_name = lyr_info.source_layers[0].lvs_layer_name
+                    shapes_converter.klayout_region_to_pb(r, l2r.region)
+                case _:
+                    raise NotImplementedError(f"Preparing the shapes of the resistance extraction request "
+                                              f"for layer kind {LK.Name(li.kind)} of GDS pair {lvs_gds_pair}")
 
     rex_request.circuit_net_names.extend(sorted({net.name for net in top_circuit.each_net() if net.name}))
     return rex_request

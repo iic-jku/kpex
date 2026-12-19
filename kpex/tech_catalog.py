@@ -41,7 +41,7 @@ from google.protobuf.json_format import MessageToDict, MessageToJson, Parse, Par
 from google.protobuf.message import Message
 
 from .tech_identity import message_sha256
-from .tech_tables import keyed_tables, row_key, row_key_problems
+from .tech_tables import keyed_tables, quantity_problems, row_key, row_key_problems
 from .tech_info import TechDefError, TechInfo
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 from kpex_protobuf.kpex.tech.process_stack_pb2 import ProcessStackInfo
@@ -389,6 +389,30 @@ def _conductor_keys(tech: Technology) -> Tuple[Set[Tuple[str, ProcessStackInfo.L
     return conductors, contacts
 
 
+def _read_dataset(directory: Path, reference: TechnologyFile, name: str, dataset_id: str) -> TechnologyDataset:
+    dataset = _referenced_message(directory, reference, TechnologyDataset())
+    if dataset.id != dataset_id or dataset.WhichOneof('data') != name:
+        raise TechDefError(f"Expected {name} dataset '{dataset_id}', got "
+                           f"'{dataset.id}' with {dataset.WhichOneof('data')} data")
+    _text(dataset.description, f"{name} dataset '{dataset_id}' description")
+    _provenance(dataset.provenance, f"{name} dataset '{dataset_id}'")
+    # Each dataset file is checked as it is read, whether a scenario selects it or not: comparing catalogs
+    # reads datasets that no scenario resolves.
+    source = f"{name} dataset '{dataset_id}' in {directory / reference.path}"
+    payload = getattr(dataset, name)
+    problems = quantity_problems(payload, name)
+    if problems:
+        raise TechDefError(f"Values have to lie in the domains that the technology schema declares, but in {source}"
+                           + ''.join(f"\n  - {p}" for p in problems))
+    problems = row_key_problems(payload)
+    if problems:
+        raise TechDefError(f"Rows need unique, nonempty keys, but in {source}"
+                           + ''.join(f"\n  - {p}" for p in problems))
+    if COMPONENT_KINDS[name] == TechnologyDatasetFile.PROCESS_STACK:
+        _finite_stack(payload, source)
+    return dataset
+
+
 def load_technology_catalog(catalog_path: Path, scenario_id: Optional[str] = None,
                             expected_technology: Optional[str] = None) -> ResolvedTechnology:
     """Resolve a fresh Technology; no overlays, inferred combinations or mutation of a cached selection."""
@@ -416,13 +440,7 @@ def load_technology_catalog(catalog_path: Path, scenario_id: Optional[str] = Non
                 continue
             key = (kind, dataset_id)
             if key not in datasets:
-                dataset = _referenced_message(catalog_path.parent, references[kind, dataset_id], TechnologyDataset())
-                if dataset.id != dataset_id or dataset.WhichOneof('data') != name:
-                    raise TechDefError(f"Expected {name} dataset '{dataset_id}', got "
-                                       f"'{dataset.id}' with {dataset.WhichOneof('data')} data")
-                _text(dataset.description, f"{name} dataset '{dataset_id}' description")
-                _provenance(dataset.provenance, f"{name} dataset '{dataset_id}'")
-                datasets[key] = dataset
+                datasets[key] = _read_dataset(catalog_path.parent, references[key], name, dataset_id)
             dataset = datasets[key]
             payload = getattr(dataset, name)
             identities[name] = DatasetIdentity(dataset_id, message_sha256(payload),
@@ -465,6 +483,41 @@ def load_technology_catalog(catalog_path: Path, scenario_id: Optional[str] = Non
         catalog_description=catalog.description,
         catalog_provenance=MessageToDict(catalog.provenance, preserving_proto_field_name=True), **identities)
     return ResolvedTechnology(tech, selection)
+
+
+@dataclass(frozen=True)
+class TechnologyCatalogContents:
+    """All validated data of a catalog, with datasets by kind and ID, whether a scenario selects them or not."""
+    path: Path
+    sha256: str
+    catalog: TechnologyCatalog
+    shared: Technology
+    datasets: Dict[Tuple[TechnologyDatasetFile.Kind, str], TechnologyDataset]
+
+    def scenario(self, scenario_id: str) -> TechnologyScenario:
+        scenarios = {scenario.id: scenario for scenario in self.catalog.scenarios}
+        if scenario_id not in scenarios:
+            raise TechDefError(f"Unknown scenario '{scenario_id}' in {self.path}; "
+                               f"valid scenarios: {', '.join(sorted(scenarios))}")
+        return scenarios[scenario_id]
+
+
+def read_technology_catalog(catalog_path: Path) -> TechnologyCatalogContents:
+    """Read every dataset, and resolve every scenario as selecting it would."""
+    catalog_path = catalog_path.resolve()
+    catalog_bytes = _read(catalog_path)
+    catalog = _parse(catalog_bytes, TechnologyCatalog(), catalog_path)
+    _scenario_catalog(catalog, None, None)
+    for scenario in catalog.scenarios:
+        selection = load_technology_catalog(catalog_path, scenario.id).selection
+        if selection.catalog_sha256 != hashlib.sha256(catalog_bytes).hexdigest():
+            raise TechDefError(f"Technology catalog {catalog_path} changed while it was read")
+    names = {kind: name for name, kind in COMPONENT_KINDS.items()}
+    datasets = {(item.kind, item.id): _read_dataset(catalog_path.parent, item.file, names[item.kind], item.id)
+                for item in catalog.datasets}
+    shared = _referenced_message(catalog_path.parent, catalog.shared, Technology())
+    return TechnologyCatalogContents(catalog_path, hashlib.sha256(catalog_bytes).hexdigest(), catalog, shared,
+                                     datasets)
 
 
 def write_nominal_catalog(tech: Technology, catalog_path: Path, provenance: TechnologyProvenance,

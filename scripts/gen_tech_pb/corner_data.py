@@ -28,19 +28,19 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Tuple, Type
+from typing import Any, Dict, List, Tuple, Type
 
 from google.protobuf.json_format import MessageToJson, Parse, ParseDict
 from google.protobuf.message import Message
 
 from kpex.tech_catalog import write_nominal_catalog
-from kpex.tech_tables import (
-    declared_quantity, keyed_tables, quantity_problems, row_key, row_key_fields, row_key_problems,
-)
+from kpex.tech_diff import change_text, compare_messages
+from kpex.tech_tables import declared_quantity, quantity_problems, row_key_problems
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import (
-    TechnologyCatalog, TechnologyDataset, TechnologyDatasetFile, TechnologyProvenance,
+    CapacitanceDataset, TechnologyCatalog, TechnologyDataset, TechnologyDatasetFile, TechnologyProvenance,
     TechnologyRevision, TechnologyScenario, TechnologySource,
 )
+from kpex_protobuf.kpex.tech.tech_diff_pb2 import TechnologyChange
 from scripts.gen_tech_pb.provenance import nominal_provenance
 from scripts.gen_tech_pb.device_reference_corners import load_corner_device_references
 from scripts.gen_tech_pb.physical_corners import load_corner_process_stacks, physical_corner_scenarios
@@ -66,52 +66,26 @@ _NUMERATOR_UNIT = _unit(CapacitanceInfo.SidewallCapacitance, 'capacitance')
 _LENGTH_UNIT = _unit(CapacitanceInfo.SidewallCapacitance, 'offset')
 
 
-class _Table(NamedTuple):
-    name: str
-    keys: Tuple[str, ...]
-    coefficients: Tuple[Tuple[str, str], ...]
+def table_units() -> Dict[str, str]:
+    """The declared units of the corner table rows: area and edge coefficients, sidewall numerator and offset."""
+    return {'area': _AREA_UNIT, 'edge': _EDGE_UNIT, 'numerator': _NUMERATOR_UNIT, 'length': _LENGTH_UNIT}
 
 
-_CapacitanceIndex = Dict[_Table, Dict[Tuple[str, ...], Tuple[float, ...]]]
-
-
-def _capacitance_index(capacitance: CapacitanceInfo) -> _CapacitanceIndex:
+def _validate_capacitance(capacitance: CapacitanceInfo):
     problems = quantity_problems(capacitance, 'capacitance') + row_key_problems(capacitance)
     if problems:
         raise ValueError('Invalid corner capacitance rows:\n' + '\n'.join(problems))
-    result = {}
-    for name, rows in keyed_tables(capacitance).items():
-        row_type = capacitance.DESCRIPTOR.fields_by_name[name].message_type
-        coefficients = tuple((field.name, declared_quantity(field).unit) for field in row_type.fields
-                             if declared_quantity(field) is not None)
-        table = _Table(name, row_key_fields(row_type), coefficients)
-        result[table] = {row_key(row): tuple(getattr(row, field) for field, _ in coefficients) for row in rows}
-    return result
 
 
-def _capacitance_changes(nominal: _CapacitanceIndex, imported: _CapacitanceIndex, *,
+def _capacitance_changes(nominal: CapacitanceDataset, imported: CapacitanceDataset, *,
                          compare_values: bool) -> List[str]:
-    """Compare by layer roles, never by row position or unordered pair."""
-    changes = []
-    for table, expected in nominal.items():
-        actual = imported[table]
-        keys = expected.keys() | actual.keys() if compare_values else expected.keys() ^ actual.keys()
-        for key in sorted(keys):
-            old, new = expected.get(key), actual.get(key)
-            if old == new:
-                continue
-            roles = ', '.join(f'{name}={layer!r}' for name, layer in zip(table.keys, key, strict=True))
-            label = f'{table.name}[{roles}]'
-            if old is None or new is None:
-                action, values = ('added', actual[key]) if old is None else ('removed', expected[key])
-                details = ', '.join(f'{field}={value} {unit}'
-                                    for (field, unit), value in zip(table.coefficients, values, strict=True))
-                changes.append(f'{action} {label} {details}')
-            else:
-                for (field, unit), before, after in zip(table.coefficients, old, new, strict=True):
-                    if before != after:
-                        changes.append(f'changed {label}.{field} from {before} to {after} {unit}')
-    return changes
+    """Compare by directed layer roles, never by row position or unordered pair."""
+    _validate_capacitance(nominal.capacitance)
+    _validate_capacitance(imported.capacitance)
+    changes = compare_messages(nominal, imported)
+    if not compare_values:
+        changes = [change for change in changes if change.kind != TechnologyChange.CHANGED]
+    return [change_text(change, CapacitanceDataset.DESCRIPTOR) for change in changes]
 
 
 def _extraction_source(provenance: TechnologyProvenance) -> TechnologySource:
@@ -138,7 +112,8 @@ def _validate_row(row: List[Any], names: int, values: int):
         raise ValueError(f'Corner coefficients must be numbers, not booleans or strings: {row}')
 
 
-def _build_capacitance(tables: Dict[str, Any]) -> CapacitanceInfo:
+def build_corner_capacitance(tables: Dict[str, Any]) -> CapacitanceInfo:
+    """Rows of one corner: the source rows, then the diffusion projection and MIM device-model values."""
     capacitance = CapacitanceInfo()
     builders = {
         'substrates': add_substrate_cap,
@@ -153,7 +128,7 @@ def _build_capacitance(tables: Dict[str, Any]) -> CapacitanceInfo:
             names = 2 if table_name in ('overlaps', 'sideoverlaps') else 1
             _validate_row(row, names, 3 - names)
             builder(capacitance, *row)
-    _capacitance_index(capacitance)
+    _validate_capacitance(capacitance)
     split_layer_capacitances(capacitance, *tables['diffusion_projection'])
     for row in tables['mim']:
         _validate_row(row, 2, 2)
@@ -161,8 +136,8 @@ def _build_capacitance(tables: Dict[str, Any]) -> CapacitanceInfo:
     return capacitance
 
 
-def load_corner_capacitances(technology: Technology, table_path: Path) -> List[TechnologyDataset]:
-    """Reject incomplete imports and changes to the established nominal coefficient interpretation."""
+def read_corner_document(table_path: Path, technology_id: str) -> Dict[str, Any]:
+    """The capacitance corner tables of a technology, with nominal, low and high data."""
     # A repeated parent key can hide a conflicting unit just as a repeated
     # option can. Reject both before json.loads collapses either declaration.
     def unique_fields(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
@@ -175,26 +150,36 @@ def load_corner_capacitances(technology: Technology, table_path: Path) -> List[T
 
     document = json.loads(table_path.read_text(encoding='utf-8'), object_pairs_hook=unique_fields)
     if type(document['schema_version']) is not int or document['schema_version'] != 1 \
-            or document['technology_id'] != technology.name:
+            or document['technology_id'] != technology_id:
         raise ValueError(f'Unexpected technology corner table in {table_path}')
     if set(document['capacitance']) != {'nominal', 'low', 'high'}:
         raise ValueError('Corner capacitance table needs nominal, low and high data')
+    return document
+
+
+def extraction_table_source(document: Dict[str, Any]) -> TechnologySource:
+    """The source of the corner tables' rows, whose units match the rows without scaling."""
+    return _extraction_source(ParseDict(document['provenance'], TechnologyProvenance()))
+
+
+def load_corner_capacitances(technology: Technology, table_path: Path) -> List[TechnologyDataset]:
+    """Reject incomplete imports and changes to the established nominal coefficient interpretation."""
+    document = read_corner_document(table_path, technology.name)
     provenance = ParseDict(document['provenance'], TechnologyProvenance())
     extraction_source = _extraction_source(provenance)
     context = f'{technology.name} (data revision {provenance.data_revision})'
-    nominal = _capacitance_index(technology.process_parasitics.capacitance)
-    imported_nominal = _capacitance_index(_build_capacitance(document['capacitance']['nominal']))
+    nominal = CapacitanceDataset(side_halo=technology.process_parasitics.side_halo,
+                                 capacitance=technology.process_parasitics.capacitance)
+    imported_nominal = CapacitanceDataset(side_halo=document['side_halo'],
+                                          capacitance=build_corner_capacitance(document['capacitance']['nominal']))
     changes = _capacitance_changes(nominal, imported_nominal, compare_values=True)
-    halo = technology.process_parasitics.side_halo
-    if document['side_halo'] != halo:
-        changes.append(f"changed side_halo from {halo} to {document['side_halo']} {_LENGTH_UNIT}")
     if changes:
         raise ValueError(f'Imported nominal capacitance differs from existing technology {context}\n' +
                          '\n'.join(changes))
     datasets = []
     for corner in ('low', 'high'):
-        capacitance = _build_capacitance(document['capacitance'][corner])
-        changes = _capacitance_changes(nominal, _capacitance_index(capacitance), compare_values=False)
+        capacitance = build_corner_capacitance(document['capacitance'][corner])
+        changes = _capacitance_changes(nominal, CapacitanceDataset(capacitance=capacitance), compare_values=False)
         if changes:
             raise ValueError(f'Incomplete {corner} capacitance rows relative to nominal for {context}\n' +
                              '\n'.join(changes))
