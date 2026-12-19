@@ -179,6 +179,9 @@ def _validated_field_solver_result(result: PEXResult,
     if len({source.path for source in capacitance.source_artifacts}) != len(capacitance.source_artifacts):
         raise ValueError('the sources of the native matrix repeat an artifact')
     _validate_solver_conductors(capacitance.conductors, matrix.conductor_ids)
+    if not capacitance.HasField('netlist_matrix'):
+        raise ValueError('the netlist matrix is missing')
+    _validate_netlist_matrix(capacitance)
     return capacitance
 
 
@@ -221,6 +224,37 @@ def _validate_solver_conductors(conductors: Sequence[SolverConductor], conductor
         parts[part] = conductor_id
     if len(ground_planes) > 1:
         raise ValueError(f"the conductors {ground_planes} are all the ground plane")
+
+
+def _validate_netlist_matrix(capacitance: FieldSolverCapacitanceResult):
+    """
+    The netlist matrix is the symmetrization of the native matrix, aggregated into the nets of the netlist,
+    exactly, and the parts of a body are at one potential, in one net.
+    """
+    from .capacitance_transformation import validate_transformed_capacitance_matrix
+    from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceTransformation as Transformation
+    from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
+
+    netlist = capacitance.netlist_matrix
+    kinds = [transformation.kind for transformation in netlist.transformations]
+    expected = [Transformation.SYMMETRIZATION, Transformation.AGGREGATION]
+    if kinds != expected:
+        names = [Transformation.Kind.Name(kind) if kind in Transformation.Kind.values() else str(kind)
+                 for kind in kinds]
+        raise ValueError(f'the netlist matrix needs the transformations '
+                         f'{[Transformation.Kind.Name(kind) for kind in expected]}, not {names}')
+    try:
+        validate_transformed_capacitance_matrix(capacitance.native_matrix, netlist)
+    except ValueError as exc:
+        raise ValueError(f'invalid netlist matrix: {exc}') from exc
+    # NOTE: the aggregation has a group per conductor of the native matrix, as does the conductor map
+    nets: Dict[Tuple[int, str], str] = {}
+    for conductor, net in zip(capacitance.conductors, netlist.transformations[1].aggregation.group_ids):
+        body = conductor.body
+        first = nets.setdefault((body.kind, body.name), net)
+        if net != first:
+            raise ValueError(f"the netlist matrix puts parts of the {ElectricalBody.Kind.Name(body.kind)} "
+                             f"'{body.name}' into the nets '{first}' and '{net}'")
 
 
 def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
