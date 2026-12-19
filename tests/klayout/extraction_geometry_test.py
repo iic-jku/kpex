@@ -43,14 +43,14 @@ from kpex.common.connectivity_snapshot import (
     snapshot_substrate_net_name, snapshot_top_circuit, validate_connectivity_snapshot,
 )
 from kpex.common.extraction_geometry import (
-    read_extraction_geometry, validate_extraction_geometry, write_extraction_geometry,
+    read_extraction_geometry, validate_device_layer_shapes, validate_extraction_geometry, write_extraction_geometry,
 )
 from kpex.common.pex_input import connectivity_sha256, pex_input_technology, prepare_pex_input, read_pex_input
 from kpex.common.pex_result import read_pex_result
 from kpex.klayout.connectivity_snapshot import export_connectivity_snapshot
 from kpex.klayout.extraction_geometry import (
-    KLAYOUT_COORDINATE_MAX, KLAYOUT_COORDINATE_MIN, ExtractionGeometryRegions, export_extraction_geometry,
-    _contact_components, polygon_message, simple_polygons,
+    KLAYOUT_COORDINATE_MAX, KLAYOUT_COORDINATE_MIN, ExtractionGeometryRegions, export_device_layer_shapes,
+    export_extraction_geometry, _contact_components, klayout_polygon, polygon_message, simple_polygons,
 )
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, LVSDBError
 from kpex.pex25d.validator import ring_is_simple, ring_strictly_inside, rings_meet
@@ -868,3 +868,30 @@ def test_coordinates_beyond_those_of_klayout_are_rejected(coordinate: int, valid
             shapes.shapes_of_layer(gds_pair)
         with pytest.raises(ArtifactError, match=f'The layout bounds has the point'):
             _ = bounded.layout_bounds
+
+
+def test_device_layer_shapes_are_flat_merged_and_in_the_database_unit_of_the_geometry():
+    # NOTE: a marker of overlapping boxes in an instance, and one with a hole, as in a layout of a finer database unit
+    #       than that of the geometry: the checks find a marker only if it is one polygon, at the coordinates of the
+    #       terminals. A selected layer without shapes, or which the layout lacks, has no shapes to record
+    layout = kdb.Layout()
+    layout.dbu = 0.001
+    top, child = layout.create_cell('TOP'), layout.create_cell('CHILD')
+    marker = layout.layer(99, 40)
+    layout.layer(99, 39)
+    child.shapes(marker).insert(kdb.Box(0, 0, 2000, 1000))
+    child.shapes(marker).insert(kdb.Box(1000, 0, 4000, 1000))
+    top.insert(kdb.CellInstArray(child.cell_index(), kdb.Trans(10000, 0)))
+    with_hole = kdb.Polygon(kdb.Box(0, 2000, 4000, 6000))
+    with_hole.insert_hole(kdb.Box(1000, 3000, 3000, 5000))
+    top.shapes(marker).insert(with_hole)
+
+    shapes = export_device_layer_shapes(top, 0.002, [(99, 39), (99, 40), (1, 0)])
+
+    validate_device_layer_shapes(shapes)
+    assert [(layer.gds_pair.layer, layer.gds_pair.datatype) for layer in shapes.layers] == [(99, 40)]
+    exported = kdb.Region([klayout_polygon(message, 'marker') for message in shapes.layers[0].polygons])
+    expected_hole = kdb.Polygon(kdb.Box(0, 1000, 2000, 3000))
+    expected_hole.insert_hole(kdb.Box(500, 1500, 1500, 2500))
+    assert len(shapes.layers[0].polygons) == 2
+    assert (exported ^ kdb.Region([kdb.Polygon(kdb.Box(5000, 0, 7000, 500)), expected_hole])).is_empty()

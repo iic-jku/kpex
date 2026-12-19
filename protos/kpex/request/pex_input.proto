@@ -25,6 +25,7 @@ package kpex.request;
 
 import "kpex/connectivity/connectivity_snapshot.proto";
 import "kpex/klayout/lvs_input_fingerprint.proto";
+import "kpex/layout/device_layer_shapes.proto";
 import "kpex/layout/extraction_geometry.proto";
 import "kpex/result/pex_result.proto";
 import "kpex/tech/tech.proto";
@@ -46,6 +47,10 @@ message PEXInput {
     // Provenance only. A supplied LVS database need not have an associated source layout.
     kpex.klayout.FileFingerprint layout = 60;
     kpex.klayout.FileFingerprint lvs_database = 70;
+
+    // Of the layout, on the device layers of the metal capacitors of the connectivity, for the device capacitance
+    // checks (kpex --check-device-caps). Absent if prepared without a layout, or without --blackbox y
+    kpex.layout.DeviceLayerShapes device_layer_shapes = 100;
 
     // SHA256 of the deterministic binary message with this field cleared, independent of file encoding.
     string content_sha256 = 80;

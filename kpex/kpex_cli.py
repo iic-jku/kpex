@@ -48,6 +48,7 @@ from typing import *
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
+    from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
     from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult, RCX25ExtractionSettings
@@ -83,7 +84,9 @@ from .fastercap.fastercap_error import FasterCapError
 from .fastcap.fastcap_runner import run_fastcap, fastcap_parse_capacitance_matrix
 from .fastcap.output_interpreter import FastCapOutputInterpreter
 from .klayout.connectivity_snapshot import ConnectivityNetlist, connectivity_netlist, export_connectivity_snapshot
-from .klayout.extraction_geometry import ExtractionGeometryRegions, export_extraction_geometry
+from .klayout.extraction_geometry import (
+    ExtractionGeometryRegions, export_device_layer_shapes, export_extraction_geometry,
+)
 from .klayout.lvs_cache import LVSCacheEntry, LVSInputFingerprint, file_fingerprint, lvs_input_fingerprint
 from .klayout.lvs_runner import LVSError, LVSRunner
 from .klayout.lvsdb_extractor import KLayoutExtractionContext, KLayoutExtractedLayerInfo, LVSDBError, PORT_LABEL_MODES
@@ -181,7 +184,7 @@ from .rcx25.pex_mode import PEXMode
 from .rcx25.coupling import CouplingPolicy, CouplingPolicyError, apply_coupling_policy
 from .rcx25.r.r_extractor import RExtractionTechError, RExtractor
 from .rcx25.c.device_capacitance_checks import (
-    DeviceCapacitanceChecks, describe_device_capacitance_check,
+    DeviceCapacitanceChecks, describe_device_capacitance_check, device_capacitance_gds_pairs,
 )
 from .rcx25.c.device_capacitance_references import (
     DeviceCapacitanceCheckError, read_device_capacitance_references, tech_device_capacitance_references,
@@ -704,7 +707,8 @@ class KpexCLI:
                                nargs='?', const='',
                                help='Compare marker-internal capacitor-plate coupling with nominal tech-info '
                                     'model references. An optional JSON file replaces the selection with explicit '
-                                    'references and ratio bounds. Needs --layout, --2.5D, --blackbox y and --mode C, CC or RC. '
+                                    'references and ratio bounds. Needs --layout, --2.5D, --blackbox y and --mode C, CC '
+                                    'or RC, or a --from-pex-input prepared with --layout and --blackbox y. '
                                     'Reports only referenced device/terminal pairs, without default ratio bounds')
         group_25d.add_argument("--reduce", dest="reduce_mode",
                                default=ReductionMode.DEFAULT.value, choices=[m.value for m in ReductionMode],
@@ -990,8 +994,12 @@ class KpexCLI:
                 except ArtifactError as exc:
                     parser_extract.error(f'--from-result: {exc}')
             if args.device_capacitance_reference_path is not None:
-                if not args.run_2_5D or not args.blackbox_devices or not args.pex_mode.need_capacitance() or not args.layout_path:
-                    parser_extract.error('--check-device-caps needs --layout, --2.5D, --blackbox y and --mode C, CC or RC')
+                # NOTE: a PEX input has the settings and the device layer shapes instead (see PEXInputReplay.select)
+                if args.from_pex_input_path is None and (not args.run_2_5D or not args.blackbox_devices
+                                                         or not args.pex_mode.need_capacitance()
+                                                         or not args.layout_path):
+                    parser_extract.error('--check-device-caps needs --layout, --2.5D, --blackbox y and --mode C, CC '
+                                         'or RC, or --from-pex-input')
                 try:
                     if args.device_capacitance_reference_path:
                         args.device_capacitance_references = read_device_capacitance_references(
@@ -1096,7 +1104,6 @@ class KpexCLI:
             ('--from-result', not replay and args.from_result_path is not None),
             ('--magic', args.run_magic), ('--fastercap', args.run_fastercap), ('--fastcap', args.run_fastcap),
             ('--schematic', args.schematic_path is not None),
-            ('--check-device-caps', args.device_capacitance_reference_path is not None),
             ('--exclusion-markers', args.exclusion_marker_mode != ExclusionMarkerMode.IGNORE),
             ('--exclusion-marker-layer', args.exclusion_marker_layers), ('--exclude-net', args.excluded_net_patterns),
             ('--cut', args.cut_specifications), ('--cut-keep-net', args.cut_kept_net_patterns),
@@ -1128,6 +1135,7 @@ class KpexCLI:
                 ('--out-netlist', args.output_netlist_path is not None or args.output_spice_path is not None),
                 ('--report-caps', args.report_caps), ('--coupling', args.coupling_policy is not None),
                 ('--check', args.check_rc_netlist is not None),
+                ('--check-device-caps', args.device_capacitance_reference_path is not None),
                 ('--netlist-format', args.netlist_format != NetlistFormat.SPICE),
             ) if given)
         if unsupported:
@@ -2281,6 +2289,7 @@ class KpexCLI:
         """
         if pex_context is None:
             settings = args.pex_input_replay.message.settings
+            device_layer_shapes = self.device_layer_shapes(args, snapshot, geometry, tech_info)
             snapshot_sha256 = connectivity_sha256(snapshot)
             connectivity = connectivity_netlist(snapshot)
             self.run_result.devices = self.device_counts(connectivity.top_circuit, tech_info.device_models,
@@ -2289,7 +2298,8 @@ class KpexCLI:
         else:
             removed_device_ids = set(exclusions.removed_device_blocks) if exclusions is not None else set()
             self.check_coupling_policy(args, pex_context.top_circuit, tech_info, removed_device_ids)
-            settings = self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info)
+            device_layer_shapes = self.device_layer_shapes(args, snapshot, geometry, tech_info)
+            settings = self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info, device_layer_shapes)
             # A live result refers to the actual emitted bytes, which may be JSON.
             snapshot_sha256 = self.save_connectivity_snapshot(args, snapshot).sha256
             geometry.connectivity_snapshot_sha256 = snapshot_sha256
@@ -2314,8 +2324,7 @@ class KpexCLI:
                 if unchecked:
                     warning('No tech-info capacitance reference for: ' + ', '.join(unchecked))
             device_capacitance_checks = DeviceCapacitanceChecks.prepare(
-                references, ExtractionGeometryRegions(geometry, snapshot, tech_info),
-                args.layout.cell(args.effective_cell_name))
+                references, ExtractionGeometryRegions(geometry, snapshot, tech_info), device_layer_shapes)
 
         r_extractor = RExtractor(pex_context, exclusions=exclusions) if args.pex_mode.need_resistance() else None
         extractor = prepare_extraction(
@@ -2426,11 +2435,32 @@ class KpexCLI:
         geometry = export_extraction_geometry(pex_context, snapshot, connectivity_sha256(snapshot), __version__)
         return snapshot, geometry
 
+    @staticmethod
+    def device_layer_shapes(args: argparse.Namespace, snapshot: ExtractionConnectivity,
+                            geometry: ExtractionGeometry, tech_info: TechInfo) -> Optional[DeviceLayerShapes]:
+        """
+        :param snapshot: of the live layout (see export_2_5d_inputs), or of the PEX input
+        :param geometry: of the snapshot
+        :return: the shapes for the device capacitance checks (see DeviceCapacitanceChecks.prepare),
+                 of the PEX input, or of the layout if the checks or --out-pex-input need them.
+                 None if there are none, without --layout or --blackbox y
+        """
+        if args.pex_input_replay is not None:
+            replay = args.pex_input_replay.message
+            return replay.device_layer_shapes if replay.HasField('device_layer_shapes') else None
+        if not args.layout_path or not args.blackbox_devices or (args.device_capacitance_reference_path is None
+                                                                 and args.out_pex_input_path is None):
+            return None
+        return export_device_layer_shapes(args.layout.cell(args.effective_cell_name), geometry.database_unit_um,
+                                          device_capacitance_gds_pairs(snapshot, tech_info))
+
     def prepare_2_5d_inputs(self, args: argparse.Namespace, snapshot: ExtractionConnectivity,
-                            geometry: ExtractionGeometry, tech_info: TechInfo) -> RCX25ExtractionSettings:
+                            geometry: ExtractionGeometry, tech_info: TechInfo,
+                            device_layer_shapes: Optional[DeviceLayerShapes]) -> RCX25ExtractionSettings:
         """
         :param snapshot: of the live layout (see export_2_5d_inputs)
         :param geometry: of the snapshot
+        :param device_layer_shapes: of the layout, for the PEX input (see device_layer_shapes)
         :return: the settings of the extraction, after writing the PEX input of --out-pex-input
         """
         settings = self.rcx25_extraction_settings_of(args)
@@ -2447,7 +2477,7 @@ class KpexCLI:
             prepared = prepare_pex_input(
                 connectivity=snapshot, extraction_geometry=geometry, technology=tech_info.tech,
                 technology_selection=inputs.technology, settings=settings, lvs_database=database,
-                layout=inputs.layout if inputs.HasField('layout') else None)
+                layout=inputs.layout if inputs.HasField('layout') else None, device_layer_shapes=device_layer_shapes)
             self.verify_live_sources(args, inputs, self.run_directory(args))
             try:
                 path = create_file_directory(args.out_pex_input_path)
@@ -3920,7 +3950,9 @@ class KpexCLI:
         if args.prepare_only:
             self.run_result.enter(Stage.K25D)
             self.check_coupling_policy(args, pex_context.top_circuit, tech_info, ())
-            self.prepare_2_5d_inputs(args, *self.export_2_5d_inputs(pex_context), tech_info)
+            snapshot, geometry = self.export_2_5d_inputs(pex_context)
+            self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info,
+                                     self.device_layer_shapes(args, snapshot, geometry, tech_info))
             return
         rule('Non-empty layers in LVS database')
         for gds_pair, layer_info in pex_context.extracted_layers.items():

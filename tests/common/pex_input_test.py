@@ -30,7 +30,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Callable
+from typing import Callable, List, Optional, Tuple
 from unittest import mock
 
 import allure
@@ -41,13 +41,14 @@ from kpex.common.artifacts import ArtifactError, ProtobufEncoding, serialize_mes
 from kpex.common.pex_input import prepare_pex_input, read_pex_input, write_pex_input
 from kpex.tech_catalog import load_technology_catalog
 from kpex.tech_identity import message_sha256
+from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
 from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 from tests.common.cli_runner import run_python_script
 from tests.common.connectivity_snapshot_test import device, snapshot
-from tests.common.extraction_geometry_test import geometry
+from tests.common.extraction_geometry_test import geometry, polygon
 from tests.common.tech_catalog import small_catalog
 
 
@@ -189,6 +190,7 @@ def disconnect_gate(message: PEXInput):
     (lambda m: m.technology_selection.ClearField('catalog_provenance'), 'catalog data revision'),
     (lambda m: m.technology_selection.datasets.resistance.provenance.ClearField('sources'), 'at least one source'),
     (lambda m: setattr(m.settings, 'blackbox_devices', True), 'device modeling'),
+    (lambda m: m.device_layer_shapes.SetInParent(), 'Device layer shapes need black-box device modeling'),
     (lambda m: setattr(m.settings, 'side_halo_um', math.inf), 'Side halo'),
     (lambda m: setattr(m.settings, 'side_halo_um', 0), 'Side halo'),
     (lambda m: setattr(m.settings, 'dielectric_filter', '+unavailable'), 'Invalid dielectric filter'),
@@ -201,6 +203,29 @@ def test_invalid_input_rejected_even_with_matching_digest(
     change(prepared)
     seal(prepared)
     rejected(tmp_path, prepared, problem)
+
+
+# NOTE: the device layer shapes of a layout without metal capacitors are none, and a ring has at least 3 points.
+#       A layer is the GDS pair, which another of the same GDS layer number doesn't repeat
+@pytest.mark.parametrize('layers,problem', [
+    ([], None),
+    ([((99, 40), 3), ((99, 39), 3)], None),
+    ([((99, 40), 2)], 'Invalid device layer shapes: a polygon of device layer 99/40 has an outer ring of 2 points'),
+    ([((99, 40), 3), ((99, 40), 3)], 'Invalid device layer shapes: the shapes of device layer 99/40 are there more'),
+])
+def test_device_layer_shapes_are_checked(tmp_path: Path, prepared: PEXInput,
+                                         layers: List[Tuple[Tuple[int, int], int]], problem: Optional[str]):
+    prepared.settings.blackbox_devices = True
+    prepared.extraction_geometry.device_modeling = ExtractionGeometry.BLACK_BOX
+    prepared.device_layer_shapes.SetInParent()
+    for (layer, datatype), points in layers:
+        shapes = prepared.device_layer_shapes.layers.add(polygons=[polygon(*(0, 0, 10, 0, 0, 10)[:2 * points])])
+        shapes.gds_pair.layer, shapes.gds_pair.datatype = layer, datatype
+    seal(prepared)
+    if problem is None:
+        assert read_pex_input(write_pex_input(tmp_path / 'input.pb', prepared)) == prepared
+    else:
+        rejected(tmp_path, prepared, problem)
 
 
 def duplicate_overlap(tech: Technology):

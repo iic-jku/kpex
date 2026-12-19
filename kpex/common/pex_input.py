@@ -35,7 +35,7 @@ from google.protobuf.json_format import MessageToDict
 
 from .artifacts import ArtifactError, ProtobufEncoding, is_sha256_digest, read_message, write_message
 from .connectivity_snapshot import snapshot_top_circuit, validate_connectivity_snapshot
-from .extraction_geometry import validate_extraction_geometry
+from .extraction_geometry import validate_device_layer_shapes, validate_extraction_geometry
 from ..tech_catalog import DatasetIdentity, TechnologySelection, _device_references, _id, _provenance, _validate_values
 from ..tech_identity import message_sha256
 from ..tech_info import TechDefError, TechInfo
@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from google.protobuf.message import Message
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
     from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
+    from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import SelectedDatasetIdentity, TechnologySelectionRecord
 
 PEX_INPUT_SCHEMA_VERSION: Final[int] = 1
@@ -192,6 +193,13 @@ def _validate_components(message: PEXInput):
     validate_extraction_geometry(geometry, snapshot, connectivity_sha256(snapshot))
     if (geometry.device_modeling == ExtractionGeometry.BLACK_BOX) != settings.blackbox_devices:
         raise ValueError("Extraction geometry and settings disagree on device modeling")
+    if message.HasField('device_layer_shapes'):
+        if not settings.blackbox_devices:
+            raise ValueError("Device layer shapes need black-box device modeling, for the device capacitance checks")
+        try:
+            validate_device_layer_shapes(message.device_layer_shapes)
+        except ValueError as exc:
+            raise ValueError(f"Invalid device layer shapes: {exc}") from exc
     pex_input_technology(message)
 
 
@@ -209,12 +217,17 @@ def validate_pex_input(message: PEXInput):
 def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geometry: ExtractionGeometry,
                       technology: Technology, technology_selection: TechnologySelectionRecord,
                       settings: Settings, lvs_database: Optional[FileFingerprint] = None,
-                      layout: Optional[FileFingerprint] = None) -> PEXInput:
-    """Copy the prepared messages and seal their relationship before any run-specific overrides."""
+                      layout: Optional[FileFingerprint] = None,
+                      device_layer_shapes: Optional[DeviceLayerShapes] = None) -> PEXInput:
+    """
+    Copy the prepared messages and seal their relationship before any run-specific overrides.
+
+    :param device_layer_shapes: of the layout of a black-box extraction, for the device capacitance checks
+    """
     message = PEXInput(schema_version=PEX_INPUT_SCHEMA_VERSION, kpex_version=connectivity.kpex_version,
                        connectivity=connectivity, extraction_geometry=extraction_geometry,
                        technology=technology, technology_selection=technology_selection, settings=settings,
-                       lvs_database=lvs_database, layout=layout)
+                       lvs_database=lvs_database, layout=layout, device_layer_shapes=device_layer_shapes)
     try:
         message.content_sha256 = _content_sha256(message)
         _validate_components(message)
