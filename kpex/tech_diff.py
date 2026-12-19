@@ -101,13 +101,18 @@ def _message_value(message: Message) -> Value:
                                    always_print_fields_with_no_presence=True), Value())
 
 
+def _list_value(items: Sequence[Value]) -> Value:
+    # No items is a list too, e.g. a stack without layers: select the kind explicitly, not through added items.
+    result = Value()
+    result.list_value.SetInParent()
+    result.list_value.values.extend(items)
+    return result
+
+
 def _value(field: FieldDescriptor, value: Any) -> Value:
     if field.is_repeated:
-        items = [_message_value(item) if field.message_type is not None else _scalar_value(field, item)
-                 for item in value]
-        result = Value()
-        result.list_value.values.extend(items)
-        return result
+        return _list_value([_message_value(item) if field.message_type is not None else _scalar_value(field, item)
+                            for item in value])
     return _message_value(value) if field.message_type is not None else _scalar_value(field, value)
 
 
@@ -246,15 +251,16 @@ def _rows_by_key(field: FieldDescriptor, rows: Sequence[Message], path: ChangePa
 
 def _key_list(rows: Dict[Tuple[Any, ...], Message], order: List[Tuple[Any, ...]]) -> Value:
     """The rows in order, each by its key value, or by its key fields if it has several."""
-    result = Value()
+    items: List[Value] = []
     for key in order:
         fields = row_key_text(rows[key])
-        item = result.list_value.values.add()
+        item = Value()
         if len(fields) == 1:
             item.string_value = next(iter(fields.values()))
         else:
             item.struct_value.update(fields)
-    return result
+        items.append(item)
+    return _list_value(items)
 
 
 def compare_messages(before: Message, after: Message, path: Sequence[TechnologyPathElement] = (),

@@ -260,6 +260,43 @@ def test_ordered_tables_report_where_a_row_is_added_or_removed(before: Tuple[str
 
 
 @allure.feature('Technology diff')
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding), ids=str)
+@pytest.mark.parametrize(('before', 'after'), [(0, 1), (1, 0), (0, 0)], ids=['add-only', 'remove-only', 'empty'])
+def test_cli_saves_the_key_sequence_of_an_ordered_table_without_rows(before: int, after: int,
+                                                                     encoding: ProtobufEncoding, tmp_path: Path):
+    # An ordered table without rows has an empty key sequence, which must still be a list in the report and its
+    # text. Two rows and more are above; no rows on both sides is no change.
+    def stack(count: int) -> Callable[[TechnologyDataset], None]:
+        def edit(dataset: TechnologyDataset):
+            dataset.process_stack.ClearField('layers')
+            for index in range(count):
+                layer = dataset.process_stack.layers.add(name=f'insulator{index}',
+                                                         layer_type=ProcessStackInfo.LAYER_TYPE_SIMPLE_DIELECTRIC)
+                layer.simple_dielectric_layer.dielectric_k = 4.0
+        return edit
+
+    base, candidate = catalog_pair(tmp_path)
+    edit_dataset(base, 'process_stack', stack(before), new_id='unused')
+    edit_dataset(candidate, 'process_stack', stack(after), new_id='unused')
+    report = tmp_path / f'diff{encoding.suffix}'
+    code, output = run_diff(str(base), str(candidate), '--report', str(report))
+    assert code == 0, output
+    saved = read_message(report, TechnologyDiff(), encoding=encoding)
+    assert saved == compare_catalogs(base, candidate)
+    if before == after:
+        assert 'No semantic differences' in output
+        assert list(saved.changes) == []
+        return
+    keys = [[f'insulator{index}' for index in range(count)] for count in (before, after)]
+    assert (f"changed datasets[kind='PROCESS_STACK', id='unused'].process_stack.layers: {keys[0]} -> {keys[1]}"
+            in output.splitlines())
+    sequence = saved.changes[-1]
+    assert [[item.string_value for item in side.list_value.values] for side in (sequence.before, sequence.after)] \
+        == keys
+    assert (sequence.before.WhichOneof('kind'), sequence.after.WhichOneof('kind')) == ('list_value', 'list_value')
+
+
+@allure.feature('Technology diff')
 def test_repeated_row_keys_cannot_be_compared():
     capacitance = CapacitanceInfo()
     for value in (1.0, 2.0):
