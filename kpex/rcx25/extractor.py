@@ -36,6 +36,8 @@ from ..klayout.extraction_geometry import ExtractionGeometryRegions
 from ..klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from ..log import (
     debug,
+    get_log_level,
+    LogLevel,
     warning,
     error,
     info,
@@ -46,6 +48,7 @@ from ..tech_info import TechInfo
 from ..types import GDSPair, LVSLayerName
 from ..util.peak_memory import log_peak_memory
 from .extraction_results import *
+from .c._diagnostics import CapacitanceDiagnostics
 from .extraction_reporter import ExtractionReporter
 from .exclusion import BlockKind, CutLayers, ExcludedBlock, Exclusions, listed_names
 from .netlist_expander import RCX25NetlistExpander
@@ -341,7 +344,7 @@ class RCX25Extractor:
                                     prepared together in memory from the same technology.
         :param r_extractor: only for R and RC modes, prepared with the same exclusions
         :param r_request: only for R and RC modes, of the same layout (see prepare_r_extraction_request)
-        :param report_caps: the report has each capacitance contribution with its shapes (see ExtractionReporter)
+        :param report_caps: the report has each capacitance contribution with its shapes (see CapacitanceDiagnostics)
         :param exclusions: what a model has the parasitics of (see exclusion.py), after prepare_exclusions
         """
         if recorded_technology is not None and not geometry.tech.matches_recorded_technology(recorded_technology):
@@ -435,9 +438,9 @@ class RCX25Extractor:
 
         # TODO: for now, we always flatten and have only 1 cell
         cell_name = snapshot_top_circuit(self.geometry.snapshot).name
-        extraction_report = ExtractionReporter(cell_name=cell_name,
-                                               dbu=self.geometry.dbu,
-                                               report_caps=self.report_caps)
+        extraction_report = ExtractionReporter(cell_name=cell_name, dbu=self.geometry.dbu)
+        diagnostics = CapacitanceDiagnostics(contributions=self.report_caps,
+                                             edge_neighborhoods=get_log_level() == LogLevel.DEBUG)
         # NOTE: in RC mode, the capacitances go onto the resistor network, by their geometry
         cell_extraction_results = CellExtractionResults(
             cell_name=cell_name,
@@ -453,7 +456,8 @@ class RCX25Extractor:
         # that are not traceable beyond the Region.complex_op() calls
         try:
             self.extract_cell(results=cell_extraction_results,
-                              report=extraction_report)
+                              report=extraction_report,
+                              diagnostics=diagnostics)
         except RuntimeError as e:
             import traceback
             print(f"Caught a RuntimeError: {e}")
@@ -462,13 +466,15 @@ class RCX25Extractor:
 
         extraction_results.cell_extraction_results[cell_name] = cell_extraction_results
 
+        extraction_report.output_capacitance_diagnostics(diagnostics)
         extraction_report.save(self.report_path)
 
         return extraction_results
 
     def extract_cell(self,
                      results: CellExtractionResults,
-                     report: ExtractionReporter):
+                     report: ExtractionReporter,
+                     diagnostics: CapacitanceDiagnostics):
         dbu = self.geometry.dbu
 
         if self.exclusions is not None and not self.pex_mode.need_resistance():
@@ -634,7 +640,7 @@ class RCX25Extractor:
                 tech_info=self.tech_info,
                 device_capacitor_plates=device_capacitor_plates,
                 results=results,
-                report=report
+                diagnostics=diagnostics
             )
             overlap_extractor.extract()
 
@@ -647,7 +653,7 @@ class RCX25Extractor:
                 device_capacitor_plates=device_capacitor_plates,
                 mos_channels=self.geometry.mos_channels,
                 results=results,
-                report=report
+                diagnostics=diagnostics
             )
             sidewall_and_fringe_extractor.extract()
             log_peak_memory('the capacitance extraction')

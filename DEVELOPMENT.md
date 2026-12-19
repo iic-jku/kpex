@@ -892,13 +892,24 @@ A rerun removes the result of an earlier run in either encoding.
 Two extractions of the same inputs save the same connectivity snapshot, extraction geometry and result,
 with the same node IDs, but for resistances, which can differ in the last place.
 
-For `R` and `RC`, the result supplies node labels and marker boxes without loading `KLayout`.
-A point marker extends five database units in each direction. A box location keeps its bounds.
-The report writer resolves resistor endpoints by node ID within each network and uses `KLayout`
-to draw a path five database units wide between the integer box centers. Labels below 1 mΩ
-use milliohms rounded to six decimal places. Other labels use ohms rounded to three decimal
-places. This display rounding leaves the stored resistance unchanged. Writing the report
-still requires `KLayout` and runs only during extraction.
+For `R` and `RC`, the result supplies the diagnostic markers of its resistor networks without
+loading `KLayout`: a category of each net, with the markers of its nodes and resistors
+(`kpex.result.DiagnosticCategory`, coordinates in database units).
+A node marker is a box: a point location extends five database units in each direction,
+a box location keeps its bounds. A resistor marker is a path five database units wide between the
+box centers of its nodes, resolved by node ID within each network and rounded down to the database
+unit, as `KLayout` rounds them. Labels below 1 mΩ use milliohms rounded to six decimal places.
+Other labels use ohms rounded to three decimal places. This display rounding leaves the stored
+resistance unchanged. The `KLayout` report adapter (`kpex.klayout.diagnostic_markers`) renders each
+marker as a category of its title, with an item of each shape: boxes and paths as their outlines,
+polygons with their holes and edges with their direction. Writing the report still runs only during extraction.
+
+With `--report-caps y`, the capacitance extractors add a marker of each contribution without `KLayout`:
+of each overlap, sidewall and fringe, in categories by their layers and nets, numbered in the order the
+extractors find them. A polygon keeps its points and holes as they are. Only the two polygons of an
+overlap have their nets. At `--log-level debug`, the neighborhood of each edge, as the sidewall and
+fringe extraction visits it, adds its markers too. The adapter renders them after the extraction.
+Unlike the markers of the resistor networks, the result does not keep them.
 
 `kpex extract --2.5D --from-result PATH` writes the netlists of a result again (see the README).
 For a layout-based result it checks the following before reading the layout.
