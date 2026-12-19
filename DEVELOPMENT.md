@@ -875,10 +875,11 @@ before writing any netlist, and their netlists derive from the result as saved (
   capacitances between nodes of the 2.5D engine
 - derived data, named and with the transformations that give it from the native data: the netlist matrix
   of a field solver. A reader recomputes it, and rejects it if it differs
-- provenance: the inputs and the technology by SHA256, the settings, and the solver identity, command and
-  files of a field solver
+- provenance: the settings and the inputs by SHA256. The 2.5D engine records its technology and its
+  connectivity snapshot, a field solver its physical scene, its identity, command and files
 
-The netlists, their node names and formats, are derived when they are written, not saved.
+The netlists are derived when they are written, not saved. The result keeps the names of the nets and of
+the resistor network's nodes. The netlist writer chooses the format and the final spelling of the names.
 
 A native matrix of all conductors has a row and a column for each conductor of the solver input, in the
 order of its conductor IDs, which the conductor map follows. Every conductor is retained and excited, the
@@ -886,13 +887,13 @@ floating bodies (metal on no net) too. None is grounded: the reference potential
 row sum of a conductor in charge rows is its capacitance to it. Only calibration measures the grounded
 principal submatrix, which leaves out the conductors held at the reference potential.
 
-Saved results refer to nets by name and to devices by the IDs of the connectivity snapshot. A layout-based
-result records its snapshot by SHA256, and a result whose nets or devices the snapshot lacks writes no
-netlist, so a name refers to one net of one extraction. The snapshot's net IDs would refer to nets
-independently of their names, but the netlists are written from a result with its snapshot, and use the
-names. Referring to both would let them contradict each other. Net names therefore remain unique
-within their circuit regardless of case. A field-solver result names the bodies of its conductors as the
-scene does.
+Saved results refer to nets by name. A `KPEX/2.5D` result refers to devices by the IDs of its
+connectivity snapshot and records the snapshot by SHA256. If the snapshot lacks nets or devices of the
+result, no netlist is written from it, so a name refers to one net of one extraction. The snapshot's net
+IDs would refer to nets independently of their names, but the netlists are written from a result with its
+snapshot, and use the names. Referring to both would let them contradict each other. Net names therefore
+remain unique within their circuit regardless of case. A field-solver result names the bodies of its
+conductors as the scene does.
 
 `read_pex_result` accepts a result that is complete and consistent with its schema, its files and its
 derived data. That is no numerical qualification: a successful solver run is not shown to be converged
