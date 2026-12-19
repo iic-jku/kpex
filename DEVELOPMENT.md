@@ -877,8 +877,15 @@ box centers of its nodes, resolved by node ID within each network and rounded do
 unit, as `KLayout` rounds them. Labels below 1 mΩ use milliohms rounded to six decimal places.
 Other labels use ohms rounded to three decimal places. This display rounding leaves the stored
 resistance unchanged. The `KLayout` report adapter (`kpex.klayout.diagnostic_markers`) renders each
-marker as a category of its title, with the outline of each shape. Writing the report still runs
-only during extraction.
+marker as a category of its title, with an item of each shape: boxes and paths as their outlines,
+polygons with their holes and edges with their direction. Writing the report still runs only during extraction.
+
+With `--report-caps y`, the capacitance extractors add a marker of each contribution without `KLayout`:
+of each overlap, sidewall and fringe, in categories by their layers and nets, numbered in the order the
+extractors find them. A polygon keeps its points and holes as they are. Only the two polygons of an
+overlap have their nets. At `--log-level debug`, the neighborhood of each edge, as the sidewall and
+fringe extraction visits it, adds its markers too. The adapter renders them after the extraction.
+Unlike the markers of the resistor networks, the result does not keep them.
 
 `kpex extract --2.5D --from-result PATH` writes the netlists of a result again (see the README).
 For a layout-based result it checks the following before reading the layout.

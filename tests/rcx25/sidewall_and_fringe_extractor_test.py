@@ -25,13 +25,14 @@
 import allure
 import math
 import unittest
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from unittest import mock
 
 import klayout.db as kdb
 
 from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
-from kpex.klayout.planar_geometry import grid_segment
+from kpex.klayout.planar_geometry import grid_segment, klayout_polygon
+from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.c.device_capacitance_references import DeviceCapacitanceReference
 from kpex.rcx25.c.device_capacitance_checks import (
@@ -40,8 +41,7 @@ from kpex.rcx25.c.device_capacitance_checks import (
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor, sidewall_separation
 from kpex.rcx25.exclusion import Exclusions
-from kpex.rcx25.extraction_reporter import ExtractionReporter
-from kpex.rcx25.extraction_results import CellExtractionResults
+from kpex.rcx25.extraction_results import CellExtractionResults, SideOverlapCap
 from kpex.rcx25.types import EdgeNeighborhood
 from kpex.tech_info import TechInfo
 from kpex.pdk_config import PDK
@@ -97,7 +97,7 @@ def fringe_visitor(overlap_capacitance: float,
         device_capacitor_plates=DeviceCapacitorPlates(),
         mos_channels=kdb.Shapes(),
         results=CellExtractionResults(cell_name='TOP'),
-        report=ExtractionReporter(cell_name='TOP', dbu=dbu, report_caps=False))
+        diagnostics=CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False))
 
 
 def rectangular_reference(length_dbu: float, near_dbu: float, far_dbu: float,
@@ -125,18 +125,32 @@ def integrate_strips(function: Callable[[float], float], start: float, stop: flo
         [(4 if index % 2 else 2) * function(start + index * step) for index in range(1, steps)])
 
 
+def diagnostics_spy() -> mock.NonCallableMagicMock:
+    """Records the contributions an extractor hands to the report, as with --report-caps y"""
+    spy = mock.create_autospec(CapacitanceDiagnostics, instance=True)
+    spy.contributions = True
+    spy.edge_neighborhoods = False
+    return spy
+
+
+def reported_fringes(visitor: SidewallAndFringeExtractor.PEXEdgeNeighborhoodVisitor) \
+        -> List[Tuple[SideOverlapCap, kdb.Polygon]]:
+    """Each fringe contribution the visitor reported, with its outside polygon"""
+    return [(call.kwargs['cap'], klayout_polygon(call.kwargs['outside_polygon']))
+            for call in visitor.diagnostics.add_side_overlap.call_args_list]
+
+
 def emitted_fringe(visitor: SidewallAndFringeExtractor.PEXEdgeNeighborhoodVisitor,
                    polygon: kdb.Polygon,
                    shield: Optional[kdb.Region] = None,
                    properties: Optional[Dict[str, Any]] = None) -> float:
-    visitor.report = mock.Mock(spec=ExtractionReporter)
+    visitor.diagnostics = diagnostics_spy()
     visitor.emit_fringe('inside', 'outside',
                         kdb.EdgeWithProperties(kdb.Edge(0, 0, 4000, 0), {'net': 'inside_net', **(properties or {})}),
                         (0, 4000), [kdb.PolygonWithProperties(polygon, {'net': 'outside_net', **(properties or {})})],
                         shield if shield is not None else kdb.Region(),
                         None, GeometryRestorer(kdb.IMatrix3d()))
-    return math.fsum(call.kwargs['sideoverlap_cap'].cap_value
-                     for call in visitor.report.output_sideoverlap.call_args_list)
+    return math.fsum(cap.cap_value for cap, _ in reported_fringes(visitor))
 
 
 @allure.parent_suite("Unit Tests")
@@ -203,7 +217,7 @@ class FringeCapTest(unittest.TestCase):
                 primary.enable_properties()
                 secondary.enable_properties()
                 visitor = fringe_visitor(30.0, True, dbu)
-                visitor.report = mock.Mock(spec=ExtractionReporter)
+                visitor.diagnostics = diagnostics_spy()
                 node = kdb.CompoundRegionOperationNode.new_edge_neighborhood(
                     children=[kdb.CompoundRegionOperationNode.new_foreign(),
                               kdb.CompoundRegionOperationNode.new_secondary(secondary),
@@ -211,8 +225,7 @@ class FringeCapTest(unittest.TestCase):
                     visitor=visitor, bext=-1, eext=-1, din=-1, dout=round(SIDE_HALO / dbu) + 1)
                 visitor._manage()
                 primary.complex_op(node)
-                actual = math.fsum(call.kwargs['sideoverlap_cap'].cap_value
-                                   for call in visitor.report.output_sideoverlap.call_args_list)
+                actual = math.fsum(cap.cap_value for cap, _ in reported_fringes(visitor))
                 self.assertAlmostEqual(actual, expected,
                                        delta=rounding_bound if angle % 90 else expected * 1e-11)
 
@@ -227,7 +240,7 @@ class FringeCapTest(unittest.TestCase):
         assert expected > 0.0001
         actual = emitted_fringe(visitor, polygon)
         self.assertAlmostEqual(actual, expected, delta=expected * 1e-12)
-        caps = [call.kwargs['sideoverlap_cap'].cap_value for call in visitor.report.output_sideoverlap.call_args_list]
+        caps = [cap.cap_value for cap, _ in reported_fringes(visitor)]
         assert len(caps) == 3
         assert all(0 < value < 0.0001 for value in caps)
 
@@ -266,14 +279,14 @@ class FringeCapTest(unittest.TestCase):
                 actual = emitted_fringe(visitor, kdb.Polygon(kdb.Box(0, near, 4000, far)))
                 if near >= 8000:
                     self.assertEqual(actual, 0.0)
-                    visitor.report.output_sideoverlap.assert_not_called()
+                    visitor.diagnostics.add_side_overlap.assert_not_called()
                     continue
                 end = min(far, 8000)
                 expected = 4 * SIDE_OVERLAP_CAPACITANCE / 1000 * (2 / math.pi) * math.atan(0.6 * end * DBU)
                 self.assertAlmostEqual(actual, expected, delta=expected * 1e-12)
-                report = visitor.report.output_sideoverlap.call_args.kwargs
-                self.assertEqual(report['outside_polygon'].bbox().top, end)
-                self.assertEqual(report['sideoverlap_cap'].outside_edge.y1, end // 2)
+                cap, outside_polygon = reported_fringes(visitor)[-1]
+                self.assertEqual(outside_polygon.bbox().top, end)
+                self.assertEqual(cap.outside_edge.y1, end // 2)
 
     def test_slanted_fringe_crossing_halo_preserves_partial_integrals(self):
         # Both crossings fall between grid points. The far edge reaches the
@@ -292,10 +305,10 @@ class FringeCapTest(unittest.TestCase):
         expected = integrate_strips(strip, 0, 2 / 3) + integrate_strips(strip, 2 / 3, 8 / 3)
         actual = emitted_fringe(visitor, polygon)
         self.assertAlmostEqual(actual, expected, delta=expected * 1e-11)
-        first, last = [call.kwargs for call in visitor.report.output_sideoverlap.call_args_list]
-        for report in (first, last):
-            self.assertEqual(report['outside_polygon'].bbox().top, 8000)
-        self.assertAlmostEqual(last['sideoverlap_cap'].profile.between(0.0, 0.5),
+        first, last = reported_fringes(visitor)
+        for _, outside_polygon in (first, last):
+            self.assertEqual(outside_polygon.bbox().top, 8000)
+        self.assertAlmostEqual(last[0].profile.between(0.0, 0.5),
                                integrate_strips(strip, 2 / 3, 5 / 3), delta=expected * 1e-11)
 
     def test_partial_marker_at_fractional_halo_crossing(self):
@@ -388,7 +401,7 @@ class FringeCapTest(unittest.TestCase):
         # Touching polygons on one net must not merge, and coincident polygons on
         # different nets must not lose their owner during shield subtraction.
         visitor = fringe_visitor(30.0, True)
-        visitor.report = mock.Mock(spec=ExtractionReporter)
+        visitor.diagnostics = diagnostics_spy()
         polygons = [kdb.PolygonWithProperties(kdb.Box(0, near, 2000, far), {'net': net})
                     for net, near, far in [('A', 100, 2000), ('A', 2000, 4000),
                                           ('B', 100, 2000), ('hidden', 600, 900),
@@ -397,9 +410,8 @@ class FringeCapTest(unittest.TestCase):
                             kdb.EdgeWithProperties(kdb.Edge(0, 0, 2000, 0), {'net': 'inside_net'}),
                             (0, 2000), polygons, kdb.Region(kdb.Box(0, 500, 2000, 1000)),
                             None, GeometryRestorer(kdb.IMatrix3d()))
-        obtained = [(call.kwargs['sideoverlap_cap'].key.net_outside,
-                     str(call.kwargs['outside_polygon'].bbox()))
-                    for call in visitor.report.output_sideoverlap.call_args_list]
+        obtained = [(cap.key.net_outside, str(outside_polygon.bbox()))
+                    for cap, outside_polygon in reported_fringes(visitor)]
         assert obtained == [('A', '(0,100;2000,500)'), ('A', '(0,1000;2000,2000)'),
                             ('A', '(0,2000;2000,4000)'),
                             ('B', '(0,100;2000,500)'), ('B', '(0,1000;2000,2000)')]
@@ -414,7 +426,7 @@ class FringeCapTest(unittest.TestCase):
                 visitor = fringe_visitor(30.0, True)
                 visitor.all_layer_names = ['inside', 'shield', 'outside']
                 visitor.results.keep_capacitance_geometry = True
-                visitor.report = mock.Mock(spec=ExtractionReporter)
+                visitor.diagnostics = diagnostics_spy()
                 transform = kdb.Trans(angle, False, dx, dy)
                 edge = kdb.Edge(0, 0, 4000, 0).transformed(transform)
                 neighborhood = [((0, 4000), {
@@ -450,7 +462,7 @@ class FringeCapTest(unittest.TestCase):
                     shield = kdb.Region([kdb.Box(-1, near, 200001, far) for near, far in ordered])
                     reference = kdb.Region(target) - shield
                     visitor = fringe_visitor(30.0, True)
-                    visitor.report = mock.Mock(spec=ExtractionReporter)
+                    visitor.diagnostics = diagnostics_spy()
                     expected = []
                     for polygon in reference.each():
                         box = polygon.bbox()
@@ -467,9 +479,8 @@ class FringeCapTest(unittest.TestCase):
                                             (0, 200000),
                                             [kdb.PolygonWithProperties(target, {'net': 'A'})], shield,
                                             None, GeometryRestorer(kdb.IMatrix3d()))
-                    actual = [(str(call.kwargs['outside_polygon'].bbox()),
-                               call.kwargs['sideoverlap_cap'].cap_value)
-                              for call in visitor.report.output_sideoverlap.call_args_list]
+                    actual = [(str(outside_polygon.bbox()), cap.cap_value)
+                              for cap, outside_polygon in reported_fringes(visitor)]
                     self.assertEqual(actual, expected)
                     self.assertEqual(region_factory.call_count, 0)
 
@@ -501,15 +512,14 @@ class FringeCapTest(unittest.TestCase):
         for shield_top, expected in ((999, ['(0,999;200000,1000)']), (1000, []), (1001, [])):
             with self.subTest(shield_top=shield_top):
                 visitor = fringe_visitor(30.0, True)
-                visitor.report = mock.Mock(spec=ExtractionReporter)
+                visitor.diagnostics = diagnostics_spy()
                 visitor.emit_fringe('inside', 'outside',
                                     kdb.EdgeWithProperties(kdb.Edge(0, 0, 200000, 0), {'net': 'inside_net'}),
                                     (0, 200000),
                                     [kdb.PolygonWithProperties(kdb.Box(0, 100, 200000, 1000), {'net': 'A'})],
                                     kdb.Region(kdb.Box(0, 0, 200000, shield_top)),
                                     None, GeometryRestorer(kdb.IMatrix3d()))
-                assert [str(call.kwargs['outside_polygon'].bbox())
-                        for call in visitor.report.output_sideoverlap.call_args_list] == expected
+                assert [str(outside_polygon.bbox()) for _, outside_polygon in reported_fringes(visitor)] == expected
 
     def test_adjacent_contributions_keep_their_individual_cutoff(self):
         # At this edge length both pieces fall below the 0.0001 fF cutoff, while
@@ -520,7 +530,7 @@ class FringeCapTest(unittest.TestCase):
             for shield in (kdb.Box(10, 0, 20, 8000), kdb.Box(0, -2, 3, -1)):
                 with self.subTest(intervals=intervals, shield=str(shield)):
                     visitor = fringe_visitor(30.0, True)
-                    visitor.report = mock.Mock(spec=ExtractionReporter)
+                    visitor.diagnostics = diagnostics_spy()
                     visitor.emit_fringe('inside', 'outside',
                                         kdb.EdgeWithProperties(kdb.Edge(0, 0, 3, 0), {'net': 'inside_net'}),
                                         (0, 3),
@@ -528,7 +538,7 @@ class FringeCapTest(unittest.TestCase):
                                          for near, far in intervals],
                                         kdb.Region(shield),
                                         None, GeometryRestorer(kdb.IMatrix3d()))
-                    assert visitor.report.output_sideoverlap.call_count == count
+                    assert visitor.diagnostics.add_side_overlap.call_count == count
 
     def test_large_neighbors_are_split_without_changing_geometry_or_properties(self):
         comb = comb_region(128)
@@ -594,7 +604,7 @@ class FringeCapTest(unittest.TestCase):
             with self.subTest(scale_ratio_to_fit_halo=scale_ratio_to_fit_halo):
                 visitor = fringe_visitor(0.0, scale_ratio_to_fit_halo)
                 self.assertEqual(emitted_fringe(visitor, kdb.Polygon(kdb.Box(0, 1000, 1000, 2000))), 0.0)
-                visitor.report.output_sideoverlap.assert_not_called()
+                visitor.diagnostics.add_side_overlap.assert_not_called()
 
 
 @allure.parent_suite("Unit Tests")
@@ -615,7 +625,8 @@ class SidewallSeparationTest(unittest.TestCase):
                 results = CellExtractionResults(cell_name='TOP', keep_capacitance_geometry=keep_geometry)
                 extractor = SidewallAndFringeExtractor(
                     [layer], {layer: region}, DBU, False, tech_info,
-                    DeviceCapacitorPlates(), kdb.Region(), results, mock.Mock(spec=ExtractionReporter))
+                    DeviceCapacitorPlates(), kdb.Region(), results,
+                    CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False))
                 extractor.extract()
                 contributions = [cap for caps in results.sidewall_table.values() for cap in caps]
                 self.assertEqual({('A', 'B'), ('B', 'A')},
@@ -672,7 +683,7 @@ class SidewallSeparationTest(unittest.TestCase):
                     visitor.results.keep_capacitance_geometry = True
                     visitor.tech_info.tech.process_parasitics.capacitance.sidewalls.add(
                         layer_name='inside', capacitance=50.0, offset=offset)
-                    visitor.report = mock.Mock(spec=ExtractionReporter)
+                    visitor.diagnostics = diagnostics_spy()
                     polygon = kdb.PolygonWithProperties(kdb.Polygon([
                         kdb.Point(0, start), kdb.Point(0, start + 1000),
                         kdb.Point(4000, end + 1000), kdb.Point(4000, end)]), {'net': 'outside_net'})
@@ -689,7 +700,7 @@ class SidewallSeparationTest(unittest.TestCase):
                             intervals.insert(1, boundary)
                     expected = math.fsum(integrate_strips(contribution, a, b)
                                          for a, b in zip(intervals, intervals[1:]))
-                    actual = visitor.report.output_sidewall.call_args.kwargs['sidewall_cap'].cap_value
+                    actual = visitor.diagnostics.add_sidewall.call_args.kwargs['cap'].cap_value
                     self.assertAlmostEqual(actual, expected, delta=expected * 1e-11)
                     cap, = [cap for caps in visitor.results.sidewall_table.values() for cap in caps]
                     if start == end:

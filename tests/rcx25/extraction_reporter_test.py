@@ -36,11 +36,12 @@ import klayout.rdb as rdb
 
 from kpex.klayout.diagnostic_markers import add_diagnostic_categories
 from kpex.rcx25.extraction_reporter import ExtractionReporter
-from kpex_protobuf.kpex.geometry.shapes_pb2 import Box, Path as PathShape, Point
+from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D, Ring
+from kpex_protobuf.kpex.geometry.shapes_pb2 import Box, Edge, Path as PathShape, Point
 import kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 as r_extractor_tech_pb2
 from kpex_protobuf.kpex.layout.location_pb2 import Location
 from kpex_protobuf.kpex.r.r_network_pb2 import RNode
-from kpex_protobuf.kpex.result.diagnostic_markers_pb2 import DiagnosticCategory, DiagnosticShape
+from kpex_protobuf.kpex.result.diagnostic_markers_pb2 import DiagnosticCategory, DiagnosticPolygon, DiagnosticShape
 from kpex_protobuf.kpex.result.pex_result_pb2 import RExtractionResult
 from tests.common.cli_runner import run_python_script
 
@@ -87,7 +88,7 @@ class Test(unittest.TestCase):
         via.layer.lvs_layer_name = 'via_con'
         via.bottom_conductor.id = 1
         via.top_conductor.id = 1
-        reporter = ExtractionReporter(cell_name='test', dbu=0.001, report_caps=False)
+        reporter = ExtractionReporter(cell_name='test', dbu=0.001)
         reporter.output_rex_tech(tech)
         names = category_names(reporter.report.each_category())
         self.assertIn('1: met1 (LVS met1_con), 0.125 Ω/□', names)
@@ -157,7 +158,7 @@ assert list(element.shapes) == [DiagnosticShape(kind=DiagnosticShape.PATH, path=
         # wire's negative half-grid center must follow KLayout's integer rule.
         result = resistance_result()
         original = result.SerializeToString()
-        reporter = ExtractionReporter(cell_name='test', dbu=0.002, report_caps=False)
+        reporter = ExtractionReporter(cell_name='test', dbu=0.002)
         reporter.output_rex_result(result)
         self.assertEqual(result.SerializeToString(), original)
         report = rdb.ReportDatabase('')
@@ -208,6 +209,44 @@ assert list(element.shapes) == [DiagnosticShape(kind=DiagnosticShape.PATH, path=
         path = kdb.Path([kdb.Point(0, 0), kdb.Point(7, 3)], 4).polygon().to_dtype(0.001)
         box = kdb.Polygon(kdb.Box(-1, -1, 1, 1)).to_dtype(0.001)
         self.assertEqual(sorted(values), sorted([[f'polygon: {path}', 'text: n1'], [f'polygon: {box}', 'text: n2']]))
+
+    def test_diagnostic_polygon_and_edge_keep_holes_directions_and_nets(self):
+        # NOTE: the polygon has a point on the line through its neighbors, which KLayout leaves out by default,
+        #       and a hole. Edges and polygons, with and without a net, alternate in one marker, whose items keep
+        #       their order. A marker without shapes has a category without items. Without a parent, the categories
+        #       are top-level ones
+        ring = Polygon2D(outer=Ring(points=[Point2D(x=x, y=y) for x, y in ((0, 0), (0, 20), (10, 20), (20, 20),
+                                                                          (20, 0))]),
+                         holes=[Ring(points=[Point2D(x=x, y=y) for x, y in ((5, 5), (15, 5), (15, 15), (5, 15))])])
+        shapes = [
+            DiagnosticShape(kind=DiagnosticShape.POLYGON, polygon=DiagnosticPolygon(polygon=ring, net='n1')),
+            DiagnosticShape(kind=DiagnosticShape.EDGE, edge=Edge(p1=Point(x=3, y=4), p2=Point(x=0, y=0), net='n2')),
+            DiagnosticShape(kind=DiagnosticShape.EDGE, edge=Edge(p1=Point(x=0, y=0), p2=Point(x=3, y=4))),
+            DiagnosticShape(kind=DiagnosticShape.POLYGON, polygon=DiagnosticPolygon(polygon=ring)),
+        ]
+        markers = DiagnosticCategory(name='Diagnostics', markers=[{'title': 'mixed', 'shapes': shapes},
+                                                                  {'title': 'none', 'shapes': []}])
+        report = rdb.ReportDatabase('')
+        cell = report.create_cell('test')
+        add_diagnostic_categories(report, cell, None, [markers], dbu=0.001)
+        self.assertEqual([category.name() for category in report.each_category()], ['Diagnostics'])
+
+        def values(path: str) -> List[List[str]]:
+            return [[value.to_s() for value in item.each_value()]
+                    for item in report.each_item_per_category(report.category_by_path(path).rdb_id())]
+
+        polygon = kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, 20), kdb.Point(10, 20), kdb.Point(20, 20),
+                               kdb.Point(20, 0)], True)
+        polygon.insert_hole([kdb.Point(5, 5), kdb.Point(15, 5), kdb.Point(15, 15), kdb.Point(5, 15)], True)
+        polygon = polygon.to_dtype(0.001)
+        self.assertIn('0.01,0.02', str(polygon))
+        self.assertEqual(values('Diagnostics.mixed'), [
+            [f'polygon: {polygon}', 'text: n1'],
+            ['edge: (0.003,0.004;0,0)', 'text: n2'],
+            ['edge: (0,0;0.003,0.004)'],
+            [f'polygon: {polygon}'],
+        ])
+        self.assertEqual(values('Diagnostics.none'), [])
 
     def test_unhandled_diagnostic_shape_kind(self):
         report = rdb.ReportDatabase('')
