@@ -56,7 +56,7 @@ from tests.common.saved_pex_result import rewrite_result
 from tests.common.vacask import requires_vacask, vacask_port_admittance
 from tests.rcx25.rcx25_coupling_test import PLATES, network_of
 from tests.rcx25.rcx25_from_result_test import (
-    A21O, A21O_SCHEMATIC, Design, Run, assert_same_netlists, extract,
+    A21O, A21O_SCHEMATIC, Design, Run, assert_same_netlists, extract, extract_with_its_lvs,
 )
 from tests.rcx25.rcx25_simulation_test import SIMULATORS
 
@@ -152,6 +152,32 @@ def test_input_prepared_with_schematic_replays_its_names_and_port_order(
     direct = extract(tmp_path / 'direct', A21O, *OPTIONS, *arguments)
     assert_same_netlists(direct, again)
     assert [f.ports for f in again.cli.run_result.files if f.ports] == [['X', 'A1', 'A2', 'B1', 'VDD', 'VSS']]
+
+
+def test_input_prepared_by_lvs_with_schematic_records_both_and_replays_elsewhere(tmp_path: Path):
+    # NOTE: the LVS inputs and the schematic are each provenance of the same prepared input: the replay from another
+    #       directory, without the schematic and the LVS database, keeps the schematic's port order
+    producer = tmp_path / 'producer'
+    producer.mkdir()
+    schematic = producer / 'nfet_li1.spice'
+    schematic.write_text('.subckt nfet_li1 S G D\n.ends\n', encoding='utf-8')
+    prepared = producer / 'input.pb'
+    run = extract_with_its_lvs(producer / 'output', '--mode', 'CC', '--prepare-only', '--out-pex-input', str(prepared),
+                               '--schematic', str(schematic))
+    assert run.code == 0, run.output
+    message = read_pex_input(prepared)
+    assert message.schematic.sha256 == sha256_file(schematic)
+    # NOTE: LVS compares with the dummy schematic of the run, --schematic names the netlists
+    assert message.lvs_inputs.layout == message.layout
+    assert message.lvs_inputs.schematic.path.startswith(str(producer / 'output'))
+    assert list(message.connectivity.schematic_port_names) == ['S', 'G', 'D']
+    moved = tmp_path / 'moved.pb'
+    shutil.move(prepared, moved)
+    shutil.rmtree(producer)
+    again = replay(tmp_path / 'again', moved)
+    assert again.code == 0, again.output
+    # NOTE: the substrate, which the schematic lacks, follows its ports
+    assert [f.ports for f in again.cli.run_result.files if f.ports] == [['S', 'G', 'D', 'sky130_gnd']]
 
 
 @pytest.mark.slow
