@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_b7daf585f790d5fa_netlist_expander_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-19 14:47 +0000
+            created at 2026-12-19 15:19 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -272,7 +272,7 @@
     <p class="run"><span class="n"><a id="t190" href="#t190">190</a></span><span class="t">        <span class="nam">_</span><span class="op">,</span> <span class="nam">device</span> <span class="op">=</span> <span class="nam">devices</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="nam">lvs_device</span><span class="op">.</span><span class="nam">id</span><span class="op">(</span><span class="op">)</span><span class="op">,</span> <span class="op">(</span><span class="key">None</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t191" href="#t191">191</a></span><span class="t">        <span class="com"># NOTE: the ID of a removed device may be given to a parasitic one</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t192" href="#t192">192</a></span><span class="t">        <span class="nam">in_rc_netlist</span> <span class="op">=</span> <span class="nam">device</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">and</span> <span class="nam">device</span><span class="op">.</span><span class="nam">device_class</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">name</span> <span class="op">==</span> <span class="nam">class_name</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t193" href="#t193">193</a></span><span class="t">        <span class="key">if</span> <span class="nam">blackbox_devices</span> <span class="key">or</span> <span class="key">not</span> <span class="nam">RCX25NetlistExpander</span><span class="op">.</span><span class="nam">is_whiteboxed</span><span class="op">(</span><span class="nam">lvs_device</span><span class="op">.</span><span class="nam">device_class</span><span class="op">(</span><span class="op">)</span><span class="op">,</span> <span class="nam">device_models</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t193" href="#t193">193</a></span><span class="t">        <span class="key">if</span> <span class="nam">blackbox_devices</span> <span class="key">or</span> <span class="key">not</span> <span class="nam">RCX25NetlistExpander</span><span class="op">.</span><span class="nam">is_whiteboxed</span><span class="op">(</span><span class="nam">class_name</span><span class="op">,</span> <span class="nam">device_models</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t194" href="#t194">194</a></span><span class="t">            <span class="key">if</span> <span class="key">not</span> <span class="nam">in_rc_netlist</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t195" href="#t195">195</a></span><span class="t">                <span class="nam">missing_devices</span><span class="op">[</span><span class="nam">class_name</span><span class="op">]</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">lvs_device</span><span class="op">.</span><span class="nam">expanded_name</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t196" href="#t196">196</a></span><span class="t">        <span class="key">elif</span> <span class="nam">in_rc_netlist</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -647,7 +647,7 @@
             <a class="nav" href="z_b7daf585f790d5fa_netlist_expander_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-19 14:47 +0000
+            created at 2026-12-19 15:19 +0000
         </p>
     </div>
 </footer>
