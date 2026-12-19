@@ -1,0 +1,4 @@
+SUBPROCESS __kpex__:kpex_cli.py:3660 kpex extract --pdk sky130A --magic --layout /tmp/pytest-of-runner/pytest-0/test_magic_conversion_requires0/input.oas --magicrc /tmp/pytest-of-runner/pytest-0/test_magic_conversion_requires0/magicrc --out-dir /tmp/pytest-of-runner/pytest-0/test_magic_conversion_requires0/out
+INFO     __kpex__:kpex_cli.py:1476 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1517 Could not determine the default top cell in layout /tmp/pytest-of-runner/pytest-0/test_magic_conversion_requires0/input.oas, there are multiple: OTHER, nfet_li1. Use --cell to specify the cell
+INFO     __kpex__:run_result.py:246 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_magic_conversion_requires0/out/input__TOP/kpex_result.json
