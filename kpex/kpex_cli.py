@@ -1929,8 +1929,9 @@ class KpexCLI:
         remove_pex_result(result_stem)
         prepared = _prepare_layout(
             root=Path(args.output_dir_path), cell_name=args.effective_cell_name, deck=deck, scene_path=scene_path,
-            executable=args.fastercap_exe_path, log_path=log_path, report_path=paths.report, num_threads=args.num_threads,
-            tolerance=args.fastercap_tolerance, d_coeff=args.fastercap_d_coeff,
+            conductors=scene_accounting.solver_conductors(deck.conductor_ids),
+            executable=args.fastercap_exe_path, log_path=log_path,
+            report_path=paths.report, num_threads=args.num_threads, tolerance=args.fastercap_tolerance, d_coeff=args.fastercap_d_coeff,
             ooc_condition=args.fastercap_ooc_condition, auto_preconditioner=args.fastercap_auto_preconditioner,
             galerkin_scheme=args.fastercap_galerkin_scheme, jacobi_preconditioner=args.fastercap_jacobi_preconditioner)
         try:
