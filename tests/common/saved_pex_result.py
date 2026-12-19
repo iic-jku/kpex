@@ -32,6 +32,9 @@ from typing import Callable
 from kpex.common.artifacts import ProtobufEncoding, read_message, write_message
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 
+# Of the resolved technology data that a saved result records
+TECHNOLOGY_SHA256 = 'ab' * 32
+
 
 def rewrite_result(path: Path, change: Callable[[PEXResult], None]):
     """Changes the saved result itself, in the encoding of its suffix, not the artifacts it references"""

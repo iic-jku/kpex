@@ -46,7 +46,9 @@ if TYPE_CHECKING:
     from ..common.solver_runner import SolverInputs, SolverRunResult
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceTransformation, MaxwellCapacitanceMatrix
-    from kpex_protobuf.kpex.result.pex_result_pb2 import FieldSolverCapacitanceResult, PEXResult
+    from kpex_protobuf.kpex.result.pex_result_pb2 import (
+        ExtractionInputProvenance, FieldSolverCapacitanceResult, PEXResult,
+    )
     from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
     from .pex25d_exporter import FasterCapDeck
@@ -73,6 +75,7 @@ class _PreparedLayout:
     _solver: bytes
     _scene: bytes
     _deck: Tuple[bytes, ...]
+    _extraction_inputs: bytes
     conductor_ids: Tuple[str, ...]
     _conductors: Tuple[bytes, ...]  # in the order of conductor_ids
     arguments: Tuple[str, ...]
@@ -90,6 +93,11 @@ class _PreparedLayout:
     def conductors(self) -> Tuple[SolverConductor, ...]:
         from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
         return tuple(SolverConductor.FromString(item) for item in self._conductors)
+
+    @property
+    def extraction_inputs(self) -> ExtractionInputProvenance:
+        from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance
+        return ExtractionInputProvenance.FromString(self._extraction_inputs)
 
     @property
     def inputs(self) -> SolverInputs:
@@ -154,8 +162,8 @@ def _layout_input(path: str, root: Path) -> ArtifactReference:
 
 
 def _prepare_layout(*, root: Path, cell_name: str, deck: FasterCapDeck, scene_path: str,
-                    conductors: Sequence[SolverConductor], executable: str, log_path: str,
-                    report_path: Optional[str], num_threads: int,
+                    conductors: Sequence[SolverConductor], extraction_inputs: ExtractionInputProvenance,
+                    executable: str, log_path: str, report_path: Optional[str], num_threads: int,
                     tolerance: float, d_coeff: float, ooc_condition: Optional[int], auto_preconditioner: bool,
                     galerkin_scheme: bool, jacobi_preconditioner: bool) -> _PreparedLayout:
     """
@@ -163,6 +171,7 @@ def _prepare_layout(*, root: Path, cell_name: str, deck: FasterCapDeck, scene_pa
 
     :param conductors: what the conductors of the deck are, in any order,
                        as the scene at scene_path defines them
+    :param extraction_inputs: the layout, LVS database and technology that the deck derives from
     """
     from ..tool_version_constraints import Tool
     from .fastercap_runner import _supports_numerical_report, fastercap_arguments
@@ -207,6 +216,7 @@ def _prepare_layout(*, root: Path, cell_name: str, deck: FasterCapDeck, scene_pa
         cell_name=cell_name, root=root, invocation=invocation, _solver=solver.SerializeToString(deterministic=True),
         _scene=scene.SerializeToString(deterministic=True),
         _deck=tuple(item.SerializeToString(deterministic=True) for item in deck_files),
+        _extraction_inputs=extraction_inputs.SerializeToString(deterministic=True),
         conductor_ids=conductor_ids,
         _conductors=tuple(conductor.SerializeToString(deterministic=True) for conductor in conductors),
         arguments=tuple(arguments), num_threads=num_threads, cwd=cwd, log=log, report=report)
@@ -249,6 +259,7 @@ class _CompletedLayout:
         result = _layout_evidence(
             cell_name=case.cell_name, scene=case.scene, inputs=inputs, sources=_FasterCapSources(log, output),
             run=self.run, controlled_environment=case.controlled_environment)
+        result.inputs.CopyFrom(case.extraction_inputs)
         field = result.top_cell_extraction_result.c_result.field_solver_result
         native = field.native_matrix
         native.CopyFrom(_collect_layout_matrix(root, field, case.conductor_ids))
@@ -266,7 +277,8 @@ def fastercap_extraction_result(*,
                                 controlled_environment: Mapping[str, str],
                                 native_matrix: MaxwellCapacitanceMatrix,
                                 conductors: Sequence[SolverConductor],
-                                netlist_aggregation: CapacitanceTransformation) -> PEXResult:
+                                netlist_aggregation: CapacitanceTransformation,
+                                extraction_inputs: ExtractionInputProvenance) -> PEXResult:
     """
     :param scene: the physical scene that the solver input was exported from
     :param inputs: the files of the solver input, the primary input first
@@ -275,11 +287,13 @@ def fastercap_extraction_result(*,
     :param native_matrix: as collected from the report, or else the log
     :param conductors: what the conductors of the matrix are, in any order
     :param netlist_aggregation: of the conductors of the matrix, in its order, into the nets of the netlist
+    :param extraction_inputs: the layout, LVS database and technology that the solver input derives from
     """
     from ..common.capacitance_transformation import netlist_matrix
     verify_artifacts(inputs.root, [scene, *inputs.artifacts])
     result = _layout_evidence(cell_name=cell_name, scene=scene, inputs=inputs, sources=sources,
                               run=run, controlled_environment=controlled_environment)
+    result.inputs.CopyFrom(extraction_inputs)
     field = result.top_cell_extraction_result.c_result.field_solver_result
     field.native_matrix.CopyFrom(native_matrix)
     field.conductors.extend(_in_order(conductors, native_matrix.conductor_ids))

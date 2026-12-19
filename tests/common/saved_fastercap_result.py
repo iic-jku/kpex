@@ -38,10 +38,14 @@ from unittest import mock
 
 from kpex.common.artifacts import ProtobufEncoding, artifact_reference, write_message
 from kpex.common.capacitance_transformation import aggregation
+from kpex.common.pex_result import extraction_input_provenance
 from kpex.common.solver_runner import SolverInputs, SolverRunResult
 from kpex.fastercap.pex25d_exporter import FasterCapDeck
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceTransformation
+from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance
 from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
+from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
+from tests.common.saved_pex_result import TECHNOLOGY_SHA256
 
 CELL_NAME = 'cell'
 FASTERCAP_VERSION = '6.3.0'  # as tests.common.fastercap_report.numerical_report names it
@@ -65,6 +69,20 @@ class SavedFasterCapResult:
     inputs: List[Path]  # the list file first
     log: Path
     report: Optional[Path]
+    lvs_database: Path  # that the run's LVS wrote
+
+
+def technology_selection() -> TechnologySelectionRecord:
+    return TechnologySelectionRecord(technology_id='tech', resolved_technology_sha256=TECHNOLOGY_SHA256)
+
+
+def fastercap_extraction_inputs(directory: Path) -> ExtractionInputProvenance:
+    """The inputs of an extraction whose LVS wrote the LVS database into the result's directory"""
+    lvs_database = directory / f'{CELL_NAME}.lvsdb.gz'
+    lvs_database.write_bytes(b'LVS database')
+    inputs = ExtractionInputProvenance(technology=technology_selection())
+    inputs.lvs_database_artifact.CopyFrom(artifact_reference(lvs_database, directory))
+    return inputs
 
 
 def net_conductors(conductor_ids: Iterable[str]) -> List[SolverConductor]:
@@ -93,12 +111,20 @@ def net_scene_accounting() -> mock.Mock:
 
 def fastercap_extraction_args(output_dir: Path,
                               encoding: ProtobufEncoding = ProtobufEncoding.BINARY) -> Namespace:
-    """The arguments of run_fastercap_extraction, with an executable that exists, as the result hashes it"""
+    """
+    The arguments of run_fastercap_extraction, with an executable that exists, as the result hashes it,
+    and the inputs of an extraction from a given LVS database (--lvsdb), as validation fingerprints them
+    """
+    lvs_database = output_dir / 'given' / f'{CELL_NAME}.lvsdb'
+    lvs_database.parent.mkdir(parents=True, exist_ok=True)
+    lvs_database.write_bytes(b'LVS database')
+    inputs = extraction_input_provenance(technology=technology_selection(), lvs_database_path=str(lvs_database))
     return Namespace(num_threads=1, output_dir_path=str(output_dir), effective_cell_name=CELL_NAME,
                      fastercap_exe_path=sys.executable, fastercap_tolerance=0.05, fastercap_d_coeff=0.5,
                      fastercap_ooc_condition=0, fastercap_auto_preconditioner=True,
                      fastercap_galerkin_scheme=False, fastercap_jacobi_preconditioner=False,
-                     pex_result_format=encoding)
+                     pex_result_format=encoding, layout_path=None, schematic_path=None,
+                     lvsdb_path=str(lvs_database), extraction_inputs=inputs)
 
 
 def write_fastercap_deck(directory: Path) -> FasterCapDeckFiles:
@@ -216,7 +242,8 @@ def save_fastercap_result(directory: Path, rows: Sequence[Sequence[float]], *,
                             invocation),
         run=SolverRunResult(arguments, 0, 0.25),
         controlled_environment={'OMP_NUM_THREADS': '1'}, native_matrix=matrix, conductors=conductors,
-        netlist_aggregation=body_aggregation(conductors))
+        netlist_aggregation=body_aggregation(conductors), extraction_inputs=fastercap_extraction_inputs(directory))
     path = write_message(directory / f'{CELL_NAME}_FasterCap_Result{encoding.suffix}', result, encoding=encoding)
     return SavedFasterCapResult(path=path, encoding=encoding, conductor_ids=list(conductor_ids), scene=scene,
-                                inputs=files.inputs, log=log, report=report)
+                                inputs=files.inputs, log=log, report=report,
+                                lvs_database=directory / f'{CELL_NAME}.lvsdb.gz')

@@ -43,6 +43,7 @@ from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
     CapacitanceDerivation as Derivation, CapacitanceTransformation as Transformation,
     ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix as Matrix,
 )
+from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
 from kpex_protobuf.kpex.result.pex_result_pb2 import FieldSolverCapacitanceResult, PEXResult
 from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
@@ -437,10 +438,11 @@ def test_incomplete_provenance_is_rejected(saved: SavedFasterCapResult, change: 
         read_pex_result(saved.path)
 
 
-@pytest.mark.parametrize('artifact', ['scene', 'input', 'log', 'report'])
+@pytest.mark.parametrize('artifact', ['scene', 'input', 'log', 'report', 'LVS database'])
 def test_changed_artifact_byte_is_a_stale_result(saved: SavedFasterCapResult, artifact: str):
     # A rerun or an edit of any file the matrix derives from makes the saved matrix stale
-    path = {'scene': saved.scene, 'input': saved.inputs[1], 'log': saved.log, 'report': saved.report}[artifact]
+    path = {'scene': saved.scene, 'input': saved.inputs[1], 'log': saved.log, 'report': saved.report,
+            'LVS database': saved.lvs_database}[artifact]
     data = bytearray(path.read_bytes())
     data[-2] ^= 1
     path.write_bytes(bytes(data))
@@ -449,6 +451,57 @@ def test_changed_artifact_byte_is_a_stale_result(saved: SavedFasterCapResult, ar
     with pytest.raises(ArtifactError, match=re.escape(f"Invalid extraction result '{saved.path}': "
                                                       f"Artifact '{relative}' has changed (SHA256 mismatch)")):
         read_pex_result(saved.path)
+
+
+def _fingerprinted(field: str, sha256: str = 'cd' * 32) -> Callable[[PEXResult], None]:
+    return lambda result: getattr(result.inputs, field).CopyFrom(FileFingerprint(path='input', sha256=sha256))
+
+
+def _given_lvs_database(result: PEXResult):
+    result.inputs.ClearField('lvs_database_artifact')
+    _fingerprinted('lvs_database_input')(result)
+
+
+# The inputs that the solver input derives from, as of a result of the 2.5D engine: without them,
+# a consumer could not tell a result of another layout, LVS run or technology
+@pytest.mark.parametrize('change,message', [
+    (lambda result: result.ClearField('inputs'), 'the inputs it derives from are missing'),
+    (lambda result: result.inputs.ClearField('technology'), 'the technology needs the SHA256 digest'),
+    # a digest is 64 lowercase hexadecimal digits
+    (lambda result: setattr(result.inputs.technology, 'resolved_technology_sha256', 'AB' * 32),
+     'the technology needs the SHA256 digest'),
+    (lambda result: setattr(result.inputs.technology, 'resolved_technology_sha256', 'ab' * 31 + 'a'),
+     'the technology needs the SHA256 digest'),
+    (lambda result: result.inputs.ClearField('lvs_database_artifact'), 'the LVS database it derives from is missing'),
+    (_fingerprinted('layout', ''), 'the layout needs a lowercase SHA256 digest'),
+    (_fingerprinted('schematic', 'x'), 'the schematic needs a lowercase SHA256 digest'),
+    (lambda result: (_given_lvs_database(result), _fingerprinted('lvs_database_input', 'CD' * 32)(result)),
+     'the LVS database needs a lowercase SHA256 digest'),
+    # the 2.5D engine's: the result of a field solver refers to its nets by name, its scene has the geometry
+    (lambda result: result.inputs.connectivity_snapshot.CopyFrom(capacitance(result).scene),
+     'a field-solver result derives from no PEX input, connectivity snapshot or extraction geometry'),
+    (lambda result: result.inputs.extraction_geometry.CopyFrom(capacitance(result).scene),
+     'a field-solver result derives from no PEX input, connectivity snapshot or extraction geometry'),
+])
+def test_invalid_extraction_inputs_are_rejected(saved: SavedFasterCapResult, change: Callable[[PEXResult], None],
+                                                message: str):
+    rewrite_result(saved.path, change)
+    with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': {message}"):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('change', [
+    # --lvsdb: a file outside the result's directory, which only its fingerprint names
+    _given_lvs_database,
+    # --gds and --schematic, besides the LVS database of the run
+    lambda result: (_fingerprinted('layout')(result), _fingerprinted('schematic')(result)),
+])
+def test_extraction_inputs_of_each_input_mode_are_accepted(saved: SavedFasterCapResult,
+                                                           change: Callable[[PEXResult], None]):
+    expected = read_pex_result(saved.path)
+    change(expected)
+    rewrite_result(saved.path, change)
+    assert read_pex_result(saved.path).inputs == expected.inputs
 
 
 def test_missing_report_is_rejected(saved: SavedFasterCapResult):
