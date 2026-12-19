@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3250 kpex extract --pdk sky130A --2.5D --mode RC --lvsdb /tmp/pytest-of-runner/pytest-0/test_unsafe_default_result_sta1/nfet_li1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_unsafe_default_result_sta1/out --out-result /tmp/pytest-of-runner/pytest-0/test_unsafe_default_result_sta1/other.json
-INFO     __kpex__:kpex_cli.py:1340 LVSDB input file passed, bypassing LVS
-ERROR    __kpex__:kpex_cli.py:1534 the result file /tmp/pytest-of-runner/pytest-0/test_unsafe_default_result_sta1/out/nfet_li1__nfet_li1/kpex_result.json of the run would overwrite the file /tmp/pytest-of-runner/pytest-0/test_unsafe_default_result_sta1/out/nfet_li1__nfet_li1/nfet_li1_k25d_pex_netlist.spice
-SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
-SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
-INFO     __kpex__:run_result.py:251 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_unsafe_default_result_sta1/other.json
