@@ -237,14 +237,18 @@ def test_nominal_import_reports_order_independent_projected_changes(tmp_path: Pa
             load_corner_capacitances(technology, path)
         assert str(error.value).splitlines() == [
             'Imported nominal capacitance differs from existing technology sky130A (data revision 1)',
-            "changed substrates[layer_name='li1'].perimeter_capacitance from 35.149 to 0.0 aF/um",
-            "changed overlaps[top_layer_name='capm', bottom_layer_name='met3'].capacitance from 2000.0 to 1999.0 aF/um2",
-            "added overlaps[top_layer_name='dnwell', bottom_layer_name='pwell'] capacitance=0.0 aF/um2",
-            "removed overlaps[top_layer_name='pwell', bottom_layer_name='dnwell'] capacitance=120.0 aF/um2",
-            "changed sidewalls[layer_name='poly'].capacitance from 10.71 to 0.0 aF",
-            f"changed sidewalls[layer_name='poly'].offset from -0.063 to {math.nextafter(-0.063, -math.inf)} um",
-            "changed sideoverlaps[in_layer_name='poly', out_layer_name='li1'].capacitance from 24.427 to 45.141 aF/um",
-            'changed side_halo from 8.0 to 7.0 um',
+            'changed side_halo: 8.0 -> 7.0 um',
+            "changed capacitance.substrates[layer_name='li1'].perimeter_capacitance: 35.149 -> 0.0 aF/um",
+            "changed capacitance.overlaps[top_layer_name='capm', bottom_layer_name='met3'].capacitance: "
+            "2000.0 -> 1999.0 aF/um2",
+            "added capacitance.overlaps[top_layer_name='dnwell', bottom_layer_name='pwell']: capacitance=0.0 aF/um2",
+            "removed capacitance.overlaps[top_layer_name='pwell', bottom_layer_name='dnwell']: "
+            "capacitance=120.0 aF/um2",
+            "changed capacitance.sidewalls[layer_name='poly'].capacitance: 10.71 -> 0.0 aF",
+            f"changed capacitance.sidewalls[layer_name='poly'].offset: -0.063 -> "
+            f"{math.nextafter(-0.063, -math.inf)} um",
+            "changed capacitance.sideoverlaps[in_layer_name='poly', out_layer_name='li1'].capacitance: "
+            "24.427 -> 45.141 aF/um",
         ]
         for rows in tables.values():
             rows.reverse()
@@ -265,9 +269,10 @@ def test_corner_coverage_compares_directed_keys_after_diffusion_projection(tmp_p
     # extra directions, including deliberate zeros, relative to nominal.
     layers = ('nsdm', 'psdm', 'tap')
     assert str(error.value).splitlines()[1:] == [
-        *(f"removed sideoverlaps[in_layer_name='li1', out_layer_name='{layer}'] capacitance=39.261 aF/um"
+        *(f"removed capacitance.sideoverlaps[in_layer_name='li1', out_layer_name='{layer}']: "
+          "capacitance=39.261 aF/um"
           for layer in layers),
-        *(f"added sideoverlaps[in_layer_name='{layer}', out_layer_name='li1'] capacitance=0.0 aF/um"
+        *(f"added capacitance.sideoverlaps[in_layer_name='{layer}', out_layer_name='li1']: capacitance=0.0 aF/um"
           for layer in layers),
     ]
 

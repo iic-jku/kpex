@@ -202,6 +202,42 @@ and their provenance. `kpex_result.json` records the scenario, dataset IDs and c
 PEX25D metadata also records `process_corner`. A separate physical-stack hash lets calibration
 results remain tied to a geometry recipe independently of fitted coefficient tables.
 
+#### Reviewing technology changes
+
+`kpex technology diff BASE_CATALOG CANDIDATE_CATALOG` compares two validated catalogs by their
+contents rather than their bytes. Each line names one added, removed or changed row or value
+by its path, with the old and new values and their declared unit:
+
+```text
+changed datasets[kind='CAPACITANCE', id='nominal'].capacitance.capacitance.overlaps[top_layer_name='met2', bottom_layer_name='met1'].capacitance: 50.0 -> 51.0 aF/um2
+```
+
+Comparison rules:
+
+- Rows match by their declared key fields, so a reversed layer pair is a removed and an added row
+- Reformatted files and reordered rows of unordered tables are equal
+- The order of ordered tables is data, e.g. the IC stack from the bottom up and the provenance history.
+  When their key sequence changes, also by an added or removed row, the change lists the whole sequence
+- Each change is classified as data, provenance or description. Everything within
+  `TechnologyProvenance` is provenance, its descriptions included
+- Without scenarios, datasets match by kind and ID
+- With `--base-scenario` and `--candidate-scenario`, the datasets that the two scenarios select
+  are compared regardless of their IDs, e.g. `low` capacitance against `nominal`
+
+For example, the review catalog of `kpex calibrate export-candidate` adds the scenario
+`calibration-candidate` to a copy of its base catalog. This lists the applied coefficients
+as data changes and the replayed fit reports as new provenance sources:
+
+```sh
+kpex technology diff review/catalog.pb.json review/catalog.pb.json \
+  --base-scenario nominal --candidate-scenario calibration-candidate
+```
+
+`--report PATH` saves the complete `TechnologyDiff` as protobuf JSON (`.pb.json`) or binary
+(`.pb`). It records both catalogs' SHA256 digests and the complete added and removed rows.
+The command exits with 0 whether or not the catalogs differ, and with 2 for an invalid catalog
+or option.
+
 #### Low/high capacitance components
 
 The bundled catalogs for `sky130A`, `gf180mcuD`, `ihp-sg13g2` and `ihp-sg13cmos5l`
@@ -219,9 +255,9 @@ perimeter coefficient, and the `ihp-sg13g2` MIM edge law retains its literal coe
 For an import review, generate a fresh copy with
 `poetry run python scripts/gen_tech_pb build/technology-review`. The generator compares
 the imported nominal coefficients with the existing technology after diffusion projection
-and MIM overrides. It reports added, removed and changed rows by layer role, including
-the old and new values with units. Reordering rows has no effect. For `low` and `high`
-the comparison checks coverage only, since these components have their own fitted values.
+and MIM overrides. It reports the differences as `kpex technology diff` does.
+For `low` and `high` the comparison checks coverage only, since these components have their
+own fitted values.
 
 The bundled importer copies the `extraction-table` numbers without rescaling. If declared,
 the source units must agree with the area (`aF/µm²`), edge (`aF/µm`), sidewall numerator
@@ -251,6 +287,59 @@ and its intended interpretation in the catalog's provenance history.
 This explicit combination does not claim a correlated resistance corner, matching field-solver
 geometry or matching device-capacitance references. The bundled catalogs therefore continue
 to expose `nominal` as their only scenario until those independent data are qualified.
+
+#### Exchanging `MAGIC` extraction rows
+
+To re-import the extraction rows from a preprocessed `MAGIC` file, write a candidate catalog
+to a new directory. Rules for this import exist for `sky130A`:
+
+```sh
+poetry run python -m scripts.gen_tech_pb.import_magic_extraction sky130A path/to/sky130A-extract.tech \
+  --base-catalog kpex_protobuf/tech/sky130A/catalog.pb.json --out-dir build/magic-import
+```
+
+The import reads the default capacitance rows of the rules' extraction style. It reads the nominal
+variant `()` and the variants that the corner tables name for `low` and `high`. It maps each type
+list to KPEX layers, then applies the diffusion projection and MIM values of the corner tables.
+It prints the semantic differences from the base catalog, which it leaves unchanged.
+
+Import rules:
+
+- Values must be given with `units microns`. Lambda-based values depend on the database unit,
+  which the extraction section doesn't state
+- Rows keep their direction: the first type list is the upper plate of an overlap and the edge
+  of a fringe row
+- Rows with explicit shielding types are rejected, as the KPEX tables cannot represent them.
+  So are non-numeric values, unexpected fields and unknown statements, with their line numbers
+- Every type list needs KPEX layers. Each deliberately omitted statement needs a rule with its reason
+- The variants of one corner must give the same rows
+- A file other than the recorded preprocessed source needs `--source-uri`, `--source-revision`
+  and `--source-sha256` of its upstream file. They replace the source record of the imported datasets
+- Each imported dataset of the base catalog must cite the extraction source exactly once. Without
+  the source options, the base must already cite the recorded source, e.g. not a candidate of
+  another file
+
+Re-importing the recorded `sky130A` file reproduces the bundled catalog byte for byte. The
+candidate keeps the data revisions. Record an accepted change in the corner tables, the recipe
+and their provenance history.
+
+The export goes the other way, for `MAGIC` runs with the coefficients of a catalog scenario, such
+as a calibration candidate. It writes a copy of the extraction file with a new style:
+
+```sh
+poetry run python -m scripts.gen_tech_pb.export_magic_extraction sky130A path/to/sky130A-extract.tech \
+  --catalog review/catalog.pb.json --scenario calibration-candidate \
+  --style-name kpex_candidate --output build/sky130A-extract.tech
+```
+
+The new style copies the statements of one variant of the rules' style, by default the nominal
+variant `()`. `--variant` selects a source variant of the `low` or `high` corner tables. The
+default capacitance rows and the side halo get the scenario's values. Omitted statements keep
+their upstream values. The export checks that importing the new style, with the projections of
+the variant's corner, gives the scenario's table. It rejects:
+
+- Rows that one statement sets together but that differ, including the rows of projected layers
+- Rows that the scenario lacks or that no statement sets
 
 ### Running tests
 
