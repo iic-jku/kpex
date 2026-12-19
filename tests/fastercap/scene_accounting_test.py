@@ -191,13 +191,14 @@ def test_result_labels_cannot_silently_alias_unknown_charge_groups(duplicate: bo
 def test_direct_cli_persists_exact_replay_scene_and_keeps_geometry_location(tmp_path: Path):
     from types import SimpleNamespace
     from kpex.kpex_cli import KpexCLI
-    from kpex.fastercap.fastercap_input_builder import FasterCapInputBuilder
+    from kpex.fastercap.fastercap_error import FasterCapError
     scene = accounting_scene()
     args = SimpleNamespace(output_dir_path=str(tmp_path), k_void=3.5, delaunay_amax=1.,
                            delaunay_b=.5, geometry_check=False)
-    context = SimpleNamespace(substrate_net_name='subs')
-    with patch.object(FasterCapInputBuilder, 'build_scene', return_value=scene):
-        deck, scene_path, accounting = KpexCLI().build_fastercap_input(args, context, None, None)
+    cli = KpexCLI()
+    check_output = cli.solver_output_check(FasterCapError)
+    deck = cli.build_fastercap_input(args, scene, check_output)
+    scene_path, accounting = cli.write_physical_scene(scene, cli.fastercap_scene_path(args), check_output)
     assert Path(deck.list_file).is_file()
     assert all(Path(path).is_file() for path in deck.paths)
     directory = tmp_path/'FasterCap_Input_Files'
@@ -214,15 +215,14 @@ def test_direct_cli_persists_exact_replay_scene_and_keeps_geometry_location(tmp_
 def test_direct_cli_reports_export_failure_as_field_solver_error(tmp_path: Path):
     from types import SimpleNamespace
     from kpex.kpex_cli import KpexCLI
-    from kpex.fastercap.fastercap_input_builder import FasterCapInputBuilder
     from kpex.fastercap.fastercap_error import FasterCapError
     args = SimpleNamespace(output_dir_path=str(tmp_path), k_void=3.5, delaunay_amax=1.,
                            delaunay_b=.5, geometry_check=False)
     failure = ExportError('invalid physical scene')
-    with patch.object(FasterCapInputBuilder, 'build_scene', return_value=accounting_scene()), \
-         patch.object(FasterCapSceneExporter, 'export_deck', side_effect=failure):
+    cli = KpexCLI()
+    with patch.object(FasterCapSceneExporter, 'export_deck', side_effect=failure):
         with pytest.raises(FasterCapError, match='invalid physical scene') as caught:
-            KpexCLI().build_fastercap_input(args, SimpleNamespace(substrate_net_name='subs'), None, None)
+            cli.build_fastercap_input(args, accounting_scene(), cli.solver_output_check(FasterCapError))
     assert caught.value.__cause__ is failure
 
 

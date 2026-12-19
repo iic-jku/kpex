@@ -35,9 +35,11 @@ from typing import Dict, Optional, Tuple
 from ..common.artifacts import (ArtifactError, artifact_path, artifact_reference as reference, copy_artifact,
                                 read_message, sha256_file, validate_output_directory, verify_artifacts,
                                 write_message)
+from ..common.field_solver import FieldSolverError
+from ..common.field_solver_run import validate_output_specifications, verify_checkpoint_outputs
 from .validation import CalibrationError, validate_identifier
 from .backend import calibration_backend
-from .run_artifacts import collect_case, validate_output_specifications, verify_checkpoint_outputs
+from .run_artifacts import collect_case
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest, CapacitanceMeasurement
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
     CalibrationRunManifest, CalibrationRunCompletion, CalibrationCollection,
@@ -125,7 +127,10 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
         if (case.checkpoint_path != f'cases/{case.case_id}/checkpoint.pb.json'
                 or case.log_path != f'cases/{case.case_id}/solver.log'):
             raise CalibrationError('Run case paths do not match their case identity')
-        validate_output_specifications(case)
+        try:
+            validate_output_specifications(case)
+        except FieldSolverError as exc:
+            raise CalibrationError(f"Case '{case.case_id}': {exc}") from exc
         signals = list(preparation.measurement.conductor_order)
         measurement = preparation.measurement
         if (measurement.kind != CapacitanceMeasurement.MAXWELL_CAPACITANCE_MATRIX
@@ -163,7 +168,10 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
             log = artifact_path(root, case.log_path, required=False)
             if log.is_file():
                 remember(log)  # Snapshot partial output, but never promote it to a successful result.
-        verify_checkpoint_outputs(case, checkpoint, root)
+        try:
+            verify_checkpoint_outputs(case, checkpoint, root)
+        except FieldSolverError as exc:
+            raise CalibrationError(f"Case '{case.case_id}': {exc}") from exc
         for item in checkpoint.outputs:
             remember(root / item.artifact.path, item.artifact.sha256)
         if checkpoint.execution.status in (SolverExecution.RUNNING, SolverExecution.NOT_STARTED):
@@ -192,20 +200,15 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
                 record.status = SolverRunCaseResult.EXECUTION_FAILED
                 record.diagnostics.append(checkpoint.execution.diagnostic)
             elif status == SolverExecution.SUCCEEDED:
-                missing = verify_checkpoint_outputs(case, checkpoint, output / 'runs')
-                if missing:
+                try:
+                    collect_case(backend, case, checkpoint, output / 'runs', manifest.solver, options,
+                                 preparation, record)
+                except (CalibrationError, FieldSolverError, ArtifactError) as exc:
                     record.status = SolverRunCaseResult.INVALID_RESULT
-                    record.diagnostics.append('Required solver outputs missing: ' + ', '.join(missing))
-                else:
-                    try:
-                        collect_case(backend, case, checkpoint, output / 'runs', manifest.solver, options,
-                                     preparation, record)
-                    except (CalibrationError, ArtifactError) as exc:
-                        record.status = SolverRunCaseResult.INVALID_RESULT
-                        record.diagnostics.append(str(exc))
-                    except Exception as exc:
-                        record.status = SolverRunCaseResult.INVALID_RESULT
-                        record.diagnostics.append(f"{manifest.solver.name} result collection failed: {exc}")
+                    record.diagnostics.append(str(exc))
+                except Exception as exc:
+                    record.status = SolverRunCaseResult.INVALID_RESULT
+                    record.diagnostics.append(f"{manifest.solver.name} result collection failed: {exc}")
             else:
                 raise NotImplementedError(f'Collect execution status {status}')
         collection.artifacts.extend(reference(path, output) for path in written)

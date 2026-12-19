@@ -119,19 +119,10 @@ def run_execution_command(args: argparse.Namespace):
             if backend.solver_name() != FASTERCAP_BACKEND_NAME and (args.fastercap_exe or any(value is not None for value in numerical)):
                 raise CalibrationError('FasterCap numerical flags and --fastercap-exe require the fastercap backend')
             if args.solver_options or backend.solver_name() != FASTERCAP_BACKEND_NAME:
-                from ..common.artifacts import read_message
-                from google.protobuf.message_factory import GetMessageClass
-                from google.protobuf.descriptor_pool import Default
-                saved = backend.options_message(backend.default_options())
-                saved.jobs, saved.threads_per_job = args.jobs, args.threads_per_job
-                saved.solver_timeout_seconds = args.solver_timeout_seconds
-                if args.solver_options:
-                    controls = GetMessageClass(Default().FindMessageTypeByName(saved.solver_controls.TypeName()))()
-                    # The file describes a complete control message. Do not merge
-                    # defaults: that can combine mutually exclusive solver modes.
-                    read_message(args.solver_options, controls)
-                    saved.solver_controls.Pack(controls)
-                options = backend.options_from_message(saved)
+                from ..common.field_solver_run import solve_options
+                options = solve_options(backend, args.solver_options, jobs=args.jobs,
+                                        threads_per_job=args.threads_per_job,
+                                        solver_timeout_seconds=args.solver_timeout_seconds)
             else:
                 options = FasterCapSolveOptions(jobs=args.jobs, threads_per_job=args.threads_per_job,
                                        solver_timeout_seconds=args.solver_timeout_seconds,

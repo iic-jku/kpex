@@ -24,7 +24,6 @@
 
 """Discovery isolates unavailable plugins and defers all heavy imports."""
 
-from dataclasses import dataclass
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -39,27 +38,7 @@ from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationControls, Ca
 from kpex.calibration.backend import calibration_backend
 from kpex.calibration.validation import CalibrationError
 from kpex.plugin.field_solver_registry import FieldSolverRegistry
-from kpex.plugin_api.v1.calibration import CalibrationQualification
-from kpex.plugin_api.v1.field_solver import FieldSolverBackend
-
-
-@dataclass
-class EntryPoint:
-    name: str
-    broken: bool = False
-    value: str = 'example:create_backend'
-    dist = SimpleNamespace(name='example-plugin', metadata={'Version': '1'})
-
-    def load(self):
-        if self.broken:
-            raise ImportError('optional native library absent')
-        # Supply every method; tests below exercise discovery, not numerical work.
-        backend = SimpleNamespace(**{
-            name: lambda *a, **k: None
-            for protocol in (FieldSolverBackend, CalibrationQualification)
-            for name, value in vars(protocol).items()
-            if not name.startswith('_') and (callable(value) or isinstance(value, classmethod))})
-        return lambda: backend
+from tests.common.plugin_entry_points import EntryPoint
 
 
 def test_discovery_does_not_import_backends():

@@ -32,6 +32,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 KPEX is a parasitic extraction tool for [KLayout](https://klayout.org).
 There a multiple engines supported:
   - FasterCap (requires [FasterCap](https://github.com/iic-jku/FasterCap) installation)
+  - Field-solver backend plugins (`--field-solver NAME`), e.g. Palace with `kpex-plugin-palace`
   - MAGIC wrapper (requires [MAGIC](https://github.com/RTimothyEdwards/magic) installation)
   - 2.5D engine (**under development**)
 
@@ -498,7 +499,7 @@ kpex extract --pdk sky130A --2.5D --mode RC --layout inv.gds --schematic inv.spi
   any netlist is written
 - The netlists are those of the extraction with the same options, byte for byte apart from the date
 - It writes neither the report nor the result, and takes neither `--magic`, `--fastercap`, `--fastcap`,
-  `--check-device-caps` nor `--report-caps`
+  `--field-solver`, `--check-device-caps` nor `--report-caps`
 
 ## Acknowledgements
 
