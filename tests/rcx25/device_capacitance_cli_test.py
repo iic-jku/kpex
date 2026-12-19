@@ -25,14 +25,18 @@
 import json
 from pathlib import Path
 from typing import List, Optional, Tuple
+from unittest import mock
 
 import allure
+import klayout.db as kdb
 import pytest
 
 from tests.common.device_capacitance import DESIGN, PDK_CONFIG, reference_document, write_references
 
+from kpex.common.pex_input import read_pex_input
 from kpex.env import Env
 from kpex.kpex_cli import KpexCLI
+from kpex.rcx25.extractor import RCX25Extractor
 from kpex.netlist.spice_reader import SpiceReader
 from kpex.rcx25.pex_mode import PEXMode
 from tests.common.cli_runner import run_cli
@@ -145,6 +149,46 @@ def test_device_and_reduction_checks_preserve_both_outcomes(
     written = json.loads(Path(cli.run_result.paths()[0]).read_text(encoding='utf-8'))
     assert written['check_problems'] == problems
     assert written['exit_code'] == code
+
+
+def prepare_input(path: Path, output: Path, *options: str) -> KpexCLI:
+    """:return: the run that wrote the PEX input of the test pattern, from its LVS database, at path"""
+    extraction = RCX25Extraction(PDK_CONFIG, PEXMode.CC, blackbox=True)
+    cli = KpexCLI()
+    code, log = run_cli(cli.main, [
+        'main', 'extract', '--pdk', str(PDK_CONFIG.name), '--2.5D', '--mode', 'CC', '--blackbox', 'y',
+        '--lvsdb', extraction.lvsdb_fixture('test_patterns', DESIGN).up_to_date_lvsdb_path(),
+        '--out-pex-input', str(path), '--out-dir', str(output), *options])
+    assert code == 0, log
+    return cli
+
+
+@pytest.mark.slow
+def test_checks_of_a_pex_input_are_those_of_its_layout(tmp_path: Path):
+    # The input carries the recognition markers, which the extraction geometry lacks: without the layout,
+    # its checks must find the same marker and coupling as those of the layout, whose run wrote it
+    saved = tmp_path / 'input.pb'
+    live = prepare_input(saved, tmp_path / 'live', '--layout', PDK_CONFIG.gds_path('test_patterns', DESIGN),
+                         '--check-device-caps')
+    replayed = KpexCLI()
+    with mock.patch.object(kdb.Layout, 'read', side_effect=AssertionError('read a layout')):
+        code, output = run_cli(replayed.main, ['main', 'extract', '--2.5D', '--from-pex-input', str(saved),
+                                               '--check-device-caps', '--out-dir', str(tmp_path / 'replayed')])
+    assert code == 0, output
+    record, = live.run_result.device_capacitance_checks
+    assert record['status'] == 'informational'
+    assert replayed.run_result.device_capacitance_checks == [record]
+
+
+def test_checks_of_a_pex_input_without_the_layout_fail_before_extracting(tmp_path: Path):
+    saved = tmp_path / 'input.pb'
+    prepare_input(saved, tmp_path / 'prepared', '--prepare-only')
+    assert not read_pex_input(saved).HasField('device_layer_shapes')
+    with mock.patch.object(RCX25Extractor, 'extract', side_effect=AssertionError('extracted')):
+        code, output = run_cli(KpexCLI().main, ['main', 'extract', '--2.5D', '--from-pex-input', str(saved),
+                                                '--check-device-caps', '--out-dir', str(tmp_path / 'replayed')])
+    assert code == 1, output
+    assert '--check-device-caps needs the device layer shapes of the layout' in ' '.join(output.split()), output
 
 
 def test_bare_check_device_caps_is_distinct_from_disabled_and_explicit_file():

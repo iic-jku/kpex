@@ -216,6 +216,14 @@ class GridSegment(NamedTuple):
                            round(self.x1 + interval[1] * dx), round(self.y1 + interval[1] * dy))
 
 
+class GridBox(NamedTuple):
+    """
+    An axis-parallel box, its edges included: a point where both corners are the same
+    """
+    lower_left: GridPoint
+    upper_right: GridPoint
+
+
 def point_in_polygon(x: Any, y: Any, polygon: GridPolygon) -> int:
     where = point_in_ring(x, y, polygon.outer)
     if where <= 0:

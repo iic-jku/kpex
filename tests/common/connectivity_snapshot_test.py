@@ -34,7 +34,8 @@ import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding
 from kpex.common.connectivity_snapshot import (
-    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, write_connectivity_snapshot,
+    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, snapshot_device_parameter,
+    write_connectivity_snapshot,
 )
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit, ExtractionConnectivity, DeviceClass
 
@@ -82,6 +83,23 @@ def written(tmp_path: Path, changed: ExtractionConnectivity) -> Path:
     return tmp_path / write_connectivity_snapshot(tmp_path / 'connectivity.pb', tmp_path, changed).path
 
 
+def test_device_parameter_is_found_by_its_name_in_the_class():
+    changed = snapshot()
+    assert snapshot_device_parameter(changed.device_classes[0], device(changed), 'W') == 1.0
+    assert snapshot_device_parameter(changed.device_classes[0], device(changed), 'L') == 0.15
+
+
+@pytest.mark.parametrize('name', [
+    'w',  # as KLayout's Device.parameter, the name is case-sensitive
+    'M',  # a parameter of other device classes
+    '',
+])
+def test_unknown_device_parameter_names_those_of_the_class(name: str):
+    changed = snapshot()
+    with pytest.raises(ValueError, match=f"device class 'nfet' has no parameter '{name}', valid parameters: W, L"):
+        snapshot_device_parameter(changed.device_classes[0], device(changed), name)
+
+
 @pytest.mark.parametrize('encoding', list(ProtobufEncoding))
 def test_snapshot_reads_back_unchanged(tmp_path: Path, encoding: ProtobufEncoding):
     reference = write_connectivity_snapshot(tmp_path / f'connectivity{encoding.suffix}', tmp_path, snapshot())
@@ -102,8 +120,11 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
 # NOTE: what the netlist writer would otherwise resolve wrongly or not at all: the IDs and references
 #       that attach parasitics to devices and nets, at the boundaries of their ranges and counts
 @pytest.mark.parametrize('change,message', [
-    (lambda s: setattr(s, 'schema_version', 0), 'unsupported schema version 0, supported: 1'),
-    (lambda s: setattr(s, 'schema_version', 2), 'unsupported schema version 2, supported: 1'),
+    # NOTE: an earlier version, which has no schematic port order, is to be regenerated, an unset or later one not
+    (lambda s: setattr(s, 'schema_version', 0), 'unsupported schema version 0, supported: 2'),
+    (lambda s: setattr(s, 'schema_version', 1),
+     'unsupported schema version 1, supported: 2, regenerate it from the original inputs'),
+    (lambda s: setattr(s, 'schema_version', 3), 'unsupported schema version 3, supported: 2'),
     (lambda s: setattr(s.device_classes[0], 'id', 0), 'a device class has ID 0, IDs are positive'),
     (lambda s: s.device_classes.add().CopyFrom(s.device_classes[0]), 'a device class has the ID 1 of another'),
     (lambda s: s.device_classes.add(id=2, name='nfet', type=DeviceClass.GENERIC),
@@ -124,6 +145,11 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     (lambda s: setattr(top(s).nets[3], 'id', 3), "a net of circuit 'TOP' has the ID 3 of another"),
     (lambda s: setattr(top(s).nets[3], 'name', 'g'), "the net name 'g' of circuit 'TOP' is not unique regardless"),
     (lambda s: setattr(top(s).nets[3], 'name', ''), "net 4 of circuit 'TOP' has no name"),
+    # NOTE: readers compare the labels as sets, and only those of the top circuit name its nets
+    (lambda s: top(s).nets[0].labels.extend(['b', 'A']), "the labels of net 1 of circuit 'TOP' are not each once"),
+    (lambda s: top(s).nets[0].labels.extend(['A', 'A']), "the labels of net 1 of circuit 'TOP' are not each once"),
+    (lambda s: s.circuits[1].nets[0].labels.append('X'),
+     "net 1 of circuit 'SUB' has labels, which only nets of the top circuit have"),
     (lambda s: setattr(top(s).ports[0], 'net_id', 5), "port 'S' of circuit 'TOP' refers to net 5, which the"),
     (lambda s: setattr(top(s).ports[1], 'id', 1), "a port of circuit 'TOP' has the ID 1 of another"),
     (lambda s: setattr(device(s), 'id', 0), "a device of circuit 'TOP' has ID 0, IDs are positive"),
@@ -152,6 +178,10 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     (lambda s: setattr(s, 'new_substrate_net_name', ''), 'the new substrate net has no name'),
     (lambda s: setattr(s, 'new_substrate_net_name', 'b'),
      "the new substrate net 'b' is a net of the top circuit, refer to it by substrate_net_id"),
+    # NOTE: the netlist writers rank ports by these names regardless of case: a second spelling would be ambiguous
+    (lambda s: s.schematic_port_names.extend(['A', '']), 'a port of the schematic has no name'),
+    (lambda s: s.schematic_port_names.extend(['VDD', 'A', 'vdd']),
+     "the schematic port name 'vdd' is not unique regardless of case"),
 ])
 def test_invalid_snapshot_is_rejected(tmp_path: Path, change: Callable[[ExtractionConnectivity], None], message: str):
     changed = snapshot()
@@ -168,6 +198,18 @@ def test_invalid_snapshot_is_rejected(tmp_path: Path, change: Callable[[Extracti
     assert message in str(read.value)
 
 
+@pytest.mark.parametrize('version', [0, 3])
+def test_unset_or_later_schema_version_is_not_to_be_regenerated(tmp_path: Path, version: int):
+    # NOTE: only an earlier version is a snapshot that the original inputs give again in the current one
+    path = tmp_path / 'connectivity.pb'
+    changed = snapshot()
+    changed.schema_version = version
+    path.write_bytes(changed.SerializeToString())
+    with pytest.raises(ArtifactError, match=f'unsupported schema version {version}, supported: 2') as read:
+        read_connectivity_snapshot(path)
+    assert 'regenerate' not in str(read.value)
+
+
 @pytest.mark.parametrize('change', [
     # unconnected terminals and ports
     lambda s: device(s).terminal_net_ids.__setitem__(3, 0),
@@ -178,13 +220,17 @@ def test_invalid_snapshot_is_rejected(tmp_path: Path, change: Callable[[Extracti
     # a substrate net that the netlist lacks, and names that differ from each other in case only elsewhere
     lambda s: setattr(s, 'new_substrate_net_name', 'VSUBS'),
     lambda s: setattr(s.circuits[1].nets[0], 'name', 's'),
+    # labels in code point order, a text without characters, which a layout can have, and a label of another net
+    lambda s: (top(s).nets[0].labels.extend(['', 'A', 'S', 'a']), top(s).nets[1].labels.append('S')),
     # a circuit instantiated twice, without a cycle
     lambda s: instantiate(s, 1, 2),
+    # schematic ports in an order of their own, of another spelling, and ports the layout lacks
+    lambda s: s.schematic_port_names.extend(['d', 'G', 'S', 'VDD']),
     # the largest IDs
     lambda s: (setattr(device(s), 'id', 2 ** 64 - 1), setattr(s.circuits[1], 'id', 2 ** 64 - 1),
                setattr(top(s).subcircuit_instances[0], 'circuit_id', 2 ** 64 - 1)),
 ], ids=['terminal', 'port', 'subcircuit-port', 'added-terminal', 'new-substrate', 'case-in-other-circuit',
-        'instantiated-twice', 'largest-ids'])
+        'labels', 'instantiated-twice', 'schematic-ports', 'largest-ids'])
 def test_valid_snapshot_is_accepted(tmp_path: Path, change: Callable[[ExtractionConnectivity], None]):
     changed = snapshot()
     change(changed)

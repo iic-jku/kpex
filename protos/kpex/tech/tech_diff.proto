@@ -1,0 +1,87 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+
+package kpex.tech;
+
+import "google/protobuf/struct.proto";
+import "kpex/tech/tech_catalog.proto";
+
+// Semantic differences between two technology catalogs, or between one scenario of each.
+// Rows are matched by their declared key fields, never by position, except in repeated
+// fields without declared keys. Changes are listed in a deterministic order.
+message TechnologyDiff {
+    uint32 schema_version = 1; // Currently 1.
+    TechnologyDiffSide base = 10;
+    TechnologyDiffSide candidate = 20;
+    repeated TechnologyChange changes = 30;
+}
+
+message TechnologyDiffSide {
+    string catalog_path = 1; // Origin for audit only.
+    string catalog_sha256 = 10; // SHA256 of exact catalog bytes.
+    // Present when comparing the datasets that one scenario of each catalog selects.
+    // Absent when comparing all datasets by kind and ID.
+    TechnologyScenario scenario = 20;
+}
+
+message TechnologyChange {
+    enum Kind {
+        KIND_UNSPECIFIED = 0;
+        ADDED = 10;
+        REMOVED = 20;
+        CHANGED = 30;
+    }
+    Kind kind = 1;
+
+    enum Aspect {
+        ASPECT_UNSPECIFIED = 0;
+        // Values that change the resolved technology or the scenario selection.
+        DATA = 10;
+        // Sources, assumptions and history in TechnologyProvenance.
+        PROVENANCE = 20;
+        // Descriptions, which change neither data nor evidence.
+        DESCRIPTION = 30;
+    }
+    Aspect aspect = 10;
+
+    // From the catalog root, where shared and datasets stand for the contents of the files
+    // they reference. Datasets are identified by kind and ID. When comparing scenarios, the
+    // selected scenario and its datasets, by kind only, are compared regardless of their IDs.
+    repeated TechnologyPathElement path = 20;
+
+    google.protobuf.Value before = 30; // Absent for ADDED.
+    google.protobuf.Value after = 40; // Absent for REMOVED.
+    string unit = 50; // The declared unit of a numerical field.
+}
+
+message TechnologyPathElement {
+    string field = 1; // Protobuf field name.
+    // A row of a repeated field by its declared key fields in their declared order,
+    // or a map entry by its key.
+    repeated KeyField key = 10;
+    message KeyField {
+        string field = 1;
+        string value = 10; // Enumerations by their names.
+    }
+    optional uint32 index = 20; // A row of a repeated field without declared keys.
+}

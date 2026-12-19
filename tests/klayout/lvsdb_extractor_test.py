@@ -462,6 +462,7 @@ class SchematicNetNamesTest(unittest.TestCase):
                                                                   blackbox_devices=True, schematic=schematic)
         self.assertEqual([], warning.call_args_list)
         self.assertEqual(8, len(context.schematic_names.device_names))
+        self.assertEqual(['X', 'A1', 'A2', 'B1', 'VDD', 'VSS'], context.schematic_names.port_names)
         expected = {'A1', 'A2', 'B1', 'VDD', 'VSS', 'X', 'net1', 'net2', 'net3'}
         self.assertEqual(expected, {net.name for net in context.top_circuit.each_net()})
         self.assertEqual({'A1', 'A2', 'B1', 'VDD', 'VSS', 'X'}, {pin.name() for pin in context.top_circuit.each_pin()})
@@ -472,6 +473,20 @@ class SchematicNetNamesTest(unittest.TestCase):
                 shape_net_names.add(shapes.shape().property('net'))
                 shapes.next()
         self.assertEqual(expected, shape_net_names - {None})
+
+    def test_a_schematic_without_unambiguous_top_circuit_gives_no_port_order(self):
+        # NOTE: neither circuit is named after the top cell, and neither instantiates the other
+        gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+        lvsdb = kdb.LayoutVsSchematic()
+        lvsdb.read(lvsdb_fixture_path(str(PDKName.IHP_SG13G2), gds_path))
+        tech = TechInfo.from_json(PDK.IHP_SG13G2.config.tech_pb_json_path, dielectric_filter=None)
+        schematic = SpiceReader().parse('.subckt left X A1\n.ends\n.subckt right A1 X\n.ends\n')
+        with mock.patch('kpex.klayout.lvsdb_extractor.warning') as warning:
+            context = KLayoutExtractionContext.prepare_extraction(top_cell='sg13g2_a21o_1', lvsdb=lvsdb, tech=tech,
+                                                                  blackbox_devices=True, schematic=schematic)
+        self.assertEqual([], context.schematic_names.port_names)
+        self.assertIn('No unambiguous schematic circuit for sg13g2_a21o_1. Sorting extracted ports by name',
+                      [call.args[0] for call in warning.call_args_list])
 
 
 @allure.parent_suite("Unit Tests")

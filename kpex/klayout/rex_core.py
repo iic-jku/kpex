@@ -23,16 +23,22 @@
 #
 
 from dataclasses import dataclass
-from math import gcd
+from math import gcd, inf
 from typing import Dict, Iterator, List, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
 
+from kpex.common.planar_geometry import GridBox
+from kpex.klayout._resistance_tech import KLayoutResistanceOptions
+from kpex.klayout.planar_geometry import klayout_polygon, klayout_region
 from kpex.klayout.via_geometry import (
     INTERIOR_CONTACT_SCALE, partition_via_cuts, via_contact, via_grid_scale, via_grid_transform,
 )
 from kpex.rcx25.r._materials import RExtractionTechError
+from kpex.rcx25.r.resistance_solver import (
+    ResistanceElement, ResistanceNetwork, ResistanceNode, ResistanceNodeKind, ResistanceProblem,
+)
 
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech as pb_RExtractorTech
 
@@ -339,3 +345,57 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         # attributing the failure to a particular layer or changing the model.
         raise RuntimeError(f"{exc}. Layers selected for automatic tessellation: {', '.join(automatic)}") from exc
     return _TerminalNetwork(network, terminals) if terminals else network
+
+
+def _node_kind(node: klp.RNode | _TerminalNode) -> ResistanceNodeKind:
+    match node.type():
+        case klp.RNodeType.Internal:
+            return ResistanceNodeKind.INTERNAL
+        case klp.RNodeType.VertexPort:
+            return ResistanceNodeKind.POINT_TERMINAL
+        case klp.RNodeType.PolygonPort:
+            return ResistanceNodeKind.POLYGON_TERMINAL
+        case _:
+            raise NotImplementedError(f"Reading KLayout's resistance node of type {node.type()}")
+
+
+def resistance_network(network: klp.RNetwork | _TerminalNetwork, dbu: float) -> ResistanceNetwork:
+    """
+    :param network: of extract_resistor_network
+    :param dbu: of the problem, in µm
+    :return: the network without its branches that carry no current, e.g. to a vertex port at a tip (#726),
+             which KLayout keeps as an infinite resistance
+    """
+    nodes = []
+    for node in network.each_node():
+        kind = _node_kind(node)
+        box = node.location().to_itype(dbu)
+        nodes.append(ResistanceNode(node_id=node.object_id(), kind=kind, layer_id=node.layer(),
+                                    terminal_index=None if kind is ResistanceNodeKind.INTERNAL else node.port_index(),
+                                    location=GridBox((box.left, box.bottom), (box.right, box.top))))
+    elements = tuple(ResistanceElement(element.a().object_id(), element.b().object_id(), resistance)
+                     for element in network.each_element()
+                     if (resistance := element.resistance()) != inf)
+    return ResistanceNetwork(tuple(nodes), elements)
+
+
+class KLayoutResistanceSolver:
+    """KLayout's resistance extraction, with vertex ports for the point terminals, polygon ports for the others"""
+
+    def __init__(self, options: KLayoutResistanceOptions = KLayoutResistanceOptions()):
+        self.options = options
+
+    def solve(self, problem: ResistanceProblem) -> ResistanceNetwork:
+        tech = pb_RExtractorTech()
+        self.options.populate(tech, problem.layers)
+        regions = {layer: klayout_region(area) for layer, area in problem.shapes.items()}
+        vertex_ports = {layer: [kdb.Point(x, y) for x, y in points]
+                        for layer, points in problem.point_terminals.items()}
+        polygon_ports = {layer: [klayout_polygon(polygon) for polygon in polygons]
+                         for layer, polygons in problem.polygon_terminals.items()}
+        try:
+            network = extract_resistor_network(tech, regions, vertex_ports, polygon_ports, problem.database_unit_um)
+        except RuntimeError as exc:
+            raise RExtractionTechError(f"KLayout's resistance extraction fails for net "
+                                       f"{problem.net_name}: {exc}") from exc
+        return resistance_network(network, problem.database_unit_um)

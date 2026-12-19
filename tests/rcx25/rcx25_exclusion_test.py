@@ -1503,7 +1503,7 @@ def test_net_of_a_pin_and_a_port_only_the_substrate_joins_stays_on_the_pin(cell_
 def test_failure_of_the_resistance_extraction_names_the_net(tmp_path):
     pdk = PDKTestConfig(PDKName.IHP_SG13G2)
     gds_path = pdk.gds_path('test_patterns', 'exclusion_wire_end.gds.gz')
-    with mock.patch('kpex.rcx25.r.r_extractor.klp.RNetExtractor') as extractor_mock:
+    with mock.patch('kpex.klayout.rex_core.klp.RNetExtractor') as extractor_mock:
         extractor_mock.return_value.extract.side_effect = RuntimeError('Internal error')
         code, output = run_cli(KpexCLI().main, cli_args(tmp_path, '--2.5D', '--mode', 'R', '--layout', gds_path,
                                                         '--lvsdb', lvsdb_fixture_path(pdk.name, gds_path)))

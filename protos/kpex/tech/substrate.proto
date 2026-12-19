@@ -23,6 +23,8 @@ syntax = "proto3";
 
 package kpex.tech;
 
+import "kpex/tech/table_schema.proto";
+
 // How KPEX finds the substrate net of the LVS netlist, which the capacitances to the substrate go to.
 //
 // The LVS deck connects the substrate to a global net (e.g. connect_global(sub, "sky130_gnd")),
@@ -38,6 +40,7 @@ message SubstrateInfo {
     // What joins a conductor of the resistance network to a tap, which is none (nor is what the tap lands on),
     // so that LVS has the conductor on the net of the tap, but the resistance network has no path to it
     message TapConnection {
+        option (kpex.tech.table_row) = {key_fields: ["tap_lvs_layer_name", "conductor_layer_name"]};
         // LVS layer on the net of the tap, e.g. "cont_ptap_con" (IHP, the contacts over the taps),
         // "ptap" (IHP, the tap itself, which the salicide joins to the source/drain abutting it)
         string tap_lvs_layer_name = 1;
