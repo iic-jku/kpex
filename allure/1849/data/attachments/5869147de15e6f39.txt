@@ -1,0 +1,8 @@
+SUBPROCESS __kpex__:kpex_cli.py:3715 kpex pex25d --out-dir /tmp/pytest-of-runner/pytest-0/test_gerber_job_is_imported_as1/out --layout /tmp/pytest-of-runner/pytest-0/test_gerber_job_is_imported_as1/board.zip --gerber-settings /home/runner/work/kpex/kpex/examples/pcb/board/settings.pb.json --out-file /tmp/pytest-of-runner/pytest-0/test_gerber_job_is_imported_as1/board.pex25d.pb
+INFO     __kpex__:kpex_cli.py:1472 Gerber fabrication job passed, importing its artwork with the board stack
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_gerber_job_is_imported_as1/out/board/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3857 Wrote /tmp/pytest-of-runner/pytest-0/test_gerber_job_is_imported_as1/board.pex25d.pb (file, pb)
+INFO     __kpex__:diagnostics.py:250 No diagnostics.
+INFO     __kpex__:kpex_cli.py:3791 Peak memory (resident set size) after the run: 456.2 MiB
