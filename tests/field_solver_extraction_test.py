@@ -127,8 +127,8 @@ class LayoutBackend:
                 path.read_bytes()
             path = Path(sys.executable).resolve()
         elif self.mode == 'wrapper':
-            # A disposable launcher that names its solver, a disposable file too, which the backend identifies.
-            # Never run: argument validation rejects each run of this mode.
+            # A disposable launcher that names its solver, which the backend identifies: a disposable file too,
+            # which the run rejects before it starts it, or the interpreter
             path = Path(path.read_text(encoding='utf-8')).resolve()
         return SolverIdentity(name=self.solver_name(), version='1', executable_path=str(path),
                               executable_sha256=sha256_file(path), operating_system='test', architecture='test')
@@ -502,15 +502,16 @@ def test_run_result_never_overwrites_the_executable(install: Callable[[str], Non
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver")
 # The logs start in --out-dir, before argument validation: they would append to an input of their name, then move
-# it into the run directory. There they rename a file of their name, also when argument validation fails. The parser
-# checks the logs in --out-dir (ExitCode.USAGE), argument validation those in the run directory (1), which it names.
-# For each input: of the backend, and of every extraction (#978)
+# it into the run directory. There they rename a file of their name, also when argument validation fails. The run
+# checks the logs in --out-dir before it opens them (ExitCode.USAGE), argument validation those in the run directory
+# (1), which it names. For each input: of every extraction (#978), and of the backend: the file that
+# --field-solver-exe names and the executable that the backend identifies, which a launcher names
 @pytest.mark.parametrize('name', CLI_LOG_NAMES)
-@pytest.mark.parametrize('option', ['--field-solver-exe', '--lvsdb'])
+@pytest.mark.parametrize('option', ['--lvsdb', '--field-solver-exe', 'identified'])
 @pytest.mark.parametrize('directory', ['out-dir', 'run-dir'])
 def test_logs_never_replace_an_input_of_their_name(install: Callable[[str], None], tmp_path: Path, directory: str,
                                                    option: str, name: str):
-    install('launcher')
+    install('wrapper' if option == 'identified' else 'launcher')
     out = tmp_path / 'out'
     lvsdb = Path(lvsdb_fixture_path(sky130a.name, PLATE_GDS))
     # <input>__<cell>, of the LVS database, also when it is the input
@@ -519,10 +520,33 @@ def test_logs_never_replace_an_input_of_their_name(install: Callable[[str], None
     file.parent.mkdir(parents=True)
     # A valid LVS database, which argument validation reads before it knows the run directory
     file.write_bytes(lvsdb.read_bytes())
-    code, output, _ = extract(out, '--field-solver', 'layout-fixture', option, str(file))
+    if option == 'identified':
+        launcher = tmp_path / 'launcher'
+        launcher.write_text(str(file), encoding='utf-8')
+        arguments, description = ('--field-solver-exe', str(launcher)), \
+            f'the executable {file.resolve()} of --field-solver layout-fixture'
+    else:
+        arguments, description = (option, str(file)), f'{option} {file}'
+    code, output, _ = extract(out, '--field-solver', 'layout-fixture', *arguments)
     assert code == (ExitCode.USAGE if directory == 'out-dir' else 1), output
-    assert f'log {file} would overwrite {option} {file}' in ' '.join(output.split()), output
+    assert f'log {file} would overwrite {description}' in ' '.join(output.split()), output
     assert file.read_bytes() == lvsdb.read_bytes()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+def test_identified_executable_elsewhere_runs(install: Callable[[str], None], tmp_path: Path):
+    # The control of the identified executable in test_logs_never_replace_an_input_of_their_name and
+    # test_run_result_never_overwrites_the_executable: the launcher names the interpreter, outside --out-dir
+    install('wrapper')
+    launcher, metadata = tmp_path / 'launcher', tmp_path / 'run.json'
+    launcher.write_text(sys.executable, encoding='utf-8')
+    code, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
+                                '--field-solver-exe', str(launcher), '--out-result', str(metadata))
+    assert code == 0, output
+    assert launcher.read_text(encoding='utf-8') == sys.executable
+    assert json.loads(metadata.read_text(encoding='utf-8'))['exit_code'] == 0
+    assert set(CLI_LOG_NAMES) <= {Path(item.path).name for item in cli.run_result.files if item.kind == FileKind.LOG}
 
 
 @allure.parent_suite("Unit Tests")

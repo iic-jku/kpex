@@ -1461,17 +1461,6 @@ class KpexCLI:
                       f"or take their netlists from the run directory")
                 found_errors = True
 
-            # NOTE: before the layout or the LVS database is read. Loading a backend never runs its solver.
-            if args.run_field_solver and not found_errors:
-                from .field_solver_extraction import select_field_solver
-                try:
-                    args.field_solver_selection = select_field_solver(
-                        args.field_solver, args.field_solver_exe_path, args.field_solver_options_path,
-                        args.num_threads)
-                except (FieldSolverError, ArtifactError) as exc:
-                    error(f"--field-solver {args.field_solver}: {exc}")
-                    raise ArgumentValidationError(str(exc)) from exc
-
             # NOTE: before the layout or the LVS database is read, which takes long for a large layout,
             #       but after the cheap checks, as it reads the result and hashes the inputs
             if replay_path is not None and not found_errors:
@@ -1779,17 +1768,14 @@ class KpexCLI:
             problems.extend(KpexCLI.out_result_problems(args, paths, directories_only=True))
             if args.run_field_solver:
                 problems.extend(KpexCLI.field_solver_output_problems(args, KpexCLI.out_result_file(args)))
-            # NOTE: an earlier error skips loading the backend, which identifies its executable. Neither copy may
-            #       be written then, as either could be that file
-            unidentified = args.run_field_solver and getattr(args, 'field_solver_selection', None) is None
-            if not args.out_result_checked and not problems and not unidentified:
+            if not args.out_result_checked and not problems:
                 args.out_result_checked = False  # Do not retry if creating the directory fails.
                 KpexCLI.prepare_out_result(args, create=True)
-            args.out_result_checked = not problems and not unidentified
+            args.out_result_checked = not problems
             default_problems = output_alias_problems([default], inputs + metadata_files + metadata_directories)
             # Only --out-result may name the run's own copy, which is written again after the netlists (#810).
             default_problems.extend(output_alias_problems(outputs, [default]))
-            args.default_result_checked = not default_problems and not unidentified
+            args.default_result_checked = not default_problems
             problems.extend(default_problems)
             # NOTE: as in --out-dir, the move of the logs renames a file of their name, also when validation fails
             #       (see setup_logging)
@@ -2959,8 +2945,8 @@ class KpexCLI:
         """
         if args.out_result_path is None:
             return False
-        # NOTE: also the executable of a field-solver backend, which validate_args loads to identify it,
-        #       e.g. a command on PATH
+        # NOTE: also the executable that a field-solver backend identifies, e.g. a command on PATH,
+        #       which only validate_args checks it against
         if (getattr(args, 'from_result_path', None) is not None or getattr(args, 'prepare_only', False)
                 or getattr(args, 'from_pex_input_path', None) is not None
                 or getattr(args, 'field_solver', None) is not None):
@@ -4078,6 +4064,17 @@ class KpexCLI:
                 # NOTE: without writing --out-result, as for the usage errors of parse_args
                 error(f"--out-dir {args.output_dir_base_path!r}: can't create the directory: {exc}")
                 sys.exit(ExitCode.USAGE)
+            # NOTE: before the run writes any file, its logs included, which must not be the executable that the
+            #       backend identifies. Loading a backend never runs its solver.
+            if args.run_field_solver:
+                from .field_solver_extraction import select_field_solver
+                try:
+                    args.field_solver_selection = select_field_solver(
+                        args.field_solver, args.field_solver_exe_path, args.field_solver_options_path,
+                        args.num_threads)
+                except (FieldSolverError, ArtifactError) as exc:
+                    error(f"--field-solver {args.field_solver}: {exc}")
+                    sys.exit(1)
             # The logs start here and move to the run directory once validate_args knows it (#819).
             logs = [Path(args.output_dir_base_path) / name for name in CLI_LOG_NAMES]
             problems = self.out_result_problems(args, logs)
