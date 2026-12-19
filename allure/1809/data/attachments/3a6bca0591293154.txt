@@ -1,0 +1,5 @@
+SUBPROCESS __kpex__:kpex_cli.py:3737 kpex calibrate export-candidate --base-catalog /Users/runner/work/kpex/kpex/kpex_protobuf/tech/sky130A/catalog.pb.json --specification /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_export_rechecks_specifica2/export.pb.json --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_export_rechecks_specifica2/export
+INFO     __kpex__:extractor.py:665 Peak memory (resident set size) after the capacitance extraction: 260.0 MiB
+INFO     __kpex__:extractor.py:665 Peak memory (resident set size) after the capacitance extraction: 260.0 MiB
+ERROR    __kpex__:cli.py:125 Evidence '/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_export_rechecks_specifica2/evidence/fit/fit-overlap.pb.json' changed during fit replay
+ERROR    __kpex__:cli.py:127 Candidate fit input 1 ('evidence/fit/fit-overlap.pb.json') for target 'overlap'
