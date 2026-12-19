@@ -42,9 +42,10 @@ def device_models(*metal_capacitor_class_names: str) -> DeviceModels:
 
 
 def whiteboxed_device_names(netlist: kdb.Netlist, device_models: DeviceModels) -> list:
+    white_boxed = RCX25NetlistExpander.white_boxed_device_ids(netlist.circuit_by_name('chip'), device_models,
+                                                              blackbox_devices=False, removed_device_ids=())
     expanded = RCX25NetlistExpander.expand(netlist, 'chip', CellExtractionResults(cell_name='chip').summarize(),
-                                           blackbox_devices=False,
-                                           device_models=device_models)
+                                           white_boxed_device_ids=white_boxed)
     device_class_names = {dc.name for dc in netlist.each_device_class()}
     return [d.name for d in expanded.circuit_by_name('chip').each_device()
             if d.device_class().name in device_class_names]

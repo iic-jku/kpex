@@ -27,10 +27,8 @@ import unittest
 import allure
 import klayout.db as kdb
 
-from kpex.device_models import DeviceModels
 from kpex.rcx25.extraction_results import ExtractionSummary, NetCoupleKey
 from kpex.rcx25.netlist_expander import RCX25NetlistExpander
-import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
 
 
 def netlist() -> kdb.Netlist:
@@ -62,9 +60,7 @@ def expand(lvs_netlist: kdb.Netlist, substrate_net_name: str,
         summary = ExtractionSummary(capacitances={NetCoupleKey('D', substrate_net_name): 1.0,
                                                   NetCoupleKey('B', substrate_net_name): 2.0},
                                     resistances={})
-    return RCX25NetlistExpander.expand(lvs_netlist, 'chip', summary, blackbox_devices=True,
-                                       device_models=DeviceModels(device_models_pb2.DeviceModelsInfo()),
-                                       substrate_net_name=substrate_net_name)
+    return RCX25NetlistExpander.expand(lvs_netlist, 'chip', summary, substrate_net_name=substrate_net_name)
 
 
 @allure.parent_suite("Unit Tests")

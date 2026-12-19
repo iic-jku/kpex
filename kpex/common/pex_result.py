@@ -40,9 +40,11 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.pex_result_pb2 import (
-        AnalyticalCapacitanceResult, FieldSolverCapacitanceResult, PEXResult, RCX25ExtractionSettings,
+        AnalyticalCapacitanceResult, FieldSolverCapacitanceResult, PEXResult, RCX25Extraction,
+        RCX25ExtractionSettings,
     )
     from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
+    from ..device_models import DeviceModels
 
 PEX_RESULT_SCHEMA_VERSION: Final[int] = 1
 
@@ -283,6 +285,7 @@ def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
         raise ValueError(f'the side halo must be finite and > 0 µm, not {settings.side_halo_um}')
     if not (math.isfinite(extraction.database_unit_um) and extraction.database_unit_um > 0):
         raise ValueError(f'the database unit must be finite and > 0 µm, not {extraction.database_unit_um}')
+    _validate_white_boxed_devices(extraction)
 
     mode = Settings.Mode.Name(settings.mode)
     node_ids_by_net = _validated_networks(cell.r_result.networks)
@@ -298,6 +301,17 @@ def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
     else:
         _validate_analytical_capacitances(cell.c_result.analytical_result, node_ids_by_net)
     return input_artifacts(result)
+
+
+def _validate_white_boxed_devices(extraction: RCX25Extraction):
+    white_boxed = extraction.white_boxed_device_ids
+    if white_boxed and extraction.settings.blackbox_devices:
+        raise ValueError('a result of black-box mode (--blackbox y) has no white-boxed devices')
+    if len(set(white_boxed)) != len(white_boxed):
+        raise ValueError('the white-boxed devices repeat a device')
+    removed = sorted(set(white_boxed) & set(extraction.exclusion_outcome.removed_device_ids))
+    if removed:
+        raise ValueError(f'the exclusions removed the white-boxed devices {removed}')
 
 
 def _validated_networks(networks: Iterable[RNetwork]) -> Dict[str, Set[int]]:
@@ -374,10 +388,14 @@ def _validate_analytical_capacitances(capacitances: AnalyticalCapacitanceResult,
                              f"{capacitance.capacitance} F, not a finite value ≥ 0")
 
 
-def stale_result_problems(result: PEXResult, snapshot: ExtractionConnectivity) -> List[str]:
+def stale_result_problems(result: PEXResult,
+                          snapshot: ExtractionConnectivity,
+                          device_models: DeviceModels) -> List[str]:
     """Compare a validated 2.5D result with its validated connectivity snapshot before netlist assembly.
 
     Net and device IDs are local to each circuit. Only the top circuit can satisfy a result reference.
+
+    :param device_models: of the technology, which tell the devices that white-box mode removes
     """
     cell = result.top_cell_extraction_result
     top = next(circuit for circuit in snapshot.circuits if circuit.id == snapshot.top_circuit_id)
@@ -427,6 +445,25 @@ def stale_result_problems(result: PEXResult, snapshot: ExtractionConnectivity) -
     for device_id in outcome.removed_device_ids:
         if device_id not in devices:
             problems.append(f"the connectivity snapshot has no device {device_id} that the exclusions removed")
+    # NOTE: the netlists leave out the white-boxed devices: a missing metal capacitor would count twice,
+    #       as model and as capacitances of its plates, and another device would lose its model
+    white_boxed = set(cell.rcx25_extraction.white_boxed_device_ids)
+    metal_capacitor_class_ids = {device_class.id for device_class in snapshot.device_classes
+                                 if device_class.name in device_models.metal_capacitor_class_names}
+    for device_id in sorted(white_boxed):
+        device = devices.get(device_id)
+        if device is None:
+            problems.append(f"the connectivity snapshot has no device {device_id} that white-box mode removed")
+        elif device.device_class_id not in metal_capacitor_class_ids:
+            problems.append(f"white-box mode removed the device {device.name or device_id} of the class "
+                            f"{classes[device.device_class_id].name}, which is no metal capacitor")
+    if not cell.rcx25_extraction.settings.blackbox_devices:
+        removed = set(outcome.removed_device_ids)
+        for device in top.devices:
+            if (device.device_class_id in metal_capacitor_class_ids
+                    and device.id not in white_boxed and device.id not in removed):
+                problems.append(f"white-box mode did not remove the metal capacitor {device.name or device.id} "
+                                f"of the class {classes[device.device_class_id].name}")
     for names, source in ((outcome.floating_net_names, "a floating net"),
                           (outcome.nets_only_named_by_cut_cells, "a net named only by cut cells")):
         for name in names:

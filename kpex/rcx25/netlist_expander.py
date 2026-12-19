@@ -55,21 +55,37 @@ class RCX25NetlistExpander:
         return device_class_name in device_models.metal_capacitor_class_names
 
     @staticmethod
+    def white_boxed_device_ids(circuit: kdb.Circuit,
+                               device_models: DeviceModels,
+                               blackbox_devices: bool,
+                               removed_device_ids: Collection[int]) -> List[int]:
+        """
+        :param removed_device_ids: of the devices that the netlists leave out (of cut cells)
+        :return: of the other devices of the circuit, those that white-box mode removes (see is_whiteboxed),
+                 none without it, in ascending order
+        """
+        if blackbox_devices:
+            return []
+        return sorted(device.id() for device in circuit.each_device()
+                      if device.id() not in removed_device_ids
+                      and RCX25NetlistExpander.is_whiteboxed(device.device_class().name, device_models))
+
+    @staticmethod
     def expand(extracted_netlist: kdb.Netlist,
                top_cell_name: str,
                summary: ExtractionSummary,
-               blackbox_devices: bool,
-               device_models: DeviceModels,
                substrate_net_name: Optional[str] = None,
                removed_device_ids: Collection[int] = (),
+               white_boxed_device_ids: Collection[int] = (),
                nets_only_named_by_cut_cells: Collection[NetName] = (),
                schematic_port_names: Sequence[str] = ()) -> kdb.Netlist:
         """
-        :param device_models: the device models of the tech info, which tell the whiteboxed devices
         :param substrate_net_name: the net the capacitances to the substrate are on
                                    (see KLayoutExtractionContext.substrate_net_name),
                                    created if the netlist has none, and a port if it has no pin
         :param removed_device_ids: the devices to leave out, as a model has them (of cut cells)
+        :param white_boxed_device_ids: the devices to leave out, as the capacitances have them from their plates
+                                       (see white_boxed_device_ids)
         :param nets_only_named_by_cut_cells: the nets whose labels are all labels of the cut cells
                                              (see Exclusions.is_only_named_by_cut_cells)
         :param schematic_port_names: preferred top-level port order, matched regardless of case,
@@ -80,15 +96,11 @@ class RCX25NetlistExpander:
         expanded_netlist: kdb.Netlist = extracted_netlist.dup()
         top_circuit: kdb.Circuit = expanded_netlist.circuit_by_name(top_cell_name)
 
-        remove_devices(extracted_netlist.circuit_by_name(top_cell_name), top_circuit, removed_device_ids)
-
-        if not blackbox_devices:
-            # NOTE: removing a device ends the iteration over the circuit's devices,
-            #       so iterate over a list of them
-            for d in list(top_circuit.each_device()):
-                if RCX25NetlistExpander.is_whiteboxed(d.device_class().name, device_models):
-                    info(f"Removing whiteboxed device {d.name or d.expanded_name()}")
-                    top_circuit.remove_device(d)
+        extracted_circuit = extracted_netlist.circuit_by_name(top_cell_name)
+        for device in extracted_circuit.each_device():
+            if device.id() in white_boxed_device_ids:
+                info(f"Removing whiteboxed device {device.name or device.expanded_name()}")
+        remove_devices(extracted_circuit, top_circuit, {*removed_device_ids, *white_boxed_device_ids})
 
         # create capacitor device class
         cap = kdb.DeviceClassCapacitor()
