@@ -65,6 +65,7 @@ import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 from tests.common.cli_runner import run_python_script
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.common.resistance_requests import add_net, resistance_layers
 from tests.klayout.rex_core_test import request_for_regions
 
 
@@ -833,6 +834,30 @@ def test_resistors_in_parallel_without_finite_resistance_are_rejected(resistance
     with pytest.raises(RExtractionTechError, match=r"network of net 'A,B' has resistors of .* Ω in parallel "
                                                    r"between nodes 3 and 7, whose conductances cancel"):
         RExtractor(solver).extract(strip_request())
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "Solver")
+@pytest.mark.parametrize('terminal_box, error', [
+    pytest.param(kdb.Box(900, 0, 1000, 100), "on metal0 has no node for the terminal B of device 1 at "
+                                             "\\(900, 0; 1000, 100\\) DBU", id='on_the_strip'),
+    pytest.param(kdb.Box(999, 0, 1100, 100), "no node for the terminal B", id='overlapping_the_end'),
+    # NOTE: no node for a terminal that misses the shapes of its layer, as before: its device stays on its net
+    pytest.param(kdb.Box(1000, 0, 1100, 100), None, id='abutting_the_end'),
+])
+def test_solver_without_node_for_a_terminal_on_the_shapes_is_rejected(terminal_box: kdb.Box, error: Optional[str]):
+    # NOTE: a solver that leaves out a terminal, as KLayout's tessellation does one of two that overlap
+    request = RExtractionRequest(database_unit_um=0.001, layers=resistance_layers([1.0]))
+    add_net(request, {0: kdb.Region(kdb.Box(0, 0, 1000, 100))},
+            terminals=[(0, kdb.Box(0, 0, 100, 100), 'A'), (0, terminal_box, 'B')], net_name='N')
+    a = ResistanceNode(1, ResistanceNodeKind.POLYGON_TERMINAL, 0, 0, GridBox((0, 0), (100, 100)))
+    solver = FixedSolver(ResistanceNetwork((a,), ()))
+    if error is None:
+        network, = RExtractor(solver).extract(request).networks
+        assert [node.device_terminal.name for node in network.nodes] == ['A']
+    else:
+        with pytest.raises(RExtractionTechError, match=f"The resistance network of net 'N' .*{error}"):
+            RExtractor(solver).extract(request)
 
 
 @allure.parent_suite("Unit Tests")

@@ -1214,6 +1214,11 @@ and joins the nodes, so another solver gives the same result without reimplement
 assembly. Splitting at exclusion markers uses KLayout's geometry operations, but only the KLayout
 solver loads `klayout.pex`.
 
+Each terminal on the shapes of its layer needs a node. The device of a terminal without one would stay
+on its net, without the resistance to it, so the extraction reports the net, the layer and the terminal.
+A terminal that misses the shapes of its layer has no node, and its device stays on its net. An explicit
+`wire_algorithm` of tessellation gives only one node to polygon terminals that overlap or abut.
+
 The KLayout solver translates the layers and its numerical settings (`KLayoutResistanceOptions`) to
 KLayout's `RExtractorTech`. These settings select square counting or tessellation for wires and for the
 other conductor kinds, control triangulation and via merging, and specify whether to simplify the
