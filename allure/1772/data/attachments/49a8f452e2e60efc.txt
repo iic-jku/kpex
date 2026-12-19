@@ -1,0 +1,52 @@
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE subs: z -4300 … -1000
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=2.94
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE subs: z -4300 … -1000
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=2.94
+INFO     __kpex__:fastercap_model_generator.py:122 DBU: 0.0001
+INFO     __kpex__:fastercap_model_generator.py:123 Delaunay b: 1
+INFO     __kpex__:fastercap_model_generator.py:124 Delaunay area_max: 16
+INFO     __kpex__:pex25d_model_builder.py:126 Ground plane subs: z=-0.43, height=0.33
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric fox: z=-0.43, height=0.7562
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric lint: z=0.9361, height=0.075
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild3c: z=1.3761, height=0.36
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild5b: z=3.6511, height=0.37
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild6b: z=4.8861, height=0.485
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild2: z=0.9361, height=0.44
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild3: z=1.3761, height=0.63
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild4: z=2.0061, height=0.78
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild5: z=2.7861, height=0.865
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild6: z=4.0211, height=0.865
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric topnit: z=5.3711, height=0.4223
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric psg: z=0.3262, height=0.6099
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry1_outside=fox_inside=psg.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry2_outside=psg_inside=lint.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry3_outside=lint_inside=nild2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry4_outside=nild2_inside=nild3c.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry5_outside=nild2_inside=nild3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry6_outside=nild3c_inside=nild3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry7_outside=nild3_inside=nild4.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry8_outside=nild4_inside=nild5.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry9_outside=nild5_inside=nild5b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry10_outside=nild5b_inside=nild6.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry11_outside=nild6_inside=nild6b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry12_outside=nild6b_inside=topnit.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry13_outside=topnit_inside=(void).geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry14_outside=(void)_inside=fox.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry15_outside=(void)_inside=psg.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry16_outside=(void)_inside=lint.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry17_outside=(void)_inside=nild2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry18_outside=(void)_inside=nild3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry19_outside=(void)_inside=nild4.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry20_outside=(void)_inside=nild5.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry21_outside=(void)_inside=nild5b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry22_outside=(void)_inside=nild6.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry23_outside=(void)_inside=nild6b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry24_outside=(void)_net=subs.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry25_outside=fox_net=subs.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry26_outside=nild2_net=A.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry27_outside=nild3_net=A.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry28_outside=nild3c_net=A.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry29_outside=nild2_net=B.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry30_outside=nild3_net=B.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:925 /tmp/kpex-calibration-export-4hfq_iu1/geometry31_outside=nild3c_net=B.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:908 /tmp/kpex-calibration-export-4hfq_iu1/geometry.lst
