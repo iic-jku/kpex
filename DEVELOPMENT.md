@@ -287,7 +287,7 @@ This explicit combination does not claim a correlated resistance corner, matchin
 geometry or matching device-capacitance references. The bundled catalogs therefore continue
 to expose `nominal` as their only scenario until those independent data are qualified.
 
-#### Importing `MAGIC` extraction rows
+#### Exchanging `MAGIC` extraction rows
 
 To re-import the extraction rows from a preprocessed `MAGIC` file, write a candidate catalog
 to a new directory. Rules for this import exist for `sky130A`:
@@ -318,6 +318,24 @@ Import rules:
 Re-importing the recorded `sky130A` file reproduces the bundled catalog byte for byte. The
 candidate keeps the data revisions. Record an accepted change in the corner tables, the recipe
 and their provenance history.
+
+The export goes the other way, for `MAGIC` runs with the coefficients of a catalog scenario, such
+as a calibration candidate. It writes a copy of the extraction file with a new style:
+
+```sh
+poetry run python -m scripts.gen_tech_pb.export_magic_extraction sky130A path/to/sky130A-extract.tech \
+  --catalog review/catalog.pb.json --scenario calibration-candidate \
+  --style-name kpex_candidate --output build/sky130A-extract.tech
+```
+
+The new style copies the statements of one variant of the rules' style, by default the nominal
+variant `()`. `--variant` selects a source variant of the `low` or `high` corner tables. The
+default capacitance rows and the side halo get the scenario's values. Omitted statements keep
+their upstream values. The export checks that importing the new style, with the projections of
+the variant's corner, gives the scenario's table. It rejects:
+
+- Rows that one statement sets together but that differ, including the rows of projected layers
+- Rows that the scenario lacks or that no statement sets
 
 ### Running tests
 

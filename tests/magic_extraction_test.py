@@ -31,6 +31,7 @@ The decks are synthetic and small, written for these tests.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
 from pathlib import Path
 from typing import Any, Dict, List
@@ -41,16 +42,17 @@ from google.protobuf.json_format import MessageToDict
 
 from kpex.common.artifacts import ArtifactError
 from kpex.tech_diff import compare_catalogs, path_text
-from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyDataset
+from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
+from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset, TechnologyDataset
 from kpex_protobuf.kpex.tech.tech_diff_pb2 import TechnologyChange
-from scripts.gen_tech_pb import import_magic_extraction
-from scripts.gen_tech_pb.corner_data import TABLE_DIRECTORY, read_corner_document
+from scripts.gen_tech_pb import export_magic_extraction, import_magic_extraction
+from scripts.gen_tech_pb.corner_data import TABLE_DIRECTORY, build_corner_capacitance, read_corner_document
 from scripts.gen_tech_pb.magic_extraction import (
-    MagicExtractionRules, MagicExtractionError, MagicOmission, MagicTypes, SourceIdentity, import_corner_tables,
-    import_variant, write_candidate_catalog,
+    MagicExtractionRules, MagicExtractionError, MagicOmission, MagicTypes, SourceIdentity, check_style_name,
+    export_style, import_corner_tables, import_variant, write_candidate_catalog, write_extraction_style,
 )
 from scripts.gen_tech_pb.magic_rules import magic_extraction_rules
-from tests.common.tech_catalog import edit_dataset, small_catalog
+from tests.common.tech_catalog import add_scenario, edit_dataset, small_catalog
 
 RULES = MagicExtractionRules(
     style='ngspice',
@@ -357,4 +359,176 @@ def test_cli_rejects_an_existing_directory_before_reading(tmp_path: Path, capsys
     assert code == 2
     error = capsys.readouterr().err
     assert 'already exists' in error
+    assert 'missing.tech' not in error
+
+
+def corner_dataset(document: Dict[str, Any], corner: str) -> CapacitanceDataset:
+    """The capacitance dataset that the generator builds from the corner tables."""
+    return CapacitanceDataset(side_halo=document['side_halo'],
+                              capacitance=build_corner_capacitance(document['capacitance'][corner]))
+
+
+def new_style(original: str, exported: str) -> List[str]:
+    """The lines that the export inserted before the end of the extraction section."""
+    before = original.rsplit('end\n', 1)[0]
+    assert exported.startswith(before) and exported.endswith('\nend\n')
+    return exported[len(before):-len('end\n')].splitlines()
+
+
+@allure.feature('MAGIC export')
+def test_exporting_a_scenario_adds_a_style_that_imports_as_its_table(tmp_path: Path):
+    original = deck()
+    deck_path = write_deck(tmp_path, original)
+    base = deck_catalog(tmp_path)
+    output = write_extraction_style(deck_path, base, 'nominal', corner_document(deck_path), RULES, '', 'kpex_test',
+                                    tmp_path / 'out.tech')
+    assert output == tmp_path / 'out.tech'
+    exported = output.read_text(encoding='utf-8')
+    assert deck_path.read_text(encoding='utf-8') == original
+    assert import_variant(output, exported, replace(RULES, style='kpex_test'), '') \
+        == import_variant(deck_path, original, RULES, '')
+    digest = hashlib.sha256(base.read_bytes()).hexdigest()
+    # The style copies the statements of the variant without its gates. The default rows get the
+    # scenario's values, in the statement's form; an omitted statement keeps its upstream value.
+    assert new_style(original, exported) == [
+        '# Variant () of style ngspice with the capacitance rows of scenario nominal',
+        f'# of catalog.pb.json, SHA256 {digest}, written by scripts.gen_tech_pb.export_magic_extraction',
+        ' style kpex_test',
+        ' cscale 1',
+        ' planeorder metal1 0',
+        ' units microns',
+        ' sidehalo 8.0',
+        ' defaultsidewall m1 metal1 30.0 -0.01',
+        ' defaultareacap m1 metal1 10.0',
+        ' defaultperimeter m1 metal1 20.0',
+        ' defaultsidewall m2 metal2 30.0 -0.01',
+        ' defaultareacap m2 metal2 10.0',
+        ' defaultperimeter m2 metal2 20.0',
+        ' defaultoverlap m2 metal2 m1 metal1 50.0',
+        ' defaultsideoverlap m1 metal1 m2 metal2 60.0',
+        '# Copied, not in the KPEX tables: synthetic shielded row',
+        ' defaultareacap     m1 metal1 sub well 7',
+        ' resist m1/metal1 125',
+    ]
+
+
+@allure.feature('MAGIC export')
+def test_a_variant_exports_its_statements_with_the_values_of_the_scenario(tmp_path: Path):
+    original = deck()
+    deck_path = write_deck(tmp_path, original)
+    base = deck_catalog(tmp_path)
+    add_scenario(base, 'low-c', capacitance='low')
+    output = write_extraction_style(deck_path, base, 'low-c', corner_document(deck_path), RULES, 'lc', 'kpex_lc',
+                                    tmp_path / 'out.tech')
+    exported = output.read_text(encoding='utf-8')
+    assert import_variant(output, exported, replace(RULES, style='kpex_lc'), '') \
+        == import_variant(deck_path, original, RULES, 'lc')
+    lines = new_style(original, exported)
+    assert ' defaultoverlap m2 metal2 m1 metal1 25.0' in lines
+    assert not any(line.split()[0] == 'variants' for line in lines[2:])
+    assert len([line for line in lines if line.startswith(' defaultsideoverlap')]) == 1
+
+
+@allure.feature('MAGIC export')
+def test_changed_values_zero_coefficients_and_offsets_keep_the_statement_form(tmp_path: Path):
+    # A statement without an offset keeps its form for a zero offset and gains the offset otherwise,
+    # so that the style reads back the table, also with a zero coefficient.
+    body = 'variants (),(lc),(hc)\n defaultsidewall m1 metal1 30\n defaultsidewall m2 metal2 30\n'
+    original = deck(body)
+    document = corner_document(write_deck(tmp_path, original))
+    table = CapacitanceInfo()
+    table.sidewalls.add(layer_name='met1', capacitance=0.0, offset=0.0)
+    table.sidewalls.add(layer_name='met2', capacitance=31.5, offset=0.5)
+    dataset = CapacitanceDataset(side_halo=9.5, capacitance=table)
+    exported = export_style(tmp_path, original, RULES, document, '', dataset, 'kpex_test', ())
+    assert new_style(original, exported)[1:] == [
+        ' cscale 1', ' planeorder metal1 0', ' units microns', ' sidehalo 9.5',
+        ' defaultsidewall m1 metal1 0.0', ' defaultsidewall m2 metal2 31.5 0.5', ' resist m1/metal1 125']
+
+
+@allure.feature('MAGIC export')
+def test_rows_that_one_statement_sets_must_agree(tmp_path: Path):
+    # The projection puts two layers in place of met2: the statements of met2 set both rows.
+    original = deck()
+    document = corner_document(write_deck(tmp_path, original))
+    document['capacitance']['nominal']['diffusion_projection'] = ['met2', ['m2a', 'm2b']]
+    dataset = corner_dataset(document, 'nominal')
+    exported = export_style(tmp_path, original, RULES, document, '', dataset, 'kpex_test', ())
+    assert ' defaultoverlap m2 metal2 m1 metal1 50.0' in new_style(original, exported)
+    for row in dataset.capacitance.overlaps:
+        if row.top_layer_name == 'm2a':
+            row.capacitance = 49.0
+    with pytest.raises(MagicExtractionError, match=r"Line 18 sets the overlaps rows \[\('m2a', 'met1'\), \('m2b', "
+                                                   r"'met1'\)\] together, but the table has different values: "
+                                                   r"\[\(49.0,\), \(50.0,\)\]"):
+        export_style(tmp_path, original, RULES, document, '', dataset, 'kpex_test', ())
+
+
+@allure.feature('MAGIC export')
+def test_rows_that_the_style_cannot_express_are_rejected(tmp_path: Path):
+    original = deck()
+    document = corner_document(write_deck(tmp_path, original))
+    missing = corner_dataset(document, 'nominal')
+    del missing.capacitance.sideoverlaps[:]
+    with pytest.raises(MagicExtractionError, match=r"The table has no sideoverlaps row \('met1', 'met2'\) "
+                                                   r"\(line 19: defaultsideoverlap m1 metal1 m2 metal2 60.0\)"):
+        export_style(tmp_path, original, RULES, document, '', missing, 'kpex_test', ())
+    # A reversed pair is a row of its own, which no statement of the style sets.
+    extra = corner_dataset(document, 'nominal')
+    extra.capacitance.overlaps.add(top_layer_name='met1', bottom_layer_name='met2', capacitance=5.0)
+    removed = r"removed overlaps\[top_layer_name='met1', bottom_layer_name='met2'\]"
+    with pytest.raises(MagicExtractionError, match=r"(?s)cannot express the table.*would change it:\n" + removed):
+        export_style(tmp_path, original, RULES, document, '', extra, 'kpex_test', ())
+
+
+@allure.feature('MAGIC export')
+@pytest.mark.parametrize('name', ['', '1x', 'a b', 'x-y', 'x(y)'])
+def test_style_names_are_identifiers(name: str):
+    with pytest.raises(MagicExtractionError, match='Invalid style name'):
+        check_style_name(name)
+    check_style_name('kpex_1')
+
+
+@allure.feature('MAGIC export')
+def test_export_rejects_existing_styles_unknown_corners_outputs_and_technologies(tmp_path: Path):
+    original = deck()
+    deck_path = write_deck(tmp_path, original)
+    document = corner_document(deck_path)
+    dataset = corner_dataset(document, 'nominal')
+    for name in ('other', 'ngspice'):
+        with pytest.raises(MagicExtractionError, match=f"already has a style '{name}'"):
+            export_style(deck_path, original, RULES, document, '', dataset, name, ())
+    document['source_variants']['high'] = ['lc']
+    with pytest.raises(MagicExtractionError, match=r'Variant \(hc\) is the source of no corner table'):
+        export_style(deck_path, original, RULES, document, 'hc', dataset, 'kpex_test', ())
+    with pytest.raises(MagicExtractionError, match='has no end'):
+        export_style(deck_path, original.replace('\nend\n', '\n'), RULES, document, '', dataset, 'kpex_test', ())
+    base = deck_catalog(tmp_path)
+    (tmp_path / 'out.tech').write_text('kept', encoding='utf-8')
+    with pytest.raises(MagicExtractionError, match='already exists'):
+        write_extraction_style(deck_path, base, 'nominal', document, RULES, '', 'kpex_test', tmp_path / 'out.tech')
+    assert (tmp_path / 'out.tech').read_text(encoding='utf-8') == 'kept'
+    document['technology_id'] = 'other'
+    with pytest.raises(MagicExtractionError, match=r"is a catalog of 'test-µm', not of 'other'"):
+        write_extraction_style(deck_path, base, 'nominal', document, RULES, '', 'kpex_test', tmp_path / 'new.tech')
+    assert not (tmp_path / 'new.tech').exists()
+
+
+@allure.feature('MAGIC export')
+@pytest.mark.parametrize(('style_name', 'existing', 'message'), [
+    ('kpex_test', True, 'already exists'),
+    ('1x', False, "--style-name: Invalid style name '1x'"),
+], ids=['existing-output', 'invalid-style'])
+def test_export_cli_checks_options_before_reading(style_name: str, existing: bool, message: str, tmp_path: Path,
+                                                  capsys: pytest.CaptureFixture):
+    output = tmp_path / 'out.tech'
+    if existing:
+        output.write_text('kept', encoding='utf-8')
+    with pytest.raises(SystemExit) as exit:
+        export_magic_extraction.main(['sky130A', str(tmp_path / 'missing.tech'), '--catalog',
+                                      str(tmp_path / 'c.pb.json'), '--scenario', 'nominal',
+                                      '--style-name', style_name, '--output', str(output)])
+    assert exit.value.code == 2
+    error = capsys.readouterr().err
+    assert message in error
     assert 'missing.tech' not in error

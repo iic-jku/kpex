@@ -273,14 +273,6 @@ def _side(contents: TechnologyCatalogContents, scenario: Optional[TechnologyScen
     return side
 
 
-def _scenario(contents: TechnologyCatalogContents, scenario_id: str) -> TechnologyScenario:
-    scenarios = {scenario.id: scenario for scenario in contents.catalog.scenarios}
-    if scenario_id not in scenarios:
-        raise TechDefError(f"Unknown scenario '{scenario_id}' in {contents.path}; "
-                           f"valid scenarios: {', '.join(sorted(scenarios))}")
-    return scenarios[scenario_id]
-
-
 def _kind_name(kind: TechnologyDatasetFile.Kind) -> str:
     return TechnologyDatasetFile.Kind.Name(kind)
 
@@ -304,7 +296,7 @@ def compare_catalogs(base_path: Path, candidate_path: Path, base_scenario: Optio
             _compare_datasets(comparison, base.datasets.get((kind, dataset_id)),
                               candidate.datasets.get((kind, dataset_id)), path, skip=())
     else:
-        old, new = _scenario(base, base_scenario), _scenario(candidate, candidate_scenario)
+        old, new = base.scenario(base_scenario), candidate.scenario(candidate_scenario)
         diff = TechnologyDiff(schema_version=1, base=_side(base, old), candidate=_side(candidate, new))
         comparison.messages(base.catalog, candidate.catalog, (), skip=('shared', 'datasets', 'scenarios'))
         comparison.messages(old, new, (_element('scenarios'),), skip=('id', *COMPONENT_KINDS))
