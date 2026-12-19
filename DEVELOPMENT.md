@@ -1014,7 +1014,6 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 - with missing or mixed input sources, or a missing or invalid SHA256 for the technology or any supplied file
 - with LVS inputs that are incomplete, lack the SHA256 of their script, or are of a supplied LVS database
   or of another layout than the result's
-- with a prepared input for any mode except `C` or `CC`
 - without the connectivity snapshot of a layout-based result
 - whose connectivity snapshot, extraction geometry or LVS database artifact is missing, a symlink,
   outside the result's directory or changed
@@ -1023,7 +1022,7 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 
 Before extracting from a layout or LVS database, the 2.5D engine saves the circuit as
 `<cell>_k25d_pex_connectivity.pb`, or `.pb.json` with `--pex-result-format json`, a
-`kpex.connectivity.ExtractionConnectivity` with `schema_version` 1, listed as `connectivity_snapshot`.
+`kpex.connectivity.ExtractionConnectivity` with `schema_version` 2, listed as `connectivity_snapshot`.
 It is the LVS netlist as prepared for the extraction: nets named uniquely, after labels and the
 schematic, and the pins of the port labels. Its netlists derive from it, also with `--from-result`.
 It has, independent of KLayout's objects:
@@ -1033,6 +1032,8 @@ It has, independent of KLayout's objects:
 - the circuits: their nets, ports in order, devices with the net of each terminal and the value of each
   parameter, and subcircuit instances with the net of each port
 - the schematic names of the devices of the top circuit that correspond unambiguously
+- the texts of the labels on each net of the top circuit, also of subcells (e.g. P and Q on a net P,Q),
+  which tell the exclusions the nets that only labels of cut cells name
 - the ports of the schematic's circuit of the top circuit, in its order, which the ports of the
   netlists follow (see [Top-level port order](#top-level-port-order))
 - the substrate net: a net of the top circuit, or a name the netlist lacks, which the RC netlist
@@ -1054,11 +1055,13 @@ It has neither geometry, which the extraction geometry has, nor technology data.
 - a subcircuit instance whose port nets do not match its circuit in number, or a circuit that
   instantiates itself, also through others
 - net names that are not unique regardless of case, or a missing or ambiguous substrate net
+- labels of a net that are not each once in code point order, or labels of a net of another circuit
+  than the top circuit
 - a schematic port without name, or schematic port names that are not unique regardless of case
 
 The extraction rejects a snapshot that its reader would reject, and writes none.
 
-### Prepared capacitance input
+### Prepared extraction input
 
 `kpex extract --2.5D` with `--out-pex-input PATH` saves one `kpex.request.PEXInput` with
 `schema_version` 1 before calculating capacitances. With `--prepare-only` the run stops after
@@ -1068,6 +1071,19 @@ The reader and writer accept files up to and including 256 MiB in either encodin
 
 A prepared input contains `ExtractionConnectivity`, `ExtractionGeometry`, the resolved
 `Technology`, its `TechnologySelectionRecord` and the effective `RCX25ExtractionSettings`.
+Prepared from a layout with black-box device modeling, it also contains `DeviceLayerShapes`:
+the merged shapes of the layout on the tech-info device layers of its metal capacitor classes.
+The device capacitance checks take the recognition markers from them, as the geometry has only
+the layers of LVS.
+If the settings leave anything out of the extraction, it also contains `ExtractionExclusions`:
+the blocks of the exclusion markers and cut cells, and the devices of the cut cells, as prepared
+from the layout, whose cells tell them. The extraction finds again what the connectivity and
+geometry tell: the nets that `--exclude-net` matches, and the nets within the blocks that nothing
+connects to the netlist.
+For `--mode R` and `RC`, it also contains the `RExtractionRequest` of the resistance extraction,
+as prepared from the LVS database: its conductors and vias, pins, devices and the shapes of each net.
+It repeats the shapes of the geometry on the conductor layers, as the resistance extraction takes
+its pins and the names of the nets in LVS from the LVS database, which the replay doesn't read.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
 schematic, LVS database and catalog paths record provenance only, as do the inputs of the LVS run
@@ -1384,9 +1400,10 @@ markers against nominal model values from the tech info's device mappings. Devic
 reference are named in warnings. A layout without any supported device is an error.
 `--check-device-caps references.json` instead selects only the file's device/terminal pairs,
 overriding the automatic selection with explicit references and optional ratio bounds. It needs `--2.5D`, `--blackbox y`,
-`--mode CC` or `--mode RC`, and the original `--layout`. Adding `--layout` to `--lvsdb` supplies the
-recognition markers without rerunning LVS. Device abstracts in an LVS database can contain only
-terminal pins, so their bounding boxes do not define the recognition markers.
+`--mode C`, `CC` or `RC`, and the original `--layout`. With `--from-pex-input`, the saved input must be of a mode with
+capacitances and prepared from `--layout` with `--blackbox y`, which records the recognition markers.
+Adding `--layout` to `--lvsdb` supplies the recognition markers without rerunning LVS. Device abstracts
+in an LVS database can contain only terminal pins, so their bounding boxes do not define the recognition markers.
 
 A tech-info `DeviceCapacitanceModel` names two LVS terminals and evaluates a capacitance in
 farads using the existing mapping's exported model parameters. Its `capacitance`, local

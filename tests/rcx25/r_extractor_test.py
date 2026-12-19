@@ -544,6 +544,36 @@ def test_invalid_requests_are_rejected_before_extraction(changes: Dict[str, Any]
     solver.solve.assert_not_called()
 
 
+# The layer reference of a pin or device terminal of net A, in each copy: of the net, which the extraction takes,
+# and of the request
+PIN_AND_TERMINAL_LAYERS: Dict[str, Callable[[RExtractionRequest], Any]] = {
+    'pin': lambda request: request.net_extraction_requests[0].pins[0].layer,
+    'subcell pin': lambda request: request.net_extraction_requests[0].subcell_pins.add(label='B', net_name='A').layer,
+    'pin of the request': lambda request: request.pins.add(label='A', net_name='A').layer,
+    'terminal': lambda request: request.net_extraction_requests[0].device_terminals.add(
+        device_id=1, name='S', net_name='A').region_by_layer.add().layer,
+    'terminal of the request': lambda request: request.devices.add(id=1).terminals.add(
+        device_id=1, name='S', net_name='A').region_by_layer.add().layer,
+}
+
+
+# NOTE: the ideal copies of the layers begin at 2^24 (see RExtractor.add_ideal_layers), so a pin or device terminal
+#       just below is on a layer of its own, but one at the limit would be on the ideal copy of a conductor
+@pytest.mark.parametrize('reference', PIN_AND_TERMINAL_LAYERS)
+@pytest.mark.parametrize('layer_id,message', [
+    ((1 << 24) - 1, None),
+    (1 << 24, r': the layer ID must be below 16777216$'),
+])
+def test_pins_and_terminals_are_below_the_ideal_layers(reference: str, layer_id: int, message: Optional[str]):
+    _, request = tap_connection_request()
+    PIN_AND_TERMINAL_LAYERS[reference](request).id = layer_id
+    if message is None:
+        check_request(request)
+    else:
+        with pytest.raises(RExtractionTechError, match=message):
+            check_request(request)
+
+
 @allure.parent_suite("Unit Tests")
 @allure.tag("R", "Tech")
 class RExtractionLayersTest(unittest.TestCase):
