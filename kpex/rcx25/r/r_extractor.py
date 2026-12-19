@@ -745,7 +745,25 @@ class RExtractor:
         return shorted
 
     @staticmethod
-    def resistances_between_shorted_nodes(resistor_network: ResistanceNetwork,
+    def parallel_resistance(resistances: Sequence[float]) -> float:
+        """
+        :param resistances: of resistors in parallel, finite and nonzero, of either sign (see ResistanceElement)
+        :return: their resistance, infinite where their conductances cancel or it exceeds the largest float
+        """
+        if len(resistances) == 1:
+            return resistances[0]
+        # NOTE: the conductance of a tiny resistance overflows, e.g. of 1e-310 Ω. Relative to the conductance
+        #       of a power of two at most the smallest resistance, none does, and their sum can't either.
+        #       Scaling by a power of two is exact, so the result is the same as of the conductances themselves
+        #       where those are normal floats
+        scale = math.ldexp(1.0, math.frexp(min(abs(r) for r in resistances))[1] - 1)
+        conductance = math.fsum(scale / r for r in resistances)
+        return math.inf if conductance == 0.0 else scale / conductance
+
+    @classmethod
+    def resistances_between_shorted_nodes(cls,
+                                          net_name: NetName,
+                                          resistor_network: ResistanceNetwork,
                                           shorted: DisjointSets) -> Dict[Tuple[int, int], float]:
         """
         The resistances between the sets of shorted nodes, whichever of their nodes the solver attaches a resistor
@@ -753,14 +771,23 @@ class RExtractor:
 
         :param shorted: the nodes that the solver shorts (see shorted_nodes)
         :return: the resistances, by the roots of the sets of the resistors, the lower first
+        :raise RExtractionTechError: where resistors in parallel have no finite resistance
         """
         parallel: Dict[Tuple[int, int], List[float]] = defaultdict(list)
         for el in resistor_network.elements:
             root_a, root_b = sorted(shorted.find(node_id) for node_id in (el.node_id_a, el.node_id_b))
             if root_a != root_b:  # NOTE: else shorted, by this element or others
                 parallel[(root_a, root_b)].append(el.resistance)
-        return {roots: rs[0] if len(rs) == 1 else 1.0 / math.fsum(1.0 / r for r in rs)
-                for roots, rs in parallel.items()}
+        resistances: Dict[Tuple[int, int], float] = {}
+        for (root_a, root_b), rs in parallel.items():
+            resistance = cls.parallel_resistance(rs)
+            if not math.isfinite(resistance):
+                raise RExtractionTechError(
+                    f"The resistance network of net '{net_name}' has resistors of {', '.join(map(str, rs))} Ω "
+                    f"in parallel between nodes {root_a} and {root_b}, whose conductances cancel: "
+                    f"their resistance is {resistance} Ω")
+            resistances[(root_a, root_b)] = resistance
+        return resistances
 
     @staticmethod
     def resistances_between_nodes(shorted: DisjointSets,
@@ -955,7 +982,7 @@ class RExtractor:
                                                                                 layer_names, labels_outside)
 
             shorted = self.shorted_nodes(resistor_network)
-            resistances = self.resistances_between_shorted_nodes(resistor_network, shorted)
+            resistances = self.resistances_between_shorted_nodes(result_network.net_name, resistor_network, shorted)
             ordered_nodes = self.ordered_nodes(resistor_network, node_layer_names, shorted, resistances)
             node_order = {rn.node_id: index for index, rn in enumerate(ordered_nodes)}
 

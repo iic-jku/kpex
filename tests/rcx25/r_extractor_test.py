@@ -41,6 +41,7 @@ from kpex.klayout._resistance_tech import KLayoutResistanceOptions
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.r_extraction_request import prepare_layers, prepare_r_extraction_request
 from kpex.klayout.rex_core import KLayoutResistanceSolver, resistance_network
+from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.rcx25.r._materials import check_layers, resistance_materials
 from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.rcx25.r.r_extractor import (
@@ -742,6 +743,95 @@ def test_another_solver_gives_the_network_of_the_pins():
 def test_network_of_unknown_nodes_is_rejected():
     solver = FixedSolver(ResistanceNetwork((), (ResistanceElement(1, 2, 1.0),)))
     with pytest.raises(RExtractionTechError, match='network of net A,B has an element at unknown node 1'):
+        RExtractor(solver).extract(strip_request())
+
+
+# NOTE: the pins A and B of strip_request, and the device terminal of strip_with_device_terminal
+PIN_A = ResistanceNode(3, ResistanceNodeKind.POINT_TERMINAL, 0, 0, GridBox((0, 50), (0, 50)))
+PIN_B = ResistanceNode(7, ResistanceNodeKind.POINT_TERMINAL, 0, 1, GridBox((1000, 50), (1000, 50)))
+GATE = ResistanceNode(9, ResistanceNodeKind.POLYGON_TERMINAL, 0, 0, GridBox((400, 10), (600, 90)))
+
+
+def strip_with_device_terminal() -> RExtractionRequest:
+    """strip_request, with a device terminal on the strip, between the pins"""
+    request = strip_request()
+    net = request.net_extraction_requests[0]
+    terminal = net.device_terminals.add(device_id=5, terminal_id=1, name='G', net_name=net.net_name)
+    region = terminal.region_by_layer.add()
+    region.layer.id = 0
+    ShapesConverter(dbu=request.database_unit_um).klayout_region_to_pb(kdb.Region(kdb.Box(400, 10, 600, 90)),
+                                                                       region.region)
+    return request
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "Solver")
+@pytest.mark.parametrize('duplicate, message', [
+    pytest.param(dataclasses.replace(PIN_A, node_id=8), 'has nodes 3 and 8 of point terminal 0 on layer 0', id='pin'),
+    pytest.param(dataclasses.replace(GATE, node_id=8), 'has nodes 9 and 8 of polygon terminal 0 on layer 0',
+                 id='device_terminal'),
+])
+def test_network_with_two_nodes_of_a_terminal_is_rejected(duplicate: ResistanceNode, message: str):
+    # NOTE: the result would have a resistor to each, and two nodes of the same name in a netlist
+    solver = FixedSolver(ResistanceNetwork((PIN_A, PIN_B, GATE, duplicate),
+                                           (resistor(PIN_A, GATE, 5.0), resistor(GATE, PIN_B, 5.0),
+                                            resistor(duplicate, PIN_B, 10.0))))
+    with pytest.raises(RExtractionTechError, match=f"network of net A,B {message}, but needs one"):
+        RExtractor(solver).extract(strip_with_device_terminal())
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "Solver")
+def test_terminals_of_the_same_index_or_label_have_nodes_of_their_own():
+    # NOTE: the pin A and the device terminal are terminals 0 of layer 0, of either kind.
+    #       Pins of the same label at different points are separate point terminals
+    solver = FixedSolver(ResistanceNetwork((PIN_A, PIN_B, GATE),
+                                           (resistor(PIN_A, GATE, 5.0), resistor(GATE, PIN_B, 5.0))))
+    network, = RExtractor(solver).extract(strip_with_device_terminal()).networks
+    assert sorted(node.node_kind for node in network.nodes) == sorted(
+        [r_network_pb2.RNode.KIND_PIN, r_network_pb2.RNode.KIND_PIN, r_network_pb2.RNode.KIND_DEVICE_TERMINAL])
+
+    _, request = request_for_regions(RExtractorTech.Algorithm.ALGORITHM_SQUARE_COUNTING,
+                                     {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 0, 50, 'A'), (0, 1000, 50, 'A')])
+    second_a = dataclasses.replace(PIN_B, node_id=8)
+    solver = FixedSolver(ResistanceNetwork((PIN_A, second_a), (resistor(PIN_A, second_a, 10.0),)))
+    network, = RExtractor(solver).extract(request).networks
+    assert [(node.node_name, node.location.point.x) for node in network.nodes] == [('A', 0), ('A', 1000)]
+    assert [element.resistance for element in network.elements] == [10.0]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "Solver")
+@pytest.mark.parametrize('resistances, expected', [
+    pytest.param((1.0, 1.0), 0.5, id='equal'),
+    pytest.param((2.0, 3.0), 1.2, id='unequal'),
+    pytest.param((0.0, 10.0), 0.0, id='shorted'),
+    # NOTE: just short of cancelling conductances, the resistance is large, but finite (exactly 2^52 + 1 Ω)
+    pytest.param((1.0, -math.nextafter(1.0, 2.0)), 2.0 ** 52 + 1, id='nearly_cancelling'),
+    # NOTE: the conductance of a resistance below 1 / max overflows, the sum of two below 2 / max
+    pytest.param((2.0 ** -1023,) * 2, 2.0 ** -1024, id='conductances_add_up_beyond_largest'),
+    pytest.param((2.0 ** -1030,) * 2, 2.0 ** -1031, id='subnormal'),
+    pytest.param((2 * math.ulp(0.0),) * 2, math.ulp(0.0), id='smallest'),
+    pytest.param((sys.float_info.max,) * 2, sys.float_info.max / 2, id='largest'),
+])
+def test_resistors_in_parallel_join_as_one(resistances: Tuple[float, ...], expected: float):
+    # NOTE: within two units in the last place, of the rounding of the conductances and their sum
+    solver = FixedSolver(ResistanceNetwork((PIN_A, PIN_B), tuple(resistor(PIN_A, PIN_B, r) for r in resistances)))
+    network, = RExtractor(solver).extract(strip_request()).networks
+    assert [element.resistance for element in network.elements] == [
+        pytest.approx(expected, rel=2 * sys.float_info.epsilon, abs=0)]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "Solver")
+@pytest.mark.parametrize('resistances', [
+    pytest.param((10.0, -10.0), id='cancelling'),
+    pytest.param((1e300, -math.nextafter(1e300, math.inf)), id='beyond_largest'),
+])
+def test_resistors_in_parallel_without_finite_resistance_are_rejected(resistances: Tuple[float, float]):
+    solver = FixedSolver(ResistanceNetwork((PIN_A, PIN_B), tuple(resistor(PIN_A, PIN_B, r) for r in resistances)))
+    with pytest.raises(RExtractionTechError, match=r"network of net 'A,B' has resistors of .* Ω in parallel "
+                                                   r"between nodes 3 and 7, whose conductances cancel"):
         RExtractor(solver).extract(strip_request())
 
 

@@ -1208,9 +1208,11 @@ The extraction splits each net at exclusion markers and hands its shapes and ter
 units, with the layers to a resistance solver. Pins are point terminals, device terminals and the ports
 at the cuts of exclusion markers polygon terminals. The solver returns the nodes it places, each with
 its kind, layer, terminal and bounding box, and the finite resistances between them. The extraction
-checks that network, then names, orders and joins the nodes, so another solver gives the same result
-without reimplementing LVS or netlist assembly. Splitting at exclusion markers uses KLayout's geometry
-operations, but only the KLayout solver loads `klayout.pex`.
+checks that network, with at most one node for each terminal, known by its kind, layer and index. It
+joins resistors in parallel as one, and fails where their conductances cancel. Then it names, orders
+and joins the nodes, so another solver gives the same result without reimplementing LVS or netlist
+assembly. Splitting at exclusion markers uses KLayout's geometry operations, but only the KLayout
+solver loads `klayout.pex`.
 
 The KLayout solver translates the layers and its numerical settings (`KLayoutResistanceOptions`) to
 KLayout's `RExtractorTech`. These settings select square counting or tessellation for wires and for the

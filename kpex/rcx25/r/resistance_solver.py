@@ -92,7 +92,7 @@ class ResistanceNetwork:
 class ResistanceSolver(Protocol):
     def solve(self, problem: ResistanceProblem) -> ResistanceNetwork:
         """
-        :return: a node for each terminal on a shape of its layer
+        :return: one node for each terminal on a shape of its layer
         :raise RExtractionTechError: if the solver fails, naming it and the net
         """
         ...
@@ -110,6 +110,8 @@ def check_network(problem: ResistanceProblem, network: ResistanceNetwork):
     layer_ids = {conductor.layer.id for conductor in problem.layers.conductors} | \
                 {via.layer.id for via in problem.layers.vias}
     node_ids: Set[int] = set()
+    # NOTE: a terminal is one of its kind, layer and index, e.g. of two pins with the same label
+    terminal_node_ids: Dict[Tuple[ResistanceNodeKind, int, int], int] = {}
     for node in network.nodes:
         if node.node_id in node_ids:
             raise RExtractionTechError(f"{source} has more than one node {node.node_id}")
@@ -123,10 +125,14 @@ def check_network(problem: ResistanceProblem, network: ResistanceNetwork):
                                                f"of terminal {node.terminal_index}")
             case ResistanceNodeKind.POINT_TERMINAL | ResistanceNodeKind.POLYGON_TERMINAL:
                 count = len(terminals[node.kind].get(node.layer_id, ()))
+                kind = node.kind.name.lower().replace('_', ' ')
                 if node.terminal_index is None or not 0 <= node.terminal_index < count:
-                    kind = node.kind.name.lower().replace('_', ' ')
                     raise RExtractionTechError(f"{source} has node {node.node_id} of terminal {node.terminal_index}, "
                                                f"but layer {node.layer_id} has {count} {kind}s")
+                other = terminal_node_ids.setdefault((node.kind, node.layer_id, node.terminal_index), node.node_id)
+                if other != node.node_id:
+                    raise RExtractionTechError(f"{source} has nodes {other} and {node.node_id} of {kind} "
+                                               f"{node.terminal_index} on layer {node.layer_id}, but needs one")
             case _:
                 raise NotImplementedError(f"Checking resistance network node of kind {node.kind!r}")
     for element in network.elements:
