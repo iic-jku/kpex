@@ -28,6 +28,7 @@ from __future__ import annotations
 from importlib import metadata
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -119,6 +120,12 @@ class LayoutBackend:
 
     def solver_identity(self, executable: str) -> SolverIdentity:
         path = Path(executable).resolve()
+        if self.mode == 'launcher':
+            # A launcher, a disposable file, of the interpreter that it identifies, as a wrapper script would,
+            # or a command, which only names it
+            if os.path.dirname(executable):
+                path.read_bytes()
+            path = Path(sys.executable).resolve()
         return SolverIdentity(name=self.solver_name(), version='1', executable_path=str(path),
                               executable_sha256=sha256_file(path), operating_system='test', architecture='test')
 
@@ -349,6 +356,12 @@ def test_collection_without_its_evidence_publishes_nothing(install: Callable[[st
     ('options-through-link', 1, '--field-solver-options {options} lies in the field-solver run directory {run}, '
                                 'which the run removes first'),
     ('options-as-netlist', ExitCode.USAGE, '--out-netlist {options} would overwrite --field-solver-options {options}'),
+    ('executable-in-run', 1, '--field-solver-exe {executable} lies in the field-solver run directory {run}, '
+                             'which the run removes first'),
+    ('executable-linking-into-run', 1, '--field-solver-exe {executable} lies in the field-solver run directory '
+                                       '{run}, which the run removes first'),
+    # Known once the backend is loaded, after the parser
+    ('executable-as-netlist', 1, '--out-netlist {executable} would overwrite --field-solver-exe {executable}'),
     ('netlist-in-run', 1, '--out-netlist {report} lies in the field-solver run directory {run}, '
                           'which only the backend writes'),
     ('result-in-run', 1, '--out-result {result} lies in the field-solver run directory {run}, '
@@ -357,75 +370,96 @@ def test_collection_without_its_evidence_publishes_nothing(install: Callable[[st
 def test_inputs_and_outputs_in_the_run_directory_of_the_backend_fail(install: Callable[[str], None],
                                                                     tmp_path: Path, case: str, code: int,
                                                                     message: str):
-    install('success')
+    # The launcher runs the interpreter: without these checks, each run would succeed and lose the file
+    install('launcher')
     code_of_first_run, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture')
     assert code_of_first_run == 0, output
     run = Path(cli.run_result.run_dir) / 'FieldSolver_Run'
     report = run / 'cases' / 'layout' / 'report.json'
     evidence = report.read_bytes()
     link = tmp_path / 'link'
+    if case == 'options-through-link':
+        link.symlink_to(run, True)
+    # Disposable inputs. Each case puts one in the run directory or also names it as an output.
     options = {'options-in-run': run / 'controls.pb.json', 'options-through-link': link / 'controls.pb.json'
                }.get(case, tmp_path / 'controls.pb.json')
-    options.parent.mkdir(exist_ok=True) if case != 'options-through-link' else link.symlink_to(run, True)
-    options.write_text('{}', encoding='utf-8')
+    executable = {'executable-in-run': run / 'launcher', 'executable-linking-into-run': tmp_path / 'launcher-link'
+                  }.get(case, tmp_path / 'launcher')
+    launcher = run / 'launcher' if case == 'executable-linking-into-run' else executable
+    kept = {options: b'{}', launcher: b'launcher'}
+    for path, content in kept.items():
+        path.write_bytes(content)
+    if case == 'executable-linking-into-run':
+        executable.symlink_to(launcher)
     result = run / 'result.pb.json'
     arguments = {'options-as-netlist': ('--out-netlist', str(options)),
+                 'executable-as-netlist': ('--out-netlist', str(executable)),
                  'netlist-in-run': ('--out-netlist', str(report)),
                  'result-in-run': ('--out-result', str(result))}.get(case, ())
     exit_code, output, _ = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
-                                   '--field-solver-options', str(options), *arguments)
+                                   '--field-solver-options', str(options), '--field-solver-exe', str(executable),
+                                   *arguments)
     assert exit_code == code, output
-    expected = message.format(options=options, run=run, report=report, result=result)
+    expected = message.format(options=options, executable=executable, run=run, report=report, result=result)
     assert expected in ' '.join(output.split()), output
-    assert options.read_text(encoding='utf-8') == '{}'
+    assert {path: path.read_bytes() if path.exists() else None for path in kept} == kept
     assert report.read_bytes() == evidence
 
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver")
-def test_options_elsewhere_are_read_and_kept(install: Callable[[str], None], tmp_path: Path):
+def test_options_and_executable_elsewhere_are_read_and_kept(install: Callable[[str], None], tmp_path: Path,
+                                                            monkeypatch: pytest.MonkeyPatch):
     # The control of test_inputs_and_outputs_in_the_run_directory_of_the_backend_fail: distinct files outside
     # the run directory, also after an earlier run
-    install('success')
-    options, netlist = tmp_path / 'controls.pb.json', tmp_path / 'netlist.spice'
-    options.write_text('{}', encoding='utf-8')
+    install('launcher')
+    options, launcher, netlist = tmp_path / 'controls.pb.json', tmp_path / 'launcher', tmp_path / 'netlist.spice'
+    options.write_bytes(b'{}')
+    launcher.write_bytes(b'launcher')
     for _ in range(2):
         code, output, _ = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
-                                  '--field-solver-options', str(options), '--out-netlist', str(netlist))
+                                  '--field-solver-options', str(options), '--field-solver-exe', str(launcher),
+                                  '--out-netlist', str(netlist))
         assert code == 0, output
-    assert options.read_text(encoding='utf-8') == '{}'
+    assert (options.read_bytes(), launcher.read_bytes()) == (b'{}', b'launcher')
     assert netlist.read_text(encoding='utf-8').startswith('*')
+    # A command, without a directory, is no file: a file of its name is the netlist, not the executable
+    monkeypatch.chdir(tmp_path)
+    code, output, _ = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
+                              '--field-solver-exe', 'launcher', '--out-netlist', 'launcher')
+    assert code == 0, output
+    assert launcher.read_text(encoding='utf-8').startswith('*')
 
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver")
+@pytest.mark.parametrize('option', ['--field-solver-options', '--field-solver-exe'])
 def test_input_that_moved_into_the_run_directory_since_validation_is_kept(install: Callable[[str], None],
-                                                                         tmp_path: Path):
-    # Sequence: arguments pass validation, then, e.g. during LVS, the directory of the options becomes a link
+                                                                         tmp_path: Path, option: str):
+    # Sequence: arguments pass validation, then, e.g. during LVS, the directory of the input becomes a link
     # into the run directory of the backend. The run checks again before it removes that directory.
-    install('success')
+    install('launcher')
     code, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture')
     assert code == 0, output
     run = Path(cli.run_result.run_dir) / 'FieldSolver_Run'
-    directory = tmp_path / 'options'
+    directory = tmp_path / 'inputs'
     directory.mkdir()
-    options = directory / 'controls.pb.json'
-    options.write_text('{}', encoding='utf-8')
+    file, content = (directory / 'controls.pb.json', b'{}') if option == '--field-solver-options' else \
+        (directory / 'launcher', b'launcher')
+    file.write_bytes(content)
     build = KpexCLI.build_physical_scene
 
     def moved(*arguments: Any) -> Any:
-        options.replace(run / options.name)
+        file.replace(run / file.name)
         directory.rmdir()
         directory.symlink_to(run, True)
         return build(*arguments)
 
     with mock.patch.object(KpexCLI, 'build_physical_scene', side_effect=moved):
-        code, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
-                                    '--field-solver-options', str(options))
+        code, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture', option, str(file))
     assert code == ExitCode.DIAGNOSTIC_ERRORS, output
-    assert f'--field-solver-options {options} lies in the field-solver run directory {run}' in \
-           ' '.join(output.split()), output
-    assert options.read_text(encoding='utf-8') == '{}'
+    assert f'{option} {file} lies in the field-solver run directory {run}' in ' '.join(output.split()), output
+    assert file.read_bytes() == content
 
 
 @allure.parent_suite("Unit Tests")

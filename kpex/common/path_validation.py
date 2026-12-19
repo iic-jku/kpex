@@ -122,11 +122,15 @@ def same_file(first: Path, second: Path) -> bool:
 
 def lies_in(path: Path, directory: Path) -> bool:
     """
-    :return: whether the path is the directory or lies below it, by any of their names (see same_file)
+    :return: whether removing the directory removes the path or the file that it links to: whether either is the
+             directory or lies below it, by any of their names (see same_file)
     """
-    # NOTE: resolved first, as a lexical parent of 'run/../other' is 'run' (see write_destination for '..')
-    path = path.resolve()
-    return any(same_file(candidate, directory) for candidate in (path, *path.parents))
+    # NOTE: resolved first, as a lexical parent of 'run/../other' is 'run' (see write_destination for '..'),
+    #       the entry itself only in its directory, as removing the directory removes a link, not its target
+    path = path.absolute()
+    entry = path.resolve() if path.name in ('', '..') else path.parent.resolve() / path.name
+    return any(same_file(candidate, directory)
+               for file in (entry, path.resolve()) for candidate in (file, *file.parents))
 
 
 def write_destination(path: str | Path) -> Path:

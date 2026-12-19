@@ -90,16 +90,22 @@ class TestFileValidation:
     # NOTE: a sibling that shares the directory's name as a prefix and the parent are not in it; a link to it
     #       and a name with '..' are, also before the file below it exists. Through '..', the lexical parents
     #       of a name are no parents of its file: 'run/../file' is beside the directory, as is 'link/../file'
-    #       on POSIX, where '..' follows the link, and on Windows, which drops 'link\..' first
+    #       on POSIX, where '..' follows the link, and on Windows, which drops 'link\..' first. Removing the
+    #       directory removes a link in it, and the target of a link to a file in it, but neither a link to the
+    #       directory from outside nor the target outside of a link in it
     @pytest.mark.parametrize('name, inside', [
         ('run', True), ('run/file', True), ('run/new/file', True), ('run/../run/file', True),
         ('link/file', True), ('run2/file', False), ('runfile', False), ('.', False), ('other/run', False),
         ('run/../file', False), ('run/new/../../file', False), ('link/../file', False),
+        ('into', True), ('run/out', True), ('out', False),
     ])
     def test_path_lies_in_directory_by_any_name(self, tmp_path: Path, name: str, inside: bool):
         (tmp_path / 'run').mkdir()
         (tmp_path / 'run' / 'file').write_bytes(b'')
+        (tmp_path / 'out').write_bytes(b'')
         (tmp_path / 'link').symlink_to(tmp_path / 'run', target_is_directory=True)
+        (tmp_path / 'into').symlink_to(tmp_path / 'run' / 'file')
+        (tmp_path / 'run' / 'out').symlink_to(tmp_path / 'out')
         assert lies_in(tmp_path / name, tmp_path / 'run') == inside
 
     def test_write_destination_is_where_the_os_writes_through_link_and_parent_reference(self, tmp_path: Path):

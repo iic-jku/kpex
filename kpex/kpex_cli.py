@@ -2742,15 +2742,18 @@ class KpexCLI:
         """
         :return: a problem for each file that an option names in the run directory of the field-solver backend,
                  by any name: each run removes it before the backend prepares its case, and only the backend
-                 writes into it, as the saved result refers to its files by hash
+                 writes into it, as the saved result refers to its files by hash. Also for each output that
+                 would overwrite the backend's executable
         """
         root = cls.field_solver_run_directory(args)
         problems = [f'{description} lies in the field-solver run directory {root}, which the run removes first'
                     for description, path in cls.input_files(args) if lies_in(path, root)]
+        outputs = cls.out_result_file(args) + cls.other_output_files(args)
         problems.extend(f'{description} lies in the field-solver run directory {root}, '
                         f'which only the backend writes'
-                        for description, path in cls.out_result_file(args) + cls.other_output_files(args)
-                        if lies_in(path, root))
+                        for description, path in outputs if lies_in(path, root))
+        # NOTE: the other inputs, which the parser knows, are checked as soon as it has read the options
+        problems.extend(output_alias_problems(outputs, cls.field_solver_executable_files(args)))
         return problems
 
     @staticmethod
@@ -2818,7 +2821,27 @@ class KpexCLI:
                   ('--gerber-settings', getattr(args, 'gerber_settings_path', None)),
                   ('--board-stack', KpexCLI.board_stack_file(args)),
                   ('--field-solver-options', getattr(args, 'field_solver_options_path', None)))
-        return [(f'{option} {path}', Path(path)) for option, path in inputs if path]
+        files = [(f'{option} {path}', Path(path)) for option, path in inputs if path]
+        return files + KpexCLI.field_solver_executable_files(args)
+
+    @staticmethod
+    def field_solver_executable_files(args: argparse.Namespace) -> List[Tuple[str, Path]]:
+        """
+        :return: the executable of the field-solver backend, once selected, each described: the file that
+                 --field-solver-exe names, unless a command that the backend looks up (as shutil.which does),
+                 and the one that the backend identified, if another
+        """
+        selection = getattr(args, 'field_solver_selection', None)
+        if selection is None:
+            return []
+        files = []
+        given = args.field_solver_exe_path
+        if given is not None and os.path.dirname(given):
+            files.append((f'--field-solver-exe {given}', Path(given)))
+        identified = Path(selection.solver.executable_path)
+        if not any(same_file(identified, path) for _, path in files):
+            files.append((f'the executable {identified} of --field-solver {args.field_solver}', identified))
+        return files
 
     @staticmethod
     def board_stack_file(args: argparse.Namespace) -> Optional[str]:
