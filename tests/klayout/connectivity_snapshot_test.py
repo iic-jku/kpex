@@ -36,7 +36,8 @@ import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding
 from kpex.common.connectivity_snapshot import (
-    fixed_terminal_count, read_connectivity_snapshot, validate_connectivity_snapshot, write_connectivity_snapshot,
+    fixed_terminal_count, read_connectivity_snapshot, snapshot_labels_by_net_name, validate_connectivity_snapshot,
+    write_connectivity_snapshot,
 )
 from kpex.klayout.connectivity_snapshot import (
     DEVICE_CLASS_TYPE_BY_KLAYOUT_CLASS, connectivity_netlist, export_connectivity_snapshot,
@@ -86,6 +87,7 @@ def test_prepared_netlist_round_trips(tmp_path: Path, pdk: PDKName, design: Tupl
         schematic=SpiceReader().read(config.gds_path(*schematic)) if schematic else None)
     snapshot = export_connectivity_snapshot(netlist=context.lvsdb.netlist(), top_cell_name=top_cell_name,
                                             substrate_net_name=context.substrate_net_name,
+                                            labels_by_net_name=context.labels_by_net_name,
                                             schematic_names=context.schematic_names, kpex_version='0.0.0')
     if schematic:
         assert context.schematic_names.device_names, 'the design tests the schematic names'
@@ -102,6 +104,10 @@ def test_prepared_netlist_round_trips(tmp_path: Path, pdk: PDKName, design: Tupl
     assert rebuilt.substrate_net_name == context.substrate_net_name
     assert rebuilt.schematic_names.device_names == context.schematic_names.device_names
     assert rebuilt.schematic_names.port_names == context.schematic_names.port_names
+    # NOTE: exclusions tell nets named only by labels of cut cells by these (#417)
+    net_names = {net.name for net in original.circuit_by_name(top_cell_name).each_net()}
+    assert snapshot_labels_by_net_name(snapshot) == {name: set(labels) for name, labels
+                                                     in context.labels_by_net_name.items() if name in net_names}
     original_top, rebuilt_top = original.circuit_by_name(top_cell_name), rebuilt.top_circuit
     # NOTE: saved results refer to devices by their IDs, the netlist checks find nets by their cluster IDs
     assert devices(rebuilt_top) == devices(original_top)
@@ -188,7 +194,9 @@ def hierarchical_netlist() -> kdb.Netlist:
 def test_hierarchy_and_classes_of_their_own_round_trip(tmp_path: Path):
     # No LVS database of the tests has either: subcircuits stay, and a generic class keeps its terminals
     netlist = hierarchical_netlist()
+    # NOTE: labels of a net named otherwise, of several texts, and of a net of SUB, which only the top circuit keeps
     snapshot = export_connectivity_snapshot(netlist=netlist, top_cell_name='TOP', substrate_net_name='VSS',
+                                            labels_by_net_name={'A': ['b', 'X', 'b'], 'X': ['X']},
                                             schematic_names=SchematicNames(device_names={1: 'X0'},
                                                                            port_names=['B', 'A']),
                                             kpex_version='0.0.0')
@@ -200,6 +208,8 @@ def test_hierarchy_and_classes_of_their_own_round_trip(tmp_path: Path):
     assert rebuilt.netlist.to_s() == netlist.to_s()
     assert rebuilt.schematic_names.device_names == {1: 'X0'}
     assert rebuilt.schematic_names.port_names == ['B', 'A']
+    assert {net.name: list(net.labels) for circuit in snapshot.circuits for net in circuit.nets if net.labels} == \
+        {'A': ['X', 'b']}
     assert type(rebuilt.netlist.device_class_by_name('probe')) is kdb.DeviceClass
     writer = kdb.NetlistSpiceWriter()
     netlist.write(str(tmp_path / 'original.cir'), writer)
@@ -212,7 +222,8 @@ def test_hierarchy_and_classes_of_their_own_round_trip(tmp_path: Path):
 def test_sparse_device_ids_are_rejected(device_ids: List[int]):
     # KLayout numbers the devices of a circuit from 1: other IDs would detach the devices from the results
     snapshot = export_connectivity_snapshot(netlist=hierarchical_netlist(), top_cell_name='TOP',
-                                            substrate_net_name='A', schematic_names=SchematicNames(),
+                                            substrate_net_name='A', labels_by_net_name={},
+                                            schematic_names=SchematicNames(),
                                             kpex_version='0.0.0')
     top = next(circuit for circuit in snapshot.circuits if circuit.name == 'TOP')
     device = top.devices[0]
@@ -238,4 +249,4 @@ def test_klayout_class_of_its_own_is_not_exported():
     netlist.add(top)
     with pytest.raises(NotImplementedError, match='device class custom of KLayout class Custom'):
         export_connectivity_snapshot(netlist=netlist, top_cell_name='TOP', substrate_net_name='VSS',
-                                     schematic_names=SchematicNames(), kpex_version='0.0.0')
+                                     labels_by_net_name={}, schematic_names=SchematicNames(), kpex_version='0.0.0')

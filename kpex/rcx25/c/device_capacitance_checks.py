@@ -25,7 +25,8 @@
 """Observe marker-internal plate coupling without changing exported black-box suppression.
 
 Device abstracts may contain only terminal pins. Recognition markers therefore
-come from the original layout, with references supplied independently of extraction.
+come from the shapes of the original layout on the device layers (see DeviceLayerShapes),
+with references supplied independently of extraction.
 """
 
 from __future__ import annotations
@@ -36,15 +37,34 @@ from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple, TYPE_CHECKI
 
 import klayout.db as kdb
 
+from ...common.connectivity_snapshot import snapshot_device_name, snapshot_substrate_net_name, snapshot_top_circuit
+from ...klayout.extraction_geometry import klayout_polygon
 from ...klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
+from ...types import GDSPair
 from .device_capacitance_references import DeviceCapacitanceCheckError, DeviceCapacitanceReference
 
 if TYPE_CHECKING:
-    from ...klayout.lvsdb_extractor import KLayoutExtractionContext
+    from ...klayout.extraction_geometry import ExtractionGeometryRegions
+    from ...tech_info import TechInfo
+    from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit, ExtractionConnectivity
+    from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
 
 
 CHECK_DEVICE_PROPERTY = 'device_capacitance_check'
 Shape = Union[kdb.PolygonWithProperties, kdb.EdgeWithProperties]
+
+
+def device_capacitance_gds_pairs(snapshot: ExtractionConnectivity, tech: TechInfo) -> Set[GDSPair]:
+    """
+    :return: the device layers of the metal capacitors of the top circuit of the snapshot,
+             whose shapes the checks take the recognition markers from (see DeviceCapacitanceChecks.prepare)
+    """
+    class_names = {device_class.id: device_class.name for device_class in snapshot.device_classes}
+    gds_pairs: Set[GDSPair] = set()
+    for class_name in {class_names[device.device_class_id] for device in snapshot_top_circuit(snapshot).devices}:
+        if class_name in tech.device_models.metal_capacitor_class_names:
+            gds_pairs |= tech.device_gds_pairs(class_name) or set()
+    return gds_pairs
 
 
 @dataclass(frozen=True)
@@ -73,31 +93,36 @@ class DeviceCapacitanceChecks:
                 self.marker_shapes.insert(kdb.PolygonWithProperties(polygon, {CHECK_DEVICE_PROPERTY: marker.owner}))
 
     @classmethod
-    def prepare(cls, references: List[DeviceCapacitanceReference], context: KLayoutExtractionContext,
-                source_top_cell: kdb.Cell) -> DeviceCapacitanceChecks:
-        """Find exact, unique marker polygons using the selected devices' terminal geometry."""
-        devices = {device.expanded_name(): device for device in context.top_circuit.each_device()}
+    def prepare(cls, references: List[DeviceCapacitanceReference], geometry: ExtractionGeometryRegions,
+                device_layer_shapes: DeviceLayerShapes) -> DeviceCapacitanceChecks:
+        """
+        Find exact, unique marker polygons using the selected devices' terminal geometry.
+
+        :param geometry: of the extraction, with its connectivity snapshot and tech info
+        :param device_layer_shapes: of the layout, on the device layers of its metal capacitors
+                                    (see device_capacitance_gds_pairs)
+        """
+        tech = geometry.tech
+        metal_capacitor_class_names = tech.device_models.metal_capacitor_class_names
+        circuit = snapshot_top_circuit(geometry.snapshot)
+        device_classes = {device_class.id: device_class for device_class in geometry.snapshot.device_classes}
+        net_names = {net.id: net.name for net in circuit.nets}
+        substrate_net_name = snapshot_substrate_net_name(geometry.snapshot)
+        devices = {snapshot_device_name(device): device for device in circuit.devices}
         markers: Dict[str, _DeviceMarker] = {}
         owners = []
         net_pairs = []
-        layout = source_top_cell.layout()
-        transform = kdb.ICplxTrans(layout.dbu / context.dbu)
+        device_layers = {(layer.gds_pair.layer, layer.gds_pair.datatype): layer
+                         for layer in device_layer_shapes.layers}
         masks: Dict[FrozenSet[Tuple[int, int]], List[kdb.Region]] = {}
         terminal_shapes: Dict[Tuple[int, int], kdb.Region] = {}
 
-        def terminal_region(device: kdb.Device, terminal: int) -> kdb.Region:
-            key = device.id(), terminal
+        def terminal_region(device: Circuit.Device, terminal_index: int) -> kdb.Region:
+            key = device.id, terminal_index
             if key not in terminal_shapes:
-                if device.device_abstract is None:
-                    raise DeviceCapacitanceCheckError(f'{device.expanded_name()}: device has no layout abstract')
                 region = kdb.Region()
-                try:
-                    for terminal_ref in context.terminal_refs[key]:
-                        for part in context.shapes_of_terminal(device, terminal_ref).values():
-                            region += part
-                except RuntimeError as exc:
-                    raise DeviceCapacitanceCheckError(
-                        f'KLayout could not read terminal geometry of {device.expanded_name()}: {exc}') from exc
+                for _, shapes in geometry.terminal_shapes(device.id, terminal_index):
+                    region += shapes
                 terminal_shapes[key] = region
             return terminal_shapes[key]
 
@@ -106,23 +131,22 @@ class DeviceCapacitanceChecks:
             if device is None:
                 raise DeviceCapacitanceCheckError(f'Unknown device {reference.device!r}; valid devices: '
                                                   + ', '.join(sorted(devices)))
-            device_class = device.device_class()
+            device_class = device_classes[device.device_class_id]
             if device_class.name != reference.device_class:
                 raise DeviceCapacitanceCheckError(f'{reference.device} is of class {device_class.name}, '
                                                   f'not {reference.device_class}')
-            if device_class.name not in context.tech.device_models.metal_capacitor_class_names:
+            if device_class.name not in metal_capacitor_class_names:
                 raise DeviceCapacitanceCheckError(f'{reference.device} is not a mapped metal capacitor')
-            terminals = {terminal.name: terminal.id() for terminal in device_class.terminal_definitions()}
+            terminals = {name: index for index, name in enumerate(device_class.terminal_names)}
             nets = []
             for name in reference.terminals:
                 if name not in terminals:
                     raise DeviceCapacitanceCheckError(f'{reference.device}: unknown terminal {name!r}; '
                                                       f'valid terminals: {", ".join(sorted(terminals))}')
-                terminal = terminals[name]
-                net = device.net_for_terminal(terminal)
-                if net is None:
+                net_id = device.terminal_net_ids[terminals[name]]
+                if not net_id:
                     raise DeviceCapacitanceCheckError(f'{reference.device}: terminal {name} is unconnected')
-                nets.append(net.expanded_name())
+                nets.append(net_names[net_id])
             if nets[0] == nets[1]:
                 raise DeviceCapacitanceCheckError(f'{reference.device}: the selected terminals share net {nets[0]}')
             shapes = []
@@ -131,16 +155,17 @@ class DeviceCapacitanceChecks:
                 if region.is_empty():
                     raise DeviceCapacitanceCheckError(f'{reference.device}: terminal {name} has no layout geometry')
                 shapes.append(region)
-            gds_pairs = context.tech.device_gds_pairs(device_class.name)
+            gds_pairs = tech.device_gds_pairs(device_class.name)
             if not gds_pairs:
                 raise DeviceCapacitanceCheckError(f'{device_class.name}: the tech info has no recognition layers')
             key = frozenset(gds_pairs)
             if key not in masks:
                 region = kdb.Region()
                 for pair in sorted(gds_pairs):
-                    layer = layout.find_layer(*pair)
+                    layer = device_layers.get(pair, None)
                     if layer is not None:
-                        region += kdb.Region(source_top_cell.begin_shapes_rec(layer)).transformed(transform)
+                        what = f'device layer {pair[0]}/{pair[1]}'
+                        region += kdb.Region([klayout_polygon(polygon, what) for polygon in layer.polygons])
                 masks[key] = [kdb.Region(polygon) for polygon in region.merged().each()]
             candidates = [mask for mask in masks[key]
                           if all(not mask.interacting(terminal).is_empty() for terminal in shapes)]
@@ -150,19 +175,18 @@ class DeviceCapacitanceChecks:
             # Touching markers can merge into one polygon. It must not absorb a
             # second device even when that device was not selected for checking.
             for other in devices.values():
-                other_class = other.device_class().name
-                if other.id() == device.id() or other_class not in context.tech.device_models.metal_capacitor_class_names:
+                other_class = device_classes[other.device_class_id].name
+                if other.id == device.id or other_class not in metal_capacitor_class_names:
                     continue
-                if not key.intersection(context.tech.device_gds_pairs(other_class) or ()):
+                if not key.intersection(tech.device_gds_pairs(other_class) or ()):
                     continue
-                other_shapes = [terminal_region(other, terminal.id())
-                                for terminal in other.device_class().terminal_definitions()
-                                if (net := other.net_for_terminal(terminal.id())) is not None
-                                and net.expanded_name() != context.substrate_net_name]
+                other_shapes = [terminal_region(other, terminal_index)
+                                for terminal_index, net_id in enumerate(other.terminal_net_ids)
+                                if net_id and net_names[net_id] != substrate_net_name]
                 if len(other_shapes) >= 2 and all(not candidates[0].interacting(shape).is_empty()
                                                   for shape in other_shapes):
                     raise DeviceCapacitanceCheckError(f'{reference.device}: recognition marker also contains '
-                                                      f'terminals of {other.expanded_name()}')
+                                                      f'terminals of {snapshot_device_name(other)}')
             marker = markers.get(reference.device)
             if marker is None:
                 marker = _DeviceMarker(len(markers) + 1, reference.device, candidates[0])

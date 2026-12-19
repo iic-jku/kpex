@@ -174,7 +174,7 @@ def mapped_device_line(device_models: DeviceModels,
     match device_model_mapping.element:
         case device_models_pb2.DeviceModelMapping.ELEMENT_UNSPECIFIED:
             items.append(model_name)
-            for name, value in device_models.model_parameter_values(device_model_mapping, device).items():
+            for name, value in device_models.model_parameter_values(device_model_mapping, device.parameter).items():
                 items.append(f"{name}={value:.12g}")
         case device_models_pb2.DeviceModelMapping.ELEMENT_WITHOUT_MODEL:
             items.append(f"{device.parameter(device_model_mapping.value_lvs_parameter_name):.12g}")

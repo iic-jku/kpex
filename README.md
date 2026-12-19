@@ -423,7 +423,7 @@ as are instances whose terminals are on other nets than in the schematic.
 
 The devices keep the parameters of the schematic, without those of the layout (e.g. `AS`, `AD`, `PS`, `PD`).
 
-## Prepare a capacitance extraction
+## Prepare an extraction
 
 To separate preparation from calculation, save the circuit, geometry, selected technology and
 extraction settings in one `PEXInput` file. For example, either prepare a layout and stop, or
@@ -437,7 +437,7 @@ kpex extract --pdk sky130A --2.5D --mode C --lvsdb inv.lvsdb.gz --out-pex-input 
 - `--prepare-only` skips the parasitic calculation, electrical result and netlists. Without an explicit
   path it writes `<cell>_k25d_pex_input.pb` in the run directory
 - Give `--out-pex-input` a new path ending in `.pb` for binary protobuf or `.pb.json` for protobuf JSON
-- Use `--mode C` or `--mode CC` without cuts, exclusions or device capacitance checks
+- The input has the exclusions and cut cells as prepared from the layout
 - With `--schematic`, the input keeps the schematic's net and device names and port order for its netlists
 - Use a separate `--out-dir` if preparing a layout would replace the LVS database of a previous result
 
@@ -448,7 +448,7 @@ Before it writes any netlist, the 2.5D engine saves its result into the run dire
 
 ### Extraction from a prepared input
 
-The first command extracts capacitances from `inv.pb` alone. The second uses the resulting values
+The first command extracts the parasitics from `inv.pb` alone. The second uses the resulting values
 to write the netlists again without extracting. This example assumes the cell is named `inv`.
 
 ```bash
@@ -457,9 +457,11 @@ kpex extract --2.5D --from-pex-input inv.pb --out-dir grounded \
     --from-result extracted/inv__inv/inv_k25d_pex_result.pb --coupling grounded
 ```
 
-The input supplies the technology, corner, cell, `C` or `CC` mode, device handling, halo, scaling,
+The input supplies the technology, corner, cell, mode, device handling, halo, scaling,
 dielectric filter and port labels. If you give any of those options, they must match. It also supplies
 the names and port order of the schematic it was prepared with, so `--schematic` is not accepted.
+`--check-device-caps` needs an input prepared from `--layout` with `--blackbox y`, which has the shapes
+of the recognition markers. The exclusion options are those of the input, give none of them.
 `C` writes grounded capacitances. `CC` also allows grounded output if the netlist keeps the
 intentional capacitor models.
 
