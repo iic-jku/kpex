@@ -48,7 +48,6 @@ from kpex_protobuf.kpex.result.pex_result_pb2 import (
 
 if TYPE_CHECKING:
     from .exclusion import ExclusionMarkerMode, Exclusions
-    from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
 # NOTE: the extraction has the capacitances in fF, the saved result in F, and the summary that the netlists
 #       derive from it in fF again. The constant is exact, but each conversion rounds once: read back,
@@ -140,27 +139,6 @@ def exclusion_outcome(exclusions: Optional[Exclusions]) -> ExclusionOutcome:
         floating_net_names=sorted(exclusions.floating_net_names),
         nets_only_named_by_cut_cells=sorted(net_name for net_name in exclusions.labels_by_net_name
                                             if exclusions.is_only_named_by_cut_cells(net_name)))
-
-
-def extraction_input_provenance(*,
-                                technology: TechnologySelectionRecord,
-                                lvs_database_path: Optional[str] = None,
-                                layout_path: Optional[str] = None,
-                                schematic_path: Optional[str] = None) -> ExtractionInputProvenance:
-    """
-    Fingerprint the supplied inputs before they are read. When LVS runs, the caller adds
-    the generated database to these inputs after LVS finishes and before reading it.
-    """
-    from ..klayout.lvs_cache import file_fingerprint
-
-    inputs = ExtractionInputProvenance(technology=technology)
-    if lvs_database_path is not None:
-        inputs.lvs_database_input.CopyFrom(file_fingerprint(lvs_database_path))
-    if layout_path is not None:
-        inputs.layout.CopyFrom(file_fingerprint(layout_path))
-    if schematic_path is not None:
-        inputs.schematic.CopyFrom(file_fingerprint(schematic_path))
-    return inputs
 
 
 def node_references(networks: Sequence[r_network_pb2.RNetwork]) -> Dict[NetName, NodeReference]:

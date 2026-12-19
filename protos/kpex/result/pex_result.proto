@@ -162,10 +162,10 @@ message ExtractionInputProvenance {
     // With lvs_database_artifact: the inputs of the LVS run that wrote it, the LVS rule deck among them
     kpex.klayout.LVSInputFingerprint lvs_inputs = 45;
     kpex.tech.TechnologySelectionRecord technology = 50;
-    // Written by the extraction run, relative to the result's directory:
+    // Of a result of the 2.5D engine, written by the extraction run, relative to the result's directory:
     // the circuit whose nets and devices the result refers to (see kpex.connectivity.ExtractionConnectivity)
     ArtifactReference connectivity_snapshot = 60;
-    // Written by the extraction run, relative to the result's directory:
+    // Of a result of the 2.5D engine, written by the extraction run, relative to the result's directory:
     // the shapes of the nets and device terminals of that circuit (see kpex.layout.ExtractionGeometry)
     ArtifactReference extraction_geometry = 70;
 
@@ -180,5 +180,5 @@ message PEXResult {
     uint32 schema_version = 1; // Currently 1; other versions are rejected.
     string kpex_version = 2;
     CellExtractionResult top_cell_extraction_result = 10;
-    ExtractionInputProvenance inputs = 20; // Of a result of the 2.5D engine
+    ExtractionInputProvenance inputs = 20; // Of a result of the 2.5D engine or a field solver
 }

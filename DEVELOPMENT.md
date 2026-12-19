@@ -741,6 +741,10 @@ a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It ha
 - the physical scene, the files of the solver input (the list file first), the log and the report,
   each with its path relative to the result's directory and the SHA256 of its bytes
 - the log and report that the matrix is collected from
+- the inputs that the solver input derives from, in `PEXResult.inputs` as of a result of the 2.5D engine:
+  the technology selection with its scenario and the SHA256 of its catalog and resolved data,
+  the LVS database that the run's LVS wrote, with the inputs of that LVS run, or the fingerprint
+  of the one given with `--lvsdb`, and the fingerprints of the layout and schematic, if given
 
 The internal `FasterCap` collector can reparse the saved report or console log
 without launching a solver. The caller supplies the deck's conductor IDs
@@ -768,7 +772,9 @@ the coefficient of the nets `g` and `h` is the sum of the coefficients of their 
 `C'_gh = Σ_{i∈g} Σ_{j∈h} C_ij`. The capacitance between `g` and `h` is `−C'_gh`, as mutual coefficients
 are negative. A capacitance left out goes nowhere: a coupling is not moved to the reference, and a
 conductor whose capacitance to the reference (its row sum) is left out keeps its couplings.
-The scene pins the physical input; the layout, LVS database and technology are not recorded yet.
+The scene pins the physical input. Validation fingerprints the given inputs before they are read, and
+the run checks them and the LVS deck again before it saves the result: an input that changes during
+the run fails it without a result. The result refers to nets by name, without connectivity snapshot or extraction geometry.
 The conductor map names the bodies as the scene does. A floating body is another body than a net
 of the same name, e.g. `neta` and the floating metal `neta`, whose conductor has a label of its own,
 e.g. `FLOATING:neta`.
@@ -789,6 +795,11 @@ e.g. `FLOATING:neta`.
   aggregation, or other values or metadata than they give from the native matrix, to the last bit
 - a netlist matrix that puts parts of one body into different nets
 - a netlist matrix whose transformations give a coefficient beyond the range of a double
+- inputs without the SHA256 of the resolved technology data or without the LVS database, a fingerprint
+  without a lowercase SHA256, or a PEX input, connectivity snapshot or extraction geometry, which are
+  inputs of the 2.5D engine
+- LVS inputs as those of a result of the 2.5D engine: incomplete, without the SHA256 of their script,
+  or of a given LVS database or of another layout than the result's
 - an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
 - a matrix without the log or report it is collected from
 
@@ -978,8 +989,9 @@ before writing any netlist, and their netlists derive from the result as saved (
   capacitances between nodes of the 2.5D engine
 - derived data, named and with the transformations that give it from the native data: the netlist matrix
   of a field solver. A reader recomputes it, and rejects it if it differs
-- provenance: the settings and the inputs by SHA256. The 2.5D engine records its technology and its
-  connectivity snapshot, a field solver its physical scene, its identity, command and files
+- provenance: the settings and the inputs by SHA256. Both engines record the technology and the layout,
+  schematic and LVS database they start from. The 2.5D engine also records its connectivity snapshot,
+  a field solver its physical scene, its identity, command and files
 
 The netlists are derived when they are written, not saved. The result keeps the names of the nets and of
 the resistor network's nodes. The netlist writer chooses the format and the final spelling of the names.

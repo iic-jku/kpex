@@ -71,7 +71,8 @@ from .common.connectivity_snapshot import (
 from .common.extraction_geometry import write_extraction_geometry
 from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
 from .common.pex_result import (
-    input_artifacts, read_pex_result, remove_pex_result, stale_result_problems, write_pex_result,
+    extraction_input_provenance, input_artifacts, read_pex_result, remove_pex_result, stale_result_problems,
+    write_pex_result,
 )
 from .common.path_validation import (
     FileValidationResult, check_file_spelling, create_directory, create_file_directory, output_alias_problems,
@@ -183,7 +184,7 @@ from .rcx25.netlist_checks import (
     undriven_nets_warning,
 )
 from .rcx25.extraction_result import (
-    exclusion_marker_mode_setting, extraction_input_provenance, mode_setting, network_net_names,
+    exclusion_marker_mode_setting, mode_setting, network_net_names,
     port_label_policy_setting, rcx25_extraction_settings, rcx25_pex_result, rcx25_result_summary,
 )
 from .rcx25.netlist_expander import RCX25NetlistExpander
@@ -1284,7 +1285,7 @@ class KpexCLI:
     def validate_args(args: argparse.Namespace):
         found_errors = False
         args.saved_result = None
-        args.rcx25_inputs = None
+        args.extraction_inputs = None
 
         args.pex_input_replay = None
         replay_path = getattr(args, 'from_pex_input_path', None)
@@ -1434,7 +1435,7 @@ class KpexCLI:
                     error(f"--from-pex-input {replay_path}: {exc}")
                     raise ArgumentValidationError(str(exc)) from exc
                 args.pex_input_replay = replay
-                args.rcx25_inputs = replay.provenance()
+                args.extraction_inputs = replay.provenance()
                 args.input_mode = InputMode.PEX_INPUT
             if args.from_result_path is not None and not found_errors:
                 problems = KpexCLI.saved_result_problems(args)
@@ -1472,10 +1473,11 @@ class KpexCLI:
                         "for 2.5D output. --check checks device classes, totals and top pins. "
                         "Use regular LVS for full verification")
 
-        if (args.command == 'extract' and args.run_2_5D and args.saved_result is None
+        # NOTE: of the engines that save a result, which records them
+        if (args.command == 'extract' and (args.run_2_5D or args.run_fastercap) and args.saved_result is None
                 and replay_path is None and not found_errors):
             try:
-                args.rcx25_inputs = extraction_input_provenance(
+                args.extraction_inputs = extraction_input_provenance(
                     technology=args.tech_info.selection.to_proto(),
                     layout_path=args.layout_path or None,
                     lvs_database_path=args.lvsdb_path or None,
@@ -1952,11 +1954,13 @@ class KpexCLI:
         from .common.capacitance_matrix import CapacitanceMatrix, symmetrized_capacitance_matrix
 
         remove_pex_result(result_stem)
+        # NOTE: binds the inputs before the 2.5D engine of the same run adds its connectivity snapshot to them
         prepared = _prepare_layout(
             root=Path(args.output_dir_path), cell_name=args.effective_cell_name, deck=deck, scene_path=scene_path,
             conductors=scene_accounting.solver_conductors(deck.conductor_ids),
-            executable=args.fastercap_exe_path, log_path=log_path,
-            report_path=paths.report, num_threads=args.num_threads, tolerance=args.fastercap_tolerance, d_coeff=args.fastercap_d_coeff,
+            extraction_inputs=args.extraction_inputs,
+            executable=args.fastercap_exe_path, log_path=log_path, report_path=paths.report, num_threads=args.num_threads,
+            tolerance=args.fastercap_tolerance, d_coeff=args.fastercap_d_coeff,
             ooc_condition=args.fastercap_ooc_condition, auto_preconditioner=args.fastercap_auto_preconditioner,
             galerkin_scheme=args.fastercap_galerkin_scheme, jacobi_preconditioner=args.fastercap_jacobi_preconditioner)
         try:
@@ -1972,6 +1976,8 @@ class KpexCLI:
         net_name = (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
             if exclusions is not None else None
         result = completed.collect(lambda labels: scene_accounting.netlist_aggregation(labels, net_name))
+        self.verify_live_sources(args, result.inputs, self.run_directory(args))
+        self.verify_lvs_deck(result.inputs)
         write_pex_result(Path(result_path), result)
         info(f"Wrote FasterCap result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.FASTERCAP)
@@ -2378,7 +2384,8 @@ class KpexCLI:
         r_extractor = RExtractor(KLayoutResistanceSolver(), exclusions=exclusions) \
             if args.pex_mode.need_resistance() else None
         extractor = prepare_extraction(
-            snapshot, geometry, tech_info, args.rcx25_inputs.technology, settings, snapshot_sha256=snapshot_sha256,
+            snapshot, geometry, tech_info, args.extraction_inputs.technology, settings,
+            snapshot_sha256=snapshot_sha256,
             report_path=report_path, report_caps=args.report_caps,
             r_extractor=r_extractor, r_request=r_request, exclusions=exclusions,
             device_capacitance_checks=device_capacitance_checks)
@@ -2529,7 +2536,7 @@ class KpexCLI:
         """
         settings = self.rcx25_extraction_settings_of(args)
         if args.out_pex_input_path is not None:
-            inputs = args.rcx25_inputs
+            inputs = args.extraction_inputs
             if tech_info.selection is None or tech_info.selection.to_proto() != inputs.technology:
                 raise ArtifactError("Technology selection changed during PEX input preparation")
             if inputs.HasField('lvs_database_artifact'):
@@ -2567,7 +2574,7 @@ class KpexCLI:
         reference = write_connectivity_snapshot(path, self.run_directory(args), snapshot)
         info(f"Wrote connectivity snapshot to: {path}")
         self.run_result.add_file(FileKind.CONNECTIVITY_SNAPSHOT, str(path), engine=ExtractionEngine.K25D)
-        args.rcx25_inputs.connectivity_snapshot.CopyFrom(reference)
+        args.extraction_inputs.connectivity_snapshot.CopyFrom(reference)
         return reference
 
     def save_extraction_geometry(self, args: argparse.Namespace, geometry: ExtractionGeometry,
@@ -2577,7 +2584,7 @@ class KpexCLI:
         reference = write_extraction_geometry(path, self.run_directory(args), geometry, snapshot, snapshot_sha256)
         info(f"Wrote extraction geometry to: {path}")
         self.run_result.add_file(FileKind.EXTRACTION_GEOMETRY, str(path), engine=ExtractionEngine.K25D)
-        args.rcx25_inputs.extraction_geometry.CopyFrom(reference)
+        args.extraction_inputs.extraction_geometry.CopyFrom(reference)
 
     @staticmethod
     def fastercap_result_stem(args: argparse.Namespace) -> str:
@@ -3242,10 +3249,10 @@ class KpexCLI:
             white_boxed_device_ids=RCX25NetlistExpander.white_boxed_device_ids(
                 connectivity.top_circuit, device_models, settings.blackbox_devices, removed_device_ids),
             database_unit_um=database_unit_um,
-            inputs=args.rcx25_inputs)
+            inputs=args.extraction_inputs)
         if args.pex_input_replay is None:
-            self.verify_rcx25_inputs(args, args.rcx25_inputs, self.run_directory(args))
-            self.verify_lvs_deck(args.rcx25_inputs)
+            self.verify_rcx25_inputs(args, args.extraction_inputs, self.run_directory(args))
+            self.verify_lvs_deck(args.extraction_inputs)
         else:
             args.pex_input_replay.verify_result(result, device_models)
             args.pex_input_replay.verify_file()
@@ -3619,10 +3626,10 @@ class KpexCLI:
                 lvs_cache_entry = self.lvs_cache_entry(args)
 
                 lvs_needed = True
-                rcx25_inputs: Optional[ExtractionInputProvenance] = getattr(args, 'rcx25_inputs', None)
+                extraction_inputs: Optional[ExtractionInputProvenance] = getattr(args, 'extraction_inputs', None)
                 # NOTE: of the inputs before LVS reads them, also for the provenance of the extraction
                 lvs_fingerprint = self.lvs_input_fingerprint(args) \
-                    if args.cache_lvs or rcx25_inputs is not None else None
+                    if args.cache_lvs or extraction_inputs is not None else None
 
                 if args.cache_lvs:
                     cache_miss_reasons = lvs_cache_entry.cache_miss_reasons(lvs_fingerprint)
@@ -3661,10 +3668,10 @@ class KpexCLI:
                         lvs_cache_entry.store(lvsdb_path=lvsdb_path, fingerprint=lvs_fingerprint)
 
                 self.run_result.add_file(FileKind.LVSDB, lvsdb_path)
-                if rcx25_inputs is not None:
-                    rcx25_inputs.lvs_database_artifact.CopyFrom(
+                if extraction_inputs is not None:
+                    extraction_inputs.lvs_database_artifact.CopyFrom(
                         artifact_reference(Path(lvsdb_path), self.run_directory(args)))
-                    rcx25_inputs.lvs_inputs.CopyFrom(lvs_fingerprint)
+                    extraction_inputs.lvs_inputs.CopyFrom(lvs_fingerprint)
                 lvsdb.read(lvsdb_path)
         return lvsdb
 
