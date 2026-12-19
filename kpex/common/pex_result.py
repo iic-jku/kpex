@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.pex_result_pb2 import (
-        AnalyticalCapacitanceResult, FieldSolverCapacitanceResult, PEXResult,
+        AnalyticalCapacitanceResult, FieldSolverCapacitanceResult, PEXResult, RCX25ExtractionSettings,
     )
 
 PEX_RESULT_SCHEMA_VERSION: Final[int] = 1
@@ -180,18 +180,28 @@ def _validated_field_solver_result(result: PEXResult,
     return capacitance
 
 
-def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
+def validate_rcx25_setting_choices(settings: RCX25ExtractionSettings):
+    """
+    :param settings: of a result, or of a PEX input
+    :raise ValueError: for a mode, port-label policy or exclusion marker mode that is unset or unknown
+    """
     from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 
-    cell = result.top_cell_extraction_result
-    extraction = cell.rcx25_extraction
-    settings = extraction.settings
     for name, value, enum in (('mode', settings.mode, Settings.Mode),
                               ('port-label policy', settings.port_label_policy, Settings.PortLabelPolicy),
                               ('exclusion marker mode', settings.exclusion_marker_mode, Settings.ExclusionMarkerMode)):
         if value == 0 or value not in enum.values():
             raise ValueError(f'unsupported {name} {value}, supported: '
                              f'{", ".join(key for key, number in enum.items() if number != 0)}')
+
+
+def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
+    from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
+
+    cell = result.top_cell_extraction_result
+    extraction = cell.rcx25_extraction
+    settings = extraction.settings
+    validate_rcx25_setting_choices(settings)
     if not (math.isfinite(settings.side_halo_um) and settings.side_halo_um > 0):
         raise ValueError(f'the side halo must be finite and > 0 µm, not {settings.side_halo_um}')
     if not (math.isfinite(extraction.database_unit_um) and extraction.database_unit_um > 0):

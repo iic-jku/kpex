@@ -258,11 +258,13 @@ def block(message: PEXInput) -> ExtractionExclusions.Block:
 #       references just beyond their range (the index of a block at the count of blocks), names that another block
 #       has, or that the technology lacks, and pairs of other than 2 layers. A block may take all of its shapes out
 #       of a layer (--cut-keep-net), so a layer without polygons is valid, and a --cut may match no cell, leaving only
-#       the labels outside the cut cells
+#       the labels outside the cut cells. A marker mode must be one of the settings, neither unset nor unknown
 @pytest.mark.parametrize('change,problem', [
     (lambda m: None, None),
     (lambda m: block(m).layers[0].ClearField('polygons'), None),
     (lambda m: block(m).capacitance_pair_layer_names.extend(['met1', 'met2']), None),
+    (lambda m: setattr(m.settings, 'exclusion_marker_mode', 0), 'unsupported exclusion marker mode 0'),
+    (lambda m: setattr(m.settings, 'exclusion_marker_mode', 437), 'unsupported exclusion marker mode 437'),
     (lambda m: (add_marker(m), setattr(m.exclusions.removed_devices[0], 'block_index', 0)), None),
     (lambda m: m.ClearField('exclusions'), 'Exclusions are saved if and only if'),
     (lambda m: m.settings.ClearField('cut_specifications'), 'Exclusions are saved if and only if'),

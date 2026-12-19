@@ -37,6 +37,7 @@ from .artifacts import ArtifactError, ProtobufEncoding, is_sha256_digest, read_m
 from .connectivity_snapshot import snapshot_top_circuit, validate_connectivity_snapshot
 from .extraction_exclusions import validate_extraction_exclusions
 from .extraction_geometry import validate_device_layer_shapes, validate_extraction_geometry
+from .pex_result import validate_rcx25_setting_choices
 from ..tech_catalog import DatasetIdentity, TechnologySelection, _device_references, _id, _provenance, _validate_values
 from ..tech_identity import message_sha256
 from ..tech_info import TechDefError, TechInfo
@@ -181,6 +182,7 @@ def _validate_components(message: PEXInput):
         raise ValueError(f"Saved capacitance inputs require C or CC, got mode {settings.mode}")
     if settings.port_label_policy not in (Settings.PORT_LABEL_POLICY_AUTO, Settings.PORT_LABEL_POLICY_TOP):
         raise ValueError("Saved capacitance inputs require port label policy auto or top")
+    validate_rcx25_setting_choices(settings)
     honors_markers = settings.exclusion_marker_mode != Settings.EXCLUSION_MARKER_MODE_IGNORE
     excludes = bool(honors_markers or settings.exclusion_marker_layers or settings.cut_specifications or
                     settings.cut_kept_net_patterns or settings.excluded_net_patterns)
