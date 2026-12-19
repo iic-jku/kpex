@@ -40,7 +40,7 @@ import klayout.db as kdb
 from ..common.artifacts import ArtifactError
 from ..common.connectivity_snapshot import snapshot_top_circuit, validate_connectivity_snapshot
 from ..common.extraction_geometry import EXTRACTION_GEOMETRY_SCHEMA_VERSION, validate_extraction_geometry
-from ..pex25d.validator import Polygon as GridPolygon, polygons_overlap
+from ..common.planar_geometry import GridPoint, GridPolygon, polygons_overlap
 from ..tech_info import TechInfo
 from ..types import GDSPair, LVSLayerName, NetName
 from ..util.disjoint_sets import DisjointSets
@@ -56,8 +56,6 @@ from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 # NOTE: the position of the gate among the terminals of a MOSFET, which its type fixes (see DeviceClass.Type)
 MOSFET_GATE_TERMINAL_INDEX: Final[int] = 1
 
-# NOTE: a point of a ring, in grid units
-GridPoint = Tuple[int, int]
 Edge = Tuple[GridPoint, GridPoint]
 Rings = List[List[GridPoint]]
 
@@ -510,7 +508,7 @@ def _contact_components(pieces: Sequence[kdb.Polygon]) -> Iterator[List[int]]:
     @cache
     def outline(index: int) -> GridPolygon:
         outer, *holes = _polygon_rings(pieces[index])
-        return GridPolygon(outer, holes)
+        return GridPolygon(tuple(outer), tuple(tuple(hole) for hole in holes))
 
     # Restrict the search to touching bounds. Overlap or a common edge connects the pieces,
     # but a shared point alone has no width.

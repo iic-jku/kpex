@@ -31,7 +31,7 @@ import math
 from pathlib import Path
 import random
 import tracemalloc
-from typing import Dict, Iterator, List, Optional, Set, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Set, Tuple
 from unittest import mock
 
 import allure
@@ -53,7 +53,7 @@ from kpex.klayout.extraction_geometry import (
     _contact_components, polygon_message, simple_polygons,
 )
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, LVSDBError
-from kpex.pex25d.validator import ring_is_simple, ring_strictly_inside, rings_meet
+from kpex.common.planar_geometry import GridPolygon, Ring, ring_is_simple, ring_strictly_inside, rings_meet
 from kpex.pdk_config import PDK
 from kpex.rcx25._capacitance_inputs import prepare_extraction
 from kpex.rcx25.coupling import CouplingPolicy, apply_coupling_policy
@@ -103,7 +103,7 @@ def exported(context: KLayoutExtractionContext) -> Tuple[ExtractionConnectivity,
     return snapshot, snapshot_sha256, export_extraction_geometry(context, snapshot, snapshot_sha256, '0.0.0')
 
 
-def ring_problems(outer: List[Tuple[int, int]], holes: List[List[Tuple[int, int]]]) -> List[str]:
+def ring_problems(outer: Ring, holes: Sequence[Ring]) -> List[str]:
     """
     :return: how the rings of a polygon fail what Polygon2D requires of them (see planar_shapes.proto), if they do
     """
@@ -121,16 +121,14 @@ def assert_rings_are_simple(geometry: ExtractionGeometry):
     Checks the saved polygons themselves, as merging them, as the comparison of the shapes does, would hide rings
     that are not simple
     """
-    def points(ring) -> List[Tuple[int, int]]:
-        return [(point.x, point.y) for point in ring.points]
-
     shapes = [(f'net {net_shapes.net_id} on {layer.lvs_layer_name}', net_shapes.polygons)
               for layer in geometry.layers for net_shapes in layer.net_shapes]
     shapes += [(f'terminal {region.terminal_index} of device {region.device_id} on layer {region.layer_id}',
                 region.polygons) for region in geometry.terminal_regions]
     for what, polygons in shapes:
         for polygon in polygons:
-            problems = ring_problems(points(polygon.outer), [points(hole) for hole in polygon.holes])
+            grid = GridPolygon.of_message(polygon)
+            problems = ring_problems(grid.outer, grid.holes)
             assert not problems, f'{what}: {problems}: {polygon}'
 
 
