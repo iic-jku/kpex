@@ -289,7 +289,8 @@ leave the files themselves free. For example, `--out-result out/kpex_plain.log/r
 prevent the next run with `--out-dir out` from opening its log.
 
 The solver input directory reserves `.geo` and `.stl` names, and the geometry preview directory
-reserves `.stl` names. Both directories must be readable to check for links from earlier runs.
+reserves `.stl` names. `--field-solver` replaces its run directory `FieldSolver_Run` with each run.
+The run directory holds the scene of its saved result, apart from the scene of `--fastercap`. Both directories must be readable to check for links from earlier runs.
 The layout determines the individual names only during export, when they are checked again.
 
 Metadata also leaves the named files of other engines and modes free for later runs in the
@@ -806,7 +807,7 @@ Keys (`format_version` 2, which goes up when a key is removed or changes its mea
   `device_capacitance_references` when `--check-device-caps` is requested,
   `pex_result` with `--from-result` and `pex_input` with `--from-pex-input`
 - `stage`: the stage the run was in when it ended or was killed: `arguments`, `magic`, `lvs`,
-  `fastercap`, `fastcap2`, `2.5d` or `pex25d`, and `done` after exit code 0
+  `fastercap`, `fastcap2`, `field-solver`, `2.5d` or `pex25d`, and `done` after exit code 0
 - `exit_code`: `null` until the run ends, so also of a run that is killed or interrupted
 - `halo_um`: the sidewall halo of the 2.5D engine (`--halo` or the tech info), `null` without capacitances
 - `devices`: the numbers of the devices of the cell that the netlists leave to their models,
@@ -1567,6 +1568,12 @@ The consumer selects grounded conductors from the native matrix, never the backe
 Calibration requires the measured signals and the reference as conductors before it runs a
 case, and holds the reference at zero. Calibration qualification additionally
 needs the methods of `CalibrationQualification` from `kpex.plugin_api.v1.calibration`.
+
+`kpex extract --field-solver NAME` runs one case on the physical scene of the layout that
+FasterCap also extracts. The backend's conductors must be conductors of that scene. The saved
+result holds the native matrix of the backend's primary derivation and the backend's controls.
+`--field-solver-options` reads the backend's complete control message as protobuf JSON,
+and `--field-solver-exe` selects its executable.
 
 A backend raises `FieldSolverError` for invalid controls, unsupported input or invalid
 evidence. Other exceptions name the backend and the method that raised them.

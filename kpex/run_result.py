@@ -68,6 +68,7 @@ class Stage(StrEnum):
     LVS = 'lvs'  # LVS, or reading --lvsdb, and preparing the extraction from the LVS database
     FASTERCAP = 'fastercap'  # also the input of FastCap2, if run with FasterCap
     FASTCAP2 = 'fastcap2'
+    FIELD_SOLVER = 'field-solver'  # also the physical scene, if run without FasterCap and FastCap2
     K25D = '2.5d'
     PEX25D = 'pex25d'  # kpex pex25d
     DONE = 'done'  # ended with exit code 0

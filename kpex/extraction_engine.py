@@ -29,5 +29,6 @@ class ExtractionEngine(StrEnum):
     MAGIC = 'KPEX/Magic'
     FASTERCAP = 'KPEX/FasterCap'
     FASTCAP2 = 'KPEX/FastCap2'
+    FIELD_SOLVER = 'KPEX/FieldSolver'  # an installed field-solver backend, which the saved result names
     K25D = 'KPEX/2.5D'
 

@@ -28,6 +28,7 @@ import "kpex/r/r_network.proto";
 import "kpex/result/artifact.proto";
 import "kpex/result/capacitance_matrix.proto";
 import "kpex/result/solver_execution.proto";
+import "kpex/result/solver_run.proto";
 import "kpex/tech/tech_selection.proto";
 
 message RExtractionResult {
@@ -50,6 +51,9 @@ message FieldSolverCapacitanceResult {
     MaxwellCapacitanceMatrix native_matrix = 80;
     // Those of log and outputs that native_matrix is collected from.
     repeated ArtifactReference source_artifacts = 90;
+    // The scheduling and numerical controls of a field-solver backend (kpex extract --field-solver),
+    // with which its collection reads the outputs again. Absent for FasterCap (kpex extract --fastercap).
+    SolverRunOptions options = 120;
 }
 
 // A node of the netlist that a capacitance is on.

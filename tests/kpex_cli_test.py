@@ -440,7 +440,7 @@ def test_field_solver_blackbox_mim_fails_before_geometry_or_solver(engine: str, 
     cli = KpexCLI()
     with mock.patch.dict(os.environ, {'KPEX_FASTCAP_EXE': sys.executable, 'KPEX_FASTERCAP_EXE': sys.executable}), \
          mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
-         mock.patch.object(KpexCLI, 'build_fastercap_input', side_effect=AssertionError('must not build geometry')), \
+         mock.patch.object(KpexCLI, 'build_physical_scene', side_effect=AssertionError('must not build geometry')), \
          mock.patch('kpex.fastercap.extraction_result._PreparedLayout.launch') as fastercap, \
          mock.patch('kpex.kpex_cli.run_fastcap') as fastcap:
         code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', pdk.name,

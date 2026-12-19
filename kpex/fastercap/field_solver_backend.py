@@ -24,6 +24,7 @@
 
 """FasterCap field-solver backend: controls, result provenance and refinement semantics."""
 
+import os
 from pathlib import Path
 import re
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -181,7 +182,9 @@ class FasterCapBackend:
         return FASTERCAP_BACKEND_NAME
 
     def default_executable(self) -> str:
-        return 'FasterCap'
+        """The executable of kpex extract --fastercap: KPEX_FASTERCAP_EXE, else FasterCap."""
+        from ..env import EnvVar
+        return os.environ.get(EnvVar.FASTERCAP_EXE, EnvVar.FASTERCAP_EXE.default_value)
 
     def default_options(self) -> 'FasterCapSolveOptions':
         from .calibration_execution import FasterCapSolveOptions

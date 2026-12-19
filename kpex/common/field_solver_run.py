@@ -46,6 +46,30 @@ if TYPE_CHECKING:
     from ..plugin_api.v1.field_solver import FieldSolverBackend
 
 
+def solve_options(backend: 'FieldSolverBackend', path: Optional[Path], *, jobs: int, threads_per_job: int,
+                  solver_timeout_seconds: float) -> SolveOptions:
+    """The scheduling controls with the backend's default numerical controls, or those of path.
+
+    :param path: a complete control message of the backend, as protobuf JSON
+    :raise FieldSolverError: for invalid controls
+    :raise ArtifactError: for an unreadable control message
+    """
+    from google.protobuf.descriptor_pool import Default
+    from google.protobuf.message_factory import GetMessageClass
+    from .artifacts import read_message
+
+    saved = backend.options_message(backend.default_options())
+    saved.jobs, saved.threads_per_job = jobs, threads_per_job
+    saved.solver_timeout_seconds = solver_timeout_seconds
+    if path is not None:
+        controls = GetMessageClass(Default().FindMessageTypeByName(saved.solver_controls.TypeName()))()
+        # The file describes a complete control message. Do not merge
+        # defaults: that can combine mutually exclusive solver modes.
+        read_message(path, controls)
+        saved.solver_controls.Pack(controls)
+    return backend.options_from_message(saved)
+
+
 def validate_output_specifications(case: SolverRunCase):
     paths = {case.log_path.casefold(), case.checkpoint_path.casefold(),
              *(item.path.casefold() for item in case.inputs)}
