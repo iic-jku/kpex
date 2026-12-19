@@ -361,15 +361,12 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     if not is_sha256_digest(inputs.technology.resolved_technology_sha256):
         raise ValueError('the technology needs the SHA256 digest of its resolved data')
     if inputs.HasField('pex_input'):
-        from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
         if any(inputs.HasField(field) for field in ('layout', 'schematic', 'lvs_database_input',
                                                      'lvs_database_artifact', 'connectivity_snapshot',
                                                      'extraction_geometry')):
             raise ValueError('a PEX input cannot be combined with layout, schematic, LVS or separate artifacts')
         if not inputs.pex_input.path.strip() or not is_sha256_digest(inputs.pex_input.sha256):
             raise ValueError('the PEX input needs a file name and a lowercase SHA256 digest')
-        if result.top_cell_extraction_result.rcx25_extraction.settings.mode not in (Settings.MODE_C, Settings.MODE_CC):
-            raise ValueError('a PEX input requires mode C or CC')
         # A fingerprint names no companion. Only the caller supplies the input file to verify.
         return []
     fingerprints = [(name, getattr(inputs, field)) for name, field in (('layout', 'layout'),

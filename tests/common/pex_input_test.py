@@ -45,6 +45,7 @@ from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
 from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
@@ -196,7 +197,7 @@ def disconnect_gate(message: PEXInput):
     (lambda m: setattr(m.settings, 'side_halo_um', math.inf), 'Side halo'),
     (lambda m: setattr(m.settings, 'side_halo_um', 0), 'Side halo'),
     (lambda m: setattr(m.settings, 'dielectric_filter', '+unavailable'), 'Invalid dielectric filter'),
-    (lambda m: setattr(m.settings, 'mode', Settings.MODE_RC), 'C or CC'),
+    (lambda m: m.settings.ClearField('mode'), 'require mode C, CC, R or RC, got mode 0'),
     (lambda m: m.settings.ClearField('port_label_policy'), 'port label policy'),
 ])
 def test_invalid_input_rejected_even_with_matching_digest(
@@ -295,6 +296,54 @@ def block(message: PEXInput) -> ExtractionExclusions.Block:
 def test_saved_exclusions_are_checked(tmp_path: Path, prepared: PEXInput, change: Callable[[PEXInput], None],
                                       problem: Optional[str]):
     cut_cell(prepared)
+    change(prepared)
+    seal(prepared)
+    if problem is None:
+        assert read_pex_input(write_pex_input(tmp_path / 'input.pb', prepared)) == prepared
+    else:
+        rejected(tmp_path, prepared, problem)
+
+
+def resistance_request(message: PEXInput, mode: int = Settings.MODE_R):
+    """The least request of a resistance extraction: an ideal conductor, and a net of the snapshot"""
+    message.settings.mode = mode
+    request = message.r_extraction_request
+    request.database_unit_um = message.extraction_geometry.database_unit_um
+    conductor = request.layers.conductors.add(kind=RExtractionLayers.Conductor.KIND_WIRE)
+    conductor.layer.id = 1
+    request.net_extraction_requests.add(net_name='S')
+
+
+def request(message: PEXInput) -> RExtractionRequest:
+    return message.r_extraction_request
+
+
+# NOTE: the request is saved exactly for the modes with resistances. Its coordinates are in the unit of the geometry,
+#       so a unit just beside it is wrong too. A net of another circuit than the top one (X of SUB) is no net of the
+#       extraction. The layer IDs end just below 2^24, where the extraction's ideal copies of the layers begin
+@pytest.mark.parametrize('change,problem', [
+    (lambda m: resistance_request(m), None),
+    (lambda m: resistance_request(m, Settings.MODE_RC), None),
+    (lambda m: (resistance_request(m), setattr(request(m).layers.conductors[0].layer, 'id', (1 << 24) - 1)), None),
+    (lambda m: (resistance_request(m), setattr(m.settings, 'mode', Settings.MODE_CC)),
+     'saved if and only if the mode is R or RC'),
+    (lambda m: setattr(m.settings, 'mode', Settings.MODE_R), 'saved if and only if the mode is R or RC'),
+    (lambda m: (resistance_request(m), setattr(request(m), 'database_unit_um', math.nextafter(0.001, 1))),
+     r'database unit 0.001 µm differs from the one of the geometry, 0.001 µm'),
+    (lambda m: (resistance_request(m), setattr(request(m), 'database_unit_um', 0.0)),
+     'Invalid resistance extraction request: database unit'),
+    (lambda m: (resistance_request(m), request(m).net_extraction_requests.add(net_name='X')),
+     "net 'X', which the top circuit of the snapshot lacks"),
+    (lambda m: (resistance_request(m), request(m).net_extraction_requests.add(net_name='S')),
+     "net 'S' more than once"),
+    (lambda m: (resistance_request(m), setattr(request(m).layers.conductors[0].layer, 'id', 1 << 24)),
+     'the layer ID must be below 16777216'),
+    (lambda m: (resistance_request(m),
+                setattr(request(m).layers.conductors[0], 'sheet_resistance_ohm_per_square', -0.1)),
+     'sheet resistance'),
+])
+def test_saved_resistance_request_is_checked(tmp_path: Path, prepared: PEXInput, change: Callable[[PEXInput], None],
+                                             problem: Optional[str]):
     change(prepared)
     seal(prepared)
     if problem is None:

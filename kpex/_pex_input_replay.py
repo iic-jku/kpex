@@ -99,6 +99,7 @@ class PEXInputReplay:
         """Explicit preparation options are assertions about the file, never overrides."""
         from .common.pex_input import pex_input_technology
         from .klayout.lvsdb_extractor import PORT_LABEL_MODES, extracted_lvs_layer_names
+        from .netlist.netlist_reduction import ReductionMode
         from .tech_info import TechDefError
 
         cell = snapshot_top_circuit(self.message.connectivity).name
@@ -110,7 +111,7 @@ class PEXInputReplay:
                                 f"{', '.join(PDK)}") from exc
 
         settings = self.message.settings
-        mode = next(m for m in (PEXMode.C, PEXMode.CC) if mode_setting(m) == settings.mode)
+        mode = next(m for m in PEXMode if mode_setting(m) == settings.mode)
         labels = next(p for p in PORT_LABEL_MODES if port_label_policy_setting(p) == settings.port_label_policy)
         for option, given, saved in (
                 ('--pdk', args.pdk, pdk), ('--corner', args.corner, selection.scenario_id),
@@ -124,6 +125,10 @@ class PEXInputReplay:
                 raise ArtifactError(f"{option} {given} conflicts with the saved value {saved}")
         if mode == PEXMode.C and args.coupling_policy == CouplingPolicy.COUPLED:
             raise ArtifactError('--mode C means grounded coupling, use a CC input for coupled output')
+        # NOTE: checked here rather than with the other options, as the input has the mode
+        if args.reduce_mode != ReductionMode.NONE and not mode.need_resistance():
+            raise ArtifactError(f"--reduce {args.reduce_mode} needs an input of --mode R or RC, "
+                                f"a {mode} netlist has no nodes to reduce")
 
         tech = pex_input_technology(self.message)
         if args.device_capacitance_reference_path is not None:

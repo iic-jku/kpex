@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
     from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
     from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
+    from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult, RCX25ExtractionSettings
     from .fastercap.pex25d_exporter import FasterCapDeck
@@ -459,7 +460,7 @@ class KpexCLI:
                                                "and the one of the format are written into the run directory "
                                                "(default is %(default)s)")
             group_pex.add_argument('--out-pex-input', dest='out_pex_input_path', metavar='PATH',
-                                   help="Save a self-contained input for a new 2.5D C or CC extraction "
+                                   help="Save a self-contained input for a new 2.5D extraction "
                                         "(.pb or .pb.json) and continue the run. The file must be new")
             group_pex.add_argument('--prepare-only', action='store_true',
                                    help="Save the input and stop before extraction. Without --out-pex-input, "
@@ -729,7 +730,7 @@ class KpexCLI:
                                            f"like '0.1p' (default is {ReductionOptions().ticer_tau * 1e12:g}p)")
         add_admittance_check_arguments(group_25d)
         group_25d.add_argument('--from-pex-input', dest='from_pex_input_path', metavar='PATH',
-                               help="Extract C or CC from a self-contained PEX input (.pb or .pb.json) "
+                               help="Extract from a self-contained PEX input (.pb or .pb.json) "
                                     "with its saved settings and technology. With --from-result RESULT, "
                                     "supply the same input to rewrite netlists without extracting.")
         group_25d.add_argument('--from-result', dest='from_result_path', metavar='PATH', default=None,
@@ -1102,8 +1103,8 @@ class KpexCLI:
     def _check_pex_input_options(args: argparse.Namespace, parser: argparse.ArgumentParser):
         replay = args.from_pex_input_path is not None
         option = '--from-pex-input' if replay else '--prepare-only' if args.prepare_only else '--out-pex-input'
-        if not args.run_2_5D or args.pex_mode not in (PEXMode.C, PEXMode.CC):
-            parser.error(f"{option} needs --2.5D and --mode C or CC")
+        if not args.run_2_5D:
+            parser.error(f"{option} needs --2.5D")
         unsupported = [name for name, given in (
             ('--from-result', not replay and args.from_result_path is not None),
             ('--magic', args.run_magic), ('--fastercap', args.run_fastercap), ('--fastcap', args.run_fastcap),
@@ -1339,7 +1340,7 @@ class KpexCLI:
                 if not args.run_2_5D:
                     error(f"--reduce {args.reduce_mode} reduces the netlist of the 2.5D engine, it needs --2.5D")
                     found_errors = True
-                elif not args.pex_mode.need_resistance():
+                elif not args.pex_mode.need_resistance() and replay_path is None:  # see PEXInputReplay.select
                     error(f"--reduce {args.reduce_mode} needs --mode R or RC, "
                           f"a {args.pex_mode} netlist has no nodes to reduce")
                     found_errors = True
@@ -2318,7 +2319,9 @@ class KpexCLI:
         :param schematic: of --schematic, read (see read_schematic), for the port order and the device names
         """
         if pex_context is None:
-            settings = args.pex_input_replay.message.settings
+            replay = args.pex_input_replay.message
+            settings = replay.settings
+            r_request = replay.r_extraction_request if replay.HasField('r_extraction_request') else None
             device_layer_shapes = self.device_layer_shapes(args, snapshot, geometry, tech_info)
             snapshot_sha256 = connectivity_sha256(snapshot)
             connectivity = connectivity_netlist(snapshot)
@@ -2330,7 +2333,9 @@ class KpexCLI:
             removed_device_ids = set(exclusions.removed_device_blocks) if exclusions is not None else set()
             self.check_coupling_policy(args, pex_context.top_circuit, tech_info, removed_device_ids)
             device_layer_shapes = self.device_layer_shapes(args, snapshot, geometry, tech_info)
-            settings = self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info, device_layer_shapes, exclusions)
+            r_request = prepare_r_extraction_request(pex_context) if args.pex_mode.need_resistance() else None
+            settings = self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info, device_layer_shapes, exclusions,
+                                                r_request)
             # A live result refers to the actual emitted bytes, which may be JSON.
             snapshot_sha256 = self.save_connectivity_snapshot(args, snapshot).sha256
             geometry.connectivity_snapshot_sha256 = snapshot_sha256
@@ -2357,10 +2362,7 @@ class KpexCLI:
             device_capacitance_checks = DeviceCapacitanceChecks.prepare(
                 references, ExtractionGeometryRegions(geometry, snapshot, tech_info), device_layer_shapes)
 
-        r_extractor, r_request = None, None
-        if args.pex_mode.need_resistance():
-            r_extractor = RExtractor(exclusions=exclusions)
-            r_request = prepare_r_extraction_request(pex_context)
+        r_extractor = RExtractor(exclusions=exclusions) if args.pex_mode.need_resistance() else None
         extractor = prepare_extraction(
             snapshot, geometry, tech_info, args.rcx25_inputs.technology, settings, snapshot_sha256=snapshot_sha256,
             report_path=report_path, report_caps=args.report_caps,
@@ -2492,12 +2494,14 @@ class KpexCLI:
     def prepare_2_5d_inputs(self, args: argparse.Namespace, snapshot: ExtractionConnectivity,
                             geometry: ExtractionGeometry, tech_info: TechInfo,
                             device_layer_shapes: Optional[DeviceLayerShapes],
-                            exclusions: Optional[Exclusions]) -> RCX25ExtractionSettings:
+                            exclusions: Optional[Exclusions],
+                            r_request: Optional[RExtractionRequest]) -> RCX25ExtractionSettings:
         """
         :param snapshot: of the live layout (see export_2_5d_inputs)
         :param geometry: of the snapshot
         :param device_layer_shapes: of the layout, for the PEX input (see device_layer_shapes)
         :param exclusions: of the layout (see exclusions_of), if the settings leave anything out
+        :param r_request: of the layout, for the modes R and RC (see prepare_r_extraction_request)
         :return: the settings of the extraction, after writing the PEX input of --out-pex-input
         """
         settings = self.rcx25_extraction_settings_of(args)
@@ -2515,7 +2519,8 @@ class KpexCLI:
                 connectivity=snapshot, extraction_geometry=geometry, technology=tech_info.tech,
                 technology_selection=inputs.technology, settings=settings, lvs_database=database,
                 layout=inputs.layout if inputs.HasField('layout') else None, device_layer_shapes=device_layer_shapes,
-                exclusions=export_extraction_exclusions(exclusions) if exclusions is not None else None)
+                exclusions=export_extraction_exclusions(exclusions) if exclusions is not None else None,
+                r_extraction_request=r_request)
             self.verify_live_sources(args, inputs, self.run_directory(args))
             try:
                 path = create_file_directory(args.out_pex_input_path)
@@ -3994,7 +3999,9 @@ class KpexCLI:
             self.check_coupling_policy(args, pex_context.top_circuit, tech_info,
                                        set(exclusions.removed_device_blocks) if exclusions is not None else set())
             self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info,
-                                     self.device_layer_shapes(args, snapshot, geometry, tech_info), exclusions)
+                                     self.device_layer_shapes(args, snapshot, geometry, tech_info), exclusions,
+                                     prepare_r_extraction_request(pex_context)
+                                     if args.pex_mode.need_resistance() else None)
             return
         rule('Non-empty layers in LVS database')
         for gds_pair, layer_info in pex_context.extracted_layers.items():

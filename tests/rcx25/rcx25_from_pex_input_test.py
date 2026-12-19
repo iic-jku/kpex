@@ -57,7 +57,7 @@ from tests.common.pex_input_test import seal
 from tests.common.saved_pex_result import rewrite_result
 from tests.common.vacask import requires_vacask, vacask_port_admittance
 from tests.rcx25.rcx25_coupling_test import PLATES, network_of
-from tests.rcx25.rcx25_from_result_test import Design, Run, assert_same_netlists, extract
+from tests.rcx25.rcx25_from_result_test import A21O, NFET, VARACTOR, Design, Run, assert_same_netlists, extract
 from tests.rcx25.rcx25_simulation_test import SIMULATORS
 
 pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX', '2.5D')]
@@ -424,6 +424,49 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
     assert_same_netlists(direct, rewritten)
 
 
+# NOTE: the resistance extraction from a saved request, also of the parts of the layout that the LVS database lacks:
+#       device terminals and pins (nfet), wells joined at their taps through the substrate, with a reduced netlist
+#       (varactor), a standard cell (a21o), diagonal wires through an exclusion marker with ports (octagon), and cut
+#       cells, whose labels make the only names of two nets ports (#417). Each compares the extraction result, with
+#       the networks, their nodes and the capacitances at them, not only the netlists written from it
+@pytest.mark.parametrize('design,preparation,netlist_options,prepare_only', [
+    (NFET, ('--mode', 'R'), (), True),
+    (VARACTOR, ('--mode', 'RC'), ('--reduce', 'floating'), False),
+    (A21O, ('--mode', 'RC'), (), False),
+    (Design(PDKName.IHP_SG13G2, ('test_patterns', 'exclusion_wire_through_octagon.gds.gz')),
+     ('--mode', 'RC', '--exclusion-markers', 'ports'), (), False),
+    (Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_x2_wired_in_top.gds.gz')),
+     ('--mode', 'R', '--cut', 'block=X'), (), False),
+])
+def test_resistances_of_an_input_are_those_of_its_layout(tmp_path: Path, design: Design,
+                                                         preparation: Tuple[str, ...],
+                                                         netlist_options: Tuple[str, ...], prepare_only: bool):
+    source = tmp_path / 'input.pb'
+    options = ('--layout', design.gds_path, *preparation)
+    if prepare_only:
+        prepared = extract(tmp_path / 'prepared', design, *options, '--prepare-only', '--out-pex-input', str(source))
+        assert prepared.code == 0, prepared.output
+        direct = extract(tmp_path / 'direct', design, *options, *netlist_options)
+    else:
+        direct = extract(tmp_path / 'direct', design, *options, *netlist_options, '--out-pex-input', str(source))
+    assert direct.code == 0, direct.output
+    assert read_pex_input(source).HasField('r_extraction_request')
+    with mock.patch.object(kdb.Layout, 'read', side_effect=AssertionError('read a layout')):
+        again = replay(tmp_path / 'again', source, *netlist_options)
+    assert_same_netlists(direct, again)
+    direct_cell = read_pex_result(direct.result_path).top_cell_extraction_result
+    again_cell = read_pex_result(again.result_path).top_cell_extraction_result
+    assert direct_cell.r_result.networks
+    assert again_cell == direct_cell
+
+
+def test_reduction_needs_an_input_of_resistances(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
+    source = tmp_path / 'input.pb'
+    source.write_bytes(prepared_inputs(PLATE, ('--mode', 'CC')))
+    assert_rejected(replay(tmp_path / 'out', source, '--reduce', 'floating'),
+                    '--reduce floating needs an input of --mode R or RC')
+
+
 def test_grounded_input_cannot_request_coupled_output(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
     source = tmp_path / 'input.pb.json'
     source.write_bytes(prepared_inputs(PLATE, ('--mode', 'C', '--corner', 'capiche-low-c'), '.pb.json'))
@@ -431,9 +474,9 @@ def test_grounded_input_cannot_request_coupled_output(tmp_path: Path, prepared_i
 
 
 @pytest.mark.parametrize('arguments', [
-    ('--mode', 'RC'), ('--lvsdb', 'other'), ('--layout', 'other'), ('--tech-catalog', 'other'),
+    ('--lvsdb', 'other'), ('--layout', 'other'), ('--tech-catalog', 'other'),
     ('--schematic', 'other'), ('--magic',), ('--fastercap',),
-    ('--prepare-only',), ('--out-pex-input', 'other.pb'), ('--reduce', 'floating'), ('--cut', 'CELL'),
+    ('--prepare-only',), ('--out-pex-input', 'other.pb'), ('--cut', 'CELL'),
 ])
 def test_unsupported_options_rejected_before_reading_input(tmp_path: Path, arguments: Tuple[str, ...]):
     run = replay(tmp_path / 'out', tmp_path / 'missing.pb', *arguments)
