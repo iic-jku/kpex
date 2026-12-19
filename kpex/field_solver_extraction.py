@@ -130,16 +130,17 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
     :param scene_path: of the physical scene that the case was prepared from, below result_directory
     :param scene_accounting: of that scene, which defines the conductors and their nets
     :param net_name: of the net of the netlist of a body, if not its name
-    :raise FieldSolverError: if the execution failed, or its result cannot be collected
+    :raise FieldSolverError: if the execution failed, or its result cannot be collected,
+                             or is not one that read_pex_result accepts
     """
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
-    from .common.artifacts import artifact_reference
+    from .common.artifacts import ArtifactError, artifact_reference
     from .common.capacitance_transformation import netlist_matrix
     from .common.field_solver_run import collect_run_case
-    from .common.pex_result import PEX_RESULT_SCHEMA_VERSION
+    from .common.pex_result import PEX_RESULT_SCHEMA_VERSION, validate_pex_result
     from .version import __version__
 
     solver = selection.solver
@@ -188,4 +189,10 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
             netlist_matrix(native, scene_accounting.netlist_aggregation(native.conductor_ids, net_name)))
     except ValueError as exc:
         raise FieldSolverError(f'Cannot map the native matrix of {solver.name} to the nets: {exc}') from exc
+    # The checks of a reader, before the result or its netlists are published: a backend's collection
+    # must not publish a result without its evidence, or one that the evidence no longer matches
+    try:
+        validate_pex_result(result, result_directory, conductor_ids=scene_accounting.parts)
+    except ArtifactError as exc:
+        raise FieldSolverError(f'{solver.name} collected an invalid result: {exc}') from exc
     return result

@@ -200,20 +200,15 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
                 record.status = SolverRunCaseResult.EXECUTION_FAILED
                 record.diagnostics.append(checkpoint.execution.diagnostic)
             elif status == SolverExecution.SUCCEEDED:
-                missing = verify_checkpoint_outputs(case, checkpoint, output / 'runs')
-                if missing:
+                try:
+                    collect_case(backend, case, checkpoint, output / 'runs', manifest.solver, options,
+                                 preparation, record)
+                except (CalibrationError, FieldSolverError, ArtifactError) as exc:
                     record.status = SolverRunCaseResult.INVALID_RESULT
-                    record.diagnostics.append('Required solver outputs missing: ' + ', '.join(missing))
-                else:
-                    try:
-                        collect_case(backend, case, checkpoint, output / 'runs', manifest.solver, options,
-                                     preparation, record)
-                    except (CalibrationError, FieldSolverError, ArtifactError) as exc:
-                        record.status = SolverRunCaseResult.INVALID_RESULT
-                        record.diagnostics.append(str(exc))
-                    except Exception as exc:
-                        record.status = SolverRunCaseResult.INVALID_RESULT
-                        record.diagnostics.append(f"{manifest.solver.name} result collection failed: {exc}")
+                    record.diagnostics.append(str(exc))
+                except Exception as exc:
+                    record.status = SolverRunCaseResult.INVALID_RESULT
+                    record.diagnostics.append(f"{manifest.solver.name} result collection failed: {exc}")
             else:
                 raise NotImplementedError(f'Collect execution status {status}')
         collection.artifacts.extend(reference(path, output) for path in written)

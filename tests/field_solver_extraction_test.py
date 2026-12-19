@@ -134,6 +134,9 @@ class LayoutBackend:
         (directory / 'matrices.json').write_text(json.dumps(matrices), encoding='utf-8')
         (directory / 'solve.py').write_text(SOLVER, encoding='utf-8')
         case.outputs.add(path=f'cases/{case.case_id}/report.json', role=Role.NUMERICAL_REPORT, required=True)
+        if self.mode == 'missing-output':
+            # Declared, but never written by the solver
+            case.outputs.add(path=f'cases/{case.case_id}/missing.json', role=Role.NUMERICAL_REPORT, required=True)
         case.conductor_ids.extend(conductors + (['GHOST'] if self.mode == 'unknown-conductor' else []))
         return [directory / 'matrices.json', directory / 'solve.py'], directory / 'solve.py'
 
@@ -157,7 +160,14 @@ class LayoutBackend:
             native.native_labels.extend(matrices['conductors'])
             for values in matrices[name]:
                 native.rows.add(values=values)
-            evaluation.source_artifacts.append(report)
+            if self.mode != 'no-sources':
+                evaluation.source_artifacts.append(report)
+            if self.mode == 'no-labels':
+                native.ClearField('native_labels')
+        if self.mode == 'changed-report':
+            # After collection, so that the evidence no longer matches the matrix
+            with open(root / report.path, 'a', encoding='utf-8') as file:
+                file.write('\n')
         record.primary_derivation = Derivation.FIELD_ENERGY
         record.status = SolverRunCaseResult.COLLECTED
 
@@ -299,6 +309,32 @@ def test_conductors_other_than_the_scene_fail_before_the_solver_runs(install: Ca
     assert message in ' '.join(output.split())
     assert not (Path(cli.run_result.run_dir) / 'FieldSolver_Run' / 'cases' / 'layout' / 'solver.log').exists()
     assert not [item for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+# A collection that a reader of the saved result would reject must publish neither the result nor
+# its netlists: a declared output that the solver did not write, a matrix without its sources or
+# its native labels, and evidence that changed after collection. Each one alone, as the successful
+# run of test_installed_backend_extracts_layout_into_saved_result_and_netlist differs from all of them.
+@pytest.mark.parametrize('mode, message', [
+    ('missing-output', 'Required solver outputs missing: cases/layout/missing.json'),
+    ('no-sources', 'the sources of the native matrix are missing'),
+    ('no-labels', 'the native matrix needs one native label per conductor'),
+    ('changed-report', "Artifact 'FieldSolver_Run/cases/layout/report.json' has changed (SHA256 mismatch)"),
+])
+def test_collection_without_its_evidence_publishes_nothing(install: Callable[[str], None], tmp_path: Path,
+                                                          mode: str, message: str):
+    install(mode)
+    code, output, cli = extract(tmp_path, '--field-solver', 'layout-fixture')
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    assert message in ' '.join(output.split()), output
+    assert 'Traceback' not in output
+    assert not [item for item in cli.run_result.files if item.kind in (FileKind.PEX_RESULT, FileKind.NETLIST,
+                                                                         FileKind.NETLIST_CSV)]
+    run_dir = Path(cli.run_result.run_dir)
+    assert not list(run_dir.glob(f'{CELL}_FieldSolver_Result*'))
+    assert not list(run_dir.glob('*.spice'))
 
 
 @allure.parent_suite("Unit Tests")

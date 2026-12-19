@@ -96,14 +96,26 @@ def read_pex_result(path: Path, *, conductor_ids: Optional[Collection[str]] = No
     encoding = ProtobufEncoding.of_path(path)
     result = read_message(path, PEXResult(), max_bytes=pex_result_max_bytes(encoding), encoding=encoding)
     try:
-        artifacts = _validated_artifacts(result, conductor_ids)
-    except ValueError as exc:
-        raise ArtifactError(f"Invalid extraction result '{path}': {exc}") from exc
-    try:
-        verify_artifacts(path.parent, artifacts)
+        validate_pex_result(result, path.parent, conductor_ids=conductor_ids)
     except ArtifactError as exc:
         raise ArtifactError(f"Invalid extraction result '{path}': {exc}") from exc
     return result
+
+
+def validate_pex_result(result: PEXResult, directory: Path, *, conductor_ids: Optional[Collection[str]] = None):
+    """
+    Check a result as read_pex_result does, e.g. before publishing it.
+
+    :param directory: that the paths of its artifacts are relative to
+    :param conductor_ids: those of the solver input that the matrix must have, exactly, if known
+                          (of a field-solver result)
+    :raise ArtifactError: for a result that violates its contract, or an artifact that is unsafe, missing or changed
+    """
+    try:
+        artifacts = _validated_artifacts(result, conductor_ids)
+    except ValueError as exc:
+        raise ArtifactError(str(exc)) from exc
+    verify_artifacts(directory, artifacts)
 
 
 def _validated_artifacts(result: PEXResult, conductor_ids: Optional[Collection[str]]) -> List[ArtifactReference]:

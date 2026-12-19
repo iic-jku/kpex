@@ -210,11 +210,19 @@ def collect_run_case(backend: 'FieldSolverBackend', case: SolverRunCase, checkpo
                      record: SolverRunCaseResult):
     """Collect the native evaluations of one successful execution into record.
 
+    Without a required output, the result is invalid, before the backend reads anything.
+
     :param conductor_ids: all conductors of the case, which each native matrix must have, exactly
-    :raise FieldSolverError: if the backend collects anything but native matrices of these conductors
+    :raise FieldSolverError: if the recorded outputs are not the declared ones,
+                             or the backend collects anything but native matrices of these conductors
     """
     from .capacitance_evaluation import validate_native_evaluation
 
+    missing = verify_checkpoint_outputs(case, checkpoint, root)
+    if missing:
+        record.status = SolverRunCaseResult.INVALID_RESULT
+        record.diagnostics.append('Required solver outputs missing: ' + ', '.join(missing))
+        return
     backend.collect_result(case, checkpoint, root, solver, options, conductor_ids, record)
     if record.status != SolverRunCaseResult.COLLECTED:
         return
