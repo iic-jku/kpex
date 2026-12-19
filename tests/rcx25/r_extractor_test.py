@@ -489,13 +489,17 @@ assert rejection(RExtractionRequest.FromString(request.SerializeToString())) == 
 
 def tap_connection_request(tap_layer_id: int = 9, tap_conductor_id: int = 1, absent: str = '',
                            database_unit_um: float = 0.001,
-                           region_layer_id: Optional[int] = None) -> Tuple[RExtractor, RExtractionRequest]:
+                           region_layer_id: Optional[int] = None, region_of_strip: bool = False,
+                           regions_reversed: bool = False) -> Tuple[RExtractor, RExtractionRequest]:
     """
     The request of a strip on conductor 0, of the layers of request_layers, and the tap connection of the layers,
     as read from a saved request. The net has shapes on the other conductor, the via and the tap layer too
 
-    :param absent: the layer reference of the tap connection to leave out: 'tap_layer' or 'conductor'
-    :param region_layer_id: of further shapes of the net
+    :param absent: the layer reference to leave out: of the tap connection ('tap_layer' or 'conductor'),
+                   or of the shapes of the strip ('layer')
+    :param region_layer_id: of further shapes of the net, without polygons
+    :param region_of_strip: give those further shapes the polygon of the strip
+    :param regions_reversed: the shapes of the net in reverse order, those further shapes first
     """
     extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
                                              {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 50, 50, 'A')])
@@ -505,10 +509,18 @@ def tap_connection_request(tap_layer_id: int = 9, tap_conductor_id: int = 1, abs
     connection.tap_layer.id = tap_layer_id
     connection.tap_layer.lvs_layer_name = 'tap'
     connection.conductor.id = tap_conductor_id
-    if absent:
+    regions = request.net_extraction_requests[0].region_by_layer
+    strip = regions[0]
+    if absent == 'layer':
+        strip.ClearField('layer')
+    elif absent:
         connection.ClearField(absent)
     for layer_id in (1, 2, tap_layer_id, *([] if region_layer_id is None else [region_layer_id])):
-        request.net_extraction_requests[0].region_by_layer.add().layer.id = layer_id
+        regions.add().layer.id = layer_id
+    if region_of_strip:
+        regions[-1].region.CopyFrom(strip.region)
+    if regions_reversed:
+        regions.reverse()
     return extractor, RExtractionRequest.FromString(request.SerializeToString())
 
 
@@ -541,6 +553,13 @@ def test_valid_requests(changes: Dict[str, Any]):
     #       e.g. a well without resistance, nor on an ideal copy, which the extraction makes of a conductor itself
     (dict(region_layer_id=3), r"net 'A': shapes on layer 3 \(\?\), which is no conductor, via or tap layer"),
     (dict(region_layer_id=LAYER_ID_LIMIT), rf"net 'A': shapes on layer {LAYER_ID_LIMIT} \(\?\), which is no"),
+    # NOTE: an absent layer reference reads as layer 0, that of the strip, which the extraction would accept
+    (dict(absent='layer'), r"^net 'A': shapes without a layer$"),
+    # NOTE: the extraction takes one region per layer, so of two the last one: without polygons after the strip,
+    #       it lost the strip. Before it, or with the same polygon, it gave the strip, but the request is ambiguous
+    (dict(region_layer_id=0), r"^net 'A': shapes on layer 0 \(\?\), in a second region of the layer$"),
+    (dict(region_layer_id=0, regions_reversed=True), r"^net 'A': shapes on layer 0 \(\?\), in a second region"),
+    (dict(region_layer_id=0, region_of_strip=True), r"^net 'A': shapes on layer 0 \(\?\), in a second region"),
 ], ids=str)
 def test_invalid_requests_are_rejected_before_extraction(changes: Dict[str, Any], message: str):
     _, request = tap_connection_request(**changes)
