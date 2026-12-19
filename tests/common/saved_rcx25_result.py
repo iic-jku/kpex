@@ -37,10 +37,10 @@ from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Extraction
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.r.r_network_pb2 import RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeReference, PEXResult, RCX25ExtractionSettings as Settings
+from tests.common.saved_pex_result import TECHNOLOGY_SHA256
 
 CELL_NAME = 'cell'
 SUBSTRATE_NET_NAME = 'VSUBS'
-TECHNOLOGY_SHA256 = 'ab' * 32
 
 
 @dataclass(frozen=True)

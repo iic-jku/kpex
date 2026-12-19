@@ -27,6 +27,8 @@ Checks of a resistance extraction request (`kpex.request.RExtractionRequest`) fr
 e.g. read from a saved PEX input. They need no KLayout bindings
 """
 
+from typing import Set
+
 from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError, check_layers
 from kpex.util.number_range import POSITIVE_NUMBER
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
@@ -59,6 +61,19 @@ def check_request(request: RExtractionRequest):
             raise RExtractionTechError(f"{text}: no conductor")
         if connection.conductor.id not in conductor_ids:
             raise RExtractionTechError(f"{text}: its layer {connection.conductor.id} is no conductor")
+    declared_layer_ids = layer_ids | {c.tap_layer.id for c in request.tap_connections}
+    for net in request.net_extraction_requests:
+        # NOTE: one region per layer, with all shapes of the net on it, as the extraction takes one per layer
+        layer_ids_with_shapes: Set[int] = set()
+        for l2r in net.region_by_layer:
+            if not l2r.HasField('layer'):
+                raise RExtractionTechError(f"net '{net.net_name}': shapes without a layer")
+            text = f"net '{net.net_name}': shapes on layer {l2r.layer.id} ({l2r.layer.lvs_layer_name or '?'})"
+            if l2r.layer.id not in declared_layer_ids:
+                raise RExtractionTechError(f"{text}, which is no conductor, via or tap layer of the request")
+            if l2r.layer.id in layer_ids_with_shapes:
+                raise RExtractionTechError(f"{text}, in a second region of the layer")
+            layer_ids_with_shapes.add(l2r.layer.id)
 
     # NOTE: the extraction puts the ideal copies of the layers from the limit on (see RExtractor.add_ideal_layers),
     #       so a pin or the region of a device terminal there would be on one of them. Each copy counts, those of the

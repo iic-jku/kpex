@@ -40,9 +40,12 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.pex_result_pb2 import (
-        AnalyticalCapacitanceResult, FieldSolverCapacitanceResult, PEXResult, RCX25ExtractionSettings,
+        AnalyticalCapacitanceResult, ExtractionInputProvenance, FieldSolverCapacitanceResult, PEXResult,
+        RCX25Extraction, RCX25ExtractionSettings,
     )
     from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
+    from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
+    from ..device_models import DeviceModels
 
 PEX_RESULT_SCHEMA_VERSION: Final[int] = 1
 
@@ -60,6 +63,29 @@ def pex_result_max_bytes(encoding: ProtobufEncoding) -> int:
             return MAX_PEX_RESULT_BINARY_BYTES
         case _:
             raise NotImplementedError(f"Size limit of extraction results in protobuf encoding {encoding!r}")
+
+
+def extraction_input_provenance(*,
+                                technology: TechnologySelectionRecord,
+                                lvs_database_path: Optional[str] = None,
+                                layout_path: Optional[str] = None,
+                                schematic_path: Optional[str] = None) -> ExtractionInputProvenance:
+    """
+    The inputs of an extraction that saves a result, of the 2.5D engine or a field solver.
+    Fingerprint the supplied inputs before they are read. When LVS runs, the caller adds
+    the generated database to these inputs after LVS finishes and before reading it.
+    """
+    from ..klayout.lvs_cache import file_fingerprint
+    from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance
+
+    inputs = ExtractionInputProvenance(technology=technology)
+    if lvs_database_path is not None:
+        inputs.lvs_database_input.CopyFrom(file_fingerprint(lvs_database_path))
+    if layout_path is not None:
+        inputs.layout.CopyFrom(file_fingerprint(layout_path))
+    if schematic_path is not None:
+        inputs.schematic.CopyFrom(file_fingerprint(schematic_path))
+    return inputs
 
 
 def remove_pex_result(stem: str):
@@ -137,7 +163,7 @@ def _validated_artifacts(result: PEXResult, conductor_ids: Optional[Collection[s
     if not cell.c_result.HasField('field_solver_result'):
         raise ValueError('it has neither a field-solver capacitance result nor a 2.5D extraction')
     capacitance = _validated_field_solver_result(result, conductor_ids)
-    return [capacitance.scene, *capacitance.inputs, capacitance.log,
+    return [*input_artifacts(result), capacitance.scene, *capacitance.inputs, capacitance.log,
             *(output.artifact for output in capacitance.outputs)]
 
 
@@ -295,6 +321,7 @@ def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
         raise ValueError(f'the side halo must be finite and > 0 µm, not {settings.side_halo_um}')
     if not (math.isfinite(extraction.database_unit_um) and extraction.database_unit_um > 0):
         raise ValueError(f'the database unit must be finite and > 0 µm, not {extraction.database_unit_um}')
+    _validate_white_boxed_devices(extraction)
 
     mode = Settings.Mode.Name(settings.mode)
     node_ids_by_net = _validated_networks(cell.r_result.networks)
@@ -310,6 +337,17 @@ def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
     else:
         _validate_analytical_capacitances(cell.c_result.analytical_result, node_ids_by_net)
     return input_artifacts(result)
+
+
+def _validate_white_boxed_devices(extraction: RCX25Extraction):
+    white_boxed = extraction.white_boxed_device_ids
+    if white_boxed and extraction.settings.blackbox_devices:
+        raise ValueError('a result of black-box mode (--blackbox y) has no white-boxed devices')
+    if len(set(white_boxed)) != len(white_boxed):
+        raise ValueError('the white-boxed devices repeat a device')
+    removed = sorted(set(white_boxed) & set(extraction.exclusion_outcome.removed_device_ids))
+    if removed:
+        raise ValueError(f'the exclusions removed the white-boxed devices {removed}')
 
 
 def _validated_networks(networks: Iterable[RNetwork]) -> Dict[str, Set[int]]:
@@ -386,10 +424,14 @@ def _validate_analytical_capacitances(capacitances: AnalyticalCapacitanceResult,
                              f"{capacitance.capacitance} F, not a finite value ≥ 0")
 
 
-def stale_result_problems(result: PEXResult, snapshot: ExtractionConnectivity) -> List[str]:
+def stale_result_problems(result: PEXResult,
+                          snapshot: ExtractionConnectivity,
+                          device_models: DeviceModels) -> List[str]:
     """Compare a validated 2.5D result with its validated connectivity snapshot before netlist assembly.
 
     Net and device IDs are local to each circuit. Only the top circuit can satisfy a result reference.
+
+    :param device_models: of the technology, which tell the devices that white-box mode removes
     """
     cell = result.top_cell_extraction_result
     top = next(circuit for circuit in snapshot.circuits if circuit.id == snapshot.top_circuit_id)
@@ -439,6 +481,25 @@ def stale_result_problems(result: PEXResult, snapshot: ExtractionConnectivity) -
     for device_id in outcome.removed_device_ids:
         if device_id not in devices:
             problems.append(f"the connectivity snapshot has no device {device_id} that the exclusions removed")
+    # NOTE: the netlists leave out the white-boxed devices: a missing metal capacitor would count twice,
+    #       as model and as capacitances of its plates, and another device would lose its model
+    white_boxed = set(cell.rcx25_extraction.white_boxed_device_ids)
+    metal_capacitor_class_ids = {device_class.id for device_class in snapshot.device_classes
+                                 if device_class.name in device_models.metal_capacitor_class_names}
+    for device_id in sorted(white_boxed):
+        device = devices.get(device_id)
+        if device is None:
+            problems.append(f"the connectivity snapshot has no device {device_id} that white-box mode removed")
+        elif device.device_class_id not in metal_capacitor_class_ids:
+            problems.append(f"white-box mode removed the device {device.name or device_id} of the class "
+                            f"{classes[device.device_class_id].name}, which is no metal capacitor")
+    if not cell.rcx25_extraction.settings.blackbox_devices:
+        removed = set(outcome.removed_device_ids)
+        for device in top.devices:
+            if (device.device_class_id in metal_capacitor_class_ids
+                    and device.id not in white_boxed and device.id not in removed):
+                problems.append(f"white-box mode did not remove the metal capacitor {device.name or device.id} "
+                                f"of the class {classes[device.device_class_id].name}")
     for names, source in ((outcome.floating_net_names, "a floating net"),
                           (outcome.nets_only_named_by_cut_cells, "a net named only by cut cells")):
         for name in names:
@@ -449,9 +510,9 @@ def stale_result_problems(result: PEXResult, snapshot: ExtractionConnectivity) -
 
 def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     """
-    :param result: of the 2.5D engine
-    :return: the artifacts among its inputs: the connectivity snapshot, the extraction geometry,
-             if the result refers to it, and the LVS database, if the extraction run wrote it
+    :param result: of the 2.5D engine or a field solver
+    :return: the artifacts among its inputs: of a result of the 2.5D engine, the connectivity snapshot and
+             the extraction geometry, if the result refers to it; and the LVS database, if the extraction run wrote it
     :raise ValueError: for invalid inputs
     """
     if not result.HasField('inputs'):
@@ -459,6 +520,12 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     inputs = result.inputs
     if not is_sha256_digest(inputs.technology.resolved_technology_sha256):
         raise ValueError('the technology needs the SHA256 digest of its resolved data')
+    if not result.top_cell_extraction_result.HasField('rcx25_extraction'):
+        # NOTE: a field-solver result refers to the nets by name, and its scene has the geometry
+        if any(inputs.HasField(field) for field in ('pex_input', 'connectivity_snapshot', 'extraction_geometry')):
+            raise ValueError('a field-solver result derives from no PEX input, connectivity snapshot '
+                             'or extraction geometry')
+        return _source_artifacts(inputs)
     if inputs.HasField('pex_input'):
         if any(inputs.HasField(field) for field in ('layout', 'schematic', 'lvs_database_input',
                                                      'lvs_database_artifact', 'lvs_inputs', 'connectivity_snapshot',
@@ -468,17 +535,26 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
             raise ValueError('the PEX input needs a file name and a lowercase SHA256 digest')
         # A fingerprint names no companion. Only the caller supplies the input file to verify.
         return []
-    fingerprints = [(name, getattr(inputs, field)) for name, field in (('layout', 'layout'),
-                                                                      ('schematic', 'schematic'))
-                    if inputs.HasField(field)]
     if not inputs.HasField('connectivity_snapshot'):
         raise ValueError('the connectivity snapshot it refers to is missing')
     artifacts = [inputs.connectivity_snapshot]
     if inputs.HasField('extraction_geometry'):
         artifacts.append(inputs.extraction_geometry)
+    return artifacts + _source_artifacts(inputs)
+
+
+def _source_artifacts(inputs: ExtractionInputProvenance) -> List[ArtifactReference]:
+    """
+    :param inputs: of an extraction from a layout or an LVS database
+    :return: the LVS database, if the extraction run wrote it
+    """
+    fingerprints = [(name, getattr(inputs, field)) for name, field in (('layout', 'layout'),
+                                                                      ('schematic', 'schematic'))
+                    if inputs.HasField(field)]
     if inputs.HasField('lvs_database_artifact'):
-        artifacts.append(inputs.lvs_database_artifact)
+        artifacts = [inputs.lvs_database_artifact]
     elif inputs.HasField('lvs_database_input'):
+        artifacts = []
         fingerprints.append(('LVS database', inputs.lvs_database_input))
     else:
         raise ValueError('the LVS database it derives from is missing')

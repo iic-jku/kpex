@@ -25,9 +25,11 @@
 from typing import Dict, List, Tuple
 
 import allure
+import klayout.db as kdb
 import pytest
 
 from kpex.klayout.r_extraction_request import prepare_r_extraction_request
+from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.rcx25.r.r_extraction_request import check_request
 from tests.common.pdk_test_config import PDKName
 from tests.klayout.lvsdb_extractor_test import pattern_context
@@ -52,6 +54,64 @@ def test_request_has_the_tap_connections_of_its_conductors(pdk_name: PDKName, ce
     assert [(c.tap_layer.lvs_layer_name, conductors[c.conductor.id].lvs_layer_name)
             for c in request.tap_connections] == tap_connections
     assert all(c.conductor == conductors[c.conductor.id] for c in request.tap_connections)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "LVSDB")
+@pytest.mark.parametrize('pdk_name,cell_name,net_names,region_layers', [
+    # NOTE: taps in the substrate, in a well and in a well within a deep well, as the PDKs describe them differently.
+    #       The extraction doesn't model the diffusion of a tap or the wells around it, so the request has none
+    #       of their shapes (e.g. ptap_conn, ptap, pwell, pwell_sub, dnwell, lvpwell_dw_con), nor the net of the
+    #       deep well ($2 in gf180mcuD), which has no other shapes
+    (PDKName.SKY130A, 'r_ptap_pair_li1_m1', ['$1', '$2'],
+     [('li_con', 'conductor'), ('licon_ptap_con', 'tap'), ('mcon_con', 'via'), ('met1_con', 'conductor')]),
+    (PDKName.IHP_SG13G2, 'r_ptap_pair_m1_m2', ['sub!'],
+     [('cont_ptap_con', 'tap'), ('metal1_n_mom', 'conductor'), ('metal2_n_mom', 'conductor'), ('via1_drw', 'via')]),
+    (PDKName.GF180MCUD, 'r_ptap_pair_isolated_pwell_m1_m2', ['$1'],
+     [('contact_ptap_dw_con', 'tap'), ('metal1_con', 'conductor'), ('metal2_con', 'conductor'), ('via1', 'via')]),
+])
+def test_request_has_shapes_on_its_layers_only(pdk_name: PDKName, cell_name: str, net_names: List[str],
+                                               region_layers: List[Tuple[str, str]]):
+    context, _ = pattern_context(pdk_name, cell_name)
+    request = prepare_r_extraction_request(context)
+    check_request(request)
+    assert sorted(net.net_name for net in request.net_extraction_requests) == net_names
+    kinds = {**{c.layer.id: 'conductor' for c in request.layers.conductors},
+             **{v.layer.id: 'via' for v in request.layers.vias},
+             **{c.tap_layer.id: 'tap' for c in request.tap_connections}}
+    assert sorted({(l2r.layer.lvs_layer_name, kinds.get(l2r.layer.id, 'undeclared'))
+                   for net in request.net_extraction_requests for l2r in net.region_by_layer}) == region_layers
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "LVSDB")
+@pytest.mark.parametrize('pdk_name,cell_name,lvs_layer_names', [
+    # NOTE: LVS layers on one GDS pair, each of which has all its shapes, e.g. of an LDMOS and other transistors,
+    #       or of the plates of a MIM or MOM cap and of the wires
+    (PDKName.GF180MCUD, 'nfet_10v0_asym_pair_m1', ['nd_ldmos', 'nsd']),
+    (PDKName.IHP_SG13G2, 'res_lvsres_metal5_x3_mim_rfcmim',
+     ['metal5_rfcap_feed', 'metal5_rfcap', 'metal5_cap', 'metal5_n_cap']),
+    (PDKName.SKY130A, 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire', ['met2_con', 'met2_vpp']),
+])
+def test_request_has_one_region_per_layer_of_a_net(pdk_name: PDKName, cell_name: str, lvs_layer_names: List[str]):
+    # NOTE: the extraction takes one region per layer of a net, and the request had one per LVS layer
+    context, _ = pattern_context(pdk_name, cell_name)
+    request = prepare_r_extraction_request(context)
+    check_request(request)
+    gds_pair = context.tech.gds_pair(lvs_layer_names[0])
+    layer_id = context.annotated_layout.find_layer(*gds_pair)
+    expected = []
+    for net in context.top_circuit.each_net():
+        shapes = kdb.Region()
+        for lvs_layer_name in lvs_layer_names:
+            shapes += context.shapes_of_net(gds_pair, net, [lvs_layer_name]) or kdb.Region()
+        if not shapes.is_empty():
+            expected.append(shapes.area())
+    converter = ShapesConverter(dbu=request.database_unit_um)
+    assert len(expected) > 0
+    assert sorted(converter.klayout_region(l2r.region).area()
+                  for net in request.net_extraction_requests for l2r in net.region_by_layer
+                  if l2r.layer.id == layer_id) == sorted(expected)
 
 
 @allure.parent_suite("Unit Tests")

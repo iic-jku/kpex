@@ -742,6 +742,10 @@ a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It ha
 - the physical scene, the files of the solver input (the list file first), the log and the report,
   each with its path relative to the result's directory and the SHA256 of its bytes
 - the log and report that the matrix is collected from
+- the inputs that the solver input derives from, in `PEXResult.inputs` as of a result of the 2.5D engine:
+  the technology selection with its scenario and the SHA256 of its catalog and resolved data,
+  the LVS database that the run's LVS wrote, with the inputs of that LVS run, or the fingerprint
+  of the one given with `--lvsdb`, and the fingerprints of the layout and schematic, if given
 
 The internal `FasterCap` collector can reparse the saved report or console log
 without launching a solver. The caller supplies the deck's conductor IDs
@@ -769,7 +773,9 @@ the coefficient of the nets `g` and `h` is the sum of the coefficients of their 
 `C'_gh = Σ_{i∈g} Σ_{j∈h} C_ij`. The capacitance between `g` and `h` is `−C'_gh`, as mutual coefficients
 are negative. A capacitance left out goes nowhere: a coupling is not moved to the reference, and a
 conductor whose capacitance to the reference (its row sum) is left out keeps its couplings.
-The scene pins the physical input; the layout, LVS database and technology are not recorded yet.
+The scene pins the physical input. Validation fingerprints the given inputs before they are read, and
+the run checks them and the LVS deck again before it saves the result: an input that changes during
+the run fails it without a result. The result refers to nets by name, without connectivity snapshot or extraction geometry.
 The conductor map names the bodies as the scene does. A floating body is another body than a net
 of the same name, e.g. `neta` and the floating metal `neta`, whose conductor has a label of its own,
 e.g. `FLOATING:neta`.
@@ -790,6 +796,11 @@ e.g. `FLOATING:neta`.
   aggregation, or other values or metadata than they give from the native matrix, to the last bit
 - a netlist matrix that puts parts of one body into different nets
 - a netlist matrix whose transformations give a coefficient beyond the range of a double
+- inputs without the SHA256 of the resolved technology data or without the LVS database, a fingerprint
+  without a lowercase SHA256, or a PEX input, connectivity snapshot or extraction geometry, which are
+  inputs of the 2.5D engine
+- LVS inputs as those of a result of the 2.5D engine: incomplete, without the SHA256 of their script,
+  or of a given LVS database or of another layout than the result's
 - an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
 - a matrix without the log or report it is collected from
 
@@ -979,8 +990,9 @@ before writing any netlist, and their netlists derive from the result as saved (
   capacitances between nodes of the 2.5D engine
 - derived data, named and with the transformations that give it from the native data: the netlist matrix
   of a field solver. A reader recomputes it, and rejects it if it differs
-- provenance: the settings and the inputs by SHA256. The 2.5D engine records its technology and its
-  connectivity snapshot, a field solver its physical scene, its identity, command and files
+- provenance: the settings and the inputs by SHA256. Both engines record the technology and the layout,
+  schematic and LVS database they start from. The 2.5D engine also records its connectivity snapshot,
+  a field solver its physical scene, its identity, command and files
 
 The netlists are derived when they are written, not saved. The result keeps the names of the nets and of
 the resistor network's nodes. The netlist writer chooses the format and the final spelling of the names.
@@ -1023,6 +1035,9 @@ as saved. It has:
 - the extraction settings: mode, black-boxing, side halo, scaling to fit the halo, port-label policy,
   dielectric filter and the exclusion options
 - what the exclusions removed: the IDs of the devices, the floating nets, the nets only cut cells name
+- the IDs of the metal capacitors that white-box mode (`--blackbox n`) removes, as the capacitances have
+  them from their plates. The netlists leave these out, and keep the other devices with their models,
+  but those that the exclusions removed
 - the input provenance in `PEXResult.inputs` (`kpex.result.ExtractionInputProvenance`), including the
   technology selection with its `resolved_technology_sha256`
 
@@ -1089,7 +1104,9 @@ It writes the netlists from the result's connectivity snapshot, without reading 
 LVS database, or reading the extraction geometry, whose SHA256 it checks. A result without extraction
 geometry is accepted. A result is inconsistent with its snapshot if the snapshot is
 of another cell or substrate net, or lacks a net of its resistor networks or capacitances, a device or
-device terminal of its nodes, or a device that the exclusions removed. Then it writes no netlist.
+device terminal of its nodes, or a device that the exclusions removed. It is inconsistent with the
+device models of the technology if it white-boxes a device that is no metal capacitor, or in white-box
+mode keeps a metal capacitor that the exclusions did not remove. Then it writes no netlist.
 It skips the layer dumps, the exclusions, the extraction and the report, and keeps the result.
 
 `read_pex_result` rejects a result of the 2.5D engine:
@@ -1101,6 +1118,7 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
   lacks, or a resistance that is not finite and ≥ 0
 - with a capacitance on a node that the network of its net lacks, between a node and itself,
   twice between the same nodes, or not finite and ≥ 0
+- with white-boxed devices in black-box mode, a white-boxed device twice, or one that the exclusions removed
 - with missing or mixed input sources, or a missing or invalid SHA256 for the technology or any supplied file
 - with LVS inputs that are incomplete, lack the SHA256 of their script, or are of a supplied LVS database
   or of another layout than the result's
@@ -1405,7 +1423,9 @@ Expanded, reduced and converted VACASK netlists retain this order. The result JS
 the actual SPICE interface. This replaces the order inherited from KLayout, so positional
 calls to earlier netlists need to be regenerated from the new `.SUBCKT` interface.
 
-### Resistance materials and solver settings
+### Resistance extraction
+
+#### Physical inputs
 
 For modes `R` and `RC`, the selected LVS layer names grouped by GDS layer and datatype, together with the
 resolved technology, determine the conductor sheets and the cuts that join them. Sheet resistance is in
@@ -1432,6 +1452,10 @@ The request holds everything the extraction reads of the layout, so it runs with
   the labels that name the net
 - Per net, its labels that can be ports, and those in subcells that only name the ports of the models
   within exclusion markers
+- Per net, its shapes on the conductors, vias and tap layers of the request, which rejects those on other
+  layers, e.g. on a well without sheet resistance or on the diffusion of a tap
+
+#### Solver contract
 
 The extraction splits each net at exclusion markers and hands its shapes and terminals, in database
 units, with the layers to a resistance solver. Pins are point terminals, device terminals and the ports
@@ -1443,23 +1467,35 @@ and joins the nodes, so another solver gives the same result without reimplement
 assembly. Splitting at exclusion markers uses KLayout's geometry operations, but only the KLayout
 solver loads `klayout.pex`.
 
+A resistance can be negative: KLayout's tessellation gives such resistances between some of its nodes.
 Each terminal on the shapes of its layer needs a node. The device of a terminal without one would stay
 on its net, without the resistance to it, so the extraction reports the net, the layer and the terminal.
-A terminal that misses the shapes of its layer has no node, and its device stays on its net. An explicit
-`wire_algorithm` of tessellation gives only one node to polygon terminals that overlap or abut.
+A terminal that misses the shapes of its layer has no node, and its device stays on its net.
 
-The KLayout solver translates the layers and its numerical settings (`KLayoutResistanceOptions`) to
-KLayout's `RExtractorTech`. These settings select square counting or tessellation for wires and for the
-other conductor kinds, control triangulation and via merging, and specify whether to simplify the
-network. Branches that KLayout returns with an infinite resistance, as they carry no current, are left
-out, while their nodes remain.
+#### KLayout solver
+
+The KLayout solver translates the layers and its numerical settings to KLayout's `RExtractorTech`.
+Branches that KLayout returns with an infinite resistance, as they carry no current, are left out,
+while their nodes remain.
 
 By default, `R` and `RC` choose the wire algorithm separately for each net and conductor layer.
 They use tessellation for sloping edges. Separate islands of that net on the layer share
 the choice. An explicit `wire_algorithm` overrides it.
 
-Rectilinear wires retain square counting. It can project different contacts onto the same
-cross-section and short them (#922) or overestimate the resistance of bends (#927).
+Square counting takes the current in each convex part of a conductor as parallel to its long axis.
+It replaces each terminal and each cut by the center of its bounding box and counts the squares
+between the centers (KLayout's `pexSquareCountingRExtractor.h`). Between terminals across the whole
+width at both ends of a uniform strip, it therefore counts half of each terminal's length more than
+the squares between them. Rectilinear wires retain square counting. It can project different contacts
+onto the same cross-section and short them (#922) or overestimate the resistance of bends (#927).
+
+Tessellation gives the resistance between terminals across the whole width of uniform strips exactly,
+also of strips in parallel. It contacts a cut at the center of its box. The resistance of a cut in a
+sheet of finite resistance therefore depends on the mesh, while between ideal sheets cuts add up
+exactly in series and in parallel with either algorithm. An explicit `wire_algorithm` of tessellation
+gives only one node to polygon terminals that overlap or abut. KLayout's triangulation fails on
+strips of 1 or 2 DBU width and 10⁶ DBU length, but not on those of 10⁵ DBU (KLayout 0.30.14).
+
 If KLayout fails during extraction, KPEX stops and reports the net and the layers selected
 for automatic tessellation. KLayout may not identify which layer failed.
 
@@ -1473,10 +1509,22 @@ tessellation of nonconvex metal estimates wire width as twice the metal area div
 perimeter. The maximum triangle area is the larger of one tenth of the squared width and
 one 4096th of the layer's metal area on that net.
 
-The area term limits refinement time on long wires at the cost of accuracy. On 150 nm wide
-meanders with 45° segments spanning 2 µm along each axis and pins at both ends, the default
-mesh underestimated resistance by 0.7% for 50 segments and 4.0% for 500 segments with
-KLayout 0.30.14. The reference counts centerline length divided by width, subtracting
+#### Numerical settings of the KLayout solver
+
+`KLayoutResistanceOptions` holds the settings, which the request leaves out:
+
+- `substrate_algorithm`: square counting (default) or tessellation, for wells, implants and the substrate
+- `wire_algorithm`: square counting or tessellation for all wires, or by default the choice per net and
+  layer
+- `delaunay_b`: the minimum ratio of the shortest edge of a triangle to its circumradius, 0.5 by default
+- `delaunay_amax`: the maximum area of a triangle in µm², by default 0 for the automatic limit
+- `via_merge_distance`: the maximum distance of the cuts that KLayout merges, in µm, 0 by default
+- `skip_simplify`: keep KLayout from simplifying the network, true by default
+
+The area term of the automatic limit keeps refinement time down on long wires at the cost of
+accuracy. On 150 nm wide meanders with 45° segments spanning 2 µm along each axis and pins at both
+ends, the default mesh underestimated resistance by 0.7% for 50 segments and 4.0% for 500 segments
+with KLayout 0.30.14. The reference counts centerline length divided by width, subtracting
 0.44 squares for each [right-angle corner](https://courses.washington.edu/mengr487/the_labs/Lab3.pdf#page=5).
 These examples do not bound the error for other layouts. To check mesh sensitivity, pass a
 smaller positive `delaunay_amax` in µm² to `KLayoutResistanceOptions`. For the 50-segment

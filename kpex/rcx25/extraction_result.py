@@ -48,7 +48,6 @@ from kpex_protobuf.kpex.result.pex_result_pb2 import (
 
 if TYPE_CHECKING:
     from .exclusion import ExclusionMarkerMode, Exclusions
-    from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
 # NOTE: the extraction has the capacitances in fF, the saved result in F, and the summary that the netlists
 #       derive from it in fF again. The constant is exact, but each conversion rounds once: read back,
@@ -142,27 +141,6 @@ def exclusion_outcome(exclusions: Optional[Exclusions]) -> ExclusionOutcome:
                                             if exclusions.is_only_named_by_cut_cells(net_name)))
 
 
-def extraction_input_provenance(*,
-                                technology: TechnologySelectionRecord,
-                                lvs_database_path: Optional[str] = None,
-                                layout_path: Optional[str] = None,
-                                schematic_path: Optional[str] = None) -> ExtractionInputProvenance:
-    """
-    Fingerprint the supplied inputs before they are read. When LVS runs, the caller adds
-    the generated database to these inputs after LVS finishes and before reading it.
-    """
-    from ..klayout.lvs_cache import file_fingerprint
-
-    inputs = ExtractionInputProvenance(technology=technology)
-    if lvs_database_path is not None:
-        inputs.lvs_database_input.CopyFrom(file_fingerprint(lvs_database_path))
-    if layout_path is not None:
-        inputs.layout.CopyFrom(file_fingerprint(layout_path))
-    if schematic_path is not None:
-        inputs.schematic.CopyFrom(file_fingerprint(schematic_path))
-    return inputs
-
-
 def node_references(networks: Sequence[r_network_pb2.RNetwork]) -> Dict[NetName, NodeReference]:
     """
     :return: the reference of each node of the netlist that the resistor networks have:
@@ -182,6 +160,7 @@ def rcx25_pex_result(*,
                      substrate_net_name: Optional[NetName],
                      settings: RCX25ExtractionSettings,
                      exclusions: Optional[Exclusions],
+                     white_boxed_device_ids: Sequence[int],
                      database_unit_um: float,
                      inputs: ExtractionInputProvenance) -> PEXResult:
     """
@@ -189,6 +168,7 @@ def rcx25_pex_result(*,
     :param capacitances: on the nodes of the netlist (in fF), before small ones are merged
                          (see CellExtractionResults.distributed_capacitances), None without capacitances (R mode)
     :param substrate_net_name: the net of the capacitances to the substrate
+    :param white_boxed_device_ids: see RCX25NetlistExpander.white_boxed_device_ids
     :param database_unit_um: of the locations of the nodes of the resistor networks (the DBU)
     """
     result = PEXResult(schema_version=PEX_RESULT_SCHEMA_VERSION, kpex_version=__version__, inputs=inputs)
@@ -198,6 +178,7 @@ def rcx25_pex_result(*,
     extraction = cell.rcx25_extraction
     extraction.settings.CopyFrom(settings)
     extraction.exclusion_outcome.CopyFrom(exclusion_outcome(exclusions))
+    extraction.white_boxed_device_ids.extend(white_boxed_device_ids)
     extraction.database_unit_um = database_unit_um
     if capacitances is not None:
         references = node_references(r_result.networks)

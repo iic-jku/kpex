@@ -40,7 +40,8 @@ message RNetExtractionRequest { // for a single net
     // The labels in subcells that are no pins of the circuit: they only name the ports of the models
     // within exclusion markers
     repeated kpex.layout.Pin subcell_pins = 35;
-    repeated kpex.layout.LayerRegion region_by_layer = 40;   // wires, vias
+    // The shapes of the net on the conductors, vias and tap layers of the request, but on no other layers
+    repeated kpex.layout.LayerRegion region_by_layer = 40;
 }
 
 // The conductor and via layers of a resistance extraction with their resistances,
