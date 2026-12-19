@@ -1043,7 +1043,9 @@ circuit regardless of case, as SPICE reads them; saved results refer to nets by 
 It has neither geometry, which the extraction geometry has, nor technology data.
 
 `kpex.common.connectivity_snapshot.read_connectivity_snapshot`, which needs no KLayout, rejects:
-- another schema version, or a file that is not a valid message of its encoding
+- another schema version, or a file that is not a valid message of its encoding. A snapshot of
+  an earlier version is to be regenerated from the original inputs, as version 1 had no schematic
+  port order
 - an ID that is 0 or not unique, or a reference to a device class, net or circuit that the snapshot lacks
 - a device class without name, of an unspecified type, with fewer terminals than its type fixes,
   or with names of terminals or parameters that are empty or not unique

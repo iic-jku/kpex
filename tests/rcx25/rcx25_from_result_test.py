@@ -50,7 +50,7 @@ import klayout.db as kdb
 import klayout.pex as klp
 import pytest
 
-from kpex.common.artifacts import ProtobufEncoding, serialize_message
+from kpex.common.artifacts import ProtobufEncoding, serialize_message, sha256_file
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot, write_connectivity_snapshot
 from kpex.common.extraction_geometry import read_extraction_geometry, write_extraction_geometry
 from kpex.common.pex_result import read_pex_result
@@ -242,6 +242,26 @@ def test_changed_connectivity_snapshot_writes_no_netlist(tmp_path: Path, nfet_re
         assert not run.written(), run.output
         output = ' '.join(run.output.split())
     assert f"{snapshot.name}' has changed (SHA256 mismatch)" in output, output
+
+
+def test_result_of_earlier_snapshot_schema_writes_no_netlist(tmp_path: Path, plain_extraction: Callable[..., Run]):
+    # NOTE: a snapshot of schema version 1 has no schematic port order, also of a run with a schematic: its netlists
+    #       would have the layout's port order, with X, the schematic's first port, last. A snapshot of the current
+    #       version has none either without a schematic, or of one without an unambiguous top circuit
+    arguments = ('--mode', 'RC', '--schematic', A21O_SCHEMATIC)
+    direct = plain_extraction(A21O, *arguments)
+    current = extract_again(tmp_path / 'current', A21O, direct.result_path, *arguments)
+    assert current.code == 0, current.output
+    assert [f.ports for f in current.cli.run_result.files if f.ports] == [['X', 'A1', 'A2', 'B1', 'VDD', 'VSS']]
+    copy = saved_copy(tmp_path, direct.result_path, lambda result: None)
+    snapshot = copy.parent / read_pex_result(copy).inputs.connectivity_snapshot.path
+    earlier = read_connectivity_snapshot(snapshot)
+    earlier.schema_version = 1
+    del earlier.schematic_port_names[:]
+    snapshot.write_bytes(serialize_message(earlier, ProtobufEncoding.of_path(snapshot)))
+    rewrite_result(copy, lambda result: setattr(result.inputs.connectivity_snapshot, 'sha256', sha256_file(snapshot)))
+    output = rejected(tmp_path, copy, *arguments, design=A21O)
+    assert 'unsupported schema version 1, supported: 2, regenerate it from the original inputs' in output, output
 
 
 def test_connectivity_snapshot_replaced_after_writing_is_not_published(tmp_path: Path):

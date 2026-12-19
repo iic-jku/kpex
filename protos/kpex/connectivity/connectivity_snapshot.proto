@@ -33,7 +33,7 @@ package kpex.connectivity;
 // Names are for display, except net names: unique within their circuit regardless of case,
 // as SPICE reads them, as extraction results refer to nets by name.
 message ExtractionConnectivity {
-    uint32 schema_version = 1; // Currently 1; other versions are rejected.
+    uint32 schema_version = 1; // Currently 2; other versions are rejected.
     string kpex_version = 2;   // of the producer
 
     repeated DeviceClass device_classes = 10;
