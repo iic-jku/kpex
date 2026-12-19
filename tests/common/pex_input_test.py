@@ -41,6 +41,8 @@ from kpex.common.artifacts import ArtifactError, ProtobufEncoding, serialize_mes
 from kpex.common.pex_input import prepare_pex_input, read_pex_input, write_pex_input
 from kpex.tech_catalog import load_technology_catalog
 from kpex.tech_identity import message_sha256
+from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
+from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
 from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
@@ -196,7 +198,6 @@ def disconnect_gate(message: PEXInput):
     (lambda m: setattr(m.settings, 'dielectric_filter', '+unavailable'), 'Invalid dielectric filter'),
     (lambda m: setattr(m.settings, 'mode', Settings.MODE_RC), 'C or CC'),
     (lambda m: m.settings.ClearField('port_label_policy'), 'port label policy'),
-    (lambda m: m.settings.excluded_net_patterns.append('G'), 'exclusions or cuts'),
 ])
 def test_invalid_input_rejected_even_with_matching_digest(
         tmp_path: Path, prepared: PEXInput, change: Callable[[PEXInput], None], problem: str):
@@ -221,6 +222,89 @@ def test_device_layer_shapes_are_checked(tmp_path: Path, prepared: PEXInput,
     for (layer, datatype), points in layers:
         shapes = prepared.device_layer_shapes.layers.add(polygons=[polygon(*(0, 0, 10, 0, 0, 10)[:2 * points])])
         shapes.gds_pair.layer, shapes.gds_pair.datatype = layer, datatype
+    seal(prepared)
+    if problem is None:
+        assert read_pex_input(write_pex_input(tmp_path / 'input.pb', prepared)) == prepared
+    else:
+        rejected(tmp_path, prepared, problem)
+
+
+MARKER, CUT = ExtractionExclusions.BLOCK_KIND_MARKER, ExtractionExclusions.BLOCK_KIND_CUT
+
+
+def triangle() -> Polygon2D:
+    return polygon(0, 0, 10, 0, 0, 10)
+
+
+def cut_cell(message: PEXInput):
+    """A cut cell on met1 with the MOSFET of the snapshot, the least the exclusions of a cut have"""
+    message.settings.cut_specifications.append('CELL')
+    block = message.exclusions.blocks.add(name='CELL_1', kind=CUT, polygons=[triangle()])
+    block.layers.add(layer_name='met1', polygons=[triangle()])
+    message.exclusions.removed_devices.add(device_id=device(message.connectivity).id, block_index=0)
+    message.exclusions.labels_outside_cut_cells.add(text='A', position=Point2D(x=-5, y=0))
+
+
+def add_marker(message: PEXInput):
+    message.settings.exclusion_marker_mode = Settings.EXCLUSION_MARKER_MODE_TIE
+    message.exclusions.blocks.add(name='m1', kind=MARKER, polygons=[triangle()], on_each_layer=True)
+
+
+def block(message: PEXInput) -> ExtractionExclusions.Block:
+    return message.exclusions.blocks[0]
+
+
+def marker(message: PEXInput) -> ExtractionExclusions.Block:
+    add_marker(message)
+    return message.exclusions.blocks[-1]
+
+
+# NOTE: what the frontend never writes, but a changed file can have: settings and exclusions that disagree,
+#       references just beyond their range (the index of a block at the count of blocks), names that another block
+#       has, or that the technology lacks, and pairs of other than 2 layers. A block may take all of its shapes out
+#       of a layer (--cut-keep-net), so a layer without polygons is valid, and a --cut may match no cell, leaving only
+#       the labels outside the cut cells. Only a marker leaves out the capacitances of a pair of layers. A marker mode
+#       must be one of the settings, neither unset nor unknown, as it decides whether the markers have ports
+@pytest.mark.parametrize('change,problem', [
+    (lambda m: None, None),
+    (lambda m: block(m).layers[0].ClearField('polygons'), None),
+    (lambda m: marker(m).capacitance_pair_layer_names.extend(['met1', 'met2']), None),
+    (lambda m: block(m).capacitance_pair_layer_names.extend(['met1', 'met2']), 'which only a marker can'),
+    (lambda m: setattr(m.settings, 'exclusion_marker_mode', 0), 'unsupported exclusion marker mode 0'),
+    (lambda m: setattr(m.settings, 'exclusion_marker_mode', 437), 'unsupported exclusion marker mode 437'),
+    (lambda m: (add_marker(m), setattr(m.exclusions.removed_devices[0], 'block_index', 0)), None),
+    (lambda m: m.ClearField('exclusions'), 'Exclusions are saved if and only if'),
+    (lambda m: m.settings.ClearField('cut_specifications'), 'Exclusions are saved if and only if'),
+    (lambda m: (m.settings.ClearField('cut_specifications'), m.settings.excluded_net_patterns.append('G')),
+     'blocks of cut cells, or the labels outside them, need settings that cut cells'),
+    (lambda m: (m.exclusions.ClearField('blocks'), m.exclusions.ClearField('removed_devices')), None),
+    (lambda m: (m.exclusions.ClearField('blocks'), m.exclusions.ClearField('removed_devices'),
+                m.settings.ClearField('cut_specifications'), m.settings.excluded_net_patterns.append('G')),
+     'blocks of cut cells, or the labels outside them, need settings that cut cells'),
+    (lambda m: m.exclusions.blocks.add(name='m1', kind=MARKER, polygons=[triangle()]),
+     'blocks of markers need settings that honor the exclusion markers'),
+    (lambda m: m.exclusions.blocks.add(name='CELL_1', kind=CUT, polygons=[triangle()]), 'has the name of another'),
+    (lambda m: setattr(block(m), 'name', ''), 'block 0 has no name'),
+    (lambda m: setattr(block(m), 'kind', ExtractionExclusions.BLOCK_KIND_UNSPECIFIED), 'unsupported kind 0'),
+    (lambda m: block(m).ClearField('polygons'), 'has no polygons'),
+    (lambda m: block(m).polygons.append(polygon(0, 0, 10, 0)), 'has an outer ring of 2 points'),
+    (lambda m: setattr(block(m), 'on_each_layer', True), 'is on each layer, but has the shapes of 1 layers'),
+    (lambda m: block(m).layers.add(layer_name='met1'), "has the shapes of layer 'met1' more than once"),
+    (lambda m: setattr(block(m).layers[0], 'layer_name', 'met3'), "on layer 'met3', which the technology lacks"),
+    (lambda m: marker(m).capacitance_pair_layer_names.append('met1'), 'between met1, not two layers'),
+    (lambda m: marker(m).capacitance_pair_layer_names.extend(['met1', 'met1']), 'between met1, met1, not two'),
+    (lambda m: marker(m).capacitance_pair_layer_names.extend(['met1', 'met2', 'met1']),
+     'between met1, met2, met1, not two'),
+    (lambda m: block(m).labels.add(text='A', layer_name='poly'), "label 'A' of block 0 'CELL_1' is on layer 'poly'"),
+    (lambda m: setattr(m.exclusions.removed_devices[0], 'device_id', 99), 'is no device of the top circuit'),
+    (lambda m: m.exclusions.removed_devices.append(m.exclusions.removed_devices[0]), 'removed more than once'),
+    (lambda m: setattr(m.exclusions.removed_devices[0], 'block_index', 1), 'with block 1, of 1 blocks'),
+    (lambda m: (add_marker(m), setattr(m.exclusions.removed_devices[0], 'block_index', 1)), 'which is no cut cell'),
+])
+def test_saved_exclusions_are_checked(tmp_path: Path, prepared: PEXInput, change: Callable[[PEXInput], None],
+                                      problem: Optional[str]):
+    cut_cell(prepared)
+    change(prepared)
     seal(prepared)
     if problem is None:
         assert read_pex_input(write_pex_input(tmp_path / 'input.pb', prepared)) == prepared

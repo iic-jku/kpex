@@ -969,6 +969,11 @@ Prepared from a layout with black-box device modeling, it also contains `DeviceL
 the merged shapes of the layout on the tech-info device layers of its metal capacitor classes.
 The device capacitance checks take the recognition markers from them, as the geometry has only
 the layers of LVS.
+If the settings leave anything out of the extraction, it also contains `ExtractionExclusions`:
+the blocks of the exclusion markers and cut cells, and the devices of the cut cells, as prepared
+from the layout, whose cells tell them. The extraction finds again what the connectivity and
+geometry tell: the nets that `--exclude-net` matches, and the nets within the blocks that nothing
+connects to the netlist.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
 LVS database and catalog paths record provenance only. Reading the input never opens them.
@@ -1263,7 +1268,8 @@ markers against nominal model values from the tech info's device mappings. Devic
 reference are named in warnings. A layout without any supported device is an error.
 `--check-device-caps references.json` instead selects only the file's device/terminal pairs,
 overriding the automatic selection with explicit references and optional ratio bounds. It needs `--2.5D`, `--blackbox y`,
-`--mode CC` or `--mode RC`, and the original `--layout`, or a `--from-pex-input` prepared with them.
+`--mode C`, `CC` or `RC`, and the original `--layout`. With `--from-pex-input`, the saved input must be of a mode with
+capacitances and prepared from `--layout` with `--blackbox y`, which records the recognition markers.
 Adding `--layout` to `--lvsdb` supplies the recognition markers without rerunning LVS. Device abstracts
 in an LVS database can contain only terminal pins, so their bounding boxes do not define the recognition markers.
 

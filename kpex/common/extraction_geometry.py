@@ -154,7 +154,7 @@ def validate_extraction_geometry(geometry: ExtractionGeometry,
             if net_shapes.net_id in nets_of_layer:
                 raise ValueError(f'{where} has the shapes of net {net_shapes.net_id} more than once')
             nets_of_layer.add(net_shapes.net_id)
-            _check_polygons(net_shapes.polygons, f'net {net_shapes.net_id} on {where}')
+            check_polygons(net_shapes.polygons, f'net {net_shapes.net_id} on {where}')
 
     terminal_layers: Set[Tuple[int, int, int]] = set()
     for region in geometry.terminal_regions:
@@ -173,10 +173,14 @@ def validate_extraction_geometry(geometry: ExtractionGeometry,
         if key in terminal_layers:
             raise ValueError(f'{what} on layer {region.layer_id} is there more than once')
         terminal_layers.add(key)
-        _check_polygons(region.polygons, f'{what} on layer {region.layer_id}')
+        check_polygons(region.polygons, f'{what} on layer {region.layer_id}')
 
 
-def _check_polygons(polygons: Iterable[Polygon2D], what: str):
+def check_polygons(polygons: Iterable[Polygon2D], what: str):
+    """
+    :param what: whose polygons they are, for the message of the error
+    :raise ValueError: for a polygon that breaks the contract of Polygon2D, as far as this module checks it
+    """
     for polygon in polygons:
         for ring_kind, ring in (('an outer ring', polygon.outer), *(('a hole', hole) for hole in polygon.holes)):
             if len(ring.points) < 3:
@@ -203,4 +207,4 @@ def validate_device_layer_shapes(shapes: DeviceLayerShapes):
         if gds_pair in gds_pairs:
             raise ValueError(f'the shapes of {what} are there more than once')
         gds_pairs.add(gds_pair)
-        _check_polygons(layer.polygons, what)
+        check_polygons(layer.polygons, what)
