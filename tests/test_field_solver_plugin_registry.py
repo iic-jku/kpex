@@ -38,8 +38,9 @@ from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationControls, Ca
 
 from kpex.calibration.backend import calibration_backend
 from kpex.calibration.validation import CalibrationError
-from kpex.plugin.calibration_registry import CalibrationBackendRegistry
-from kpex.plugin_api.v1.calibration import CalibrationBackend
+from kpex.plugin.field_solver_registry import FieldSolverRegistry
+from kpex.plugin_api.v1.calibration import CalibrationQualification
+from kpex.plugin_api.v1.field_solver import FieldSolverBackend
 
 
 @dataclass
@@ -53,16 +54,19 @@ class EntryPoint:
         if self.broken:
             raise ImportError('optional native library absent')
         # Supply every method; tests below exercise discovery, not numerical work.
-        backend = SimpleNamespace(**{name: lambda *a, **k: None for name, value in vars(CalibrationBackend).items()
-                                   if not name.startswith('_') and (callable(value) or isinstance(value, classmethod))})
+        backend = SimpleNamespace(**{
+            name: lambda *a, **k: None
+            for protocol in (FieldSolverBackend, CalibrationQualification)
+            for name, value in vars(protocol).items()
+            if not name.startswith('_') and (callable(value) or isinstance(value, classmethod))})
         return lambda: backend
 
 
 def test_discovery_does_not_import_backends():
     source = """
 import sys
-from kpex.plugin.calibration_registry import CalibrationBackendRegistry
-assert any(info.name == 'fastercap' for info in CalibrationBackendRegistry().plugins)
+from kpex.plugin.field_solver_registry import FieldSolverRegistry
+assert any(info.name == 'fastercap' for info in FieldSolverRegistry().plugins)
 assert not any(name.startswith(('klayout', 'kpex_protobuf', 'gmsh')) for name in sys.modules)
 """
     result = subprocess.run([sys.executable, '-c', source], capture_output=True, text=True, encoding='utf-8')
@@ -92,7 +96,7 @@ def test_missing_methods_rejected_before_use(monkeypatch):
 
 def test_missing_plugin_names_available_choices(monkeypatch):
     monkeypatch.setattr('kpex.plugin.registry.metadata.entry_points', lambda **kw: [])
-    with pytest.raises(CalibrationError, match='Available calibration backends: kpex:fastercap'):
+    with pytest.raises(CalibrationError, match='Available field-solver backends: kpex:fastercap'):
         calibration_backend('palace')
 
 

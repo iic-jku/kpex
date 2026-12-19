@@ -39,8 +39,9 @@ from tests.common.calibration_solver import install_calibration_solver
 from typing import Any, Callable, Dict, List
 from kpex.tech_info import TechInfo
 
-from kpex.fastercap.calibration_backend import statistics_message
+from kpex.fastercap.field_solver_backend import statistics_message
 from kpex.common.artifacts import ArtifactError, read_message, write_message, sha256_file
+from kpex.common.field_solver import FieldSolverError
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.prepared_input import read_preparation, validated_scenes
@@ -51,7 +52,8 @@ from kpex.calibration.collect import collect_calibration
 from kpex.calibration.validation import CalibrationError
 from kpex.fastercap.fastercap_runner import FasterCapRunResult
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, CalibrationCaseResult
+from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
 from tests.common.numeric_assertions import approx
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -118,7 +120,7 @@ def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable
                                     dict(automatic_tolerance=0), dict(mesh_refinement=1),
                                     dict(automatic_tolerance=0.1, mesh_refinement=1, gmres_tolerance=1e-7)])
 def test_options_fail_before_solver(changes: Dict[str, Any]):
-    with pytest.raises(CalibrationError):
+    with pytest.raises(FieldSolverError):
         FasterCapSolveOptions(**changes)
 
 
@@ -158,7 +160,7 @@ def test_failed_solves_preserve_evidence(preparation: Path, fake_solver: Callabl
     result = solve_calibration(preparation, tmp_path / 'runs')
     assert result.successful_cases == 0 and result.failed_cases == 2
     collection = read_message(result.collection_path, CalibrationCollection())
-    expected = CalibrationCaseResult.INVALID_RESULT if status == 'malformed' else CalibrationCaseResult.EXECUTION_FAILED
+    expected = SolverRunCaseResult.INVALID_RESULT if status == 'malformed' else SolverRunCaseResult.EXECUTION_FAILED
     assert all(case.status == expected and not case.evaluations for case in collection.cases)
     assert (tmp_path / 'runs/cases/plates/solver.log').read_text(encoding='utf-8')
 
@@ -173,16 +175,16 @@ def test_cancelled_batch_is_collectable(preparation: Path, fake_solver: Callable
     result = collect_calibration(tmp_path / 'runs/manifest.json', tmp_path / 'collected')
     collection = read_message(result.manifest_path, CalibrationCollection())
     assert not collection.execution_complete
-    assert all(case.status == CalibrationCaseResult.EXECUTION_FAILED for case in collection.cases)
+    assert all(case.status == SolverRunCaseResult.EXECUTION_FAILED for case in collection.cases)
 
 
 def test_crash_checkpoint_remains_incomplete(preparation: Path, fake_solver: Callable, tmp_path: Path):
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
     result = solve_calibration(preparation, tmp_path / 'runs')
     (tmp_path / 'runs/completed.pb.json').unlink()
     path = tmp_path / 'runs/cases/plates/checkpoint.pb.json'
-    checkpoint = read_message(path, CalibrationRunCheckpoint())
+    checkpoint = read_message(path, SolverRunCheckpoint())
     checkpoint.execution.status = SolverExecution.RUNNING
     checkpoint.ClearField('log')
     write_message(path, checkpoint, replace=True)
@@ -190,7 +192,7 @@ def test_crash_checkpoint_remains_incomplete(preparation: Path, fake_solver: Cal
     result = collect_calibration(result.manifest_path, tmp_path / 'collected')
     collection = read_message(result.manifest_path, CalibrationCollection())
     assert not collection.execution_complete
-    assert [case.status for case in collection.cases] == [CalibrationCaseResult.INCOMPLETE] * 2
+    assert [case.status for case in collection.cases] == [SolverRunCaseResult.INCOMPLETE] * 2
     assert (tmp_path / 'collected/runs/cases/plates/solver.log').is_file()
 
 
@@ -264,7 +266,8 @@ def test_cli_solve_and_collect(preparation: Path, fake_solver: Callable, tmp_pat
 
 @pytest.mark.parametrize('mutation', ['enum', 'unknown', 'version', 'case', 'log', 'report', 'duplicate'])
 def test_invalid_saved_contracts_fail_before_output(preparation: Path, fake_solver: Callable, tmp_path: Path, mutation: str):
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint, CalibrationRunManifest
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
     result = solve_calibration(preparation, tmp_path / 'runs')
     (tmp_path / 'runs/completed.pb.json').unlink()
     path = tmp_path / 'runs/cases/plates/checkpoint.pb.json'
@@ -277,7 +280,7 @@ def test_invalid_saved_contracts_fail_before_output(preparation: Path, fake_solv
         manifest.cases[1].CopyFrom(manifest.cases[0])
         write_message(result.manifest_path, manifest, replace=True)
     else:
-        checkpoint = read_message(path, CalibrationRunCheckpoint())
+        checkpoint = read_message(path, SolverRunCheckpoint())
         if mutation == 'enum':
             checkpoint.execution.status = 999
         elif mutation == 'version':
@@ -374,7 +377,7 @@ def test_calibration_reference_must_be_one_native_token(tmp_path: Path, tech_inf
     assert launched.call_count == 0
     assert not case.inputs and not (root / 'cases' / case.case_id / 'inputs').exists()
     record, = read_message(run.collection_path, CalibrationCollection()).cases
-    assert record.status == CalibrationCaseResult.EXECUTION_FAILED and not record.evaluations
+    assert record.status == SolverRunCaseResult.EXECUTION_FAILED and not record.evaluations
     assert 'whitespace' in record.execution.diagnostic and repr(reference) in record.execution.diagnostic
 
 
@@ -383,7 +386,8 @@ def test_inconsistent_calibration_deck_never_launches(preparation: Path, fake_so
                                                       fault: str):
     from kpex.common import solver_runner
     from kpex.fastercap import pex25d_exporter
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint, CalibrationRunManifest
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
 
     damaged, control = read_preparation(preparation).manifest.cases
@@ -418,15 +422,15 @@ def test_inconsistent_calibration_deck_never_launches(preparation: Path, fake_so
     assert exports[0].count(target) == (2 if fault == 'duplicate' else 0)
     assert [Path(call.args[1]).parent.name for call in launched.call_args_list] == [control.id]
     first = read_message(run.manifest_path, CalibrationRunManifest()).cases[0]
-    checkpoint = read_message(root / first.checkpoint_path, CalibrationRunCheckpoint())
+    checkpoint = read_message(root / first.checkpoint_path, SolverRunCheckpoint())
     assert checkpoint.execution.status == SolverExecution.FAILED
     assert target in checkpoint.execution.diagnostic and 'conductor' in checkpoint.execution.diagnostic
     assert not checkpoint.execution.arguments and not checkpoint.HasField('log')
     assert not first.inputs and not (root / first.log_path).exists()
     assert not (root / 'cases' / damaged.id / 'inputs').exists()
     failed, collected = read_message(run.collection_path, CalibrationCollection()).cases
-    assert failed.status == CalibrationCaseResult.EXECUTION_FAILED and not failed.evaluations
-    assert collected.status == CalibrationCaseResult.COLLECTED
+    assert failed.status == SolverRunCaseResult.EXECUTION_FAILED and not failed.evaluations
+    assert collected.status == SolverRunCaseResult.COLLECTED
 
 
 def test_export_order_does_not_define_primary_input(preparation: Path, fake_solver: Callable, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -479,7 +483,7 @@ def test_relative_tolerances_reject_invalid_bounds(field: str, value: float):
     values = {field: value}
     if field == 'gmres_tolerance':
         values['mesh_refinement'] = 0.05
-    with pytest.raises(CalibrationError, match=field):
+    with pytest.raises(FieldSolverError, match=field):
         FasterCapSolveOptions(**values)
 
 
@@ -516,7 +520,7 @@ def test_mesh_angle_keeps_existing_exporter_bounds(
 @pytest.mark.parametrize('angle', [math.nextafter(0.0, -math.inf),
                                    math.nextafter(MAX_MESH_MIN_ANGLE_DEG, math.inf), math.nan, math.inf])
 def test_mesh_angle_rejects_values_outside_mesher_limit(angle: float):
-    with pytest.raises(CalibrationError, match='mesh_min_angle_deg'):
+    with pytest.raises(FieldSolverError, match='mesh_min_angle_deg'):
         FasterCapSolveOptions(mesh_min_angle_deg=angle)
 
 
@@ -611,7 +615,8 @@ def test_solve_binds_input_and_report_to_output_directory(
         preparation: Path, report_solver: Callable, report_version: str,
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, destination: str):
     from kpex.kpex_cli import KpexCLI
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint, CalibrationRunManifest
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
     from tests.common.cli_runner import run_cli
 
     work = tmp_path / 'work'
@@ -629,7 +634,7 @@ def test_solve_binds_input_and_report_to_output_directory(
     assert code == 0 and '2 collected' in output, output
     manifest = read_message(root / 'manifest.json', CalibrationRunManifest())
     for case in manifest.cases:
-        checkpoint = read_message(root / case.checkpoint_path, CalibrationRunCheckpoint())
+        checkpoint = read_message(root / case.checkpoint_path, SolverRunCheckpoint())
         report, primary = checkpoint.execution.arguments[-2:]
         assert Path(primary.strip('"')).samefile(root / case.primary_input_path)
         assert '..' not in Path(primary.strip('"')).parts
@@ -642,7 +647,8 @@ def test_solve_binds_input_and_report_to_output_directory(
 @pytest.mark.parametrize('report_version', ['6.4.0'])
 def test_recollect_moved_run_with_parent_in_original_input(
         preparation: Path, report_solver: Callable, report_version: str, tmp_path: Path):
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint, CalibrationRunManifest
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
 
     # Earlier launches kept .. in the input and emitted an absolute,
     # normalized report. Both the checkpoint and the report name that input.
@@ -651,7 +657,7 @@ def test_recollect_moved_run_with_parent_in_original_input(
     case = read_message(result.manifest_path, CalibrationRunManifest()).cases[0]
     (root / 'completed.pb.json').unlink()
     path = root / case.checkpoint_path
-    checkpoint = read_message(path, CalibrationRunCheckpoint())
+    checkpoint = read_message(path, SolverRunCheckpoint())
     work = tmp_path / 'work'
     work.mkdir()
     original = work / '..' / root.name / case.primary_input_path
@@ -686,7 +692,8 @@ def test_collect_exact_integer_control(preparation: Path, report_solver: Callabl
 @pytest.mark.parametrize('report_version', ['6.4.0'])
 def test_reject_unequal_integer_controls_that_round_to_saved_value(
         preparation: Path, report_solver: Callable, report_version: str, tmp_path: Path):
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint, CalibrationRunManifest
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
 
     root = tmp_path / 'runs'
     result = solve_calibration(preparation, root, options=FasterCapSolveOptions(interaction_ratio=1e16))
@@ -696,13 +703,13 @@ def test_reject_unequal_integer_controls_that_round_to_saved_value(
     for case, unequal in zip(manifest.cases, (10**16 - 1, 10**16 + 1), strict=True):
         assert unequal != 1e16 and float(unequal) == 1e16
         path = root / case.checkpoint_path
-        checkpoint = read_message(path, CalibrationRunCheckpoint())
+        checkpoint = read_message(path, SolverRunCheckpoint())
         args = checkpoint.execution.arguments
         args[list(args).index('-d1e+16')] = f'-d{unequal}'
         write_message(path, checkpoint, replace=True)
     again = collect_calibration(result.manifest_path, tmp_path / 'again')
     for record in read_message(again.manifest_path, CalibrationCollection()).cases:
-        assert record.status == CalibrationCaseResult.INVALID_RESULT and not record.evaluations
+        assert record.status == SolverRunCaseResult.INVALID_RESULT and not record.evaluations
         assert 'command' in ' '.join(record.diagnostics).lower()
 
 
@@ -761,8 +768,8 @@ def test_report_failure_never_uses_successful_console_matrix(
     result = solve_calibration(preparation, tmp_path / 'runs')
     assert result.successful_cases == 0 and result.failed_cases == 2
     data = read_message(result.collection_path, CalibrationCollection())
-    expected = (CalibrationCaseResult.EXECUTION_FAILED if failure in ('exit', 'timeout')
-                else CalibrationCaseResult.INVALID_RESULT)
+    expected = (SolverRunCaseResult.EXECUTION_FAILED if failure in ('exit', 'timeout')
+                else SolverRunCaseResult.INVALID_RESULT)
     assert all(case.status == expected and not case.evaluations for case in data.cases)
     if failure != 'missing':
         assert (tmp_path / 'runs/collection/runs/cases/plates/numerical-report.json').read_bytes() == (
@@ -773,7 +780,8 @@ def test_report_failure_never_uses_successful_console_matrix(
 @pytest.mark.parametrize('change', ['executable', 'tolerance', 'mesh', 'automatic', 'interaction', 'truncated'])
 def test_offline_collection_checks_solver_controls(preparation: Path, report_solver: Callable,
                                                    report_version: str, tmp_path: Path, change: str):
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint, CalibrationRunManifest
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
 
     # An interrupted run has no completion hash. Only the altered case must
     # lose its evaluation, even when both cases have parseable numerical reports.
@@ -785,7 +793,7 @@ def test_offline_collection_checks_solver_controls(preparation: Path, report_sol
     (root / 'completed.pb.json').unlink()
     case = read_message(result.manifest_path, CalibrationRunManifest()).cases[0]
     path = root / case.checkpoint_path
-    checkpoint = read_message(path, CalibrationRunCheckpoint())
+    checkpoint = read_message(path, SolverRunCheckpoint())
     arguments = checkpoint.execution.arguments
     if change == 'executable':
         arguments[0] = str(tmp_path / 'other')
@@ -798,8 +806,8 @@ def test_offline_collection_checks_solver_controls(preparation: Path, report_sol
     write_message(path, checkpoint, replace=True)
     again = collect_calibration(result.manifest_path, tmp_path / 'again')
     first, second = read_message(again.manifest_path, CalibrationCollection()).cases
-    assert second.status == CalibrationCaseResult.COLLECTED
-    assert first.status == CalibrationCaseResult.INVALID_RESULT and not first.evaluations
+    assert second.status == SolverRunCaseResult.COLLECTED
+    assert first.status == SolverRunCaseResult.INVALID_RESULT and not first.evaluations
     assert 'command' in ' '.join(first.diagnostics).lower()
 
 
@@ -812,7 +820,8 @@ def test_offline_collection_checks_solver_controls(preparation: Path, report_sol
 ])
 def test_offline_collection_requires_requested_report(preparation: Path, report_solver: Callable,
                                                       report_version: str, tmp_path: Path, change: str):
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunCheckpoint, CalibrationRunManifest
+    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole
 
     # Interrupted runs are collectable without a batch completion digest. The first
@@ -824,7 +833,7 @@ def test_offline_collection_requires_requested_report(preparation: Path, report_
     manifest = read_message(result.manifest_path, CalibrationRunManifest())
     case = manifest.cases[0]
     path = root / case.checkpoint_path
-    checkpoint = read_message(path, CalibrationRunCheckpoint())
+    checkpoint = read_message(path, SolverRunCheckpoint())
     arguments = checkpoint.execution.arguments
     assert arguments[-2].startswith('--report=')
     if change == 'undeclared':
@@ -861,9 +870,9 @@ def test_offline_collection_requires_requested_report(preparation: Path, report_
     write_message(path, checkpoint, replace=True)
     again = collect_calibration(result.manifest_path, tmp_path / 'again')
     first, second = read_message(again.manifest_path, CalibrationCollection()).cases
-    assert first.status == CalibrationCaseResult.INVALID_RESULT and not first.evaluations
+    assert first.status == SolverRunCaseResult.INVALID_RESULT and not first.evaluations
     assert 'report' in ' '.join(first.diagnostics).lower()
-    assert second.status == CalibrationCaseResult.COLLECTED
+    assert second.status == SolverRunCaseResult.COLLECTED
     assert second.evaluations[0].measured_matrix.rows[0].values[0] == 7.000000000123456e-9 / 1e6
 
 
@@ -883,9 +892,9 @@ def test_collection_checks_statistics_against_captured_log(preparation: Path, re
         again = collect_calibration(result.manifest_path, output)
     assert reads and path.read_bytes() == original
     first, second = read_message(again.manifest_path, CalibrationCollection()).cases
-    assert first.status == CalibrationCaseResult.INVALID_RESULT and not first.evaluations
+    assert first.status == SolverRunCaseResult.INVALID_RESULT and not first.evaluations
     assert not first.HasField('solver_statistics') and 'SHA256' in ' '.join(first.diagnostics)
-    assert second.status == CalibrationCaseResult.COLLECTED
+    assert second.status == SolverRunCaseResult.COLLECTED
     assert statistics_message(second.solver_statistics).refined_panels == 123
 
 
@@ -935,5 +944,5 @@ def test_calibration_requires_corrected_solver(version: str, accepted: bool, mon
     if accepted:
         assert solver_identity(sys.executable).version == version
     else:
-        with pytest.raises(CalibrationError, match='6.4.0'):
+        with pytest.raises(FieldSolverError, match='6.4.0'):
             solver_identity(sys.executable)

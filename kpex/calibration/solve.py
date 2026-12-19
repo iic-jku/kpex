@@ -37,18 +37,16 @@ from typing import List, Optional, Tuple
 from ..common.artifacts import (ArtifactError, artifact_path, artifact_reference as reference, copy_artifact,
                                 read_message, validate_output_directory, write_message)
 from .validation import CalibrationError
-from .execution_options import SolveOptions, THREAD_ENVIRONMENT_KEYS
+from ..common.field_solver import SolveOptions, THREAD_ENVIRONMENT_KEYS
 from .backend import calibration_backend
-from ..plugin_api.v1.calibration import CalibrationBackend
-from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
+from ..plugin_api.v1.field_solver import FieldSolverBackend
+from ..plugin.field_solver_registry import FASTERCAP_BACKEND_NAME
 from ..common.solver_runner import SolverInputs, SolverExecutionError, SolverTimeoutError, SolverCancelledError
 from .run_artifacts import capture_outputs, validate_output_specifications
 from .prepared_input import PreparedInput, read_preparation, validated_scenes
 from ..version import __version__
-from kpex_protobuf.kpex.calibration.solving_pb2 import (
-    CalibrationRunManifest, CalibrationRunCase, CalibrationRunCheckpoint,
-    CalibrationRunCompletion,
-)
+from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest, CalibrationRunCompletion
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase, SolverRunCheckpoint
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
 
 
@@ -68,9 +66,9 @@ def snapshot_preparation(prepared: PreparedInput, target: Path) -> List[Path]:
     paths.append(copy_artifact(prepared.path, target / 'manifest.json', prepared.sha256))
     return paths
 
-def _execute(case: CalibrationRunCase, manifest: CalibrationRunManifest, output: Path,
-             options: SolveOptions, backend: CalibrationBackend, cancelled: threading.Event):
-    checkpoint = CalibrationRunCheckpoint(schema_version=1, case_id=case.case_id)
+def _execute(case: SolverRunCase, manifest: CalibrationRunManifest, output: Path,
+             options: SolveOptions, backend: FieldSolverBackend, cancelled: threading.Event):
+    checkpoint = SolverRunCheckpoint(schema_version=1, case_id=case.case_id)
     checkpoint.execution.status = SolverExecution.RUNNING
     path = output / case.checkpoint_path
     env = os.environ.copy()
@@ -158,7 +156,7 @@ def solve_calibration(prepared_path: Path, output_dir: Path, *, executable: Opti
             case = manifest.cases.add(case_id=record.id,
                                       checkpoint_path=f'cases/{record.id}/checkpoint.pb.json',
                                       log_path=f'cases/{record.id}/solver.log')
-            checkpoint = CalibrationRunCheckpoint(schema_version=1, case_id=record.id)
+            checkpoint = SolverRunCheckpoint(schema_version=1, case_id=record.id)
             checkpoint.execution.status = SolverExecution.NOT_STARTED
             try:
                 inputs, primary = backend.prepare_case(scene, directory / 'inputs', options, solver, case)
@@ -193,7 +191,7 @@ def solve_calibration(prepared_path: Path, output_dir: Path, *, executable: Opti
         completion.checkpoints.extend(reference(output / case.checkpoint_path, output) for case in manifest.cases)
         written.append(write_message(output / 'completed.pb.json', completion))
         for case in manifest.cases:
-            checkpoint = read_message(output / case.checkpoint_path, CalibrationRunCheckpoint())
+            checkpoint = read_message(output / case.checkpoint_path, SolverRunCheckpoint())
             if checkpoint.HasField('log'):
                 written.append(output / checkpoint.log.path)
             written.extend(output / item.artifact.path for item in checkpoint.outputs)

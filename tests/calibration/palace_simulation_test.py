@@ -38,7 +38,7 @@ from kpex.calibration.collect import collect_calibration
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.solve import solve_calibration
-from kpex.common.capacitance_evaluation import charge_rows
+from kpex.common.capacitance_evaluation import charge_rows, grounded_principal_submatrix
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation as Derivation, ElectrostaticBoundaryConditions as Boundary
@@ -50,7 +50,7 @@ from tests.common.vacask import vacask_port_admittance, requires_vacask
 @pytest.mark.slow
 @pytest.mark.skipif(shutil.which('palace') is None, reason='Palace is not installed')
 def test_palace_executes_and_recollects(tmp_path: Path, tech_info: TechInfo, pattern_data: Dict[str, Any]):
-    pytest.importorskip('klayout_pex_plugins.palace.calibration', reason='Palace calibration plugin is not installed')
+    pytest.importorskip('klayout_pex_plugins.palace.field_solver', reason='Palace field-solver plugin is not installed')
     # One physical solve exercises actual mesh/deck/runner/collector integration.
     # Malformed evidence and parameter combinations belong in inexpensive unit tests.
     pattern_data['patterns'] = pattern_data['patterns'][:1]
@@ -85,7 +85,8 @@ def test_palace_units_and_grounding_match_independent_circuit(tmp_path: Path, si
     path = tmp_path / 'terminal-C.csv'
     path.write_text('i, C[i][9] (F), C[i][2] (F), C[i][5] (F)\n'
                     '5,-3e-15,-2e-15,5e-15\n2,-1e-15,3e-15,-2e-15\n9,4e-15,-1e-15,-3e-15\n', encoding='utf-8')
-    _, measured = module.read_matrix(path, {2: 'A', 5: 'B', 9: 'subs'}, ['A', 'B'], 'subs', Boundary.ZERO_NORMAL_FLUX)
+    native = module.read_matrix(path, {2: 'A', 5: 'B', 9: 'subs'}, ['A', 'B', 'subs'], Boundary.ZERO_NORMAL_FLUX)
+    measured = grounded_principal_submatrix(native, ['A', 'B'], ['subs'])
     netlist = tmp_path / 'reference.spice'
     netlist.write_text('.subckt dut A B\nCab A B 2f\nCas A 0 1f\nCbs B 0 3f\n.ends\n', encoding='utf-8')
     frequencies, actual = simulator(str(netlist), 'dut', ['A', 'B'], (3, 10), str(tmp_path))

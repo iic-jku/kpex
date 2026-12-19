@@ -51,7 +51,7 @@ from ..tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy, CalibrationRefinementAxis
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowRun, CalibrationWorkflowSpecification
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCaseResult
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
 
 
 @dataclass(frozen=True)
@@ -131,7 +131,7 @@ def _verify(evidence: Path, study: CalibrationQualificationStudy, tasks: Dict[st
         if (run.preparation.source_specification_sha256 != expected
                 or not run.collection.execution_complete or len(run.collection.cases) != 1
                 or run.collection.cases[0].case_id != task.case_id
-                or run.collection.cases[0].status != CalibrationCaseResult.COLLECTED
+                or run.collection.cases[0].status != SolverRunCaseResult.COLLECTED
                 or run.manifest.options != task.run.options):
             raise CalibrationError(f'Unexpected execution for {item.id}')
         item.collection.sha256 = digest

@@ -28,19 +28,18 @@ from pathlib import Path
 from typing import Dict, Tuple
 
 from ..common.artifacts import read_message, serialize_message, validate_output_directory, write_message
-from .backend import calibration_backend
+from .backend import qualification_backend
 from .fit_settings import require_available_coordinates
 from .patterns import validate_patterns, _decimal_quantity
 from .qualification import _validated_study
 from .validation import CalibrationError, validate_identifier, validate_number
 from ..pdk_config import PDK
-from ..plugin.calibration_registry import FASTERCAP_BACKEND_SELECTORS
+from ..plugin.field_solver_registry import FASTERCAP_BACKEND_SELECTORS
 from ..pex25d.writer import format_exact
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowRun
 from kpex_protobuf.kpex.calibration.patterns_pb2 import (PatternSetSpecification, PARALLEL_PLATES,
     PARALLEL_WIRES, SUBSTRATE, DIRECTIONAL_FRINGE)
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationRunManifest
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowSpecification, CalibrationWorkflowFit
 
 
@@ -86,7 +85,7 @@ def validate_workflow(specification: CalibrationWorkflowSpecification):
         PDK.from_string(specification.pdk)
     except ValueError as exc:
         raise CalibrationError(f'Unknown PDK; valid values: {", ".join(str(pdk) for pdk in PDK)}') from exc
-    backend = calibration_backend(specification.solver)
+    backend = qualification_backend(specification.solver)
     if not 1 <= len(specification.runs) <= 64:
         raise CalibrationError('Workflow runs must contain 1–64 named runs')
     if specification.memory_limit_bytes == 0:
@@ -99,9 +98,7 @@ def validate_workflow(specification: CalibrationWorkflowSpecification):
         seen.add(run.id.casefold())
         if run.options.jobs != 1 or run.options.threads_per_job != 1:
             raise CalibrationError('Generated workflows require jobs=1 and threads_per_job=1')
-        manifest = CalibrationRunManifest(options=run.options)
-        manifest.solver.name = backend.solver_name()
-        backend.validate_run(manifest, qualification=False)
+        backend.options_from_message(run.options)
         patterns = PatternSetSpecification()
         patterns.CopyFrom(specification.patterns)
         patterns.domain_margin_um = run.domain_margin_um

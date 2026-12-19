@@ -33,7 +33,7 @@ from rich_argparse import RichHelpFormatter
 from ..env import EnvVar
 from ..log import error, info
 from ..pex25d.diagnostics import ExitCode
-from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
+from ..plugin.field_solver_registry import FASTERCAP_BACKEND_NAME
 from ..util.argparse_helpers import (add_log_level_argument,
                                      non_negative_square_micrometers, positive_number, relative_error)
 from .validation import CalibrationError
@@ -101,6 +101,7 @@ def run_execution_command(args: argparse.Namespace):
     from .collect import collect_calibration
     from ..common.artifacts import ArtifactError
     from .solve import solve_calibration
+    from ..common.field_solver import FieldSolverError
     from ..fastercap.calibration_execution import FasterCapSolveOptions
     import os
 
@@ -152,7 +153,7 @@ def run_execution_command(args: argparse.Namespace):
             path = result.manifest_path
         else:
             raise NotImplementedError(f'Calibration execution command {args.calibration_command!r}')
-    except (CalibrationError, ArtifactError, OSError) as exc:
+    except (CalibrationError, FieldSolverError, ArtifactError, OSError) as exc:
         error(str(exc))
         sys.exit(ExitCode.USAGE)
     info(f'Raw collection: {result.successful_cases} collected, {result.failed_cases} failed or incomplete: {path}')

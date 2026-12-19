@@ -22,9 +22,8 @@
 # --------------------------------------------------------------------------------
 #
 
-"""FasterCap controls, result provenance and refinement semantics for calibration."""
+"""FasterCap field-solver backend: controls, result provenance and refinement semantics."""
 
-from copy import deepcopy
 from pathlib import Path
 import re
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -34,21 +33,18 @@ from google.protobuf.message import DecodeError
 from packaging.version import InvalidVersion, Version
 
 from ..plugin_api.v1.calibration import RefinementControls
-from ..plugin.calibration_registry import FASTERCAP_BACKEND_NAME
+from ..plugin.field_solver_registry import FASTERCAP_BACKEND_NAME
 from ..calibration.validation import CalibrationError
+from ..common.field_solver import FieldSolverError
 from ..tool_version_constraints import Tool, effective_version_range
 from .fastercap_error import FasterCapError
 from .fastercap_runner import _solver_text
-from .result_collection import (CAPACITANCE_DERIVATION, _FasterCapSources, _grounded_matrix, _input_path,
-                                _measured_conductors)
-from ..calibration.run_artifacts import output_for_role
+from .result_collection import CAPACITANCE_DERIVATION, _FasterCapSources, _input_path
 from ..common.artifacts import artifact_path
-from ..common.capacitance_evaluation import select_evaluation
+from ..calibration.run_artifacts import output_for_role
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole as Role
-from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase
-from kpex_protobuf.kpex.calibration.solving_pb2 import (
-    CalibrationCaseResult, CalibrationRunCase, CalibrationRunCheckpoint, CalibrationRunManifest,
-    CalibrationSolveOptions,
+from kpex_protobuf.kpex.result.solver_run_pb2 import (
+    SolverRunCase, SolverRunCaseResult, SolverRunCheckpoint, SolverRunOptions,
 )
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationRefinementAxis as Axis, CalibrationRefinementLevel,
@@ -59,7 +55,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..calibration.qualification_evidence import QualificationMeasurement
-    from ..calibration.execution_options import SolveOptions
+    from ..common.field_solver import SolveOptions
     from .calibration_execution import FasterCapSolveOptions
     from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
@@ -69,9 +65,9 @@ def controls_message(payload: Any) -> CalibrationControls:
     message = CalibrationControls()
     try:
         if not payload.Unpack(message):
-            raise CalibrationError('FasterCap run requires typed CalibrationControls')
+            raise FieldSolverError('FasterCap run requires typed CalibrationControls')
     except DecodeError as exc:
-        raise CalibrationError('Invalid FasterCap CalibrationControls payload') from exc
+        raise FieldSolverError('Invalid FasterCap CalibrationControls payload') from exc
     return message
 
 
@@ -81,9 +77,9 @@ def statistics_message(payload: Any) -> CalibrationStatistics:
         return message
     try:
         if not payload.Unpack(message):
-            raise CalibrationError('FasterCap result requires typed CalibrationStatistics')
+            raise FieldSolverError('FasterCap result requires typed CalibrationStatistics')
     except DecodeError as exc:
-        raise CalibrationError('Invalid FasterCap CalibrationStatistics payload') from exc
+        raise FieldSolverError('Invalid FasterCap CalibrationStatistics payload') from exc
     return message
 
 
@@ -133,14 +129,14 @@ def _statistics(lines: List[str]) -> CalibrationStatistics:
     return result
 
 
-def _log_lines(root: Path, checkpoint: CalibrationRunCheckpoint) -> List[str]:
+def _log_lines(root: Path, checkpoint: SolverRunCheckpoint) -> List[str]:
     path = artifact_path(root, checkpoint.log.path)
     return _solver_text(path, checkpoint.log.sha256, errors='replace').splitlines()
 
 
-def _collect_measurement(case: CalibrationRunCase, checkpoint: CalibrationRunCheckpoint,
-                         pattern: CalibrationCase, root: Path, solver: 'SolverIdentity', options: 'FasterCapSolveOptions'
-                         ) -> Tuple[_FasterCapSources, 'MaxwellCapacitanceMatrix', 'MaxwellCapacitanceMatrix']:
+def _collect_native(case: SolverRunCase, checkpoint: SolverRunCheckpoint, root: Path, solver: 'SolverIdentity',
+                    options: 'FasterCapSolveOptions', conductor_ids: Sequence[str]
+                    ) -> Tuple[_FasterCapSources, 'MaxwellCapacitanceMatrix']:
     from .calibration_execution import _calibration_command
 
     specification = output_for_role(case, Role.NUMERICAL_REPORT)
@@ -160,11 +156,9 @@ def _collect_measurement(case: CalibrationRunCase, checkpoint: CalibrationRunChe
             or not all(_same_argument(actual, saved) for actual, saved in zip(arguments[1:-1], expected[1:-1]))):
         raise FasterCapError('Recorded FasterCap command differs from the solver or numerical controls')
     sources = _FasterCapSources(checkpoint.log, report)
-    signals = list(pattern.measurement.conductor_order)
-    ground = pattern.measurement.reference.profile
-    conductors = _measured_conductors(signals, ground)
-    native = sources.collect(root, checkpoint.execution, solver, case.primary_input_path, conductors, calibration=True)
-    return sources, native, _grounded_matrix(native, signals, ground)
+    native = sources.collect(root, checkpoint.execution, solver, case.primary_input_path, conductor_ids,
+                             calibration=True)
+    return sources, native
 
 
 def _same_argument(actual: str, expected: str) -> bool:
@@ -179,9 +173,8 @@ def _same_argument(actual: str, expected: str) -> bool:
     return value.is_integer() and actual == f'{expected[:2]}{int(value)}'
 
 
-class FasterCapCalibrationBackend:
-    def __init__(self):
-        self._run: Optional[Tuple['SolverIdentity', 'FasterCapSolveOptions']] = None
+class FasterCapBackend:
+    """The built-in field-solver backend, which also qualifies calibration measurements."""
 
     @classmethod
     def solver_name(cls) -> str:
@@ -194,13 +187,13 @@ class FasterCapCalibrationBackend:
         from .calibration_execution import FasterCapSolveOptions
         return FasterCapSolveOptions()
 
-    def options_message(self, options: 'SolveOptions') -> CalibrationSolveOptions:
+    def options_message(self, options: 'SolveOptions') -> SolverRunOptions:
         from .calibration_execution import FasterCapSolveOptions, options_message
         if not isinstance(options, FasterCapSolveOptions):
-            raise CalibrationError('FasterCap requires FasterCapSolveOptions')
+            raise FieldSolverError('FasterCap requires FasterCapSolveOptions')
         return options_message(options)
 
-    def options_from_message(self, options: CalibrationSolveOptions) -> 'SolveOptions':
+    def options_from_message(self, options: SolverRunOptions) -> 'SolveOptions':
         from .calibration_execution import validate_options_message
         return validate_options_message(options)
 
@@ -209,7 +202,7 @@ class FasterCapCalibrationBackend:
         return solver_identity(executable)
 
     def prepare_case(self, scene: PEX25DScene, directory: Path, options: 'FasterCapSolveOptions',
-                     solver: 'SolverIdentity', case: CalibrationRunCase) -> Tuple[List[Path], Path]:
+                     solver: 'SolverIdentity', case: SolverRunCase) -> Tuple[List[Path], Path]:
         from .calibration_execution import export_inputs
         from .fastercap_runner import _supports_numerical_report
         inputs = export_inputs(scene, directory, options)
@@ -218,7 +211,7 @@ class FasterCapCalibrationBackend:
             case.outputs.add(path=f'cases/{case.case_id}/numerical-report.json', role=Role.NUMERICAL_REPORT, required=True)
         return inputs, primary
 
-    def execution_arguments(self, case: CalibrationRunCase, solver: 'SolverIdentity', root: Path,
+    def execution_arguments(self, case: SolverRunCase, solver: 'SolverIdentity', root: Path,
                             options: 'FasterCapSolveOptions') -> Tuple[str, ...]:
         from .calibration_execution import execution_arguments
         return execution_arguments(case, solver, root, options)
@@ -231,43 +224,18 @@ class FasterCapCalibrationBackend:
     def supported_refinement_axes(cls) -> Tuple[int, ...]:
         return (*cls.required_refinement_axes(), Axis.ADAPTIVE_MESH_REFINEMENT)
 
-    def validate_run(self, manifest: CalibrationRunManifest, *, qualification: bool):
-        from .calibration_execution import validate_options_message
-
-        self._run = None
-        if manifest.solver.name != self.solver_name():
-            raise CalibrationError('FasterCap backend received a different solver identity')
-        options = validate_options_message(manifest.options)
-        if qualification:
-            try:
-                version = Version(manifest.solver.version)
-            except InvalidVersion as exc:
-                raise CalibrationError(f"Invalid recorded FasterCap version '{manifest.solver.version}'") from exc
-            supported = effective_version_range(Tool.FASTERCAP)
-            if version not in supported:
-                raise CalibrationError(f'Qualification requires FasterCap {supported}; the saved run used {version}')
-
-        self._run = deepcopy(manifest.solver), options
-
-    def _validated_run(self, version: str) -> Tuple['SolverIdentity', 'FasterCapSolveOptions']:
-        if self._run is None or self._run[0].version != version:
-            raise CalibrationError('FasterCap collection requires a matching validated run')
-        return self._run
-
-    def collect_result(self, case: CalibrationRunCase, checkpoint: CalibrationRunCheckpoint,
-                       pattern: CalibrationCase, root: Path, version: str,
-                       record: CalibrationCaseResult):
+    def collect_result(self, case: SolverRunCase, checkpoint: SolverRunCheckpoint, root: Path,
+                       solver: 'SolverIdentity', options: 'FasterCapSolveOptions', conductor_ids: Sequence[str],
+                       record: SolverRunCaseResult):
         lines = _log_lines(root, checkpoint)
         try:
-            sources, native, measured = _collect_measurement(
-                case, checkpoint, pattern, root, *self._validated_run(version))
-            evaluation = record.evaluations.add(derivation=CAPACITANCE_DERIVATION,
-                                                native_matrix=native, measured_matrix=measured)
+            sources, native = _collect_native(case, checkpoint, root, solver, options, conductor_ids)
+            evaluation = record.evaluations.add(derivation=CAPACITANCE_DERIVATION, native_matrix=native)
             evaluation.source_artifacts.extend(sources.artifacts)
             record.primary_derivation = CAPACITANCE_DERIVATION
-            record.status = CalibrationCaseResult.COLLECTED
+            record.status = SolverRunCaseResult.COLLECTED
         except FasterCapError as exc:
-            record.status = CalibrationCaseResult.INVALID_RESULT
+            record.status = SolverRunCaseResult.INVALID_RESULT
             record.diagnostics.append(str(exc))
         statistics = _statistics(lines)
         if statistics.ListFields():
@@ -276,33 +244,20 @@ class FasterCapCalibrationBackend:
             if re.match(r'^\s*(Warning|Error):', line, flags=re.IGNORECASE):
                 record.diagnostics.append(line)
 
-    def verify_result(self, case: CalibrationRunCase, checkpoint: CalibrationRunCheckpoint,
-                      pattern: CalibrationCase, root: Path, record: CalibrationCaseResult, version: str):
-        specification = output_for_role(case, Role.NUMERICAL_REPORT)
-        if specification is None or not any(item.artifact.path == specification.path for item in checkpoint.outputs):
+    @classmethod
+    def validate_qualification(cls, solver: 'SolverIdentity', cases: Sequence[SolverRunCase]):
+        try:
+            version = Version(solver.version)
+        except InvalidVersion as exc:
+            raise CalibrationError(f"Invalid recorded FasterCap version '{solver.version}'") from exc
+        supported = effective_version_range(Tool.FASTERCAP)
+        if version not in supported:
+            raise CalibrationError(f'Qualification requires FasterCap {supported}; the saved run used {version}')
+        if any(case.inputs and output_for_role(case, Role.NUMERICAL_REPORT) is None for case in cases):
             raise CalibrationError('Qualification requires the full-precision numerical report')
-        try:
-            sources, native, measured = _collect_measurement(
-                case, checkpoint, pattern, root, *self._validated_run(version))
-        except FasterCapError as exc:
-            raise CalibrationError(f"Cannot verify collected matrix for '{record.case_id}': {exc}") from exc
-        statistics = statistics_message(record.solver_statistics)
-        actual = _statistics(_log_lines(root, checkpoint))
-        for field in statistics.DESCRIPTOR.fields:
-            if (statistics.HasField(field.name) != actual.HasField(field.name)
-                    or getattr(statistics, field.name) != getattr(actual, field.name)):
-                raise CalibrationError(f"Collected {field.name} for '{record.case_id}' differs from the saved log")
-        try:
-            evaluation = select_evaluation(record.evaluations, record.primary_derivation)
-        except ValueError as exc:
-            raise CalibrationError(f"Invalid capacitance evaluation for '{record.case_id}': {exc}") from exc
-        if (len(record.evaluations) != 1 or record.primary_derivation != CAPACITANCE_DERIVATION
-                or tuple(evaluation.source_artifacts) != sources.artifacts
-                or evaluation.native_matrix != native or evaluation.measured_matrix != measured):
-            raise CalibrationError(f"Collected matrix for '{record.case_id}' differs from the native report")
 
     def refinement_controls(self, measurement: 'QualificationMeasurement', axis: int) -> RefinementControls:
-        fixed = CalibrationSolveOptions()
+        fixed = SolverRunOptions()
         fixed.CopyFrom(measurement.run.manifest.options)
         fixed.ClearField('jobs')
         fixed.ClearField('solver_timeout_seconds')
@@ -330,7 +285,7 @@ class FasterCapCalibrationBackend:
         return RefinementControls(value, fixed, scene, independent)
 
     @classmethod
-    def refinement_statistics(cls, record: CalibrationCaseResult) -> Any:
+    def refinement_statistics(cls, record: SolverRunCaseResult) -> Any:
         # Report only the statistics used to qualify refinement. Preserve native
         # performance counters in the collection rather than duplicating them.
         statistics = statistics_message(record.solver_statistics)

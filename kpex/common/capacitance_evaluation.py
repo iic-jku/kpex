@@ -25,7 +25,7 @@
 """Validate portable matrix evaluations without modifying numerical evidence."""
 
 import math
-from typing import Final, FrozenSet, Iterable
+from typing import Final, FrozenSet, Iterable, Sequence
 
 import numpy as np
 
@@ -77,6 +77,46 @@ def validate_matrix_metadata(matrix: Matrix):
     if matrix.HasField('source_value_scale_to_farads') and (
             not math.isfinite(matrix.source_value_scale_to_farads) or matrix.source_value_scale_to_farads <= 0):
         raise ValueError('Source capacitance scale must be finite and positive')
+
+
+def grounded_principal_submatrix(native: Matrix, conductor_ids: Sequence[str],
+                                 grounded_conductor_ids: Sequence[str]) -> Matrix:
+    """The principal submatrix of conductor_ids, in their order, with the grounded conductors at the reference.
+
+    The native matrix has all conductors, exactly conductor_ids and grounded_conductor_ids.
+    Values are selected, not transposed, symmetrized or clipped. The index convention,
+    boundary conditions and reference potential remain the native ones.
+    """
+    retained, grounded = list(conductor_ids), list(grounded_conductor_ids)
+    if (not retained or not grounded or any(not name for name in (*retained, *grounded))
+            or len(set(retained)) != len(retained) or len(set(grounded)) != len(grounded)
+            or set(retained) & set(grounded)):
+        raise ValueError('Retained and grounded conductors must be distinct nonempty identities')
+    names = list(native.conductor_ids)
+    if native.conductor_selection != Matrix.ALL_CONDUCTORS or set(names) != {*retained, *grounded}:
+        raise ValueError('Native matrix does not have exactly the retained and grounded conductors')
+    selected = Matrix(unit=native.unit, conductor_ids=retained,
+                      conductor_selection=Matrix.GROUNDED_PRINCIPAL_SUBMATRIX,
+                      grounded_conductor_ids=grounded, reference_potential_v=native.reference_potential_v,
+                      index_convention=native.index_convention)
+    selected.boundary_conditions.CopyFrom(native.boundary_conditions)
+    positions = [names.index(name) for name in retained]
+    for i in positions:
+        selected.rows.add(values=[native.rows[i].values[j] for j in positions])
+    return selected
+
+
+def validate_native_evaluation(evaluation: CapacitanceEvaluation):
+    """Check what a backend collects: a supported derivation of all conductors, without a measured selection."""
+    if evaluation.derivation not in SUPPORTED_CAPACITANCE_DERIVATIONS:
+        raise ValueError('Unsupported capacitance derivation')
+    native = evaluation.native_matrix
+    validate_matrix_metadata(native)
+    charge_rows(native)
+    if native.conductor_selection != Matrix.ALL_CONDUCTORS:
+        raise ValueError('A native matrix must have all conductors')
+    if evaluation.HasField('measured_matrix'):
+        raise ValueError('A backend collects native matrices; the measured selection belongs to its consumer')
 
 
 def validate_evaluation(evaluation: CapacitanceEvaluation):

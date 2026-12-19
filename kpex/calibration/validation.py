@@ -24,9 +24,10 @@
 
 """Shared calibration input validation and its domain error."""
 
-import math
 import re
 from typing import Any, Optional
+
+from ..common.numbers import number_violation
 
 
 class CalibrationError(Exception):
@@ -40,18 +41,7 @@ def validate_identifier(value: str, where: str):
 
 def validate_number(value: Any, name: str, minimum: float, maximum: Optional[float] = None,
                     minimum_inclusive: bool = False):
-    """Require a finite number above the lower bound and at most the optional upper bound.
-
-    Booleans are not numerical option values. The lower bound is strict unless
-    explicitly inclusive; an upper bound is always inclusive.
-    """
-    try:
-        valid = (not isinstance(value, bool) and isinstance(value, (int, float))
-                 and math.isfinite(value) and (value >= minimum if minimum_inclusive else value > minimum)
-                 and (maximum is None or value <= maximum))
-    except OverflowError:
-        valid = False
-    if not valid:
-        relation = 'at least' if minimum_inclusive else 'greater than'
-        bound = '' if maximum is None else f' and at most {maximum:g}'
-        raise CalibrationError(f'{name} must be finite, {relation} {minimum:g}{bound}')
+    """Require a finite number above the lower bound and at most the optional upper bound."""
+    violation = number_violation(value, name, minimum, maximum, minimum_inclusive)
+    if violation is not None:
+        raise CalibrationError(violation)
