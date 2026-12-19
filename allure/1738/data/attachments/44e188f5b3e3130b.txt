@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3671 kpex extract --pdk sky130A --magic --layout /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_layout_export_prote0/input.oas --magicrc /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_layout_export_prote0/magicrc --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_layout_export_prote0/out
-INFO     __kpex__:kpex_cli.py:1478 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1516 No explicit top cell specified, using top cell 'nfet_li1'
-ERROR    __kpex__:kpex_cli.py:1758 Unsafe output file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_layout_export_prote0/out/input__nfet_li1/nfet_li1_exported.gds.gz, expected an unlinked regular file
-ERROR    __kpex__:kpex_cli.py:1758 Unsafe output file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_layout_export_prote0/out/input__nfet_li1/nfet_li1_exported.gds.gz, expected an unlinked regular file
-INFO     __kpex__:run_result.py:246 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_layout_export_prote0/out/input__nfet_li1/kpex_result.json
