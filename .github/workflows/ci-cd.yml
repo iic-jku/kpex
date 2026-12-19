@@ -42,9 +42,13 @@ on:
   release:
     types: [published]
 
+# NOTE: one run per event and ref (refs/pull/<number>/merge, branch or tag), with the jobs of the called
+#       workflows: a newer run cancels the superseded one, after a PR's next commit, the next push to
+#       main or the next dispatch on the same branch. A dispatch on a PR's branch and the PR's own run
+#       don't cancel each other. Release runs, which publish to PyPI, are never cancelled.
 concurrency:
-  group: ${{ github.repository }}-${{ github.event.number || github.head_ref || github.sha }}-${{ github.workflow }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 jobs:
   # NOTE: the dists for the smoke and integration tests, which needn't wait for the unit tests
@@ -330,9 +334,6 @@ jobs:
   call-smoke-tests:
     name: "Smoke Tests"
     needs: build
-    concurrency:
-      group: ${{ github.repository }}-${{ github.event.number || github.head_ref || github.sha }}-${{ github.workflow }}-smoke-tests
-      cancel-in-progress: true
     uses: ./.github/workflows/smoke-tests.yml
 
   # PyPI Trusted Publishing requires the publishing jobs in the top-level
@@ -352,6 +353,8 @@ jobs:
           pattern: python-dist-ubuntu-latest*
           merge-multiple: true
           path: dist
+      # NOTE: the next push cancels this run, also amid the upload. Only the first push of a version
+      #       uploads files, the others skip them, and the next push adds a file left out.
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
@@ -379,9 +382,6 @@ jobs:
   call-integration-tests:
     name: "Integration Tests"
     needs: build
-    concurrency:
-      group: ${{ github.repository }}-${{ github.event.number || github.head_ref || github.sha }}-${{ github.workflow }}-integration-tests
-      cancel-in-progress: true
     uses: ./.github/workflows/integration-tests.yml
 
   # NOTE: after every suite, so that each one's results are in the reports;
@@ -390,7 +390,4 @@ jobs:
     name: "Publish reports to GitHub Pages"
     needs: [build, unit-tests, call-smoke-tests, call-integration-tests, plugin-tests]
     if: ${{ !cancelled() }}
-    concurrency:
-      group: ${{ github.repository }}-${{ github.event.number || github.head_ref || github.sha }}-${{ github.workflow }}-publish-reports-github-pages
-      cancel-in-progress: true
     uses: ./.github/workflows/publish-reports-github-pages.yml
