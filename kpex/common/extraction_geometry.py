@@ -43,6 +43,7 @@ from .pex_result import pex_result_max_bytes
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
     from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Polygon2D
+    from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
     from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 
@@ -153,7 +154,7 @@ def validate_extraction_geometry(geometry: ExtractionGeometry,
             if net_shapes.net_id in nets_of_layer:
                 raise ValueError(f'{where} has the shapes of net {net_shapes.net_id} more than once')
             nets_of_layer.add(net_shapes.net_id)
-            _check_polygons(net_shapes.polygons, f'net {net_shapes.net_id} on {where}')
+            check_polygons(net_shapes.polygons, f'net {net_shapes.net_id} on {where}')
 
     terminal_layers: Set[Tuple[int, int, int]] = set()
     for region in geometry.terminal_regions:
@@ -172,10 +173,14 @@ def validate_extraction_geometry(geometry: ExtractionGeometry,
         if key in terminal_layers:
             raise ValueError(f'{what} on layer {region.layer_id} is there more than once')
         terminal_layers.add(key)
-        _check_polygons(region.polygons, f'{what} on layer {region.layer_id}')
+        check_polygons(region.polygons, f'{what} on layer {region.layer_id}')
 
 
-def _check_polygons(polygons: Iterable[Polygon2D], what: str):
+def check_polygons(polygons: Iterable[Polygon2D], what: str):
+    """
+    :param what: whose polygons they are, for the message of the error
+    :raise ValueError: for a polygon that breaks the contract of Polygon2D, as far as this module checks it
+    """
     for polygon in polygons:
         for ring_kind, ring in (('an outer ring', polygon.outer), *(('a hole', hole) for hole in polygon.holes)):
             if len(ring.points) < 3:
@@ -189,3 +194,17 @@ def _check_polygons(polygons: Iterable[Polygon2D], what: str):
                     raise ValueError(f'a polygon of {what} has {ring_kind} that passes the point '
                                      f'({point.x}, {point.y}) twice, which a simple ring does not')
                 points.add((point.x, point.y))
+
+
+def validate_device_layer_shapes(shapes: DeviceLayerShapes):
+    """
+    :raise ValueError: naming the first violation of the contract (see protos/kpex/layout/device_layer_shapes.proto)
+    """
+    gds_pairs: Set[Tuple[int, int]] = set()
+    for layer in shapes.layers:
+        gds_pair = (layer.gds_pair.layer, layer.gds_pair.datatype)
+        what = f'device layer {gds_pair[0]}/{gds_pair[1]}'
+        if gds_pair in gds_pairs:
+            raise ValueError(f'the shapes of {what} are there more than once')
+        gds_pairs.add(gds_pair)
+        check_polygons(layer.polygons, what)

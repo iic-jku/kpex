@@ -51,6 +51,7 @@ from .lvsdb_extractor import (
 )
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity, DeviceClass
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
+from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 
 # NOTE: the position of the gate among the terminals of a MOSFET, which its type fixes (see DeviceClass.Type)
@@ -149,6 +150,28 @@ def export_extraction_geometry(pex_context: KLayoutExtractionContext,
     return geometry
 
 
+def export_device_layer_shapes(top_cell: kdb.Cell, dbu: float, gds_pairs: Iterable[GDSPair]) -> DeviceLayerShapes:
+    """
+    :param top_cell: of the source layout, the top cell of the extraction
+    :param dbu: of the extraction geometry, in µm
+    :param gds_pairs: of the device layers, of which those without shapes are left out
+    :return: the shapes of the layout on the device layers, flat and merged, in grid units of dbu
+    """
+    layout = top_cell.layout()
+    transform = kdb.ICplxTrans(layout.dbu / dbu)
+    shapes = DeviceLayerShapes()
+    for gds_pair in sorted(set(gds_pairs)):
+        index = layout.find_layer(*gds_pair)
+        if index is None:
+            continue
+        region = kdb.Region(top_cell.begin_shapes_rec(index)).transformed(transform).merged()
+        polygons = [polygon_message(piece) for polygon in region.each() for piece in simple_polygons(polygon)]
+        if polygons:
+            layer = shapes.layers.add(polygons=polygons)
+            layer.gds_pair.layer, layer.gds_pair.datatype = gds_pair
+    return shapes
+
+
 def extraction_geometry_regions(pex_context: KLayoutExtractionContext) -> ExtractionGeometryRegions:
     """
     Prepare the same validated inputs in memory for extractions that save no files, e.g. calibration patterns.
@@ -156,6 +179,7 @@ def extraction_geometry_regions(pex_context: KLayoutExtractionContext) -> Extrac
     snapshot = export_connectivity_snapshot(netlist=pex_context.lvsdb.netlist(),
                                             top_cell_name=pex_context.annotated_top_cell.name,
                                             substrate_net_name=pex_context.substrate_net_name,
+                                            labels_by_net_name=pex_context.labels_by_net_name,
                                             schematic_names=pex_context.schematic_names,
                                             kpex_version=__version__)
     validate_connectivity_snapshot(snapshot)

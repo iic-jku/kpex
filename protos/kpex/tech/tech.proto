@@ -27,6 +27,7 @@ import "kpex/tech/device_models.proto";
 import "kpex/tech/process_stack.proto";
 import "kpex/tech/process_parasitics.proto";
 import "kpex/tech/substrate.proto";
+import "kpex/tech/table_schema.proto";
 
 // Complete resolved extraction input. Catalog selection assembles this message from
 // shared interfaces and the chosen R/C, physical-stack and device-reference datasets.
@@ -68,6 +69,7 @@ message Technology {
 // A layer that marks a region of the layout, whose parasitics a model has (e.g. an EM model of an inductor),
 // so that the extraction leaves them out, but not the conductors, which still shield the rest of the layout
 message ExclusionMarker {
+    option (kpex.tech.table_row) = {key_fields: ["name"]};
     // of the layer rules of the PDK, to select it, e.g. "NoRCX.drawing"
     string name = 1;
 
@@ -101,6 +103,7 @@ message GDSPair {
 }
 
 message LayerInfo {
+    option (kpex.tech.table_row) = {key_fields: ["name"]};
     enum Purpose {
         PURPOSE_UNSPECIFIED = 0;
         PURPOSE_DNWELL = 1;
@@ -132,6 +135,7 @@ message LayerInfo {
 }
 
 message ComputedLayerInfo {
+    option (kpex.tech.table_row) = {key_fields: ["layer_info.name"]};
     enum Kind {
         KIND_UNSPECIFIED = 0;
         KIND_REGULAR = 1;

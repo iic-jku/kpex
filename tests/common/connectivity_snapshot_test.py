@@ -34,7 +34,8 @@ import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding
 from kpex.common.connectivity_snapshot import (
-    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, write_connectivity_snapshot,
+    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, snapshot_device_parameter,
+    write_connectivity_snapshot,
 )
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit, ExtractionConnectivity, DeviceClass
 
@@ -82,6 +83,23 @@ def written(tmp_path: Path, changed: ExtractionConnectivity) -> Path:
     return tmp_path / write_connectivity_snapshot(tmp_path / 'connectivity.pb', tmp_path, changed).path
 
 
+def test_device_parameter_is_found_by_its_name_in_the_class():
+    changed = snapshot()
+    assert snapshot_device_parameter(changed.device_classes[0], device(changed), 'W') == 1.0
+    assert snapshot_device_parameter(changed.device_classes[0], device(changed), 'L') == 0.15
+
+
+@pytest.mark.parametrize('name', [
+    'w',  # as KLayout's Device.parameter, the name is case-sensitive
+    'M',  # a parameter of other device classes
+    '',
+])
+def test_unknown_device_parameter_names_those_of_the_class(name: str):
+    changed = snapshot()
+    with pytest.raises(ValueError, match=f"device class 'nfet' has no parameter '{name}', valid parameters: W, L"):
+        snapshot_device_parameter(changed.device_classes[0], device(changed), name)
+
+
 @pytest.mark.parametrize('encoding', list(ProtobufEncoding))
 def test_snapshot_reads_back_unchanged(tmp_path: Path, encoding: ProtobufEncoding):
     reference = write_connectivity_snapshot(tmp_path / f'connectivity{encoding.suffix}', tmp_path, snapshot())
@@ -127,6 +145,11 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     (lambda s: setattr(top(s).nets[3], 'id', 3), "a net of circuit 'TOP' has the ID 3 of another"),
     (lambda s: setattr(top(s).nets[3], 'name', 'g'), "the net name 'g' of circuit 'TOP' is not unique regardless"),
     (lambda s: setattr(top(s).nets[3], 'name', ''), "net 4 of circuit 'TOP' has no name"),
+    # NOTE: readers compare the labels as sets, and only those of the top circuit name its nets
+    (lambda s: top(s).nets[0].labels.extend(['b', 'A']), "the labels of net 1 of circuit 'TOP' are not each once"),
+    (lambda s: top(s).nets[0].labels.extend(['A', 'A']), "the labels of net 1 of circuit 'TOP' are not each once"),
+    (lambda s: s.circuits[1].nets[0].labels.append('X'),
+     "net 1 of circuit 'SUB' has labels, which only nets of the top circuit have"),
     (lambda s: setattr(top(s).ports[0], 'net_id', 5), "port 'S' of circuit 'TOP' refers to net 5, which the"),
     (lambda s: setattr(top(s).ports[1], 'id', 1), "a port of circuit 'TOP' has the ID 1 of another"),
     (lambda s: setattr(device(s), 'id', 0), "a device of circuit 'TOP' has ID 0, IDs are positive"),
@@ -197,6 +220,8 @@ def test_unset_or_later_schema_version_is_not_to_be_regenerated(tmp_path: Path, 
     # a substrate net that the netlist lacks, and names that differ from each other in case only elsewhere
     lambda s: setattr(s, 'new_substrate_net_name', 'VSUBS'),
     lambda s: setattr(s.circuits[1].nets[0], 'name', 's'),
+    # labels in code point order, a text without characters, which a layout can have, and a label of another net
+    lambda s: (top(s).nets[0].labels.extend(['', 'A', 'S', 'a']), top(s).nets[1].labels.append('S')),
     # a circuit instantiated twice, without a cycle
     lambda s: instantiate(s, 1, 2),
     # schematic ports in an order of their own, of another spelling, and ports the layout lacks
@@ -205,7 +230,7 @@ def test_unset_or_later_schema_version_is_not_to_be_regenerated(tmp_path: Path, 
     lambda s: (setattr(device(s), 'id', 2 ** 64 - 1), setattr(s.circuits[1], 'id', 2 ** 64 - 1),
                setattr(top(s).subcircuit_instances[0], 'circuit_id', 2 ** 64 - 1)),
 ], ids=['terminal', 'port', 'subcircuit-port', 'added-terminal', 'new-substrate', 'case-in-other-circuit',
-        'instantiated-twice', 'schematic-ports', 'largest-ids'])
+        'labels', 'instantiated-twice', 'schematic-ports', 'largest-ids'])
 def test_valid_snapshot_is_accepted(tmp_path: Path, change: Callable[[ExtractionConnectivity], None]):
     changed = snapshot()
     change(changed)

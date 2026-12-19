@@ -162,6 +162,15 @@ review `APPLY_FITTED_COEFFICIENTS` and the [combined catalog predictions](overla
 If overlap changes, [refit the dependent fringe rows](overlap/README.md#refitting-fringe-with-a-proposed-overlap)
 before export. The source catalog stays unchanged.
 
+For a matched-coefficient `MAGIC` comparison, [write the candidate scenario as a
+`MAGIC` extraction style](../../../../DEVELOPMENT.md#exchanging-magic-extraction-rows):
+
+```sh
+poetry run python -m scripts.gen_tech_pb.export_magic_extraction sky130A sky130A-extract.tech \
+  --catalog "$work/export/review/catalog.pb.json" --scenario calibration-candidate \
+  --style-name kpex_candidate --output "$work/export/sky130A-extract.tech"
+```
+
 For the combined case, compare the [two exported scenarios on the
 production holdouts](combined-review/README.md#production-holdouts).
 The [offline checks](combined-review/README.md#inspect-without-solver-archives)

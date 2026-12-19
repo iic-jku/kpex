@@ -92,6 +92,9 @@ message Circuit {
     message Net {
         uint64 id = 1;
         string name = 2;
+        // The texts of the labels on the shapes of the net, also in subcells, each once, in code point order.
+        // Of the top circuit only, empty in the others
+        repeated string labels = 3;
     }
 
     message Port {

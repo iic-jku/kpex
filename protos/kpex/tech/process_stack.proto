@@ -28,6 +28,8 @@ syntax = "proto3";
 
 package kpex.tech;
 
+import "kpex/tech/table_schema.proto";
+
 
 message ProcessStackInfo {
 
@@ -122,6 +124,7 @@ message ProcessStackInfo {
     }
 
     message LayerInfo {
+        option (kpex.tech.table_row) = {key_fields: ["name"], ordered: true};
         string name = 1;
         LayerType layer_type = 2;
         // Exactly one payload must agree with layer_type; validated when loading.
