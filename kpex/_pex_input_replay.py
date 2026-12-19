@@ -97,6 +97,12 @@ class _LayerIDs:
             raise ArtifactError(f"{_REQUEST_PROBLEM}: the layer ID {identifier} of {what} is the one of the layers "
                                 f"on GDS pair {other}")
 
+    def gds_pair(self, identifier: int) -> Optional[GDSPair]:
+        """
+        :return: the GDS pair of the layer ID, None if no layer of the request has it
+        """
+        return self._gds_pair_by_id.get(identifier, None)
+
 
 def _check_tap_connections(request: RExtractionRequest, tech: TechInfo, conductor_by_gds_pair: Dict[GDSPair, LayerRef],
                            shape_gds_pairs: Set[GDSPair], layer_ids: _LayerIDs):
@@ -134,6 +140,60 @@ def _check_tap_connections(request: RExtractionRequest, tech: TechInfo, conducto
     if missing:
         raise ArtifactError(f"{_REQUEST_PROBLEM}: it lacks the tap connections of {', '.join(missing)}, "
                             f"whose tap layers have shapes")
+
+
+def _check_pins_and_terminals(request: RExtractionRequest, tech: TechInfo, layer_ids: _LayerIDs):
+    """
+    Like a preparation, the request puts each pin on the layer ID of the GDS pair of its LVS layer, named after the GDS
+    pair, and each region of a device terminal on the layer ID of the layer it names, without an LVS name. The
+    extraction attaches them to the shapes on their IDs only, so a pin or terminal on another one would silently be
+    none. A terminal on a layer that the request lacks, e.g. a well without sheet resistance, has no shapes to attach to,
+    on its ID in the annotated layout of the preparation, which only the layout tells, so its region may be on any ID
+    that no layer of the request has. This holds for each copy: those of the nets, which the extraction takes, and those
+    of the request.
+
+    :param layer_ids: of the layers of the request, its conductors, vias, tap layers and shapes of nets
+    """
+    from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
+
+    pins = [*((pin, pin.net_name) for pin in request.pins),
+            *((pin, net.net_name) for net in request.net_extraction_requests for pin in (*net.pins, *net.subcell_pins))]
+    for pin, net_name in pins:
+        what = f"the pin {pin.label} of net {net_name}"
+        info = tech.computed_layer_info_by_name.get(pin.layer.lvs_layer_name, None)
+        if info is None:
+            raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is on LVS layer {pin.layer.lvs_layer_name or '?'}, "
+                                f"which the technology lacks")
+        gds_pair = (info.layer_info.drw_gds_pair.layer, info.layer_info.drw_gds_pair.datatype)
+        expected = LayerRef(id=pin.layer.id, canonical_layer_name=tech.canonical_layer_name_by_gds_pair[gds_pair],
+                            lvs_layer_name=tech.computed_layer_info_by_gds_pair[gds_pair].layer_info.name)
+        if pin.layer != expected:
+            raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is on {pin.layer.canonical_layer_name or '?'} "
+                                f"(LVS {pin.layer.lvs_layer_name}) rather than {expected.canonical_layer_name} "
+                                f"(LVS {expected.lvs_layer_name})")
+        layer_ids.identify(gds_pair, pin.layer.id, what)
+
+    gds_pairs_by_name: Dict[str, Set[GDSPair]] = {}
+    for gds_pair, name in tech.canonical_layer_name_by_gds_pair.items():
+        gds_pairs_by_name.setdefault(name, set()).add(gds_pair)
+    terminals = [*(terminal for device in request.devices for terminal in device.terminals),
+                 *(terminal for net in request.net_extraction_requests for terminal in net.device_terminals)]
+    for terminal in terminals:
+        for entry in terminal.region_by_layer:
+            name = entry.layer.canonical_layer_name
+            what = f"the region on {name or '?'} of terminal {terminal.name} of device {terminal.device_id}"
+            candidates = gds_pairs_by_name.get(name, set())
+            if not candidates or entry.layer != LayerRef(id=entry.layer.id, canonical_layer_name=name):
+                raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is on no layer of the technology, "
+                                    f"by its name alone")
+            gds_pair = layer_ids.gds_pair(entry.layer.id)
+            if gds_pair is None:
+                if all(candidate in layer_ids.id_by_gds_pair for candidate in candidates):
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} has the layer ID {entry.layer.id}, "
+                                        f"which {name} lacks")
+            elif gds_pair not in candidates:
+                raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} has the layer ID {entry.layer.id}, "
+                                    f"which is the one of {tech.canonical_layer_name_by_gds_pair[gds_pair]}")
 
 
 @dataclass(frozen=True)
@@ -243,7 +303,8 @@ class PEXInputReplay:
         the technology, a request for each net with shapes on them or a device terminal, with the shapes of the saved
         geometry, and the tap connections of the technology. A net with neither, e.g. with shapes only on layers that
         the technology doesn't name, has none. Like the layers of the annotated layout of a preparation, each GDS pair
-        has one layer ID, of its conductor or via, the shapes of the nets on it and the tap connections of it.
+        has one layer ID, of its conductor or via, the shapes of the nets on it, the tap connections of it and the pins
+        and device terminals on it (see _check_pins_and_terminals).
 
         :param names_by_gds_pair: the extracted layers with shapes (see extracted_lvs_layer_names)
         """
@@ -318,6 +379,7 @@ class PEXInputReplay:
                                       if gds_pair in shape_gds_pairs},
                                region_names_by_gds_pair, layer_ids)
         _check_tap_connections(request, tech, conductor_by_gds_pair, shape_gds_pairs, layer_ids)
+        _check_pins_and_terminals(request, tech, layer_ids)
 
     def _check_net_shapes(self, tech: TechInfo, names_by_gds_pair: Dict[GDSPair, List[LVSLayerName]],
                           region_names_by_gds_pair: Dict[GDSPair, List[LVSLayerName]], layer_ids: _LayerIDs):

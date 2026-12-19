@@ -30,7 +30,7 @@ import math
 import os
 from pathlib import Path
 import shutil
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 from unittest import mock
 
 import allure
@@ -50,9 +50,10 @@ from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind, RESULT_FILE_NAME
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
+from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
 from kpex_protobuf.kpex.layout.layer_region_pb2 import LayerRegion
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
-from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RNetExtractionRequest
 from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult, RCX25ExtractionSettings
 from tests.common.cli_runner import run_cli
 from tests.common.numeric_assertions import approx
@@ -650,6 +651,79 @@ def test_request_has_the_shapes_of_the_saved_geometry(tmp_path: Path, prepared_i
     run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
     if reason is None:
         assert run.code == 0, run.output
+    else:
+        assert_rejected(run, reason)
+
+
+def gate_net(message: PEXInput) -> RNetExtractionRequest:
+    return next(request for request in message.r_extraction_request.net_extraction_requests
+                if request.net_name == 'G')
+
+
+def gate_pin_layers(message: PEXInput, with_request: bool) -> List[LayerRef]:
+    """The layers of the pins of the gate, of its net, which the extraction takes, and those of the request too"""
+    layers = [pin.layer for pin in gate_net(message).pins]
+    if with_request:
+        layers += [pin.layer for pin in message.r_extraction_request.pins if pin.net_name == 'G']
+    return layers
+
+
+def gate_terminal_layers(message: PEXInput, with_request: bool) -> List[LayerRef]:
+    """The layers of the regions of the gate terminal, of its net, and those of the request too"""
+    layers = [entry.layer for terminal in gate_net(message).device_terminals for entry in terminal.region_by_layer]
+    if with_request:
+        layers += [entry.layer for device in message.r_extraction_request.devices for terminal in device.terminals
+                   if terminal.net_name == 'G' for entry in terminal.region_by_layer]
+    return layers
+
+
+def on_gate(layers: Callable[[PEXInput, bool], List[LayerRef]], with_request: bool,
+            change: Callable[[LayerRef, PEXInput], None]) -> Callable[[PEXInput], None]:
+    def apply(message: PEXInput):
+        references = layers(message, with_request)
+        assert references
+        for reference in references:
+            change(reference, message)
+    return apply
+
+
+def layer_id_of(name: Optional[str]) -> Callable[[LayerRef, PEXInput], None]:
+    """
+    :param name: of the conductor whose ID the layer gets, None for an ID of no layer
+    """
+    return lambda reference, message: setattr(reference, 'id', 50001 if name is None else
+                                              conductor(message, name).layer.id)
+
+
+# NOTE: the extraction attaches a pin or device terminal to the shapes on its layer ID only, so it must be on the ID of
+#       the layer it names, as the gate pin on li1 and the gate terminal on poly: neither an ID of no layer, where it
+#       would be none without notice, in the copy of the net that the extraction takes alone or in that of the request
+#       too, nor the ID of another layer, nor a layer of other names than those of its GDS pair, an LVS name on a
+#       terminal included. A pin has the LVS name of its GDS pair (li_vpp), rather than that of the shapes (li_con).
+#       The order of the shapes doesn't matter. The unchanged input is the control
+@pytest.mark.parametrize('change,reason', [
+    (None, None),
+    (lambda m: gate_net(m).region_by_layer.reverse(), None),
+    (on_gate(gate_pin_layers, False, layer_id_of(None)), 'the layer ID 50001 of the pin G of net G differs from'),
+    (on_gate(gate_pin_layers, True, layer_id_of(None)), 'the layer ID 50001 of the pin G of net G differs from'),
+    (on_gate(gate_pin_layers, False, layer_id_of('poly')), 'of the pin G of net G differs from'),
+    (on_gate(gate_pin_layers, False, lambda reference, m: setattr(reference, 'canonical_layer_name', 'met1')),
+     'the pin G of net G is on met1 (LVS li_vpp) rather than li1 (LVS li_vpp)'),
+    (on_gate(gate_terminal_layers, False, layer_id_of(None)), 'has the layer ID 50001, which poly lacks'),
+    (on_gate(gate_terminal_layers, True, layer_id_of(None)), 'has the layer ID 50001, which poly lacks'),
+    (on_gate(gate_terminal_layers, False, layer_id_of('li1')), 'which is the one of li1'),
+    (on_gate(gate_terminal_layers, False, lambda reference, m: setattr(reference, 'lvs_layer_name', 'poly_con')),
+     'is on no layer of the technology, by its name alone'),
+])
+def test_request_has_the_layers_of_pins_and_terminals(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                      change: Optional[Callable[[PEXInput], None]],
+                                                      reason: Optional[str]):
+    source = prepared_inputs(NFET, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        control = tmp_path / 'control.pb'
+        control.write_bytes(source)
+        assert_same_netlists(replay(tmp_path / 'control', control), run)
     else:
         assert_rejected(run, reason)
 

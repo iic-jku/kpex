@@ -59,3 +59,20 @@ def check_request(request: RExtractionRequest):
             raise RExtractionTechError(f"{text}: no conductor")
         if connection.conductor.id not in conductor_ids:
             raise RExtractionTechError(f"{text}: its layer {connection.conductor.id} is no conductor")
+
+    # NOTE: the extraction puts the ideal copies of the layers from the limit on (see RExtractor.add_ideal_layers),
+    #       so a pin or the region of a device terminal there would be on one of them. Each copy counts, those of the
+    #       nets, which the extraction takes, and those of the request
+    pins = [*request.pins,
+            *(pin for net in request.net_extraction_requests for pin in (*net.pins, *net.subcell_pins))]
+    for pin in pins:
+        if pin.layer.id >= LAYER_ID_LIMIT:
+            raise RExtractionTechError(f"pin '{pin.label}' of net '{pin.net_name}': "
+                                       f"the layer ID must be below {LAYER_ID_LIMIT}")
+    terminals = [*(terminal for device in request.devices for terminal in device.terminals),
+                 *(terminal for net in request.net_extraction_requests for terminal in net.device_terminals)]
+    for terminal in terminals:
+        for entry in terminal.region_by_layer:
+            if entry.layer.id >= LAYER_ID_LIMIT:
+                raise RExtractionTechError(f"terminal '{terminal.name}' of device {terminal.device_id}: "
+                                           f"the layer ID must be below {LAYER_ID_LIMIT}")
