@@ -57,7 +57,10 @@ class SchematicNameError(Exception):
 
 @dataclass
 class SchematicNames:
-    """The schematic names of the nets and devices of the LVS circuit that correspond unambiguously"""
+    """
+    The schematic names of the nets and devices of the LVS circuit that correspond unambiguously,
+    and the order of the ports of the schematic
+    """
 
     # by the cluster ID of the LVS net, e.g. {3: 'net1'}
     net_names: Dict[int, str] = field(default_factory=dict)
@@ -67,6 +70,25 @@ class SchematicNames:
 
     # why some devices keep their layout names
     device_warnings: List[str] = field(default_factory=list)
+
+    # of the schematic's circuit of the top cell, in order, which the ports of the netlists follow
+    # (see schematic_port_names)
+    port_names: List[str] = field(default_factory=list)
+
+
+def schematic_port_names(schematic: SpiceNetlist, top_cell_name: str) -> Optional[List[str]]:
+    """
+    :return: the ports of the schematic's circuit of the top cell (see SpiceHierarchy.top_subcircuit), in order,
+             of names that are equal regardless of case, as SPICE reads them, the first;
+             None if no circuit of the schematic is unambiguously that of the top cell
+    """
+    top = SpiceHierarchy(schematic).top_subcircuit(top_cell_name)
+    if top is None:
+        return None
+    names: Dict[str, str] = {}
+    for name in top.ports:
+        names.setdefault(name.casefold(), name)
+    return list(names.values())
 
 
 @dataclass
