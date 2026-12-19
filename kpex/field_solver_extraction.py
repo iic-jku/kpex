@@ -28,6 +28,9 @@ input in a run directory of its own, KPEX runs the solver, and the backend colle
 native matrix of all conductors. The saved result is a field-solver capacitance result,
 like that of FasterCap, with the matrix of the backend's primary derivation, what its
 conductors are, and the matrix of the nets of the netlist transformed from it.
+
+A later run collects the saved result again, in a new process, from the evidence that
+it records, without the solver executable (kpex extract --from-result).
 """
 
 from __future__ import annotations
@@ -36,7 +39,7 @@ from pathlib import Path
 import shutil
 import stat
 import threading
-from typing import Callable, Collection, Final, NamedTuple, Optional, TYPE_CHECKING
+from typing import Callable, Collection, Final, NamedTuple, Optional, Tuple, TYPE_CHECKING
 
 from .common.field_solver import FieldSolverError, MAX_THREADS_PER_JOB, SolveOptions
 
@@ -50,6 +53,8 @@ if TYPE_CHECKING:
 
 
 LAYOUT_CASE_ID: Final[str] = 'layout'
+LAYOUT_CASE_LOG_PATH: Final[str] = f'cases/{LAYOUT_CASE_ID}/solver.log'
+LAYOUT_CASE_CHECKPOINT_PATH: Final[str] = f'cases/{LAYOUT_CASE_ID}/checkpoint.pb.json'
 
 
 class FieldSolverSelection(NamedTuple):
@@ -104,8 +109,8 @@ def prepare_layout_case(selection: FieldSolverSelection, scene: PEX25DScene, roo
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase
     from .common.field_solver_run import prepare_run_case
 
-    case = SolverRunCase(case_id=LAYOUT_CASE_ID, log_path=f'cases/{LAYOUT_CASE_ID}/solver.log',
-                         checkpoint_path=f'cases/{LAYOUT_CASE_ID}/checkpoint.pb.json')
+    case = SolverRunCase(case_id=LAYOUT_CASE_ID, log_path=LAYOUT_CASE_LOG_PATH,
+                         checkpoint_path=LAYOUT_CASE_CHECKPOINT_PATH)
     (root / 'cases' / LAYOUT_CASE_ID).mkdir(parents=True)
     prepare_run_case(selection.backend, scene, root, case, selection.options, selection.solver)
     prepared, expected = set(case.conductor_ids), set(scene_conductor_ids)
@@ -198,4 +203,111 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
         validate_pex_result(result, result_directory, conductor_ids=scene_accounting.parts)
     except ArtifactError as exc:
         raise FieldSolverError(f'{solver.name} collected an invalid result: {exc}') from exc
+    return result
+
+
+def saved_field_solver_selection(selector: str, saved: PEXResult) -> FieldSolverSelection:
+    """Load the backend of a saved result, with the controls and the solver identity that the result records,
+    without the executable.
+
+    :param saved: as read_pex_result read it
+    :raise FieldSolverError: for an unknown backend, the result of another one, or of none (kpex extract --fastercap)
+    """
+    from .plugin.field_solver_registry import FieldSolverRegistry
+
+    capacitance = saved.top_cell_extraction_result.c_result.field_solver_result
+    if not capacitance.HasField('options'):
+        raise FieldSolverError(f"the result of {capacitance.solver.name} records no controls of a field-solver "
+                               f"backend, it is one of the engine KPEX/FasterCap (kpex extract --fastercap)")
+    registry = FieldSolverRegistry()
+    backend = registry.load(selector)
+    # NOTE: the result records the backend's selector, plain for a built-in one (see FieldSolverRegistry.load)
+    selected = registry.get_info(selector).qualified_name
+    try:
+        recorded = registry.get_info(capacitance.solver.name).qualified_name
+    except FieldSolverError:
+        recorded = None
+    if recorded != selected:
+        raise FieldSolverError(f"the result is of the backend {capacitance.solver.name}, not of {selected}")
+    return FieldSolverSelection(backend, backend.options_from_message(capacitance.options), capacitance.solver)
+
+
+def saved_layout_run(saved: PEXResult, result_directory: Path) -> Tuple[SolverRunCase, SolverRunCheckpoint, Path]:
+    """The case and checkpoint of the run of a saved result, as the backend collected them.
+
+    The case declares the outputs that the execution captured, each as required: an output that the backend
+    declared, but the solver did not write, is not recorded. The primary input is the first.
+
+    :param saved: as read_pex_result read it, which checked that its artifacts are below result_directory
+    :param result_directory: that the paths of the result's artifacts are relative to
+    :return: also the root of the run, below result_directory
+    :raise FieldSolverError: for a log that is not one of a layout case, or an artifact outside its run
+    """
+    from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase, SolverRunCheckpoint
+
+    capacitance = saved.top_cell_extraction_result.c_result.field_solver_result
+    log = capacitance.log.path
+    prefix = log.removesuffix(f'/{LAYOUT_CASE_LOG_PATH}')
+    if prefix in ('', log):
+        raise FieldSolverError(f"the log {log} of the result is not that of the case of a layout extraction, "
+                               f".../{LAYOUT_CASE_LOG_PATH}")
+
+    def in_run(reference: ArtifactReference) -> ArtifactReference:
+        if not reference.path.startswith(f'{prefix}/'):
+            raise FieldSolverError(f"the artifact {reference.path} of the result is not in its run directory {prefix}")
+        moved = ArtifactReference()
+        moved.CopyFrom(reference)
+        moved.path = reference.path.removeprefix(f'{prefix}/')
+        return moved
+
+    case = SolverRunCase(case_id=LAYOUT_CASE_ID, log_path=LAYOUT_CASE_LOG_PATH,
+                         checkpoint_path=LAYOUT_CASE_CHECKPOINT_PATH)
+    case.inputs.extend(in_run(item) for item in capacitance.inputs)
+    case.primary_input_path = case.inputs[0].path
+    case.conductor_ids.extend(capacitance.native_matrix.conductor_ids)
+    checkpoint = SolverRunCheckpoint(schema_version=1, case_id=LAYOUT_CASE_ID)
+    checkpoint.execution.CopyFrom(capacitance.execution)
+    checkpoint.log.CopyFrom(in_run(capacitance.log))
+    for output in capacitance.outputs:
+        artifact = in_run(output.artifact)
+        case.outputs.add(path=artifact.path, role=output.role, required=True)
+        checkpoint.outputs.add(artifact=artifact, role=output.role)
+    return case, checkpoint, result_directory / prefix
+
+
+def collect_saved_layout_result(selection: FieldSolverSelection, saved: PEXResult, result_directory: Path,
+                                scene: PEX25DScene, scene_accounting: SceneCapacitanceMap,
+                                net_name: Optional[Callable[[str], str]],
+                                extraction_inputs: ExtractionInputProvenance) -> PEXResult:
+    """Collect a saved result again, from the evidence that it records, without running the solver.
+
+    :param selection: of the result (see saved_field_solver_selection)
+    :param saved: as read_pex_result read it, from result_directory
+    :param scene: the physical scene of this run, which must be that of the saved result
+    :param scene_accounting: of that scene
+    :param net_name: of the net of the netlist of a body, if not its name
+    :param extraction_inputs: of this run, which the returned result records
+    :return: the result that this run collects, whose field-solver capacitance result is the saved one, exactly
+    :raise FieldSolverError: if the scene differs, the result cannot be collected, or the collection differs
+    """
+    from . import pex25d
+
+    capacitance = saved.top_cell_extraction_result.c_result.field_solver_result
+    scene_path = result_directory / capacitance.scene.path
+    try:
+        saved_scene = pex25d.read(str(scene_path))
+    except (OSError, ValueError) as exc:
+        raise FieldSolverError(f'Cannot read the physical scene {scene_path} of the result: {exc}') from exc
+    if saved_scene != scene:
+        raise FieldSolverError(f'The physical scene of this run differs from that of the result, {scene_path}')
+    case, checkpoint, root = saved_layout_run(saved, result_directory)
+    result = layout_extraction_result(selection, case, checkpoint, root, saved.top_cell_extraction_result.cell_name,
+                                      result_directory, scene_path, scene_accounting, net_name, extraction_inputs)
+    collected = result.top_cell_extraction_result.c_result.field_solver_result
+    differences = [field.name for field in capacitance.DESCRIPTOR.fields
+                   if getattr(capacitance, field.name) != getattr(collected, field.name)]
+    if differences:
+        raise FieldSolverError(f"{selection.solver.name} collects another result from the evidence of the saved one, "
+                               f"which differs in {', '.join(differences)}")
     return result

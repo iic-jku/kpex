@@ -1987,6 +1987,39 @@ result holds the native matrix of the backend's primary derivation and the backe
 `--field-solver-options` reads the backend's complete control message as protobuf JSON,
 and `--field-solver-exe` selects its executable.
 
+`kpex extract --field-solver NAME --from-result PATH` collects a saved result of the backend
+again, in a new process, from the evidence that it records, without running the solver.
+It writes the netlists of the engine `KPEX/FieldSolver` again, whose options may differ. For example, after
+`kpex extract --pdk sky130A --lvsdb design.lvsdb.gz --field-solver palace --out-dir out`
+of the cell `TOP`:
+
+```bash
+kpex extract --pdk sky130A --lvsdb design.lvsdb.gz --field-solver palace \
+  --from-result out/design__TOP/TOP_FieldSolver_Result.pb --out-dir collected
+```
+
+Before the LVS database is read, the run checks:
+- that `read_pex_result` accepts the result, with the SHA256 of each file that it refers to
+- that it is a result of the selected backend, with its controls, not one of `--fastercap`
+- the SHA256 of the resolved technology, the cell, and the SHA256 of `--lvsdb`: the LVS database
+  that the result was extracted from, given to it or written by its LVS
+- the SHA256 of `--layout` and `--schematic`, if given
+
+`--field-solver-exe` and `--field-solver-options` are refused, as the result records the executable
+and the controls. `--lvsdb` is required: the run builds the scene from it, and runs no LVS.
+The run then builds the physical scene from its inputs, and requires it to be the scene of the result.
+The backend collects the case of the result again, and the run requires the collected field-solver
+result to be the saved one: the native matrix, its derivation and sources, the conductor map, the netlist
+matrix and the controls. A collection that differs, e.g. of a newer version of the backend, fails the run.
+The run neither removes nor writes the result, its run directory or its scene, and an output that would
+overwrite one of the files of the result fails the run before it starts.
+
+The backend's `collect_result` then receives the case and the checkpoint that the result records, with
+paths relative to its run directory: the inputs with the primary input first, the log, the execution,
+and the outputs that the execution captured, each declared as required. An output that `prepare_case`
+declared, but the solver did not write, is not part of them. Collection must therefore depend only on
+these and the files that they name, not on state from preparation.
+
 A backend raises `FieldSolverError` for invalid controls, unsupported input or invalid
 evidence. Other exceptions name the backend and the method that raised them.
 Selectors and discovery work as for exporters; the built-in `fastercap` takes priority
