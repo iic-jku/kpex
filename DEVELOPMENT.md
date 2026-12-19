@@ -1097,10 +1097,59 @@ resolved technology, determine the conductor sheets and the cuts that join them.
 Ω per square. Each contact or via specifies its lower and upper conductor and the resistance of one cut
 times its area in Ω·µm². An ideal implant endpoint has exactly zero resistance.
 
-Resolving these properties needs no KLayout bindings. The KLayout adapter assigns layer IDs and adds
-the solver settings to `RExtractorTech`. These settings select square counting or tessellation for wires
-and for substrate, wells and implants, control triangulation and via merging, and specify whether to
-simplify the network. Building the geometry and extracting the network still require KLayout.
+The resistance extraction request (`kpex.request.RExtractionRequest`) carries these properties as
+`RExtractionLayers`: one conductor or via per layer ID, standing for all LVS layers of its GDS pair,
+which must therefore resolve to the same properties. A conductor is a wire, a well, an implant or the
+substrate. The request names no extraction algorithm. Extraction rejects unknown kinds, repeated layer
+IDs or ones from 2²⁴ on, which it uses itself, vias without both conductors and resistances that are
+negative or not finite before any net is extracted.
+
+Resolving and checking these properties needs no KLayout bindings. A request prepared from an LVS
+database uses the layer indexes of its layout as layer IDs. The KLayout extraction translates the layers
+and its numerical settings to KLayout's `RExtractorTech`. These settings select square counting or
+tessellation for wires and for the other conductor kinds, control triangulation and via merging, and
+specify whether to simplify the network. Building the geometry and extracting the network still require
+KLayout.
+
+The request holds everything the extraction reads of the layout, so it runs without the LVS database:
+
+- The database unit, positive and finite, of all coordinates
+- The tap connections of the tech info whose conductor is in the request: where a conductor touches the
+  tap layer, LVS joins it to the substrate or a well
+- The names of all nets of the circuit, which the pieces of a net split at exclusion markers avoid
+- Per net, its name in the LVS netlist where KPEX names it after labels in subcells, which decides
+  the labels that name the net
+- Per net, its labels that can be ports, and those in subcells that only name the ports of the models
+  within exclusion markers
+
+By default, `R` and `RC` choose the wire algorithm separately for each net and conductor layer.
+They use tessellation for sloping edges. Separate islands of that net on the layer share
+the choice. An explicit `wire_algorithm` overrides it.
+
+Rectilinear wires retain square counting. It can project different contacts onto the same
+cross-section and short them (#922) or overestimate the resistance of bends (#927).
+If KLayout fails during extraction, KPEX stops and reports the net and the layers selected
+for automatic tessellation. KLayout may not identify which layer failed.
+
+Automatic tessellation keeps the center contact used for device terminals by square counting.
+If the center falls outside the overlap with metal, each separate overlap retains a contact.
+A shared edge also conducts, but touching at one corner does not. Extraction fails if a terminal
+has no unambiguous contact on the grid. The original terminal still owns all its connections.
+
+Point-contact resistances depend on mesh resolution. With no requested area limit, automatic
+tessellation of nonconvex metal estimates wire width as twice the metal area divided by its
+perimeter. The maximum triangle area is the larger of one tenth of the squared width and
+one 4096th of the layer's metal area on that net.
+
+The area term limits refinement time on long wires at the cost of accuracy. On 150 nm wide
+meanders with 45° segments spanning 2 µm along each axis and pins at both ends, the default
+mesh underestimated resistance by 0.7% for 50 segments and 4.0% for 500 segments with
+KLayout 0.30.14. The reference counts centerline length divided by width, subtracting
+0.44 squares for each [right-angle corner](https://courses.washington.edu/mengr487/the_labs/Lab3.pdf#page=5).
+These examples do not bound the error for other layouts. To check mesh sensitivity, pass a
+smaller positive `delaunay_amax` in µm² to `RExtractor`. For the 50-segment example, a limit of
+0.002 µm² reduced the error to 0.34% and increased extraction time from 0.06 s to 0.48 s
+in one local run.
 
 ### Device capacitance comparisons
 
