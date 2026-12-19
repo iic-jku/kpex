@@ -1,0 +1,84 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+package kpex.result;
+
+import "google/protobuf/any.proto";
+import "kpex/result/artifact.proto";
+import "kpex/result/capacitance_matrix.proto";
+import "kpex/result/solver_execution.proto";
+
+// Run records shared by every field-solver backend (kpex.plugin_api.v1.field_solver),
+// whether a calibration campaign or a layout extraction runs it.
+
+message SolverRunOptions {
+    // Maximum concurrent solver processes, 1..32; not a memory limit.
+    uint32 jobs = 1;
+    // Requested child OpenMP/numerical-library threads, 1..256; build-dependent.
+    uint32 threads_per_job = 10;
+    // Positive finite wall-clock deadline per solver process, excluding queueing and export.
+    double solver_timeout_seconds = 20;
+    // A registered backend protobuf message, checked against SolverIdentity.
+    // Unknown message types and options are rejected, never treated as defaults.
+    google.protobuf.Any solver_controls = 30;
+}
+
+// One prepared solver process: its exact inputs, its conductors and the outputs it must write.
+message SolverRunCase {
+    string case_id = 1;
+    string checkpoint_path = 10;
+    string log_path = 20;
+    string primary_input_path = 30;
+    repeated ArtifactReference inputs = 40;
+    repeated SolverOutputSpecification outputs = 50;
+}
+
+// Execution state of one case, written durably before, during and after its process.
+message SolverRunCheckpoint {
+    uint32 schema_version = 1;
+    string case_id = 10;
+    SolverExecution execution = 20;
+    ArtifactReference log = 30;
+    // Native solver outputs, including failed/partial output, retained byte-for-byte.
+    repeated SolverOutputArtifact outputs = 40;
+}
+
+// What collection found in the evidence of one case. Collection does not qualify numerics.
+message SolverRunCaseResult {
+    string case_id = 1;
+    enum CollectionStatus {
+        STATUS_UNSPECIFIED = 0;
+        COLLECTED = 1; // Parsed raw evidence only; numerical qualification has not run.
+        INCOMPLETE = 2;
+        EXECUTION_FAILED = 3;
+        INVALID_RESULT = 4;
+    }
+    CollectionStatus status = 10;
+    SolverExecution execution = 20;
+    // Each native matrix has all conductors of the case. A measured matrix is present where the
+    // consumer selects grounded conductors, as calibration does; the backend never derives it.
+    repeated CapacitanceEvaluation evaluations = 30;
+    CapacitanceDerivation primary_derivation = 40;
+    repeated string diagnostics = 50;
+    // A registered backend protobuf message. Missing statistics stay absent.
+    google.protobuf.Any solver_statistics = 60;
+}

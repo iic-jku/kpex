@@ -30,19 +30,19 @@ from dataclasses import dataclass
 import math
 from pathlib import Path
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 from ..common.artifacts import (ArtifactError, artifact_path, artifact_reference as reference, copy_artifact,
                                 read_message, sha256_file, validate_output_directory, verify_artifacts,
                                 write_message)
 from .validation import CalibrationError, validate_identifier
 from .backend import calibration_backend
-from .run_artifacts import validate_output_specifications, verify_checkpoint_outputs, validate_evaluation_sources
+from .run_artifacts import collect_case, validate_output_specifications, verify_checkpoint_outputs
 from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationManifest, CapacitanceMeasurement
 from kpex_protobuf.kpex.calibration.solving_pb2 import (
-    CalibrationRunManifest, CalibrationRunCheckpoint, CalibrationRunCompletion,
-    CalibrationCollection, CalibrationCaseResult,
+    CalibrationRunManifest, CalibrationRunCompletion, CalibrationCollection,
 )
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint, SolverRunCaseResult
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
 
 
@@ -54,7 +54,7 @@ class CalibrationCollectionResult:
     failed_cases: int
 
 
-def _validate_checkpoint(checkpoint: CalibrationRunCheckpoint, case_id: str):
+def _validate_checkpoint(checkpoint: SolverRunCheckpoint, case_id: str):
     if checkpoint.schema_version != 1 or checkpoint.case_id != case_id:
         raise CalibrationError(f"Checkpoint for '{case_id}' has an incompatible identity or version")
     execution = checkpoint.execution
@@ -80,7 +80,7 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
     if manifest.schema_version != 1 or not manifest.kpex_version:
         raise CalibrationError('Unsupported calibration run schema, version or solver')
     backend = calibration_backend(manifest.solver.name)
-    backend.validate_run(manifest, qualification=False)
+    options = backend.options_from_message(manifest.options)
     if (not manifest.solver.version or not manifest.solver.operating_system or not manifest.solver.architecture
             or re.fullmatch(r'[0-9a-f]{64}', manifest.solver.executable_sha256) is None):
         raise CalibrationError('Solver identity is incomplete')
@@ -144,11 +144,11 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
             raise CalibrationError('Primary solver input is absent from the declared inputs')
         checkpoint_path = artifact_path(root, case.checkpoint_path, required=False)
         if checkpoint_path.exists():
-            checkpoint = read_message(checkpoint_path, CalibrationRunCheckpoint())
+            checkpoint = read_message(checkpoint_path, SolverRunCheckpoint())
             _validate_checkpoint(checkpoint, case.case_id)
             remember(checkpoint_path)
         else:
-            checkpoint = CalibrationRunCheckpoint(schema_version=1, case_id=case.case_id)
+            checkpoint = SolverRunCheckpoint(schema_version=1, case_id=case.case_id)
             checkpoint.execution.status = SolverExecution.NOT_STARTED
         if complete and checkpoint.execution.status in (SolverExecution.RUNNING, SolverExecution.NOT_STARTED):
             raise CalibrationError('Completion record contains unfinished execution')
@@ -187,33 +187,31 @@ def collect_calibration(run_manifest: Path, output_dir: Path) -> CalibrationColl
             record = collection.cases.add(case_id=case.case_id, execution=checkpoint.execution)
             status = checkpoint.execution.status
             if status in (SolverExecution.NOT_STARTED, SolverExecution.RUNNING):
-                record.status = CalibrationCaseResult.INCOMPLETE
+                record.status = SolverRunCaseResult.INCOMPLETE
             elif status in (SolverExecution.FAILED, SolverExecution.TIMED_OUT, SolverExecution.CANCELLED):
-                record.status = CalibrationCaseResult.EXECUTION_FAILED
+                record.status = SolverRunCaseResult.EXECUTION_FAILED
                 record.diagnostics.append(checkpoint.execution.diagnostic)
             elif status == SolverExecution.SUCCEEDED:
                 missing = verify_checkpoint_outputs(case, checkpoint, output / 'runs')
                 if missing:
-                    record.status = CalibrationCaseResult.INVALID_RESULT
+                    record.status = SolverRunCaseResult.INVALID_RESULT
                     record.diagnostics.append('Required solver outputs missing: ' + ', '.join(missing))
                 else:
                     try:
-                        backend.collect_result(case, checkpoint, preparation, output / 'runs',
-                                               manifest.solver.version, record)
-                        if record.status == CalibrationCaseResult.COLLECTED:
-                            validate_evaluation_sources(record, checkpoint, preparation)
+                        collect_case(backend, case, checkpoint, output / 'runs', manifest.solver, options,
+                                     preparation, record)
                     except (CalibrationError, ArtifactError) as exc:
-                        record.status = CalibrationCaseResult.INVALID_RESULT
+                        record.status = SolverRunCaseResult.INVALID_RESULT
                         record.diagnostics.append(str(exc))
                     except Exception as exc:
-                        record.status = CalibrationCaseResult.INVALID_RESULT
+                        record.status = SolverRunCaseResult.INVALID_RESULT
                         record.diagnostics.append(f"{manifest.solver.name} result collection failed: {exc}")
             else:
                 raise NotImplementedError(f'Collect execution status {status}')
         collection.artifacts.extend(reference(path, output) for path in written)
         path = write_message(output / 'collection.pb.json', collection)
         written.append(path)
-        success = sum(case.status == CalibrationCaseResult.COLLECTED for case in collection.cases)
+        success = sum(case.status == SolverRunCaseResult.COLLECTED for case in collection.cases)
         return CalibrationCollectionResult(path, tuple(written), success, len(collection.cases) - success)
     except OSError as exc:
         raise CalibrationError(f"Cannot collect into '{output}'; evidence was retained: {exc}") from exc

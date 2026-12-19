@@ -22,11 +22,30 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Select installed calibration backends without loading unrelated plugins."""
+"""Select installed field-solver backends for calibration without loading unrelated plugins."""
 
-from ..plugin_api.v1.calibration import CalibrationBackend
-from ..plugin.calibration_registry import CalibrationBackendRegistry
+from typing import TYPE_CHECKING
+
+from .validation import CalibrationError
+
+if TYPE_CHECKING:
+    from ..plugin_api.v1.calibration import CalibrationQualification
+    from ..plugin_api.v1.field_solver import FieldSolverBackend
 
 
-def calibration_backend(name: str) -> CalibrationBackend:
-    return CalibrationBackendRegistry().load(name)
+def calibration_backend(name: str) -> 'FieldSolverBackend':
+    """The backend of a solve or collection, whose failures are CalibrationErrors."""
+    from ..plugin.field_solver_registry import FieldSolverRegistry
+    return FieldSolverRegistry().load_for(name, CalibrationError)
+
+
+def qualification_backend(name: str) -> 'CalibrationQualification':
+    """A backend that can also qualify its measurements by refinement."""
+    from ..plugin.field_solver_registry import missing_methods
+    from ..plugin_api.v1.calibration import CalibrationQualification
+    backend = calibration_backend(name)
+    missing = missing_methods(backend, CalibrationQualification)
+    if missing:
+        raise CalibrationError(f"Field-solver backend '{name}' cannot qualify calibration measurements, "
+                               f"it lacks methods: {', '.join(missing)}")
+    return backend

@@ -293,8 +293,8 @@ def test_makefile_real_prepare_solve_and_offline_collection(tmp_path: Path, work
                                  CalibrationCollection())
     assert original == reconstructed
     assert len(original.cases) == 1
-    from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCaseResult
-    assert original.cases[0].status == CalibrationCaseResult.COLLECTED
+    from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
+    assert original.cases[0].status == SolverRunCaseResult.COLLECTED
 
 
 @pytest.mark.parametrize('change', ['version', 'pdk', 'solver', 'empty', 'duplicate', 'path', 'jobs', 'threads',
