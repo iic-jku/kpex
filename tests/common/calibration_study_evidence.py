@@ -34,13 +34,12 @@ from kpex.calibration.qualification import (
     METHOD_VERSION, QualificationEvaluation, _case_collection_ids, _qualify_case, _validate_case_selections,
 )
 from kpex.calibration.qualification_evidence import (
-    QualificationMeasurement, QualificationRun, _qualification_backend, read_collection, read_measurement,
+    QualificationMeasurement, QualificationRun, read_collection, read_measurement, verify_collected_case,
 )
 from kpex.common.artifacts import read_message, sha256_file, verify_artifacts
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationReport, CalibrationQualificationStudy
-from kpex_protobuf.kpex.calibration.solving_pb2 import (
-    CalibrationCollection, CalibrationRunCheckpoint, CalibrationRunManifest,
-)
+from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection, CalibrationRunManifest
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCheckpoint
 from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
 
 
@@ -99,10 +98,9 @@ def archived_measurement(run: QualificationRun, case_id: str) -> QualificationMe
     record = run.collection.cases[index]
     assert case_id == record.case_id == pattern.id
     root = (run.root / run.collection.run_manifest.path).parent
-    checkpoint = read_message(run.artifact(root / case.checkpoint_path), CalibrationRunCheckpoint())
+    checkpoint = read_message(run.artifact(root / case.checkpoint_path), SolverRunCheckpoint())
     assert record.execution == checkpoint.execution
-    _qualification_backend(run.manifest).verify_result(
-        case, checkpoint, pattern, root, record, run.manifest.solver.version)
+    verify_collected_case(run.manifest, case, checkpoint, pattern, root, record)
     prepared = (root / run.manifest.preparation.path).parent
     scene = PEX25DScene.FromString(run.artifact(prepared / pattern.scene).read_bytes())
     scene.ClearField('metadata')

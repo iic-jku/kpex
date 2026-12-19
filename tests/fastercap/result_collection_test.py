@@ -32,11 +32,11 @@ from typing import List
 import allure
 import pytest
 
-from kpex.common.capacitance_evaluation import validate_matrix_metadata
+from kpex.common.capacitance_evaluation import grounded_principal_submatrix, validate_matrix_metadata
 from kpex.common.capacitance_matrix import CapacitanceMatrix
 from kpex.fastercap.fastercap_error import FasterCapError
 from kpex.fastercap.result_collection import (
-    collect_fastercap_matrix, collect_native_fastercap_matrix, native_fastercap_matrix,
+    collect_native_fastercap_matrix, native_fastercap_matrix,
 )
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
     ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix as Matrix,
@@ -142,13 +142,15 @@ def test_conductor_of_the_solver_input_missing_from_the_matrix_is_rejected(sourc
 def test_calibration_collects_its_measured_signals_of_exactly_the_prepared_conductors(tmp_path: Path):
     log = write_log(tmp_path, 'Capacitance matrix is:\nDimension 2 x 2\ng1_A 9e-9 -2e-9\ng2_G -3e-9 8e-9\n')
     with pytest.raises(FasterCapError, match=r"lacks conductors of the solver input: \['B'\]"):
-        collect_fastercap_matrix(log, ['A', 'B'], 'G')
-    native, measured = collect_fastercap_matrix(log, ['A'], 'G')
+        collect_native_fastercap_matrix(log, ['A', 'B', 'G'])
+    native = collect_native_fastercap_matrix(log, ['A', 'G'])
+    measured = grounded_principal_submatrix(native, ['A'], ['G'])
     assert list(native.conductor_ids) == ['A', 'G']
     assert [list(row.values) for row in measured.rows] == [[9e-15]]
 
 
 @pytest.mark.parametrize('signals,ground', [([], 'B'), (['A'], ''), (['A'], 'A'), (['A', 'A'], 'B')])
 def test_measurement_requires_distinct_signals_and_ground(tmp_path: Path, signals: List[str], ground: str):
-    with pytest.raises(FasterCapError, match='distinct nonempty identities'):
-        collect_fastercap_matrix(write_log(tmp_path), signals, ground)
+    native = collect_native_fastercap_matrix(write_log(tmp_path), ['A', 'B'])
+    with pytest.raises(ValueError, match='distinct nonempty identities'):
+        grounded_principal_submatrix(native, signals, [ground])

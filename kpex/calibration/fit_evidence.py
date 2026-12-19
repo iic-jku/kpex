@@ -33,7 +33,7 @@ from typing import (
 )
 
 from ..common.artifacts import read_message, sha256_file
-from .backend import calibration_backend
+from .backend import qualification_backend
 from .qualification import QualificationEvaluation, charge_rows, evaluate_qualification
 from .validation import CalibrationError
 from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitRefinementCoverage as Coverage
@@ -188,7 +188,7 @@ def refinement_settings(cases: Sequence[CalibrationQualificationCaseResult],
                         reference_couplings: Dict[str, float], solver_name: str,
                         pair: Tuple[str, str] = ('A', 'B')) -> Iterator[RefinementSettings]:
     """Describe every supported axis, using only the cases in this fit."""
-    backend = calibration_backend(solver_name)
+    backend = qualification_backend(solver_name)
     supported = backend.supported_refinement_axes()
     required = backend.required_refinement_axes()
     if not cases:
