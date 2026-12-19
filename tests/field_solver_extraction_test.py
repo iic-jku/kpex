@@ -436,6 +436,11 @@ def test_input_that_moved_into_the_run_directory_since_validation_is_kept(instal
     (('--field-solver', 'layout-fixture', '--field-solver-options', 'OPTIONS'), 1, 'unknown_control'),
     (('--field-solver', 'layout-fixture', '--2.5D', '--from-result', 'RESULT'), ExitCode.USAGE,
      'not with --field-solver'),
+    # Without a backend, its executable and its controls would be ignored, even if invalid
+    (('--2.5D', '--mode', 'CC', '--field-solver-exe', '/nonexistent/solver'), ExitCode.USAGE,
+     '--field-solver-exe configures the backend of --field-solver, which is not given'),
+    (('--2.5D', '--mode', 'CC', '--field-solver-options', 'OPTIONS'), ExitCode.USAGE,
+     '--field-solver-options configures the backend of --field-solver, which is not given'),
 ])
 def test_field_solver_arguments_fail_before_reading_the_lvs_database(install: Callable[[str], None],
                                                                    tmp_path: Path, options: Tuple[str, ...],
@@ -454,6 +459,15 @@ def test_field_solver_arguments_fail_before_reading_the_lvs_database(install: Ca
     assert exit_code == code, output
     assert message in ' '.join(output.split()), output
     assert 'Traceback' not in output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+def test_analytical_run_without_backend_options_extracts(tmp_path: Path):
+    # The control of the cases without --field-solver of test_field_solver_arguments_fail_before_reading_the_lvs_database
+    code, output, cli = extract(tmp_path, '--2.5D', '--mode', 'CC')
+    assert code == 0, output
+    assert run_result(Path(cli.run_result.run_dir))['engines'] == ['KPEX/2.5D']
 
 
 @allure.parent_suite("Unit Tests")

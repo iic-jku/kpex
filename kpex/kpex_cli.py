@@ -1028,6 +1028,12 @@ class KpexCLI:
             parser = parser_extract if args.command == 'extract' else parser_pex25d
             parser.error("--port-labels top needs --layout, also with --lvsdb, "
                          "as the LVS database has flattened its labels")
+        # NOTE: they configure only the backend of --field-solver, and a run without one would ignore them
+        if args.command == 'extract' and args.field_solver is None:
+            for option, attribute in (('--field-solver-exe', 'field_solver_exe_path'),
+                                      ('--field-solver-options', 'field_solver_options_path')):
+                if getattr(args, attribute) is not None:
+                    parser_extract.error(f"{option} configures the backend of --field-solver, which is not given")
         # NOTE: before the first write, to --out-result, also of a run that fails (see main);
         #       the files of the run are checked once validate_args knows them (#804)
         outputs = KpexCLI.other_output_files(args)
