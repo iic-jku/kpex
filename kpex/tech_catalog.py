@@ -41,7 +41,7 @@ from google.protobuf.json_format import MessageToDict, MessageToJson, Parse, Par
 from google.protobuf.message import Message
 
 from .tech_identity import message_sha256
-from .tech_tables import keyed_tables, row_key, row_key_problems
+from .tech_tables import keyed_tables, quantity_problems, row_key, row_key_problems
 from .tech_info import TechDefError, TechInfo
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 from kpex_protobuf.kpex.tech.process_stack_pb2 import ProcessStackInfo
@@ -396,6 +396,20 @@ def _read_dataset(directory: Path, reference: TechnologyFile, name: str, dataset
                            f"'{dataset.id}' with {dataset.WhichOneof('data')} data")
     _text(dataset.description, f"{name} dataset '{dataset_id}' description")
     _provenance(dataset.provenance, f"{name} dataset '{dataset_id}'")
+    # Each dataset file is checked as it is read, whether a scenario selects it or not: comparing catalogs
+    # reads datasets that no scenario resolves.
+    source = f"{name} dataset '{dataset_id}' in {directory / reference.path}"
+    payload = getattr(dataset, name)
+    problems = quantity_problems(payload, name)
+    if problems:
+        raise TechDefError(f"Values have to lie in the domains that the technology schema declares, but in {source}"
+                           + ''.join(f"\n  - {p}" for p in problems))
+    problems = row_key_problems(payload)
+    if problems:
+        raise TechDefError(f"Rows need unique, nonempty keys, but in {source}"
+                           + ''.join(f"\n  - {p}" for p in problems))
+    if COMPONENT_KINDS[name] == TechnologyDatasetFile.PROCESS_STACK:
+        _finite_stack(payload, source)
     return dataset
 
 

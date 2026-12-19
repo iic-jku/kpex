@@ -30,6 +30,7 @@ their declared keys, and nothing for a reformatted or reordered file of unchange
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 import shutil
 from typing import Callable, List, Tuple
@@ -254,6 +255,31 @@ def test_cli_lists_the_changes_and_saves_the_complete_diff(encoding: ProtobufEnc
     assert f'changed {OVERLAP}.capacitance: 50.0 -> 51.0 aF/um2' in output.splitlines()
     assert '1 change: 1 data, 0 provenance, 0 description' in output
     assert read_message(report, TechnologyDiff(), encoding=encoding) == compare_catalogs(base, candidate)
+
+
+@allure.feature('Technology diff')
+@pytest.mark.parametrize('value', [0.0, 51.0, -math.ulp(0.0), -1.0, math.inf, math.nan],
+                         ids=['zero', 'finite', 'negative-subnormal', 'negative', 'inf', 'nan'])
+@pytest.mark.parametrize('in_base', [True, False], ids=['changed', 'added'])
+def test_cli_checks_the_values_of_datasets_that_no_scenario_selects(value: float, in_base: bool, tmp_path: Path):
+    # Resolving a scenario checks only the datasets it selects; comparing catalogs reads the others too.
+    # Infinity and NaN would also have no encoding in a JSON report. Zero is a valid coefficient.
+    base, candidate = catalog_pair(tmp_path)
+    if in_base:
+        edit_dataset(base, 'capacitance', lambda d: None, new_id='unused')
+    edit_dataset(candidate, 'capacitance',
+                 lambda d: setattr(d.capacitance.capacitance.overlaps[0], 'capacitance', value), new_id='unused')
+    report = tmp_path / 'diff.pb.json'
+    code, output = run_diff(str(base), str(candidate), '--report', str(report))
+    if math.isfinite(value) and value >= 0:
+        assert code == 0, output
+        assert read_message(report, TechnologyDiff()) == compare_catalogs(base, candidate)
+        return
+    assert code == 2, output
+    assert "capacitance dataset 'unused' in " in output
+    assert (f"capacitance.capacitance.overlaps[top_layer_name='met2', bottom_layer_name='met1'].capacitance "
+            f"is {value!r} aF/um2; expected a finite value >= 0") in output
+    assert not report.exists()
 
 
 @allure.feature('Technology diff')
