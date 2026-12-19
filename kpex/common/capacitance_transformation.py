@@ -30,6 +30,7 @@ Values are never repaired: a transformed matrix is the exact result of its trans
 
 from __future__ import annotations
 
+import math
 from typing import Callable, Iterable, Sequence, Set, Tuple, TYPE_CHECKING
 
 from .capacitance_matrix import CapacitanceMatrix, aggregate_capacitance_matrix, charge_row_matrix, symmetrize
@@ -142,11 +143,12 @@ def _unique(indexes: Iterable[int], what: str) -> Set[int]:
 
 
 def transformed_rows(native: MaxwellCapacitanceMatrix,
-                 transformations: Iterable[CapacitanceTransformation]) -> CapacitanceMatrix:
+                     transformations: Iterable[CapacitanceTransformation]) -> CapacitanceMatrix:
     """
     :param native: of all conductors
     :return: the matrix that the transformations give, in charge rows
-    :raise ValueError: for an invalid native matrix or transformation
+    :raise ValueError: for an invalid native matrix or transformation,
+                       or a coefficient that they give beyond the range of a double
     """
     from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceTransformation
     matrix = charge_row_matrix(native)
@@ -162,11 +164,18 @@ def transformed_rows(native: MaxwellCapacitanceMatrix,
                 supported = ', '.join(name for name, number in CapacitanceTransformation.Kind.items() if number)
                 raise ValueError(f'unsupported capacitance transformation {transformation.kind}, '
                                  f'supported: {supported}')
+    names = matrix.conductor_names
+    for i, row in enumerate(matrix.rows):
+        for j, value in enumerate(row):
+            if not math.isfinite(value):
+                raise ValueError(f"the transformations give the coefficient {value} of '{names[i]}' and "
+                                 f"'{names[j]}', beyond the range of a double")
     return matrix
 
 
-def transformed_capacitance_matrix(native: MaxwellCapacitanceMatrix,
-                               transformations: Sequence[CapacitanceTransformation]) -> TransformedCapacitanceMatrix:
+def transformed_capacitance_matrix(
+        native: MaxwellCapacitanceMatrix,
+        transformations: Sequence[CapacitanceTransformation]) -> TransformedCapacitanceMatrix:
     """
     :param native: of all conductors
     :return: the matrix that the transformations give, with them

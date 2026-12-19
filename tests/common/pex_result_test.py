@@ -29,6 +29,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import sys
 from typing import Callable, List, Sequence, Tuple
 from unittest import mock
 
@@ -45,6 +46,7 @@ from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
 from kpex_protobuf.kpex.result.pex_result_pb2 import FieldSolverCapacitanceResult, PEXResult
 from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
+from tests.common.numeric_assertions import approx
 from tests.common.protobuf_binary import unknown_varint_field
 from tests.common.saved_fastercap_result import SavedFasterCapResult, save_fastercap_result
 from tests.common.saved_pex_result import rewrite_result
@@ -53,6 +55,7 @@ pytestmark = allure.parent_suite('Unit Tests')
 
 # FasterCap's micrometre scale; asymmetric and negative mutual terms are evidence, never repaired
 ROWS = [[3.0e-9, -1.2345678901234567e-9], [-1.25e-9, 2.5e-9]]
+MAX = sys.float_info.max
 
 
 @pytest.fixture
@@ -345,6 +348,57 @@ def test_netlist_matrix_without_what_accounting_leaves_out_is_accepted(saved: Sa
     rows = [list(row.values) for row in netlist.matrix.rows]
     assert rows[0][1] == rows[1][0] == 0.0
     assert rows[1][1] == 0.0
+
+
+def _native_rows(rows: List[List[float]]) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        for row, values in zip(capacitance(result).native_matrix.rows, rows):
+            row.values[:] = values
+    return change
+
+
+def _beyond_the_largest_double(result: PEXResult):
+    """Two parts of the net N whose capacitances to the reference add up beyond the largest double"""
+    _native_rows([[1.3e308, 0.0], [0.0, 1.3e308]])(result)
+    _parts_of_one_net(result)
+    netlist = capacitance(result).netlist_matrix
+    netlist.transformations[1].CopyFrom(aggregation(['A', 'B'], ['N', 'N'], lambda i: False, lambda i, j: False))
+    netlist.matrix.conductor_ids[:] = ['N']
+    del netlist.matrix.rows[:]
+    netlist.matrix.rows.add(values=[math.inf])
+
+
+# A recomputation overflows as the saved values did, so only their finiteness tells that a netlist would
+# get an infinite capacitance. The largest double itself, and a mean whose sum overflows, are representable.
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+def test_netlist_matrix_beyond_the_largest_double_is_rejected(tmp_path: Path, encoding: ProtobufEncoding):
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
+    rewrite_result(saved.path, _beyond_the_largest_double)
+    with pytest.raises(ArtifactError, match="Invalid extraction result '.*': .*the transformations give the "
+                                            "coefficient inf of 'N' and 'N', beyond the range of a double"):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+@pytest.mark.parametrize('rows,parts_of_one_net,expected', [
+    # the capacitances of the parts of one net to the reference add up to the largest double
+    ([[MAX / 2, 0.0], [0.0, MAX / 2]], True, [[MAX]]),
+    # the sum of the mutual coefficients overflows, their mean does not
+    ([[1.3e308, -1e308], [-1e308, 1.3e308]], False, [[approx(1.3e308), -1e308], [-1e308, approx(1.3e308)]]),
+])
+def test_netlist_matrix_up_to_the_largest_double_reads_back(tmp_path: Path, encoding: ProtobufEncoding,
+                                                           rows: List[List[float]], parts_of_one_net: bool,
+                                                           expected: List[List[float]]):
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
+
+    def change(result: PEXResult):
+        _native_rows(rows)(result)
+        if parts_of_one_net:
+            _parts_of_one_net(result)
+        _aggregated(['N', 'N'] if parts_of_one_net else ['A', 'B'])(result)
+    rewrite_result(saved.path, change)
+    netlist = capacitance(read_pex_result(saved.path)).netlist_matrix.matrix
+    assert [list(row.values) for row in netlist.rows] == expected
 
 
 def _source_is_input(result: PEXResult):

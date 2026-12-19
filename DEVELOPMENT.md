@@ -662,10 +662,11 @@ A result larger than the reader accepts in its encoding (see below) fails the ru
 
 The netlist matrix keeps the values that the netlist is written from, and how they derive from the
 native matrix: a consumer can recompute them exactly, or derive another matrix from the native one.
-The aggregation joins the conductors of a net at its potential, so the capacitance between its nets
-`g` and `h` is the sum of the coefficients of their conductors, `C'_gh = Σ_{i∈g} Σ_{j∈h} C_ij`.
-A capacitance left out goes nowhere: a coupling is not moved to the reference, and a conductor
-whose capacitance to the reference (its row sum) is left out keeps its couplings.
+The aggregation joins the conductors of a net at its potential. Before any capacitance is left out,
+the coefficient of the nets `g` and `h` is the sum of the coefficients of their conductors,
+`C'_gh = Σ_{i∈g} Σ_{j∈h} C_ij`. The capacitance between `g` and `h` is `−C'_gh`, as mutual coefficients
+are negative. A capacitance left out goes nowhere: a coupling is not moved to the reference, and a
+conductor whose capacitance to the reference (its row sum) is left out keeps its couplings.
 The scene pins the physical input; the layout, LVS database and technology are not recorded yet.
 The conductor map names the bodies as the scene does. A floating body is another body than a net
 of the same name, e.g. `neta` and the floating metal `neta`, whose conductor has a label of its own,
@@ -686,6 +687,7 @@ e.g. `FLOATING:neta`.
 - a netlist matrix that is missing, has other transformations than the symmetrization and then the
   aggregation, or other values or metadata than they give from the native matrix, to the last bit
 - a netlist matrix that puts parts of one body into different nets
+- a netlist matrix whose transformations give a coefficient beyond the range of a double
 - an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
 - a matrix without the log or report it is collected from
 

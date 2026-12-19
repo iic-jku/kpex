@@ -28,13 +28,14 @@ against independently computed ones, and the records that do not match their mat
 """
 
 import math
-from typing import Callable, List, Sequence
+import sys
+from typing import Callable, List, Optional, Sequence
 
 import allure
 import numpy as np
 import pytest
 
-from kpex.common.capacitance_matrix import CapacitanceMatrix, _netlist_capacitances
+from kpex.common.capacitance_matrix import CapacitanceMatrix, _netlist_capacitances, symmetrize
 from kpex.common.capacitance_transformation import (
     aggregated_capacitance_matrix, aggregation, capacitance_matrix, netlist_matrix, symmetrization,
     transformed_capacitance_matrix, validate_transformed_capacitance_matrix,
@@ -58,6 +59,7 @@ SYMMETRIC = [[8.0, -2.0, -3.0, -2.0],
              [-3.0, -1.0, 12.0, -5.0],
              [-2.0, -4.0, -5.0, 15.0]]
 IDS = ['a', 'b', 'c', 'd']
+MAX = sys.float_info.max
 
 
 def symmetric(scale: float = UNIT) -> CapacitanceMatrix:
@@ -158,6 +160,45 @@ def test_netlist_matrix_symmetrizes_then_aggregates():
     assert capacitance_matrix(transformed) == CapacitanceMatrix(['A', 'B'], [[6 * UNIT, -3.5 * UNIT],
                                                                              [-3.5 * UNIT, 5 * UNIT]])
     validate_transformed_capacitance_matrix(native, transformed)
+
+
+# The sum of two finite coefficients can exceed the largest double while their mean does not: the netlist
+# must get the mean, not an infinite capacitance. Below that, the mean stays (a + b) / 2 to the last bit,
+# as the netlists were written before.
+@pytest.mark.parametrize('a,b,expected', [
+    (-1e308, -1e308, -1e308),
+    (-MAX, -MAX, -MAX),
+    (MAX, -MAX, 0.0),
+    (-1e-15, -2.0000000000000004e-15, (-1e-15 + -2.0000000000000004e-15) / 2),
+])
+def test_symmetric_mean_is_finite_up_to_the_largest_double(a: float, b: float, expected: float):
+    matrix = symmetrize(CapacitanceMatrix(['A', 'B'], [[1.0, a], [b, 1.0]]))
+    assert matrix.rows == [[1.0, expected], [expected, 1.0]]
+
+
+def test_netlist_matrix_of_coefficients_whose_sums_overflow():
+    native = maxwell_matrix(['A', 'B'], [[1.3e308, -1e308], [-1e308, 1.3e308]])
+    rows = capacitance_matrix(netlist_matrix(native, aggregation(['A', 'B'], ['A', 'B'],
+                                                                 lambda i: False, lambda i, j: False))).rows
+    assert rows == [[approx(1.3e308), -1e308], [-1e308, approx(1.3e308)]]
+
+
+# Two parts of one net add their capacitances to the reference. Up to the largest double, the sum is
+# exact; one unit in the last place more, it would be infinite, which a netlist cannot take.
+@pytest.mark.parametrize('first,second,expected', [
+    (MAX / 2, MAX / 2, MAX),
+    (MAX / 2, math.nextafter(MAX / 2, math.inf), None),
+    (1.3e308, 1.3e308, None),
+])
+def test_aggregation_up_to_the_largest_double(first: float, second: float, expected: Optional[float]):
+    native = maxwell_matrix(['A', 'B'], [[first, 0.0], [0.0, second]])
+    transformation = aggregation(['A', 'B'], ['N', 'N'], lambda i: False, lambda i, j: False)
+    if expected is None:
+        with pytest.raises(ValueError, match="the transformations give the coefficient inf of 'N' and 'N', "
+                                             "beyond the range of a double"):
+            netlist_matrix(native, transformation)
+    else:
+        assert capacitance_matrix(netlist_matrix(native, transformation)).rows == [[expected]]
 
 
 def test_worked_example_of_the_documentation():

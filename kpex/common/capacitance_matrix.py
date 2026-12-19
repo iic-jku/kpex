@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+import math
 from typing import *
 
 if TYPE_CHECKING:
@@ -117,8 +118,17 @@ def symmetrize(matrix: CapacitanceMatrix) -> CapacitanceMatrix:
     rows = matrix.rows
     for i, row in enumerate(rows):
         for j in range(i + 1, len(rows)):
-            row[j] = rows[j][i] = (row[j] + rows[j][i]) / 2
+            row[j] = rows[j][i] = _mean(row[j], rows[j][i])
     return matrix
+
+
+def _mean(a: float, b: float) -> float:
+    """
+    :return: (a + b) / 2, also where the sum of finite a and b exceeds the range of a double
+    """
+    mean = (a + b) / 2
+    # NOTE: halving first would round subnormal values differently
+    return mean if math.isfinite(mean) else a / 2 + b / 2
 
 
 def _netlist_capacitances(matrix: CapacitanceMatrix, reference_index: int) -> Iterator[Tuple[int, int, int, float]]:
