@@ -26,6 +26,7 @@
 
 import io
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -567,16 +568,18 @@ def tie_tap_to(name: str) -> Callable[[PEXInput], None]:
 
 
 # NOTE: the request has the resistances of the conductors and vias that the technology gives the extracted layers,
-#       so it must not contradict it: in a sheet resistance, also of a conductor of zero (an ideal endpoint, nsdm),
-#       its kind, a via resistance or the conductors a via joins, or a tap connection to another conductor than that
-#       of the technology. The unchanged input is the control
+#       so it must not contradict it, even where it keeps its own contract (see check_request): in a sheet
+#       resistance, also by the least amount, which the same computation from the same technology never gives, in the
+#       kind of a conductor, a via resistance or the conductors a via joins, or a tap connection to another conductor
+#       than that of the technology. The unchanged input is the control
 @pytest.mark.parametrize('change,reason', [
     (None, None),
     (lambda m: setattr(conductor(m, 'li1'), 'sheet_resistance_ohm_per_square', 25.6),
      'resistances of li1 (LVS li_con)'),
-    (lambda m: setattr(conductor(m, 'nsdm'), 'sheet_resistance_ohm_per_square', 1e-3),
-     'resistances of nsdm (LVS nsd)'),
-    (lambda m: setattr(conductor(m, 'poly'), 'kind', conductor(m, 'nsdm').kind),
+    (lambda m: setattr(conductor(m, 'li1'), 'sheet_resistance_ohm_per_square',
+                       math.nextafter(conductor(m, 'li1').sheet_resistance_ohm_per_square, math.inf)),
+     'resistances of li1 (LVS li_con)'),
+    (lambda m: setattr(conductor(m, 'poly'), 'kind', RExtractionLayers.Conductor.KIND_WELL),
      'resistances of poly (LVS poly_con)'),
     (lambda m: setattr(via(m, 'licon_poly_con'), 'resistance_ohm_um2', 2 * via(m, 'licon_poly_con').resistance_ohm_um2),
      'resistances of licon1 (LVS licon_poly_con)'),
