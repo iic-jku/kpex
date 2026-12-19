@@ -938,6 +938,8 @@ class KpexCLI:
 
         from .calibration.cli import add_calibration_subparser
         add_calibration_subparser(subparsers)
+        from .technology_cli import add_technology_subparser
+        add_technology_subparser(subparsers)
 
         add_help_subcommand(subparsers)
         add_subcommand_sections(main_parser, subparsers, KpexCLI.SUBCOMMAND_SECTIONS)
@@ -947,7 +949,7 @@ class KpexCLI:
         if args.command is None:
             main_parser.print_help()
             sys.exit(ExitCode.USAGE)
-        if args.command == 'calibrate':
+        if args.command in ('calibrate', 'technology'):
             return args
         args.device_capacitance_references = None
         args.layout_format = KpexCLI._check_layout_input(args, parser_extract if args.command == 'extract'
@@ -3592,11 +3594,12 @@ class KpexCLI:
         'Extraction': ('extract',),
         'PEX25D': ('pex25d',),
         'Calibration': ('calibrate',),
+        'Technology': ('technology',),
         'Help': ('help',),
     }
     """How ``kpex --help`` groups the subcommands; every subcommand is in exactly one section."""
 
-    SUBCOMMANDS = ('extract', 'pex25d', 'calibrate', 'help')
+    SUBCOMMANDS = ('extract', 'pex25d', 'calibrate', 'technology', 'help')
     LEGACY_SUBCOMMAND = 'extract'
 
     @classmethod
@@ -3713,6 +3716,10 @@ class KpexCLI:
             if args.command == 'calibrate':
                 from .calibration.cli import run_calibration_command
                 run_calibration_command(args)
+                return
+            if args.command == 'technology':
+                from .technology_cli import run_technology_command
+                run_technology_command(args)
                 return
             # NOTE: by the spelling of --out-dir, before the run writes or removes any of its files, as only the OS
             #       knows which directory it names, if any. The logs, the run directory and its artifacts derive from

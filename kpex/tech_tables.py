@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections import Counter
 import math
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import Message
@@ -48,14 +48,39 @@ def row_key_fields(descriptor: Descriptor) -> Tuple[str, ...]:
     return tuple(options.Extensions[table_row].key_fields) if options.HasExtension(table_row) else ()
 
 
-def row_key(row: Message) -> Tuple[str, ...]:
-    return tuple(getattr(row, name) for name in row_key_fields(row.DESCRIPTOR))
+def rows_ordered(descriptor: Descriptor) -> bool:
+    """Whether the order of rows of this message type is part of the data."""
+    options = descriptor.GetOptions()
+    return options.HasExtension(table_row) and options.Extensions[table_row].ordered
+
+
+def _key_value(row: Message, path: str) -> Any:
+    value: Any = row
+    for name in path.split('.'):
+        value = getattr(value, name)
+    return value
+
+
+def row_key(row: Message) -> Tuple[Any, ...]:
+    return tuple(_key_value(row, name) for name in row_key_fields(row.DESCRIPTOR))
+
+
+def row_key_text(row: Message) -> Dict[str, str]:
+    """The key fields and their values, enumerations by their names."""
+    text: Dict[str, str] = {}
+    for name in row_key_fields(row.DESCRIPTOR):
+        *parents, last = name.split('.')
+        owner = _key_value(row, '.'.join(parents)) if parents else row
+        field = owner.DESCRIPTOR.fields_by_name[last]
+        value = getattr(owner, last)
+        text[name] = field.enum_type.values_by_number[value].name \
+            if field.enum_type is not None and value in field.enum_type.values_by_number else str(value)
+    return text
 
 
 def row_label(row: Message) -> str:
     """Name a row by its directed key roles, e.g. top_layer_name='met2', bottom_layer_name='met1'."""
-    return ', '.join(f'{name}={value!r}' for name, value in zip(row_key_fields(row.DESCRIPTOR), row_key(row),
-                                                                 strict=True))
+    return ', '.join(f'{name}={value!r}' for name, value in row_key_text(row).items())
 
 
 def domain_description(domain: Quantity.Domain) -> str:
