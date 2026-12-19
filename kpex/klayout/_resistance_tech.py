@@ -36,12 +36,24 @@ from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
 
 @dataclass(frozen=True)
 class KLayoutResistanceOptions:
-    substrate_algorithm: RExtractorTech.Algorithm
-    wire_algorithm: Optional[RExtractorTech.Algorithm]
-    delaunay_b: float
-    delaunay_amax: float  # µm²
-    via_merge_distance: float  # µm
-    skip_simplify: bool
+    """
+    The settings of KLayout's resistance extraction (klayout.pex)
+
+    :param substrate_algorithm: how KLayout divides the wells, implants and substrate into resistors.
+                                Square counting by default (https://github.com/KLayout/klayout/issues/2100)
+    :param wire_algorithm: square counting or tessellation for every wire layer of every net,
+                           rather than the choice by the geometry of each
+    :param delaunay_b: of the triangulation, the minimum ratio of the shortest edge of a triangle to its circumradius
+    :param delaunay_amax: of the triangulation, the maximum area of a triangle, in µm², 0 for none
+    :param via_merge_distance: the maximum distance of the via cuts that KLayout merges, in µm
+    :param skip_simplify: keep KLayout from simplifying the network
+    """
+    substrate_algorithm: RExtractorTech.Algorithm = RExtractorTech.ALGORITHM_SQUARE_COUNTING
+    wire_algorithm: Optional[RExtractorTech.Algorithm] = None
+    delaunay_b: float = 0.5
+    delaunay_amax: float = 0.0  # µm²
+    via_merge_distance: float = 0.0  # µm
+    skip_simplify: bool = True
 
     def __post_init__(self):
         # Unknown enum numbers would silently select the native default algorithm.

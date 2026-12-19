@@ -177,6 +177,7 @@ from .rcx25.netlist_expander import RCX25NetlistExpander
 from .rcx25.pex_mode import PEXMode
 from .rcx25.coupling import CouplingPolicy, CouplingPolicyError, apply_coupling_policy
 from .klayout.r_extraction_request import prepare_r_extraction_request
+from .klayout.rex_core import KLayoutResistanceSolver
 from .rcx25.r.r_extractor import RExtractionTechError, RExtractor
 from .rcx25.c.device_capacitance_checks import (
     DeviceCapacitanceChecks, describe_device_capacitance_check,
@@ -2307,7 +2308,7 @@ class KpexCLI:
 
         r_extractor, r_request = None, None
         if args.pex_mode.need_resistance():
-            r_extractor = RExtractor(exclusions=exclusions)
+            r_extractor = RExtractor(KLayoutResistanceSolver(), exclusions=exclusions)
             r_request = prepare_r_extraction_request(pex_context)
         extractor = prepare_extraction(
             snapshot, geometry, tech_info, args.rcx25_inputs.technology, settings, snapshot_sha256=snapshot_sha256,

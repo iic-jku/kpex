@@ -23,6 +23,7 @@
 #
 from __future__ import annotations
 
+import dataclasses
 import math
 import os
 import sys
@@ -35,8 +36,11 @@ import klayout.db as kdb
 import klayout.pex as klp
 import pytest
 
+from kpex.common.planar_geometry import GridBox, GridPolygon
+from kpex.klayout._resistance_tech import KLayoutResistanceOptions
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.r_extraction_request import prepare_layers, prepare_r_extraction_request
+from kpex.klayout.rex_core import KLayoutResistanceSolver, resistance_network
 from kpex.rcx25.r._materials import check_layers, check_request, resistance_materials
 from kpex.rcx25.r.r_extractor import (
     RExtractionTechError,
@@ -44,6 +48,9 @@ from kpex.rcx25.r.r_extractor import (
     ideal_layer_id,
     keep_pins_of_top_circuit,
     label_names_net
+)
+from kpex.rcx25.r.resistance_solver import (
+    ResistanceElement, ResistanceNetwork, ResistanceNode, ResistanceNodeKind, ResistanceProblem,
 )
 from kpex.tech_info import TechInfo
 from kpex.util.number_range import DELAUNAY_B_MAX
@@ -54,7 +61,6 @@ from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtra
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 from tests.common.cli_runner import run_python_script
-from tests.common.klayout_resistor_networks import Node, Resistor, ResistorNetwork
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.klayout.rex_core_test import request_for_regions
@@ -88,13 +94,17 @@ def request_layers_of(tech: tech_pb2.Technology, **context_args) -> RExtractionL
     return prepare_layers(extraction_context(tech, **context_args), RExtractionLayers())
 
 
+def klayout_options(skip_simplify: bool = False) -> KLayoutResistanceOptions:
+    return KLayoutResistanceOptions(substrate_algorithm=RExtractorTech.Algorithm.ALGORITHM_TESSELATION,
+                                    wire_algorithm=RExtractorTech.Algorithm.ALGORITHM_SQUARE_COUNTING,
+                                    delaunay_b=0.5,
+                                    delaunay_amax=0.0,
+                                    via_merge_distance=0.0,
+                                    skip_simplify=skip_simplify)
+
+
 def r_extractor(skip_simplify: bool = False) -> RExtractor:
-    return RExtractor(substrate_algorithm=RExtractorTech.Algorithm.ALGORITHM_TESSELATION,
-                      wire_algorithm=RExtractorTech.Algorithm.ALGORITHM_SQUARE_COUNTING,
-                      delaunay_b=0.5,
-                      delaunay_amax=0.0,
-                      via_merge_distance=0.0,
-                      skip_simplify=skip_simplify)
+    return RExtractor(KLayoutResistanceSolver(klayout_options(skip_simplify)))
 
 
 @allure.parent_suite("Unit Tests")
@@ -210,16 +220,17 @@ assert [(v.layer.id, v.bottom_conductor.id, v.top_conductor.id, v.resistance) fo
 @allure.parent_suite("Unit Tests")
 @allure.tag("R", "Tech")
 def test_numerical_options_leave_materials_and_connections_unchanged():
-    original = r_extractor()
+    original = klayout_options()
     layers = request_layers_of(ihp_sg13g2_tech())
     # Reverse the two algorithms and change every other solver option for the same request layers.
     square = RExtractorTech.ALGORITHM_SQUARE_COUNTING
     tessellation = RExtractorTech.ALGORITHM_TESSELATION
-    changed = RExtractor(substrate_algorithm=square, wire_algorithm=tessellation,
-                         delaunay_b=0.3125, delaunay_amax=0.25, via_merge_distance=0.1, skip_simplify=True)
+    changed = KLayoutResistanceOptions(substrate_algorithm=square, wire_algorithm=tessellation,
+                                       delaunay_b=0.3125, delaunay_amax=0.25, via_merge_distance=0.1,
+                                       skip_simplify=True)
     before, after = RExtractorTech(), RExtractorTech()
-    original.klayout_options.populate(before, layers)
-    changed.klayout_options.populate(after, layers)
+    original.populate(before, layers)
+    changed.populate(after, layers)
 
     assert not before.skip_simplify and after.skip_simplify
     assert {v.merge_distance for v in before.vias} == {0.0}
@@ -298,7 +309,7 @@ def test_explicit_ideal_and_small_positive_materials_remain_distinct():
 ])
 def test_invalid_resistance_options_are_rejected_before_extraction(name: str, value: object):
     with pytest.raises(RExtractionTechError, match=name):
-        RExtractor(**{name: value})
+        KLayoutResistanceOptions(**{name: value})
 
 
 def request_layers(sheet_resistance: float = 1.0, kind: int = RExtractionLayers.Conductor.KIND_WIRE,
@@ -344,13 +355,13 @@ def test_valid_request_layers(changes: Dict[str, Any]):
 def test_invalid_request_layers_are_rejected_before_extraction(changes: Dict[str, Any], message: str):
     with pytest.raises(RExtractionTechError, match=message):
         check_layers(request_layers(**changes))
-    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
-                                             {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 50, 50, 'A')])
+    _, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                     {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 50, 50, 'A')])
     request.layers.CopyFrom(request_layers(**changes))
-    with mock.patch('kpex.rcx25.r.r_extractor.extract_resistor_network') as solver:
-        with pytest.raises(RExtractionTechError, match=message):
-            extractor.extract(request)
-    solver.assert_not_called()
+    solver = mock.Mock()
+    with pytest.raises(RExtractionTechError, match=message):
+        RExtractor(solver).extract(request)
+    solver.solve.assert_not_called()
 
 
 def test_klayout_algorithms_follow_the_conductor_kinds():
@@ -359,7 +370,7 @@ def test_klayout_algorithms_follow_the_conductor_kinds():
     for kind in kinds:
         layers.conductors.add(kind=kind).layer.id = kind
     tech = RExtractorTech()
-    r_extractor().klayout_options.populate(tech, layers)
+    klayout_options().populate(tech, layers)
     wire = RExtractionLayers.Conductor.KIND_WIRE
     assert {c.layer.id: c.algorithm for c in tech.conductors} == {
         kind: RExtractorTech.ALGORITHM_SQUARE_COUNTING if kind == wire else RExtractorTech.ALGORITHM_TESSELATION
@@ -377,9 +388,9 @@ assert 'kpex_protobuf.kpex.klayout.r_extractor_tech_pb2' not in sys.modules
 
 @pytest.mark.parametrize('minimum_b', [0, DELAUNAY_B_MAX])
 def test_resistance_triangulation_bounds_and_disabled_limits(minimum_b: float):
-    extractor = RExtractor(delaunay_b=minimum_b, delaunay_amax=0, via_merge_distance=0)
+    options = KLayoutResistanceOptions(delaunay_b=minimum_b, delaunay_amax=0, via_merge_distance=0)
     request = RExtractorTech()
-    extractor.klayout_options.populate(request, request_layers_of(ihp_sg13g2_tech()))
+    options.populate(request, request_layers_of(ihp_sg13g2_tech()))
     assert {(c.triangulation_min_b, c.triangulation_max_area) for c in request.conductors} == {(minimum_b, 0.0)}
     assert {via.merge_distance for via in request.vias} == {0.0}
 
@@ -419,8 +430,8 @@ def test_valid_request_database_unit(database_unit_um: float):
     (dict(tap_conductor_id=7), r'tap connection of layer 9 \(tap\): its layer 7 is no conductor'),
 ], ids=str)
 def test_invalid_requests_are_rejected_before_extraction(changes: Dict[str, Any], message: str):
-    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
-                                             {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 50, 50, 'A')])
+    _, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                     {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 50, 50, 'A')])
     request.layers.CopyFrom(request_layers())
     connection = request.tap_connections.add()
     connection.tap_layer.id = 9
@@ -431,10 +442,10 @@ def test_invalid_requests_are_rejected_before_extraction(changes: Dict[str, Any]
     request.database_unit_um = changes.get('database_unit_um', request.database_unit_um)
     with pytest.raises(RExtractionTechError, match=message):
         check_request(request)
-    with mock.patch('kpex.rcx25.r.r_extractor.extract_resistor_network') as solver:
-        with pytest.raises(RExtractionTechError, match=message):
-            extractor.extract(request)
-    solver.assert_not_called()
+    solver = mock.Mock()
+    with pytest.raises(RExtractionTechError, match=message):
+        RExtractor(solver).extract(request)
+    solver.solve.assert_not_called()
 
 
 @allure.parent_suite("Unit Tests")
@@ -558,44 +569,102 @@ def test_open_resistor_keeps_its_nodes_in_separate_network_pieces():
     network.create_element(math.inf, junction, floating)
 
     # The short still joins its endpoints, and the isolated node can carry capacitance.
-    pieces = {frozenset(n.object_id() for n in piece) for piece in RExtractor.network_pieces(network)}
+    pieces = {frozenset(n.node_id for n in piece)
+              for piece in RExtractor.network_pieces(resistance_network(network, 0.001))}
     assert pieces == {frozenset((pin.object_id(), junction.object_id())), frozenset((floating.object_id(),))}
 
 
+class FixedSolver:
+    """Another solver than KLayout's: the same network for every net"""
+
+    def __init__(self, network: ResistanceNetwork):
+        self.network = network
+        self.problems: List[ResistanceProblem] = []
+
+    def solve(self, problem: ResistanceProblem) -> ResistanceNetwork:
+        self.problems.append(problem)
+        return self.network
+
+
+def internal_node(node_id: int, x1: int, y1: int, x2: int, y2: int) -> ResistanceNode:
+    return ResistanceNode(node_id, ResistanceNodeKind.INTERNAL, 0, None, GridBox((x1, y1), (x2, y2)))
+
+
+def resistor(a: ResistanceNode, b: ResistanceNode, resistance: float) -> ResistanceElement:
+    return ResistanceElement(a.node_id, b.node_id, resistance)
+
+
 # NOTE: X and Y are at the same location, C lies between A and B in the order of the locations
-A = Node(1, kdb.DBox(0, 0, 1, 1))
-B = Node(2, kdb.DBox(4, 0, 5, 1))
-C = Node(3, kdb.DBox(2, 4, 3, 5))
-X = Node(4, kdb.DBox(2, 0, 3, 1))
-Y = Node(5, X.box)
+A = internal_node(1, 0, 0, 1000, 1000)
+B = internal_node(2, 4000, 0, 5000, 1000)
+C = internal_node(3, 2000, 4000, 3000, 5000)
+X = internal_node(4, 2000, 0, 3000, 1000)
+Y = dataclasses.replace(X, node_id=5)
 
 
-def saved_network(nodes: List[Node], resistors: List[Resistor]) -> r_network_pb2.RNetwork:
+def saved_network(nodes: List[ResistanceNode], resistors: List[ResistanceElement]) -> r_network_pb2.RNetwork:
     """
-    The resistor network that the R extractor saves of KLayout's, given by its nodes and resistors
-    in the order KLayout creates them in
+    The resistor network that the R extractor saves of a solver's, given by its nodes and resistors
+    in the order the solver returns them in
     """
-    rex, request = request_for_regions(RExtractorTech.Algorithm.ALGORITHM_SQUARE_COUNTING, {}, [])
+    _, request = request_for_regions(RExtractorTech.Algorithm.ALGORITHM_SQUARE_COUNTING, {}, [])
     request.net_extraction_requests[0].net_name = 'N'
-    with mock.patch('kpex.rcx25.r.r_extractor.extract_resistor_network',
-                    return_value=ResistorNetwork(nodes, resistors)):
-        return rex.extract(request).networks[0]
+    return RExtractor(FixedSolver(ResistanceNetwork(tuple(nodes), tuple(resistors)))).extract(request).networks[0]
+
+
+def strip_request() -> RExtractionRequest:
+    # NOTE: and a shape of a layer that is neither a conductor nor a via, e.g. a tap (see substrate_joined_node_ids)
+    _, request = request_for_regions(RExtractorTech.Algorithm.ALGORITHM_SQUARE_COUNTING,
+                                     {0: kdb.Region(kdb.Box(0, 0, 1000, 100)), 9: kdb.Region(kdb.Box(0, 0, 100, 100))},
+                                     [(0, 0, 50, 'A'), (0, 1000, 50, 'B')])
+    return request
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "Solver")
+def test_another_solver_gives_the_network_of_the_pins():
+    # NOTE: no KLayout solver: the extraction hands over the conductor shapes and pins of the net in database units,
+    #       and names the solver's nodes after the pins
+    pins = (ResistanceNode(7, ResistanceNodeKind.POINT_TERMINAL, 0, 1, GridBox((1000, 50), (1000, 50))),
+            ResistanceNode(3, ResistanceNodeKind.POINT_TERMINAL, 0, 0, GridBox((0, 50), (0, 50))))
+    solver = FixedSolver(ResistanceNetwork(pins, (ResistanceElement(7, 3, 10.0),)))
+    network, = RExtractor(solver).extract(strip_request()).networks
+
+    problem, = solver.problems
+    assert (problem.net_name, problem.database_unit_um) == ('A,B', 0.001)
+    assert {layer: area for layer, area in problem.shapes.items() if area} == {
+        0: (GridPolygon(((0, 0), (0, 100), (1000, 100), (1000, 0))),)}
+    assert problem.point_terminals == {0: ((0, 50), (1000, 50))}
+    assert not any(problem.polygon_terminals.values())
+    assert [(n.node_name, n.node_kind, n.location.point.x) for n in network.nodes] == [
+        ('A', r_network_pb2.RNode.KIND_PIN, 0), ('B', r_network_pb2.RNode.KIND_PIN, 1000)]
+    names = {node.node_id: node.node_name for node in network.nodes}
+    element, = network.elements
+    assert (names[element.node_a.node_id], names[element.node_b.node_id], element.resistance) == ('A', 'B', 10.0)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "Solver")
+def test_network_of_unknown_nodes_is_rejected():
+    solver = FixedSolver(ResistanceNetwork((), (ResistanceElement(1, 2, 1.0),)))
+    with pytest.raises(RExtractionTechError, match='network of net A,B has an element at unknown node 1'):
+        RExtractor(solver).extract(strip_request())
 
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("R", "Node Names")
 @pytest.mark.parametrize('resistors_of_x', [
-    pytest.param([Resistor(X, B, 1.0)], id='at_the_other_shorted_node'),
-    pytest.param([Resistor(X, A, 2.0), Resistor(X, B, 2.0)], id='in_parallel_at_both'),
+    pytest.param([resistor(X, B, 1.0)], id='at_the_other_shorted_node'),
+    pytest.param([resistor(X, A, 2.0), resistor(X, B, 2.0)], id='in_parallel_at_both'),
 ])
 def test_nodes_at_the_same_location_are_saved_alike_whichever_shorted_nodes_their_resistors_are_at(
-        resistors_of_x: List[Resistor]):
+        resistors_of_x: List[ResistanceElement]):
     # NOTE: KLayout attaches a resistor at nodes that it shorts to any of them, which can differ from run to run
     #       (#792), and the nodes at the same location are in the order of what they connect to (#286).
     #       X's resistance is Y's, so X and Y swapped places when in the order of the node at X's resistor
     #       (C lies between A and B), or of the resistors in parallel rather than their equivalent
-    shorted = [Resistor(A, B, 0.0), Resistor(Y, C, 1.0)]
-    expected = saved_network([A, B, C, X, Y], [*shorted, Resistor(X, A, 1.0)])
+    shorted = [resistor(A, B, 0.0), resistor(Y, C, 1.0)]
+    expected = saved_network([A, B, C, X, Y], [*shorted, resistor(X, A, 1.0)])
     assert saved_network([A, B, C, X, Y], [*shorted, *resistors_of_x]) == expected
 
 
@@ -604,7 +673,7 @@ def test_nodes_at_the_same_location_are_saved_alike_whichever_shorted_nodes_thei
 def test_nodes_at_the_same_location_shorted_to_different_nodes_are_saved_alike_in_either_creation_order():
     # NOTE: X and Y have equal resistors to the same node, so only the nodes they are shorted to tell them apart
     nodes = [A, B, C, X, Y]
-    resistors = [Resistor(A, X, 0.0), Resistor(B, Y, 0.0), Resistor(X, C, 1.0), Resistor(Y, C, 1.0)]
+    resistors = [resistor(A, X, 0.0), resistor(B, Y, 0.0), resistor(X, C, 1.0), resistor(Y, C, 1.0)]
     assert saved_network(nodes[::-1], resistors[::-1]) == saved_network(nodes, resistors)
 
 
@@ -643,7 +712,8 @@ def network_of_metal_and_well(joined_by_via: bool, with_metal: bool = True) -> k
 class RExtractorIsolatedWellTest(unittest.TestCase):
     @staticmethod
     def isolated_well_node_ids(network: klp.RNetwork) -> Set[int]:
-        return RExtractor.isolated_well_node_ids(RExtractor.network_pieces(network), well_layer_ids={1})
+        return RExtractor.isolated_well_node_ids(RExtractor.network_pieces(resistance_network(network, 0.001)),
+                                                 well_layer_ids={1})
 
     def test_well_joined_by_no_contact_is_isolated(self):
         # NOTE: e.g. a well joined to its net by a label, its piece of the network would join nothing

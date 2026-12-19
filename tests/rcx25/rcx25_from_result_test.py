@@ -498,7 +498,7 @@ def extract_reattached(out_dir: Path, ends: Callable[[List[klp.RNode]], List[klp
     def reattaching_extraction(*arguments, **keywords) -> ResistorNetwork:
         return reattached_at_shorted_nodes(extract_resistor_network(*arguments, **keywords), ends)
 
-    with mock.patch('kpex.rcx25.r.r_extractor.extract_resistor_network', reattaching_extraction):
+    with mock.patch('kpex.klayout.rex_core.extract_resistor_network', reattaching_extraction):
         run = extract(out_dir, VARACTOR, '--mode', 'RC')
     assert run.code == 0, run.output
     return run
