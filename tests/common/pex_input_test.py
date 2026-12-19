@@ -41,6 +41,7 @@ from kpex.common.artifacts import ArtifactError, ProtobufEncoding, serialize_mes
 from kpex.common.pex_input import prepare_pex_input, read_pex_input, write_pex_input
 from kpex.tech_catalog import load_technology_catalog
 from kpex.tech_identity import message_sha256
+from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
 from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset
@@ -48,6 +49,7 @@ from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 from tests.common.cli_runner import run_python_script
 from tests.common.connectivity_snapshot_test import device, snapshot
 from tests.common.extraction_geometry_test import geometry
+from tests.common.lvs_inputs import lvs_inputs
 from tests.common.tech_catalog import small_catalog
 
 
@@ -198,6 +200,57 @@ def disconnect_gate(message: PEXInput):
 ])
 def test_invalid_input_rejected_even_with_matching_digest(
         tmp_path: Path, prepared: PEXInput, change: Callable[[PEXInput], None], problem: str):
+    change(prepared)
+    seal(prepared)
+    rejected(tmp_path, prepared, problem)
+
+
+def with_lvs_run(message: PEXInput):
+    """KPEX ran LVS of the layout, which wrote the LVS database"""
+    message.layout.CopyFrom(FileFingerprint(path='/designs/nfet.gds', sha256='d' * 64))
+    message.lvs_database.CopyFrom(FileFingerprint(path='/run/nfet.lvsdb.gz', sha256='e' * 64))
+    message.lvs_inputs.CopyFrom(lvs_inputs(message.layout))
+
+
+@pytest.mark.parametrize('change', [
+    lambda m: None,
+    # Recorded on Windows: the script is the deck file after the last separator of either kind
+    lambda m: setattr(m.lvs_inputs.deck, 'script_path', 'C:\\pdk\\lvs\\sky130A.lvs'),
+    # An undetected KLayout version is unknown, not invalid
+    lambda m: m.lvs_inputs.ClearField('klayout_version'),
+])
+def test_lvs_inputs_are_provenance_of_the_layout_run(
+        tmp_path: Path, prepared: PEXInput, change: Callable[[PEXInput], None]):
+    with_lvs_run(prepared)
+    change(prepared)
+    seal(prepared)
+    for encoding in ProtobufEncoding:
+        path = write_pex_input(tmp_path / ('input' + encoding.suffix), prepared)
+        assert read_pex_input(path).lvs_inputs == prepared.lvs_inputs
+
+
+@pytest.mark.parametrize('change,problem', [
+    # Only KPEX's own LVS run of the recorded layout has known inputs
+    (lambda m: m.ClearField('lvs_database'), 'LVS inputs need the LVS database and the layout of their run'),
+    (lambda m: m.ClearField('layout'), 'LVS inputs need the LVS database and the layout of their run'),
+    (lambda m: setattr(m.lvs_inputs.layout, 'sha256', 'f' * 64), 'another layout than the extraction'),
+    # The deck digests cover the script and every file it may include
+    (lambda m: m.lvs_inputs.deck.sha256_by_relative_path.pop('sky130A.lvs'),
+     "the LVS deck lacks the digest of its script 'sky130A.lvs'"),
+    (lambda m: m.lvs_inputs.deck.sha256_by_relative_path.clear(), 'lacks the digest of its script'),
+    (lambda m: m.lvs_inputs.deck.sha256_by_relative_path.__setitem__('rules/devices.rb', 'B' * 64),
+     "the LVS deck file 'rules/devices.rb' needs a lowercase SHA256 digest"),
+    (lambda m: m.lvs_inputs.deck.sha256_by_relative_path.__setitem__('', 'b' * 64),
+     "the LVS deck file '' needs a lowercase SHA256 digest"),
+    (lambda m: m.lvs_inputs.deck.ClearField('script_path'), 'the LVS inputs have no LVS script path'),
+    (lambda m: setattr(m.lvs_inputs, 'pdk', ' '), 'the LVS inputs have no PDK'),
+    (lambda m: m.lvs_inputs.ClearField('cell_name'), 'the LVS inputs have no cell'),
+    (lambda m: setattr(m.lvs_inputs.schematic, 'sha256', 'c' * 63), 'the LVS schematic needs a path and a lowercase'),
+    (lambda m: m.lvs_inputs.layout.ClearField('path'), 'the LVS layout needs a path and a lowercase'),
+])
+def test_invalid_lvs_inputs_rejected(
+        tmp_path: Path, prepared: PEXInput, change: Callable[[PEXInput], None], problem: str):
+    with_lvs_run(prepared)
     change(prepared)
     seal(prepared)
     rejected(tmp_path, prepared, problem)

@@ -40,7 +40,7 @@ GDS_PATH = os.path.realpath(os.path.join(__file__, '..', '..', '..', 'testdata',
                                          'test_patterns', f"{CELL}.gds.gz"))
 
 
-def report_category_names(*report_caps_args: str) -> List[str]:
+def extraction_report(*report_caps_args: str) -> rdb.ReportDatabase:
     with tempfile.TemporaryDirectory() as out_dir:
         KpexCLI().main(['main', 'extract',
                         '--pdk', 'sky130A',
@@ -51,19 +51,55 @@ def report_category_names(*report_caps_args: str) -> List[str]:
                         *report_caps_args])
         report = rdb.ReportDatabase('')
         report.load(os.path.join(out_dir, f"{CELL}__{CELL}", f"{CELL}_k25d_pex_report.rdb.gz"))
-        return [c.name() for c in report.each_category()]
+        return report
+
+
+def item_values(report: rdb.ReportDatabase, category: rdb.RdbCategory) -> List[List[str]]:
+    return [[value.to_s() for value in item.each_value()] for item in report.each_item_per_category(category.rdb_id())]
 
 
 @allure.parent_suite("kpex/2.5D Extraction Tests")
 @allure.tag("PEX", "2.5D", "Report")
 def test_report_has_the_capacitances_only_with_report_caps():
     # NOTE: a category for each capacitance contribution takes much memory and time on large layouts
-    names = report_category_names()
+    names = [c.name() for c in extraction_report().each_category()]
     assert [n for n in names if n.startswith('[C]')] == []
 
-    names = report_category_names('--report-caps', 'y')
-    assert '[C] Overlap' in names
-    assert '[C] Fringe / Side Overlap' in names
+    report = extraction_report('--report-caps', 'y')
+    categories = {c.name(): c for c in report.each_category()}
+    assert '[C] Overlap' in categories
+    assert '[C] Fringe / Side Overlap' in categories
+
+    # NOTE: the polygons of an overlap have their nets, which the category names, and their overlap area none
+    contributions = [contribution
+                     for top in categories['[C] Overlap'].each_sub_category()
+                     for bottom in top.each_sub_category()
+                     for nets in bottom.each_sub_category()
+                     for contribution in nets.each_sub_category()]
+    assert contributions
+    for contribution in contributions:
+        net_top, net_bot = contribution.parent().name().split(' – ')
+        top, bottom, area = contribution.each_sub_category()
+        assert (top.name(), bottom.name(), area.name()) == ('Top Polygon', 'Bottom Polygon', 'Overlap Area')
+        assert [values[1:] for values in item_values(report, top)] == [[f"text: {net_top}"]]
+        assert [values[1:] for values in item_values(report, bottom)] == [[f"text: {net_bot}"]]
+        assert item_values(report, area)
+        assert all(len(values) == 1 and values[0].startswith('polygon: ') for values in item_values(report, area))
+
+    # NOTE: a fringe goes from an edge to a polygon
+    fringes = [contribution
+               for inside_layer in categories['[C] Fringe / Side Overlap'].each_sub_category()
+               for inside_net in inside_layer.each_sub_category()
+               for outside_layer in inside_net.each_sub_category()
+               for outside_net in outside_layer.each_sub_category()
+               for contribution in outside_net.each_sub_category()]
+    assert fringes
+    for contribution in fringes:
+        inside_edge, outside_polygon, *lateral_shield = contribution.each_sub_category()
+        assert [values for values in item_values(report, inside_edge)
+                if not (len(values) == 1 and values[0].startswith('edge: '))] == []
+        assert [values for values in item_values(report, outside_polygon)
+                if not (len(values) == 1 and values[0].startswith('polygon: '))] == []
 
 
 @allure.parent_suite("kpex/2.5D Extraction Tests")

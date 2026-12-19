@@ -46,6 +46,9 @@ message PEXInput {
     // Provenance only. A supplied LVS database need not have an associated source layout.
     kpex.klayout.FileFingerprint layout = 60;
     kpex.klayout.FileFingerprint lvs_database = 70;
+    // Provenance only: the inputs of the LVS run that wrote lvs_database from layout, the LVS rule deck among them.
+    // Absent for a supplied LVS database, whose inputs KPEX does not know.
+    kpex.klayout.LVSInputFingerprint lvs_inputs = 75;
 
     // SHA256 of the deterministic binary message with this field cleared, independent of file encoding.
     string content_sha256 = 80;

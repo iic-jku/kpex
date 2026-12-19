@@ -42,6 +42,7 @@ import klayout.db as kdb
 import numpy as np
 import pytest
 
+from kpex.klayout.extraction_geometry import extraction_geometry_regions
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.kpex_cli import KpexCLI
 from kpex.pdk_config import PDK
@@ -681,7 +682,7 @@ def classes_of_devices_of_cell_of_layers(pdk_name: PDKName,
     """
     exclusions, context, tech_info = exclusions_of_cell_of_layers(pdk_name, path_components, is_of_cell,
                                                                   over_design, over_design_of_cell, draw)
-    device_ids = devices_of_cut_cells(exclusions, context, tech_info)
+    device_ids = devices_of_cut_cells(exclusions, extraction_geometry_regions(context))
     return ([device.device_class().name for device in context.top_circuit.each_device()],
             [device.device_class().name for device in context.top_circuit.each_device() if device.id() in device_ids])
 
@@ -927,11 +928,12 @@ def test_tap_of_the_top_at_a_device_of_a_cell_tells_nothing_of_it():
 def test_ring_of_a_device_is_no_diffusion_of_a_cut_cell():
     exclusions, context, tech_info = exclusions_of_cell_of_layers(
         PDKName.IHP_SG13G2, ('test_patterns', 'device_pcells.gds.gz'), lambda gds_pair: True)
-    exclusions.removed_device_blocks = devices_of_cut_cells(exclusions, context, tech_info)
+    geometry = extraction_geometry_regions(context)
+    exclusions.removed_device_blocks = devices_of_cut_cells(exclusions, geometry)
     assert 'schottky_nbl1' in [device.device_class().name for device in context.top_circuit.each_device()
                                if device.id() in exclusions.removed_device_blocks]
     area = exclusions.mask('Activ').area()
-    add_filled_diffusion_to_cut_cells(exclusions, context, tech_info)
+    add_filled_diffusion_to_cut_cells(exclusions, geometry)
     assert exclusions.mask('Activ').area() == area
 
 
