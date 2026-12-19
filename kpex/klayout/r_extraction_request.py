@@ -139,6 +139,24 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
         for terminal in device.terminals:
             get_or_create_net_request(terminal.net_name).device_terminals.add().CopyFrom(terminal)
 
+    tech = pex_context.tech
+    layout = pex_context.annotated_layout
+    conductors = {c.layer.id: c.layer for c in rex_request.layers.conductors}
+    for connection in tech.tech.substrate.tap_connections:
+        conductor_layer_id = layout.find_layer(*tech.gds_pair(connection.conductor_layer_name))
+        tap_layer_id = layout.find_layer(*tech.gds_pair(connection.tap_lvs_layer_name))
+        if conductor_layer_id not in conductors or tap_layer_id is None:
+            continue  # NOTE: the layout has none
+        entry = rex_request.tap_connections.add()
+        entry.tap_layer.id = tap_layer_id
+        entry.tap_layer.lvs_layer_name = connection.tap_lvs_layer_name
+        entry.conductor.CopyFrom(conductors[conductor_layer_id])
+
+    # NOTE: only the shapes of the layers the request declares, not those of other layers of the net,
+    #       e.g. of a well without sheet resistance or of the diffusion of a tap
+    declared_layer_ids = {*conductors, *(v.layer.id for v in rex_request.layers.vias),
+                          *(c.tap_layer.id for c in rex_request.tap_connections)}
+
     netlist = pex_context.lvsdb.netlist()
     circuit = netlist.circuit_by_name(pex_context.annotated_top_cell.name)
     # https://www.klayout.de/doc-qt5/code/class_Circuit.html
@@ -157,29 +175,19 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
                         continue  # skip
                     case LK.KIND_REGULAR | LK.KIND_DEVICE_CAPACITOR | LK.KIND_DEVICE_CAPACITOR_PLATE | \
                          LK.KIND_DEVICE_RESISTOR:
+                        layer_id = layout.find_layer(*lvs_gds_pair)
+                        if layer_id not in declared_layer_ids:
+                            continue
                         r = pex_context.shapes_of_net(lyr.gds_pair, net)
                         if not r:
                             continue
                         l2r = get_or_create_net_request(net_name).region_by_layer.add()
-                        l2r.layer.id = pex_context.annotated_layout.layer(*lvs_gds_pair)
+                        l2r.layer.id = layer_id
                         l2r.layer.canonical_layer_name = pex_context.tech.canonical_layer_name_by_gds_pair[lvs_gds_pair]
                         l2r.layer.lvs_layer_name = lyr.lvs_layer_name
                         shapes_converter.klayout_region_to_pb(r, l2r.region)
                     case _:
                         raise NotImplementedError()
-
-    tech = pex_context.tech
-    layout = pex_context.annotated_layout
-    conductors = {c.layer.id: c.layer for c in rex_request.layers.conductors}
-    for connection in tech.tech.substrate.tap_connections:
-        conductor_layer_id = layout.find_layer(*tech.gds_pair(connection.conductor_layer_name))
-        tap_layer_id = layout.find_layer(*tech.gds_pair(connection.tap_lvs_layer_name))
-        if conductor_layer_id not in conductors or tap_layer_id is None:
-            continue  # NOTE: the layout has none
-        entry = rex_request.tap_connections.add()
-        entry.tap_layer.id = tap_layer_id
-        entry.tap_layer.lvs_layer_name = connection.tap_lvs_layer_name
-        entry.conductor.CopyFrom(conductors[conductor_layer_id])
 
     rex_request.circuit_net_names.extend(sorted({net.name for net in top_circuit.each_net() if net.name}))
     return rex_request

@@ -59,3 +59,10 @@ def check_request(request: RExtractionRequest):
             raise RExtractionTechError(f"{text}: no conductor")
         if connection.conductor.id not in conductor_ids:
             raise RExtractionTechError(f"{text}: its layer {connection.conductor.id} is no conductor")
+    declared_layer_ids = layer_ids | {c.tap_layer.id for c in request.tap_connections}
+    for net in request.net_extraction_requests:
+        for l2r in net.region_by_layer:
+            if l2r.layer.id not in declared_layer_ids:
+                raise RExtractionTechError(f"net '{net.net_name}': shapes on layer {l2r.layer.id} "
+                                           f"({l2r.layer.lvs_layer_name or '?'}), "
+                                           f"which is no conductor, via or tap layer of the request")

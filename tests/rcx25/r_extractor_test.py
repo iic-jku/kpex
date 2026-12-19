@@ -42,7 +42,7 @@ from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.r_extraction_request import prepare_layers, prepare_r_extraction_request
 from kpex.klayout.rex_core import KLayoutResistanceSolver, resistance_network
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
-from kpex.rcx25.r._materials import check_layers, resistance_materials
+from kpex.rcx25.r._materials import LAYER_ID_LIMIT, check_layers, resistance_materials
 from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.rcx25.r.r_extractor import (
     RExtractionTechError,
@@ -488,12 +488,14 @@ assert rejection(RExtractionRequest.FromString(request.SerializeToString())) == 
 
 
 def tap_connection_request(tap_layer_id: int = 9, tap_conductor_id: int = 1, absent: str = '',
-                           database_unit_um: float = 0.001) -> Tuple[RExtractor, RExtractionRequest]:
+                           database_unit_um: float = 0.001,
+                           region_layer_id: Optional[int] = None) -> Tuple[RExtractor, RExtractionRequest]:
     """
     The request of a strip on conductor 0, of the layers of request_layers, and the tap connection of the layers,
-    as read from a saved request
+    as read from a saved request. The net has shapes on the other conductor, the via and the tap layer too
 
     :param absent: the layer reference of the tap connection to leave out: 'tap_layer' or 'conductor'
+    :param region_layer_id: of further shapes of the net
     """
     extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
                                              {0: kdb.Region(kdb.Box(0, 0, 1000, 100))}, [(0, 50, 50, 'A')])
@@ -505,6 +507,8 @@ def tap_connection_request(tap_layer_id: int = 9, tap_conductor_id: int = 1, abs
     connection.conductor.id = tap_conductor_id
     if absent:
         connection.ClearField(absent)
+    for layer_id in (1, 2, tap_layer_id, *([] if region_layer_id is None else [region_layer_id])):
+        request.net_extraction_requests[0].region_by_layer.add().layer.id = layer_id
     return extractor, RExtractionRequest.FromString(request.SerializeToString())
 
 
@@ -533,6 +537,10 @@ def test_valid_requests(changes: Dict[str, Any]):
     (dict(tap_layer_id=0), r'^tap connection of layer 0 \(tap\): the tap layer is a conductor or via of the request$'),
     (dict(tap_layer_id=2), r'^tap connection of layer 2 \(tap\): the tap layer is a conductor or via'),
     (dict(tap_layer_id=1 << 24), r'^tap connection of layer 16777216 \(tap\): the layer ID must be below 16777216$'),
+    # NOTE: the request has shapes on a conductor, a via and a tap layer, but none on a layer that is none of them,
+    #       e.g. a well without resistance, nor on an ideal copy, which the extraction makes of a conductor itself
+    (dict(region_layer_id=3), r"net 'A': shapes on layer 3 \(\?\), which is no conductor, via or tap layer"),
+    (dict(region_layer_id=LAYER_ID_LIMIT), rf"net 'A': shapes on layer {LAYER_ID_LIMIT} \(\?\), which is no"),
 ], ids=str)
 def test_invalid_requests_are_rejected_before_extraction(changes: Dict[str, Any], message: str):
     _, request = tap_connection_request(**changes)
@@ -713,6 +721,9 @@ def strip_request() -> RExtractionRequest:
     _, request = request_for_regions(RExtractorTech.Algorithm.ALGORITHM_SQUARE_COUNTING,
                                      {0: kdb.Region(kdb.Box(0, 0, 1000, 100)), 9: kdb.Region(kdb.Box(0, 0, 100, 100))},
                                      [(0, 0, 50, 'A'), (0, 1000, 50, 'B')])
+    connection = request.tap_connections.add()
+    connection.tap_layer.id = 9
+    connection.conductor.id = 0
     return request
 
 

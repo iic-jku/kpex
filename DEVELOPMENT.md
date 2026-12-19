@@ -1203,6 +1203,8 @@ The request holds everything the extraction reads of the layout, so it runs with
   the labels that name the net
 - Per net, its labels that can be ports, and those in subcells that only name the ports of the models
   within exclusion markers
+- Per net, its shapes on the conductors, vias and tap layers of the request, which rejects those on other
+  layers, e.g. on a well without sheet resistance or on the diffusion of a tap
 
 The extraction splits each net at exclusion markers and hands its shapes and terminals, in database
 units, with the layers to a resistance solver. Pins are point terminals, device terminals and the ports

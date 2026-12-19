@@ -55,6 +55,33 @@ def test_request_has_the_tap_connections_of_its_conductors(pdk_name: PDKName, ce
 
 
 @allure.parent_suite("Unit Tests")
+@allure.tag("R", "LVSDB")
+@pytest.mark.parametrize('pdk_name,cell_name,net_names,region_layers', [
+    # NOTE: taps in the substrate, in a well and in a well within a deep well, as the PDKs describe them differently.
+    #       The extraction doesn't model the diffusion of a tap or the wells around it, so the request has none
+    #       of their shapes (e.g. ptap_conn, ptap, pwell, pwell_sub, dnwell, lvpwell_dw_con), nor the net of the
+    #       deep well ($2 in gf180mcuD), which has no other shapes
+    (PDKName.SKY130A, 'r_ptap_pair_li1_m1', ['$1', '$2'],
+     [('li_con', 'conductor'), ('licon_ptap_con', 'tap'), ('mcon_con', 'via'), ('met1_con', 'conductor')]),
+    (PDKName.IHP_SG13G2, 'r_ptap_pair_m1_m2', ['sub!'],
+     [('cont_ptap_con', 'tap'), ('metal1_n_mom', 'conductor'), ('metal2_n_mom', 'conductor'), ('via1_drw', 'via')]),
+    (PDKName.GF180MCUD, 'r_ptap_pair_isolated_pwell_m1_m2', ['$1'],
+     [('contact_ptap_dw_con', 'tap'), ('metal1_con', 'conductor'), ('metal2_con', 'conductor'), ('via1', 'via')]),
+])
+def test_request_has_shapes_on_its_layers_only(pdk_name: PDKName, cell_name: str, net_names: List[str],
+                                               region_layers: List[Tuple[str, str]]):
+    context, _ = pattern_context(pdk_name, cell_name)
+    request = prepare_r_extraction_request(context)
+    check_request(request)
+    assert sorted(net.net_name for net in request.net_extraction_requests) == net_names
+    kinds = {**{c.layer.id: 'conductor' for c in request.layers.conductors},
+             **{v.layer.id: 'via' for v in request.layers.vias},
+             **{c.tap_layer.id: 'tap' for c in request.tap_connections}}
+    assert sorted({(l2r.layer.lvs_layer_name, kinds.get(l2r.layer.id, 'undeclared'))
+                   for net in request.net_extraction_requests for l2r in net.region_by_layer}) == region_layers
+
+
+@allure.parent_suite("Unit Tests")
 @allure.tag("R", "LVSDB", "Pins")
 @pytest.mark.parametrize('pdk_name,cell_name,pins', [
     # NOTE: with top labels, the labels in subcells name only the ports of the models within exclusion markers
