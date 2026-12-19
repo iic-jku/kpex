@@ -1,0 +1,5 @@
+SUBPROCESS __kpex__:kpex_cli.py:3715 kpex extract --pdk sky130A --fastercap --out-dir /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi6 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi6/nfet_li1__nfet_li1/magic_R/nfet_li1_MAGIC_report.rdb.gz --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:1533 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1761 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi6/nfet_li1__nfet_li1/magic_R/nfet_li1_MAGIC_report.rdb.gz would overwrite the file /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi6/nfet_li1__nfet_li1/magic_R/nfet_li1_MAGIC_report.rdb.gz
+ERROR    __kpex__:kpex_cli.py:3760 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi6/nfet_li1__nfet_li1/magic_R/nfet_li1_MAGIC_report.rdb.gz was not updated. An existing file may still hold an earlier result.
+INFO     __kpex__:run_result.py:246 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi6/nfet_li1__nfet_li1/kpex_result.json

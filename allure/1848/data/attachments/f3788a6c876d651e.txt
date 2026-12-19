@@ -1,0 +1,33 @@
+SUBPROCESS __kpex__:kpex_cli.py:3715 main extract --pdk sky130A --mode C --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/overlap_plates_100um_x_100um_li1_m1.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n --out-dir /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/prepare --prepare-only --corner capiche-low-c --out-pex-input /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/original/prepared.pb
+INFO     __kpex__:kpex_cli.py:1533 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/prepare/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3959 Peak memory (resident set size) after preparing the LVSDB: 456.6 MiB
+INFO     __kpex__:kpex_cli.py:2484 Wrote PEX input to: /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/original/prepared.pb
+INFO     __kpex__:kpex_cli.py:3791 Peak memory (resident set size) after the run: 456.6 MiB
+INFO     __kpex__:extractor.py:659 Peak memory (resident set size) after the capacitance extraction: 456.6 MiB
+SUBPROCESS __kpex__:kpex_cli.py:3715 main extract --pdk sky130A --mode C --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/overlap_plates_100um_x_100um_li1_m1.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n --out-dir /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/live --corner capiche-low-c
+INFO     __kpex__:kpex_cli.py:1533 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3959 Peak memory (resident set size) after preparing the LVSDB: 456.6 MiB
+INFO     __kpex__:kpex_cli.py:3971 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:3971 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:3971 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:3971 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:2494 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2504 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_geometry.pb
+INFO     __kpex__:kpex_cli.py:2314 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:659 Peak memory (resident set size) after the capacitance extraction: 456.6 MiB
+INFO     __kpex__:kpex_cli.py:3175 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_result.pb
+INFO     __kpex__:kpex_cli.py:3263 Capacitance output policy: grounded, reference: sky130_gnd
+WARNING  __kpex__:kpex_cli.py:3265 Grounded capacitance output removes inter-net transfer admittance after exact floating-capacitance elimination. It preserves diagonal capacitance at retained nodes, not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance checks still describe the coupled extraction
+SUBPROCESS __kpex__:kpex_cli.py:3287 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3287 C1;LOWER;sky130_gnd;508.884;
+SUBPROCESS __kpex__:kpex_cli.py:3287 C2;UPPER;sky130_gnd;365.357;
+SUBPROCESS __kpex__:kpex_cli.py:3290 /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3318 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_extract_capacitances_from0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3352 Peak memory (resident set size) after the netlist: 456.6 MiB
+INFO     __kpex__:kpex_cli.py:3791 Peak memory (resident set size) after the run: 456.6 MiB
