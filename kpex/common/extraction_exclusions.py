@@ -73,6 +73,9 @@ def validate_extraction_exclusions(exclusions: ExtractionExclusions, snapshot: E
             check_polygons(layer.polygons, f"{what} on layer '{layer.layer_name}'")
         pair = block.capacitance_pair_layer_names
         if pair:
+            if block.kind != ExtractionExclusions.BLOCK_KIND_MARKER:
+                raise ValueError(f"{what} leaves out the capacitances between {', '.join(pair)}, "
+                                 f"which only a marker can")
             if len(pair) != 2 or pair[0] == pair[1]:
                 raise ValueError(f"{what} leaves out the capacitances between {', '.join(pair)}, not two layers")
             for name in pair:

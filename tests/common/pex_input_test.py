@@ -255,15 +255,24 @@ def block(message: PEXInput) -> ExtractionExclusions.Block:
     return message.exclusions.blocks[0]
 
 
+def marker(message: PEXInput) -> ExtractionExclusions.Block:
+    add_marker(message)
+    return message.exclusions.blocks[-1]
+
+
 # NOTE: what the frontend never writes, but a changed file can have: settings and exclusions that disagree,
 #       references just beyond their range (the index of a block at the count of blocks), names that another block
 #       has, or that the technology lacks, and pairs of other than 2 layers. A block may take all of its shapes out
 #       of a layer (--cut-keep-net), so a layer without polygons is valid, and a --cut may match no cell, leaving only
-#       the labels outside the cut cells
+#       the labels outside the cut cells. Only a marker leaves out the capacitances of a pair of layers. A marker mode
+#       must be one of the settings, neither unset nor unknown, as it decides whether the markers have ports
 @pytest.mark.parametrize('change,problem', [
     (lambda m: None, None),
     (lambda m: block(m).layers[0].ClearField('polygons'), None),
-    (lambda m: block(m).capacitance_pair_layer_names.extend(['met1', 'met2']), None),
+    (lambda m: marker(m).capacitance_pair_layer_names.extend(['met1', 'met2']), None),
+    (lambda m: block(m).capacitance_pair_layer_names.extend(['met1', 'met2']), 'which only a marker can'),
+    (lambda m: setattr(m.settings, 'exclusion_marker_mode', 0), 'unsupported exclusion marker mode 0'),
+    (lambda m: setattr(m.settings, 'exclusion_marker_mode', 437), 'unsupported exclusion marker mode 437'),
     (lambda m: (add_marker(m), setattr(m.exclusions.removed_devices[0], 'block_index', 0)), None),
     (lambda m: m.ClearField('exclusions'), 'Exclusions are saved if and only if'),
     (lambda m: m.settings.ClearField('cut_specifications'), 'Exclusions are saved if and only if'),
@@ -283,9 +292,9 @@ def block(message: PEXInput) -> ExtractionExclusions.Block:
     (lambda m: setattr(block(m), 'on_each_layer', True), 'is on each layer, but has the shapes of 1 layers'),
     (lambda m: block(m).layers.add(layer_name='met1'), "has the shapes of layer 'met1' more than once"),
     (lambda m: setattr(block(m).layers[0], 'layer_name', 'met3'), "on layer 'met3', which the technology lacks"),
-    (lambda m: block(m).capacitance_pair_layer_names.append('met1'), 'between met1, not two layers'),
-    (lambda m: block(m).capacitance_pair_layer_names.extend(['met1', 'met1']), 'between met1, met1, not two'),
-    (lambda m: block(m).capacitance_pair_layer_names.extend(['met1', 'met2', 'met1']),
+    (lambda m: marker(m).capacitance_pair_layer_names.append('met1'), 'between met1, not two layers'),
+    (lambda m: marker(m).capacitance_pair_layer_names.extend(['met1', 'met1']), 'between met1, met1, not two'),
+    (lambda m: marker(m).capacitance_pair_layer_names.extend(['met1', 'met2', 'met1']),
      'between met1, met2, met1, not two'),
     (lambda m: block(m).labels.add(text='A', layer_name='poly'), "label 'A' of block 0 'CELL_1' is on layer 'poly'"),
     (lambda m: setattr(m.exclusions.removed_devices[0], 'device_id', 99), 'is no device of the top circuit'),

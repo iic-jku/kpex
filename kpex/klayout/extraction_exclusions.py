@@ -32,7 +32,7 @@ from typing import Dict, Iterable, List, Tuple
 
 import klayout.db as kdb
 
-from ..rcx25.exclusion import BlockKind, BlockLabel, ExcludedBlock, Exclusions
+from ..rcx25.exclusion import BlockKind, BlockLabel, ExcludedBlock, Exclusions, block_ports
 from ..types import LayerName
 from .extraction_geometry import klayout_point, klayout_polygon, polygon_message, simple_polygons
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
@@ -70,7 +70,7 @@ def export_extraction_exclusions(exclusions: Exclusions) -> ExtractionExclusions
     for block in exclusions.blocks:
         saved = message.blocks.add(name=block.name, kind=_block_kind_message(block.kind),
                                    polygons=_polygon_messages(block.region),
-                                   on_each_layer=block.layer_regions is None, ports=block.ports)
+                                   on_each_layer=block.layer_regions is None)
         for layer_name, region in (block.layer_regions or {}).items():
             saved.layers.add(layer_name=layer_name, polygons=_polygon_messages(region))
         if block.capacitance_pair is not None:
@@ -85,10 +85,12 @@ def export_extraction_exclusions(exclusions: Exclusions) -> ExtractionExclusions
     return message
 
 
-def restore_exclusions(message: ExtractionExclusions, substrate_layer_name: LayerName) -> Exclusions:
+def restore_exclusions(message: ExtractionExclusions, substrate_layer_name: LayerName,
+                       ports_at_markers: bool) -> Exclusions:
     """
     :param message: validated (see validate_extraction_exclusions)
     :param substrate_layer_name: see Exclusions
+    :param ports_at_markers: whether a net that enters a marker has a port there, by the settings (see block_ports)
     :return: the exclusions as prepared from the layout, but without what the snapshot and geometry tell
              (see prepare_nets_of_exclusions), and without the cells of the cut cells, as their devices are known
     :raise ArtifactError: for a coordinate that KLayout can't represent
@@ -110,13 +112,15 @@ def restore_exclusions(message: ExtractionExclusions, substrate_layer_name: Laye
         layer_regions = None if saved.on_each_layer else \
             {layer.layer_name: region_of(layer.polygons, f"{what} on layer '{layer.layer_name}'")
              for layer in saved.layers}
+        kind = _block_kind(saved.kind)
+        capacitance_pair = frozenset(saved.capacitance_pair_layer_names) or None
         blocks.append(ExcludedBlock(
             name=saved.name,
             region=region_of(saved.polygons, what),
             layer_regions=layer_regions,
-            capacitance_pair=frozenset(saved.capacitance_pair_layer_names) or None,
-            ports=saved.ports,
-            kind=_block_kind(saved.kind),
+            capacitance_pair=capacitance_pair,
+            ports=block_ports(kind, capacitance_pair, ports_at_markers),
+            kind=kind,
             labels=[BlockLabel(label.text, klayout_point(label.position, f"Label '{label.text}' of {what}"),
                                label.layer_name)
                     for label in saved.labels]))

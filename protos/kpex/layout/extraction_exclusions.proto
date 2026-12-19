@@ -48,15 +48,17 @@ message ExtractionExclusions {
         string layer_name = 3; // of the technology
     }
 
+    // A net that enters a cut cell has a port there. A net that enters a marker has one with the exclusion marker
+    // mode PORTS of the settings, unless the marker leaves out only the capacitances of a pair of layers.
+    // Otherwise, the net stays connected across the block
     message Block {
         string name = 1; // unique, the names of its ports start with it
         BlockKind kind = 2;
         repeated kpex.geometry.Polygon2D polygons = 3; // all of its shapes, at least one
         bool on_each_layer = 4; // with its polygons, then it has no layers
         repeated LayerShapes layers = 5; // the layers it is on, with its shapes there
-        // Two, if it leaves out only the capacitances between these layers of the technology
+        // Two, if a marker leaves out only the capacitances between these layers of the technology
         repeated string capacitance_pair_layer_names = 6;
-        bool ports = 7; // a net that enters it has a port there, otherwise it stays connected across it
         repeated Label labels = 8; // of a cut cell, which name its ports
     }
 
@@ -67,7 +69,7 @@ message ExtractionExclusions {
     }
 
     message RemovedDevice {
-        uint32 device_id = 1;   // of the top circuit of the connectivity snapshot, unique
+        uint64 device_id = 1;   // of the top circuit of the connectivity snapshot, unique
         uint32 block_index = 2; // of the cut cell that draws it
     }
 
