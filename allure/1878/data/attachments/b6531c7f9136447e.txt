@@ -1,0 +1,70 @@
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmprvbnfc6k/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmprvbnfc6k --mode RC
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmprvbnfc6k/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmprvbnfc6k/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpkokv9z14/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpkokv9z14 --mode R
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpkokv9z14/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpkokv9z14/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpccvlspko/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpccvlspko --mode CC
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpccvlspko/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpccvlspko/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp9sinuq90/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp9sinuq90 --mode C
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp9sinuq90/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp9sinuq90/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpkh7hulun/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpkh7hulun --mode RC --reduce none
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpkh7hulun/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpkh7hulun/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp0utbufap/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp0utbufap --mode RC --reduce floating
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp0utbufap/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp0utbufap/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpcwp43vwv/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpcwp43vwv --mode RC --reduce ticer
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpcwp43vwv/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpcwp43vwv/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp93i1bobi/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp93i1bobi --mode R --reduce ticer
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp93i1bobi/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp93i1bobi/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpsh9dlrlp/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpsh9dlrlp --mode RC --unmapped-devices error
+ERROR    __kpex__:kpex_cli.py:1486 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpsh9dlrlp/x.gds'
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpsh9dlrlp/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --pdk ihp-sg13g2 --layout /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpbj2nm9dd/x.gds --2.5D --netlist-format dspf --out-dir /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpbj2nm9dd --mode RC --unmapped-devices keep
+ERROR    __kpex__:kpex_cli.py:1405 --netlist-format dspf needs a device model mapping of every device, use --unmapped-devices error, not --unmapped-devices keep
+INFO     __kpex__:kpex_cli.py:1501 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1504 Can't read layout file at path /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpbj2nm9dd/x.gds
+ERROR    __kpex__:kpex_cli.py:1823 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13

@@ -1,0 +1,15 @@
+SUBPROCESS __kpex__:kpex_cli.py:3793 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_linked_output_cannot_corr3\one\moved.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_linked_output_cannot_corr3\out' --netlist-format spice
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:246 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_linked_output_cannot_corr3\out\moved__overlap_plates_100um_x_100um_li1_m1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2367 Sidewall halo: 10000 µm (--from-pex-input)
+INFO     __kpex__:extractor.py:674 Peak memory (resident set size) after the capacitance extraction: 714.5 MiB
+INFO     __kpex__:kpex_cli.py:3256 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_linked_output_cannot_corr3\out\moved__overlap_plates_100um_x_100um_li1_m1\overlap_plates_100um_x_100um_li1_m1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3365 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3365 C1;LOWER;sky130_gnd;382.938;
+SUBPROCESS __kpex__:kpex_cli.py:3365 C2;LOWER;UPPER;301.287;
+SUBPROCESS __kpex__:kpex_cli.py:3365 C3;UPPER;sky130_gnd;206.03;
+SUBPROCESS __kpex__:kpex_cli.py:3368 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_linked_output_cannot_corr3\out\moved__overlap_plates_100um_x_100um_li1_m1\overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3395 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_linked_output_cannot_corr3\out\moved__overlap_plates_100um_x_100um_li1_m1\overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3429 Peak memory (resident set size) after the netlist: 714.5 MiB
+INFO     __kpex__:kpex_cli.py:3873 Peak memory (resident set size) after the run: 714.5 MiB
