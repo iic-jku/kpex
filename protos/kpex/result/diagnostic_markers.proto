@@ -23,6 +23,7 @@ syntax = "proto3";
 
 package kpex.result;
 
+import "kpex/geometry/planar_shapes.proto";
 import "kpex/geometry/shapes.proto";
 
 // Diagnostic markers on the layout of a cell, independent of a viewer, e.g. the nodes and resistors of
@@ -35,13 +36,25 @@ message DiagnosticShape {
         KIND_UNSPECIFIED = 0;
         BOX = 1;
         PATH = 2;
+        POLYGON = 3;
+        EDGE = 4;
     }
     Kind kind = 1;
 
     oneof shape {
         kpex.geometry.Box box = 10;
         kpex.geometry.Path path = 20;
+        DiagnosticPolygon polygon = 30;
+        kpex.geometry.Edge edge = 40;
     }
+}
+
+// A polygon with its holes, as they are, e.g. an overlap area, and its net.
+// Its grid is the database unit of the layout, as for all shapes of the markers
+message DiagnosticPolygon {
+    kpex.geometry.Polygon2D polygon = 1;
+
+    string net = 10; // property
 }
 
 // What a marker shows, e.g. a node of a resistor network at its location

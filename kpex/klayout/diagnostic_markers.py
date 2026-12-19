@@ -26,11 +26,14 @@
 Renders portable diagnostic markers (see kpex.result.DiagnosticCategory) in a KLayout report database
 """
 
-from typing import Iterable
+from itertools import groupby
+from typing import Iterable, Optional
 
 import klayout.db as kdb
 import klayout.rdb as rdb
 
+from .planar_geometry import klayout_polygon
+from ..common.planar_geometry import GridPolygon
 from kpex_protobuf.kpex.geometry.shapes_pb2 import Point
 from kpex_protobuf.kpex.result.diagnostic_markers_pb2 import DiagnosticCategory, DiagnosticShape
 
@@ -39,11 +42,12 @@ def _klayout_point(point: Point) -> kdb.Point:
     return kdb.Point(point.x, point.y)
 
 
-def klayout_outline(shape: DiagnosticShape) -> kdb.Polygon:
+def klayout_shape(shape: DiagnosticShape) -> kdb.Polygon | kdb.Edge:
     """
-    :return: the outline of the shape, with its net as property, if it has one
+    :return: the polygon or edge of the shape, with its net as property, if it has one
 
-    NOTE: a polygon, as a report keeps the properties of polygons, not of boxes, and has boxes as polygons
+    NOTE: boxes and paths as polygons, as a report keeps the properties of polygons, not of boxes, and has boxes
+          as polygons
     """
     match shape.kind:
         case DiagnosticShape.BOX:
@@ -52,6 +56,13 @@ def klayout_outline(shape: DiagnosticShape) -> kdb.Polygon:
         case DiagnosticShape.PATH:
             net = shape.path.net
             polygon = kdb.Path([_klayout_point(point) for point in shape.path.points], shape.path.width).polygon()
+        case DiagnosticShape.POLYGON:
+            net = shape.polygon.net
+            polygon = klayout_polygon(GridPolygon.of_message(shape.polygon.polygon))
+        case DiagnosticShape.EDGE:
+            net = shape.edge.net
+            edge = kdb.Edge(_klayout_point(shape.edge.p1), _klayout_point(shape.edge.p2))
+            return kdb.EdgeWithProperties(edge, {'net': net}) if net else edge
         case _:
             raise NotImplementedError(f"KLayout report shape of the diagnostic shape kind {shape.kind!r}")
     return kdb.PolygonWithProperties(polygon, {'net': net}) if net else polygon
@@ -59,14 +70,15 @@ def klayout_outline(shape: DiagnosticShape) -> kdb.Polygon:
 
 def add_diagnostic_categories(report: rdb.ReportDatabase,
                               cell: rdb.RdbCell,
-                              parent: rdb.RdbCategory,
+                              parent: Optional[rdb.RdbCategory],
                               categories: Iterable[DiagnosticCategory],
                               dbu: float):
     """
     Adds the categories below the parent, with a category of each marker, named by its title,
-    which has an item of the outline of each of its shapes
+    which has an item of each of its shapes, in their order
 
     :param cell: of the report, which the markers are in
+    :param parent: of the categories, or None for top-level categories
     :param dbu: the database unit of the layout, in µm
     """
     trans = kdb.CplxTrans(mag=dbu)
@@ -74,5 +86,7 @@ def add_diagnostic_categories(report: rdb.ReportDatabase,
         rdb_category = report.create_category(parent, category.name)
         add_diagnostic_categories(report, cell, rdb_category, category.categories, dbu)
         for marker in category.markers:
-            report.create_items(cell.rdb_id(), report.create_category(rdb_category, marker.title).rdb_id(),
-                                trans, [klayout_outline(shape) for shape in marker.shapes])
+            marker_category = report.create_category(rdb_category, marker.title)
+            # NOTE: KLayout creates the items of a list of one type, e.g. of edges with properties
+            for _, shapes in groupby((klayout_shape(shape) for shape in marker.shapes), key=type):
+                report.create_items(cell.rdb_id(), marker_category.rdb_id(), trans, list(shapes))
