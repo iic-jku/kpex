@@ -72,8 +72,8 @@ from .common.pex_result import (
     input_artifacts, read_pex_result, remove_pex_result, stale_result_problems, write_pex_result,
 )
 from .common.path_validation import (
-    FileValidationResult, check_file_spelling, create_directory, create_file_directory, output_alias_problems,
-    same_file, validate_files, write_destination
+    FileValidationResult, check_file_spelling, create_directory, create_file_directory, lies_in,
+    output_alias_problems, same_file, validate_files, write_destination
 )
 from .env import EnvVar, Env
 from ._pex_input_replay import PEXInputReplay, PreparationOption
@@ -1793,6 +1793,7 @@ class KpexCLI:
                 solver_paths = _FieldSolverOutputPaths.of(args, ExtractionEngine.FIELD_SOLVER)
                 problems.extend(KpexCLI.unsafe_solver_outputs(solver_paths, args.output_netlist_path))
                 problems.extend(KpexCLI.unsafe_preparation_files([KpexCLI.field_solver_scene_path(args)]))
+                problems.extend(KpexCLI.field_solver_run_problems(args))
             if args.run_2_5D and not args.prepare_only:
                 problems.extend(KpexCLI.unsafe_2_5d_outputs(args))
             if replay_path is not None:
@@ -2046,6 +2047,10 @@ class KpexCLI:
         result_path = result_stem + args.pex_result_format.suffix
         root = self.field_solver_run_directory(args)
 
+        # Again, as links can have changed since argument validation, e.g. during LVS
+        problems = self.field_solver_run_problems(args)
+        if problems:
+            raise FieldSolverError('; '.join(problems))
         # A failed rerun leaves neither the result nor the run that it refers to
         remove_pex_result(result_stem)
         remove_field_solver_run(root)
@@ -2651,6 +2656,22 @@ class KpexCLI:
     def field_solver_run_directory(cls, args: argparse.Namespace) -> Path:
         return cls.run_directory(args) / _FIELD_SOLVER_RUN_DIRECTORY
 
+    @classmethod
+    def field_solver_run_problems(cls, args: argparse.Namespace) -> List[str]:
+        """
+        :return: a problem for each file that an option names in the run directory of the field-solver backend,
+                 by any name: each run removes it before the backend prepares its case, and only the backend
+                 writes into it, as the saved result refers to its files by hash
+        """
+        root = cls.field_solver_run_directory(args)
+        problems = [f'{description} lies in the field-solver run directory {root}, which the run removes first'
+                    for description, path in cls.input_files(args) if lies_in(path, root)]
+        problems.extend(f'{description} lies in the field-solver run directory {root}, '
+                        f'which only the backend writes'
+                        for description, path in cls.out_result_file(args) + cls.other_output_files(args)
+                        if lies_in(path, root))
+        return problems
+
     @staticmethod
     def fastercap_result_stem(args: argparse.Namespace) -> str:
         """
@@ -2714,7 +2735,8 @@ class KpexCLI:
                   ('--from-result', getattr(args, 'from_result_path', None)),
                   ('--from-pex-input', getattr(args, 'from_pex_input_path', None)),
                   ('--gerber-settings', getattr(args, 'gerber_settings_path', None)),
-                  ('--board-stack', KpexCLI.board_stack_file(args)))
+                  ('--board-stack', KpexCLI.board_stack_file(args)),
+                  ('--field-solver-options', getattr(args, 'field_solver_options_path', None)))
         return [(f'{option} {path}', Path(path)) for option, path in inputs if path]
 
     @staticmethod

@@ -120,6 +120,15 @@ def same_file(first: Path, second: Path) -> bool:
                for first_name, second_name in zip(first_names, second_names))
 
 
+def lies_in(path: Path, directory: Path) -> bool:
+    """
+    :return: whether the path is the directory or lies below it, by any of their names (see same_file)
+    """
+    # NOTE: resolved first, as a lexical parent of 'run/../other' is 'run' (see write_destination for '..')
+    path = path.resolve()
+    return any(same_file(candidate, directory) for candidate in (path, *path.parents))
+
+
 def write_destination(path: str | Path) -> Path:
     """
     :return: the file that writing the path replaces: in its directory as the OS finds it, following a symbolic

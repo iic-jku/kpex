@@ -339,6 +339,96 @@ def test_collection_without_its_evidence_publishes_nothing(install: Callable[[st
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver")
+# Each run removes the run directory of the backend before preparing its case, and the saved result refers
+# to its files by hash: an input there would be lost, an output there would replace the evidence. Also by
+# another name, a link to the directory. The parser rejects an output that is an input (ExitCode.USAGE),
+# argument validation the others (1), before the solver runs.
+@pytest.mark.parametrize('case, code, message', [
+    ('options-in-run', 1, '--field-solver-options RUN/controls.pb.json lies in the field-solver run directory '
+                          'RUN, which the run removes first'),
+    ('options-through-link', 1, '--field-solver-options LINK/controls.pb.json lies in the field-solver run '
+                                'directory RUN, which the run removes first'),
+    ('options-as-netlist', ExitCode.USAGE, '--out-netlist OPTIONS would overwrite --field-solver-options OPTIONS'),
+    ('netlist-in-run', 1, '--out-netlist RUN/cases/layout/report.json lies in the field-solver run directory RUN, '
+                          'which only the backend writes'),
+    ('result-in-run', 1, 'RUN/result.pb.json lies in the field-solver run directory RUN, '
+                         'which only the backend writes'),
+])
+def test_inputs_and_outputs_in_the_run_directory_of_the_backend_fail(install: Callable[[str], None],
+                                                                    tmp_path: Path, case: str, code: int,
+                                                                    message: str):
+    install('success')
+    code_of_first_run, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture')
+    assert code_of_first_run == 0, output
+    run = Path(cli.run_result.run_dir) / 'FieldSolver_Run'
+    report = run / 'cases' / 'layout' / 'report.json'
+    evidence = report.read_bytes()
+    link = tmp_path / 'link'
+    options = {'options-in-run': run / 'controls.pb.json', 'options-through-link': link / 'controls.pb.json'
+               }.get(case, tmp_path / 'controls.pb.json')
+    options.parent.mkdir(exist_ok=True) if case != 'options-through-link' else link.symlink_to(run, True)
+    options.write_text('{}', encoding='utf-8')
+    arguments = {'options-as-netlist': ('--out-netlist', str(options)),
+                 'netlist-in-run': ('--out-netlist', str(report)),
+                 'result-in-run': ('--out-result', str(run / 'result.pb.json'))}.get(case, ())
+    exit_code, output, _ = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
+                                   '--field-solver-options', str(options), *arguments)
+    assert exit_code == code, output
+    expected = message.replace('RUN', str(run)).replace('LINK', str(link)).replace('OPTIONS', str(options))
+    assert expected in ' '.join(output.split()), output
+    assert options.read_text(encoding='utf-8') == '{}'
+    assert report.read_bytes() == evidence
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+def test_options_elsewhere_are_read_and_kept(install: Callable[[str], None], tmp_path: Path):
+    # The control of test_inputs_and_outputs_in_the_run_directory_of_the_backend_fail: distinct files outside
+    # the run directory, also after an earlier run
+    install('success')
+    options, netlist = tmp_path / 'controls.pb.json', tmp_path / 'netlist.spice'
+    options.write_text('{}', encoding='utf-8')
+    for _ in range(2):
+        code, output, _ = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
+                                  '--field-solver-options', str(options), '--out-netlist', str(netlist))
+        assert code == 0, output
+    assert options.read_text(encoding='utf-8') == '{}'
+    assert netlist.read_text(encoding='utf-8').startswith('*')
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+def test_input_that_moved_into_the_run_directory_since_validation_is_kept(install: Callable[[str], None],
+                                                                         tmp_path: Path):
+    # Sequence: arguments pass validation, then, e.g. during LVS, the directory of the options becomes a link
+    # into the run directory of the backend. The run checks again before it removes that directory.
+    install('success')
+    code, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture')
+    assert code == 0, output
+    run = Path(cli.run_result.run_dir) / 'FieldSolver_Run'
+    directory = tmp_path / 'options'
+    directory.mkdir()
+    options = directory / 'controls.pb.json'
+    options.write_text('{}', encoding='utf-8')
+    build = KpexCLI.build_physical_scene
+
+    def moved(*arguments: Any) -> Any:
+        options.replace(run / options.name)
+        directory.rmdir()
+        directory.symlink_to(run, True)
+        return build(*arguments)
+
+    with mock.patch.object(KpexCLI, 'build_physical_scene', side_effect=moved):
+        code, output, cli = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
+                                    '--field-solver-options', str(options))
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    assert f'--field-solver-options {options} lies in the field-solver run directory {run}' in \
+           ' '.join(output.split()), output
+    assert options.read_text(encoding='utf-8') == '{}'
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
 # Argument validation exits with 1, the parser with ExitCode.USAGE
 @pytest.mark.parametrize('options, code, message', [
     (('--field-solver', 'absent'), 1, 'Available field-solver backends: example-plugin:layout-fixture, kpex:fastercap'),
