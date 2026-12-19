@@ -51,7 +51,7 @@ from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
-from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult
+from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult, RCX25ExtractionSettings
 from tests.common.cli_runner import run_cli
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName
@@ -59,7 +59,9 @@ from tests.common.pex_input_test import seal
 from tests.common.saved_pex_result import rewrite_result
 from tests.common.vacask import requires_vacask, vacask_port_admittance
 from tests.rcx25.rcx25_coupling_test import PLATES, network_of
-from tests.rcx25.rcx25_from_result_test import A21O, NFET, VARACTOR, Design, Run, assert_same_netlists, extract
+from tests.rcx25.rcx25_from_result_test import (
+    A21O, NFET, VARACTOR, Design, Run, assert_same_netlists, extract, text_without_date,
+)
 from tests.rcx25.rcx25_simulation_test import SIMULATORS
 
 pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX', '2.5D')]
@@ -590,6 +592,27 @@ def test_request_has_the_resistances_of_the_technology(tmp_path: Path, prepared_
         assert run.code == 0, run.output
     else:
         assert_rejected(run, reason)
+
+
+# NOTE: whether a net that enters a marker has a port there follows from the marker mode of the settings, not from
+#       the saved blocks: an input prepared with ports, its settings changed to tie, extracts as a live run that ties.
+#       Only a resistance network shows the difference, which the live runs confirm first
+def test_marker_ports_follow_the_saved_marker_mode(tmp_path: Path):
+    design = Design(PDKName.IHP_SG13G2, ('test_patterns', 'exclusion_wire_through_octagon.gds.gz'))
+    source = tmp_path / 'ports.pb'
+    options = ('--layout', design.gds_path, '--mode', 'RC')
+    ports = extract(tmp_path / 'ports', design, *options, '--exclusion-markers', 'ports',
+                    '--out-pex-input', str(source))
+    tie = extract(tmp_path / 'tie', design, *options, '--exclusion-markers', 'tie')
+    assert ports.code == 0, ports.output
+    assert tie.code == 0, tie.output
+    assert [text_without_date(path) for path in ports.written().values()] != \
+           [text_without_date(path) for path in tie.written().values()]
+
+    def tied(message: PEXInput):
+        message.settings.exclusion_marker_mode = RCX25ExtractionSettings.EXCLUSION_MARKER_MODE_TIE
+
+    assert_same_netlists(tie, replay(tmp_path / 'again', rewritten_input(tmp_path, source.read_bytes(), tied)))
 
 
 CUT_MOS = Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_with_mos.gds.gz'))
