@@ -1,4 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3250 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_unsupported_options_rejec10/missing.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_unsupported_options_rejec10/out --reduce floating
-ERROR    __kpex__:kpex_cli.py:1147 --reduce floating needs --mode R or RC, a CC netlist has no nodes to reduce
-SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
-SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13

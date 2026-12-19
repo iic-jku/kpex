@@ -1,0 +1,5 @@
+usage: make_coupon [-h] (--layers {2,4} | --air) [--gap-um {300,350}]
+                   [--comparison-depth] [--grounded-box]
+                   [--length-mm LENGTH_MM]
+                   output
+make_coupon: error: argument --gap-um: invalid choice: '301' (choose from 300, 350)
