@@ -25,14 +25,14 @@
 
 import klayout.db as kdb
 
-from kpex.klayout.planar_geometry import grid_area
+from kpex.klayout.planar_geometry import grid_area, grid_polygon
 from kpex.tech_info import TechInfo
 
 from kpex.rcx25.c.capacitance_integrals import _overlap_capacitance
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.types import PolygonNeighborhood
 from kpex.rcx25.extraction_results import *
-from kpex.rcx25.extraction_reporter import ExtractionReporter
+from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 
 
 class OverlapExtractor:
@@ -43,14 +43,14 @@ class OverlapExtractor:
                  tech_info: TechInfo,
                  device_capacitor_plates: DeviceCapacitorPlates,
                  results: CellExtractionResults,
-                 report: ExtractionReporter):
+                 diagnostics: CapacitanceDiagnostics):
         self.all_layer_names = all_layer_names
         self.layer_regions_by_name = layer_regions_by_name
         self.dbu = dbu
         self.tech_info = tech_info
         self.device_capacitor_plates = device_capacitor_plates
         self.results = results
-        self.report = report
+        self.diagnostics = diagnostics
 
     def extract(self):
         for idx, (layer_name, layer_region) in enumerate(self.layer_regions_by_name.items()):
@@ -61,7 +61,7 @@ class OverlapExtractor:
                 tech_info=self.tech_info,
                 device_capacitor_plates=self.device_capacitor_plates,
                 results=self.results,
-                report=self.report
+                diagnostics=self.diagnostics
             )
 
             # See comment above: as we use the layers in the stack order,
@@ -86,7 +86,7 @@ class OverlapExtractor:
                      tech_info: TechInfo,
                      device_capacitor_plates: DeviceCapacitorPlates,
                      results: CellExtractionResults,
-                     report: ExtractionReporter):
+                     diagnostics: CapacitanceDiagnostics):
             super().__init__()
             self.layer_names = layer_names
             self.inside_layer_index = inside_layer_index
@@ -94,7 +94,7 @@ class OverlapExtractor:
             self.tech_info = tech_info
             self.device_capacitor_plates = device_capacitor_plates
             self.results = results
-            self.report = report
+            self.diagnostics = diagnostics
 
         def neighbors(self,
                       layout: kdb.Layout,
@@ -181,7 +181,7 @@ class OverlapExtractor:
 
                         self.results.add_overlap_cap(cap)
 
-                        self.report.output_overlap(overlap_cap=cap,
-                                                   bottom_polygon=polygon,
-                                                   top_polygon=polygon_above,
-                                                   overlap_area=overlap_area)
+                        if self.diagnostics.contributions:
+                            self.diagnostics.add_overlap(cap=cap, bottom_polygon=grid_polygon(polygon),
+                                                         top_polygon=grid_polygon(polygon_above),
+                                                         overlap_area=grid_area(overlap_area))

@@ -166,9 +166,21 @@ JSON names will become compatibility contracts when the format is stabilized.
 
 Selection resolves a fresh, complete `Technology` before `TechInfo` builds any lookup caches.
 R/C table keys must match the default scenario's coverage: a missing row is not an explicit
-zero. Duplicate rows, unknown layers, mismatched dataset kinds or IDs, nonfinite values and
-negative R/C coefficients are errors. Negative fitted sidewall offsets remain valid.
+zero. Duplicate rows, unknown layers and mismatched dataset kinds or IDs are errors.
 No runtime overlays or implicit fallback to nominal values are applied.
+
+The schema declares the unit and value domain of each R/C coefficient and the key fields of
+each table row (`protos/kpex/tech/table_schema.proto`). Loading checks every value against
+its own domain and names the rejected row by its key:
+
+- Sheet, contact and via resistances and all capacitance coefficients: finite and ≥ 0.
+  Zero is an explicit value, e.g. the perimeter capacitance of a MIM plate
+- Fitted sidewall separation offsets: finite, of either sign. Extraction bounds the effective
+  separation below by half the distance
+- `side_halo`: finite and > 0
+
+Key fields state directed roles: `top_layer_name`/`bottom_layer_name` of an overlap and
+`in_layer_name`/`out_layer_name` of a fringe row. The reversed pair is a different row.
 
 `physical_stack_matches` must be true before field-solver extraction or PEX25D export.
 An analytical-only scenario may use the nominal stack for layer identities without claiming
@@ -941,8 +953,15 @@ connectivity against the result before writing the netlists. Neither run reads t
 files or catalog, and neither writes separate connectivity or geometry files.
 
 A layout-based result records the fingerprints of the supplied `--layout`, `--schematic`
-and `--lvsdb` files. When the run performed LVS it records the generated database as an artifact.
-It also records the connectivity snapshot and extraction geometry as artifacts beside the result.
+and `--lvsdb` files. It also records the connectivity snapshot and extraction geometry as artifacts
+beside the result. When the run performed LVS it records the generated database as an artifact,
+and the inputs of that LVS run (`kpex.klayout.LVSInputFingerprint`), as the LVS cache compares them:
+- the PDK, the KLayout version and the LVS script parameters
+- the SHA256 of each file in the directory of the LVS rule deck, the script among them
+- the layout, the cell and the schematic that LVS compared it with (`--schematic` or a generated one)
+
+A supplied LVS database has no such record, as KPEX does not know its inputs. Before publishing
+the result, the run hashes the deck again and fails if it changed.
 
 A capacitance is between two node references, one per netlist node: a net with the ID of a node
 of its resistor network, or a net alone where no node of its network carries the name of the net.
@@ -960,13 +979,24 @@ A rerun removes the result of an earlier run in either encoding.
 Two extractions of the same inputs save the same connectivity snapshot, extraction geometry and result,
 with the same node IDs, but for resistances, which can differ in the last place.
 
-For `R` and `RC`, the result supplies node labels and marker boxes without loading `KLayout`.
-A point marker extends five database units in each direction. A box location keeps its bounds.
-The report writer resolves resistor endpoints by node ID within each network and uses `KLayout`
-to draw a path five database units wide between the integer box centers. Labels below 1 mΩ
-use milliohms rounded to six decimal places. Other labels use ohms rounded to three decimal
-places. This display rounding leaves the stored resistance unchanged. Writing the report
-still requires `KLayout` and runs only during extraction.
+For `R` and `RC`, the result supplies the diagnostic markers of its resistor networks without
+loading `KLayout`: a category of each net, with the markers of its nodes and resistors
+(`kpex.result.DiagnosticCategory`, coordinates in database units).
+A node marker is a box: a point location extends five database units in each direction,
+a box location keeps its bounds. A resistor marker is a path five database units wide between the
+box centers of its nodes, resolved by node ID within each network and rounded down to the database
+unit, as `KLayout` rounds them. Labels below 1 mΩ use milliohms rounded to six decimal places.
+Other labels use ohms rounded to three decimal places. This display rounding leaves the stored
+resistance unchanged. The `KLayout` report adapter (`kpex.klayout.diagnostic_markers`) renders each
+marker as a category of its title, with an item of each shape: boxes and paths as their outlines,
+polygons with their holes and edges with their direction. Writing the report still runs only during extraction.
+
+With `--report-caps y`, the capacitance extractors add a marker of each contribution without `KLayout`:
+of each overlap, sidewall and fringe, in categories by their layers and nets, numbered in the order the
+extractors find them. A polygon keeps its points and holes as they are. Only the two polygons of an
+overlap have their nets. At `--log-level debug`, the neighborhood of each edge, as the sidewall and
+fringe extraction visits it, adds its markers too. The adapter renders them after the extraction.
+Unlike the markers of the resistor networks, the result does not keep them.
 
 `kpex extract --2.5D --from-result PATH` writes the netlists of a result again (see the README).
 For a layout-based result it checks the following before reading the layout.
@@ -992,6 +1022,8 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 - with a capacitance on a node that the network of its net lacks, between a node and itself,
   twice between the same nodes, or not finite and ≥ 0
 - with missing or mixed input sources, or a missing or invalid SHA256 for the technology or any supplied file
+- with LVS inputs that are incomplete, lack the SHA256 of their script, or are of a supplied LVS database
+  or of another layout than the result's
 - with a prepared input for any mode except `C` or `CC`
 - without the connectivity snapshot of a layout-based result
 - whose connectivity snapshot, extraction geometry or LVS database artifact is missing, a symlink,
@@ -1043,7 +1075,8 @@ A prepared input contains `ExtractionConnectivity`, `ExtractionGeometry`, the re
 `Technology`, its `TechnologySelectionRecord` and the effective `RCX25ExtractionSettings`.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
-LVS database and catalog paths record provenance only. Reading the input never opens them.
+LVS database and catalog paths record provenance only, as do the inputs of the LVS run that wrote
+the database, if KPEX ran it (see the saved result above). Reading the input never opens them.
 
 `kpex.common.pex_input.read_pex_input` checks the message and the relationships between its parts.
 
@@ -1054,6 +1087,8 @@ LVS database and catalog paths record provenance only. Reading the input never o
 - `content_sha256` covers the deterministic binary encoding of the whole input with this field
   cleared. Reformatting JSON or reordering map entries leaves this digest unchanged
 - A supplied file SHA256 covers the exact bytes parsed, including JSON whitespace
+- Recorded LVS inputs need the LVS database and the layout of their run, and the SHA256 of their
+  deck's script among those of the deck
 
 The checks detect changed data and inconsistent inputs. They do not authenticate the producer.
 The binary digests use the project's protobuf implementation. Deterministic serialization does
@@ -1274,10 +1309,30 @@ resolved technology, determine the conductor sheets and the cuts that join them.
 Ω per square. Each contact or via specifies its lower and upper conductor and the resistance of one cut
 times its area in Ω·µm². An ideal implant endpoint has exactly zero resistance.
 
-Resolving these properties needs no KLayout bindings. The KLayout adapter assigns layer IDs and adds
-the solver settings to `RExtractorTech`. These settings select square counting or tessellation for wires
-and for substrate, wells and implants, control triangulation and via merging, and specify whether to
-simplify the network. Building the geometry and extracting the network still require KLayout.
+The resistance extraction request (`kpex.request.RExtractionRequest`) carries these properties as
+`RExtractionLayers`: one conductor or via per layer ID, standing for all LVS layers of its GDS pair,
+which must therefore resolve to the same properties. A conductor is a wire, a well, an implant or the
+substrate. The request names no extraction algorithm. Extraction rejects unknown kinds, repeated layer
+IDs or ones from 2²⁴ on, which it uses itself, vias without both conductors and resistances that are
+negative or not finite before any net is extracted.
+
+Resolving and checking these properties needs no KLayout bindings. A request prepared from an LVS
+database uses the layer indexes of its layout as layer IDs. The KLayout extraction translates the layers
+and its numerical settings to KLayout's `RExtractorTech`. These settings select square counting or
+tessellation for wires and for the other conductor kinds, control triangulation and via merging, and
+specify whether to simplify the network. Building the geometry and extracting the network still require
+KLayout.
+
+The request holds everything the extraction reads of the layout, so it runs without the LVS database:
+
+- The database unit, positive and finite, of all coordinates
+- The tap connections of the tech info whose conductor is in the request: where a conductor touches the
+  tap layer, LVS joins it to the substrate or a well
+- The names of all nets of the circuit, which the pieces of a net split at exclusion markers avoid
+- Per net, its name in the LVS netlist where KPEX names it after labels in subcells, which decides
+  the labels that name the net
+- Per net, its labels that can be ports, and those in subcells that only name the ports of the models
+  within exclusion markers
 
 By default, `R` and `RC` choose the wire algorithm separately for each net and conductor layer.
 They use tessellation for sloping edges. Separate islands of that net on the layer share
@@ -1605,7 +1660,7 @@ mesher.
 
 ## Reading PCB fabrication artwork
 
-`read_artwork` reads a directory or ZIP containing one two- or four-layer rigid
+`read_artwork` reads a directory or ZIP containing one two-, four- or six-layer rigid
 board. Copper, mask and profile regions share a top-view coordinate system.
 The import limit is 4,096 members and 128 MiB of uncompressed data. The
 step-and-repeat limit is 1,000,000 expanded block commands per image.

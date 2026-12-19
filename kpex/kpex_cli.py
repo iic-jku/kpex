@@ -62,7 +62,7 @@ from .common.artifacts import (
     ArtifactError, ProtobufEncoding, artifact_path, artifact_reference, sha256_file, verify_artifacts,
 )
 from .common.atomic_output import copy_file_atomically
-from .common.connectivity_snapshot import read_connectivity_snapshot, write_connectivity_snapshot
+from .common.connectivity_snapshot import read_connectivity_snapshot, snapshot_top_circuit, write_connectivity_snapshot
 from .common.extraction_geometry import write_extraction_geometry
 from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
 from .common.pex_result import (
@@ -82,8 +82,11 @@ from .fastercap.fastercap_error import FasterCapError
 from .fastcap.fastcap_runner import run_fastcap, fastcap_parse_capacitance_matrix
 from .fastcap.output_interpreter import FastCapOutputInterpreter
 from .klayout.connectivity_snapshot import ConnectivityNetlist, connectivity_netlist, export_connectivity_snapshot
-from .klayout.extraction_geometry import export_extraction_geometry
-from .klayout.lvs_cache import LVSCacheEntry, LVSInputFingerprint, file_fingerprint, lvs_input_fingerprint
+from .klayout.extraction_geometry import ExtractionGeometryRegions, export_extraction_geometry
+from .klayout.lvs_cache import (
+    LVSCacheEntry, LVSInputFingerprint, deck_fingerprint, file_fingerprint, fingerprint_differences,
+    lvs_input_fingerprint,
+)
 from .klayout.lvs_runner import LVSError, LVSRunner
 from .klayout.lvsdb_extractor import KLayoutExtractionContext, KLayoutExtractedLayerInfo, LVSDBError, PORT_LABEL_MODES
 from .klayout.netlist_expander import NetlistExpander, capacitance_matrix_of_nets, check_field_solver_devices
@@ -157,6 +160,7 @@ from .rcx25.dspf_netlist import DSPFNetlistError, NodeLocations, dspf_netlist
 from .rcx25.extractor import (
     CExtractionTechError,
     ExtractionResults,
+    net_shapes_by_conductor_layer,
     prepare_exclusions,
     warn_of_ports_without_nodes,
 )
@@ -177,6 +181,7 @@ from .rcx25.extraction_result import (
 from .rcx25.netlist_expander import RCX25NetlistExpander
 from .rcx25.pex_mode import PEXMode
 from .rcx25.coupling import CouplingPolicy, CouplingPolicyError, apply_coupling_policy
+from .klayout.r_extraction_request import prepare_r_extraction_request
 from .rcx25.r.r_extractor import RExtractionTechError, RExtractor
 from .rcx25.c.device_capacitance_checks import (
     DeviceCapacitanceChecks, describe_device_capacitance_check,
@@ -189,7 +194,7 @@ from .schematic_devices import schematic_devices
 from .schematic_names import use_schematic_device_names
 from .device_models import DeviceModelError, DeviceModels
 from .tech_info import TechDefError, TechInfo
-from .types import NetName
+from .types import Label, NetName
 from .tool_version_constraints import (
     MAGIC_EXTRESIST_PRUNE,
     Tool,
@@ -2199,17 +2204,26 @@ class KpexCLI:
                check_schematic_device_totals(lvs_netlist=lvs_netlist, schematic=schematic, device_models=device_models)
 
     @staticmethod
+    def excludes_anything(args: argparse.Namespace) -> bool:
+        """
+        :return: whether the options leave anything out of the extraction (see exclusions_of)
+        """
+        return args.exclusion_marker_mode != ExclusionMarkerMode.IGNORE or bool(args.cut_requests) or \
+            bool(args.excluded_net_patterns)
+
+    @staticmethod
     def exclusions_of(args: argparse.Namespace,
-                      pex_context: KLayoutExtractionContext,
-                      tech_info: TechInfo) -> Optional[Exclusions]:
+                      geometry: ExtractionGeometryRegions,
+                      labels_by_net_name: Mapping[NetName, Collection[Label]]) -> Exclusions:
         """
-        :return: what is left out of the extraction, None if nothing is
+        :param args: that leave something out of the extraction (see excludes_anything)
+        :param geometry: of the extraction, with its connectivity snapshot and tech info
+        :param labels_by_net_name: the labels of the layout on each net, of the whole hierarchy
+        :return: what is left out of the extraction
         """
+        tech_info = geometry.tech
         marker_mode = args.exclusion_marker_mode
         honors_markers = marker_mode != ExclusionMarkerMode.IGNORE
-        if not honors_markers and not args.cut_requests and not args.excluded_net_patterns:
-            return None
-
         substrate_layer_name = tech_info.internal_substrate_layer_name
         exclusions = Exclusions([], substrate_layer_name)
         if honors_markers or args.cut_requests:
@@ -2217,7 +2231,7 @@ class KpexCLI:
                 layout=args.layout,
                 cell_name=args.effective_cell_name,
                 marker_layers=args.selected_marker_layers if honors_markers else [],
-                dbu=pex_context.dbu,
+                dbu=geometry.dbu,
                 ports=marker_mode == ExclusionMarkerMode.PORTS,
                 substrate_layer_name=substrate_layer_name,
                 cut_requests=args.cut_requests,
@@ -2226,7 +2240,8 @@ class KpexCLI:
         if honors_markers and not any(block.kind == BlockKind.MARKER for block in exclusions.blocks):
             warning("The layout has no shapes on the exclusion markers, so the extraction leaves nothing out of them")
 
-        net_names = sorted(net.expanded_name() for net in pex_context.top_circuit.each_net())
+        exclusions.labels_by_net_name = labels_by_net_name
+        net_names = sorted(net.name for net in snapshot_top_circuit(geometry.snapshot).nets)
 
         def names_of_nets(option: str, pattern: str) -> List[NetName]:
             matching_names = [name for name in net_names if matches_name(name, pattern)]
@@ -2236,10 +2251,10 @@ class KpexCLI:
 
         for pattern in args.cut_kept_net_patterns or []:
             for net_name in names_of_nets('--cut-keep-net', pattern):
-                exclusions.without_shapes(pex_context.net_shapes_by_conductor_layer(net_name))
+                exclusions.without_shapes(net_shapes_by_conductor_layer(geometry, net_name))
         for pattern in args.excluded_net_patterns or []:
             exclusions.excluded_net_names.update(names_of_nets('--exclude-net', pattern))
-        prepare_exclusions(exclusions, pex_context, tech_info)
+        prepare_exclusions(exclusions, geometry)
         return exclusions
 
     @staticmethod
@@ -2255,7 +2270,7 @@ class KpexCLI:
         excluded_ids = set(excluded_device_ids)
         metal_capacitor_count = sum(1 for device in top_circuit.each_device()
                                     if device.id() not in excluded_ids and
-                                    RCX25NetlistExpander.is_whiteboxed(device.device_class(), device_models))
+                                    RCX25NetlistExpander.is_whiteboxed(device.device_class().name, device_models))
         return DeviceCounts(black_boxed=metal_capacitor_count if blackbox_devices else 0,
                             white_boxed=0 if blackbox_devices else metal_capacitor_count,
                             excluded=len(excluded_ids))
@@ -2263,6 +2278,8 @@ class KpexCLI:
     def run_kpex_2_5d_engine(self,
                              args: argparse.Namespace,
                              pex_context: Optional[KLayoutExtractionContext],
+                             snapshot: ExtractionConnectivity,
+                             geometry: ExtractionGeometry,
                              tech_info: TechInfo,
                              report_path: str,
                              netlist_csv_path: Optional[str],
@@ -2273,13 +2290,13 @@ class KpexCLI:
         Extracts from a live layout or a validated PEX input, saves the result
         and writes its netlists from the same connectivity
 
+        :param pex_context: of the live layout, None for a PEX input
+        :param snapshot: of the live layout (see export_2_5d_inputs), or of the PEX input
+        :param geometry: of the snapshot
         :param schematic: of --schematic, read (see read_schematic), for the port order and the device names
         """
         if pex_context is None:
-            replay = args.pex_input_replay
-            snapshot = replay.message.connectivity
-            geometry = replay.message.extraction_geometry
-            settings = replay.message.settings
+            settings = args.pex_input_replay.message.settings
             snapshot_sha256 = connectivity_sha256(snapshot)
             connectivity = connectivity_netlist(snapshot)
             self.run_result.devices = self.device_counts(connectivity.top_circuit, tech_info.device_models,
@@ -2288,7 +2305,7 @@ class KpexCLI:
         else:
             removed_device_ids = set(exclusions.removed_device_blocks) if exclusions is not None else set()
             self.check_coupling_policy(args, pex_context.top_circuit, tech_info, removed_device_ids)
-            snapshot, geometry, settings = self.prepare_2_5d_inputs(args, pex_context, tech_info)
+            settings = self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info)
             # A live result refers to the actual emitted bytes, which may be JSON.
             snapshot_sha256 = self.save_connectivity_snapshot(args, snapshot).sha256
             geometry.connectivity_snapshot_sha256 = snapshot_sha256
@@ -2315,12 +2332,16 @@ class KpexCLI:
             device_capacitance_checks = DeviceCapacitanceChecks.prepare(
                 references, pex_context, args.layout.cell(args.effective_cell_name))
 
-        r_extractor = RExtractor(pex_context, exclusions=exclusions) if args.pex_mode.need_resistance() else None
+        r_extractor, r_request = None, None
+        if args.pex_mode.need_resistance():
+            r_extractor = RExtractor(exclusions=exclusions)
+            r_request = prepare_r_extraction_request(pex_context)
         extractor = prepare_extraction(
             snapshot, geometry, tech_info, args.extraction_inputs.technology, settings,
             snapshot_sha256=snapshot_sha256,
             report_path=report_path, report_caps=args.report_caps,
-            r_extractor=r_extractor, exclusions=exclusions, device_capacitance_checks=device_capacitance_checks)
+            r_extractor=r_extractor, r_request=r_request, exclusions=exclusions,
+            device_capacitance_checks=device_capacitance_checks)
         extraction_results = extractor.extract()
         if device_capacitance_checks is not None:
             records = device_capacitance_checks.records()
@@ -2369,7 +2390,7 @@ class KpexCLI:
         if args.coupling_policy != CouplingPolicy.COUPLED and not args.blackbox_devices:
             whiteboxed = [d.name or d.expanded_name() for d in top_circuit.each_device()
                            if d.id() not in removed_device_ids and
-                           RCX25NetlistExpander.is_whiteboxed(d.device_class(), tech_info.device_models)]
+                           RCX25NetlistExpander.is_whiteboxed(d.device_class().name, tech_info.device_models)]
             if whiteboxed:
                 raise CouplingPolicyError(
                     f'--coupling {args.coupling_policy} cannot approximate white-boxed capacitor devices '
@@ -2412,16 +2433,35 @@ class KpexCLI:
         """
         return cls.kpex_2_5d_output_path(args, 'geometry')
 
-    def prepare_2_5d_inputs(self, args: argparse.Namespace, pex_context: KLayoutExtractionContext,
-                            tech_info: TechInfo
-                            ) -> Tuple[ExtractionConnectivity, ExtractionGeometry, RCX25ExtractionSettings]:
-        """Prepare the circuit and geometry once, before calculating any parasitics."""
+    @classmethod
+    def remove_earlier_2_5d_outputs(cls, args: argparse.Namespace):
+        """
+        Removes the result, connectivity snapshot and extraction geometry of an earlier 2.5D run of the layout,
+        before the export of the inputs, the first step that can fail, so that a failed rerun leaves none of them
+        """
+        for stem in (cls.kpex_2_5d_result_stem(args), cls.connectivity_snapshot_stem(args),
+                     cls.extraction_geometry_stem(args)):
+            remove_pex_result(stem)
+
+    @staticmethod
+    def export_2_5d_inputs(pex_context: KLayoutExtractionContext
+                           ) -> Tuple[ExtractionConnectivity, ExtractionGeometry]:
+        """Prepare the circuit and geometry once, before the exclusions and the parasitics."""
         snapshot = export_connectivity_snapshot(netlist=pex_context.lvsdb.netlist(),
                                                 top_cell_name=pex_context.annotated_top_cell.name,
                                                 substrate_net_name=pex_context.substrate_net_name,
                                                 schematic_device_names=pex_context.schematic_names.device_names,
                                                 kpex_version=__version__)
         geometry = export_extraction_geometry(pex_context, snapshot, connectivity_sha256(snapshot), __version__)
+        return snapshot, geometry
+
+    def prepare_2_5d_inputs(self, args: argparse.Namespace, snapshot: ExtractionConnectivity,
+                            geometry: ExtractionGeometry, tech_info: TechInfo) -> RCX25ExtractionSettings:
+        """
+        :param snapshot: of the live layout (see export_2_5d_inputs)
+        :param geometry: of the snapshot
+        :return: the settings of the extraction, after writing the PEX input of --out-pex-input
+        """
         settings = self.rcx25_extraction_settings_of(args)
         if args.out_pex_input_path is not None:
             inputs = args.extraction_inputs
@@ -2436,8 +2476,10 @@ class KpexCLI:
             prepared = prepare_pex_input(
                 connectivity=snapshot, extraction_geometry=geometry, technology=tech_info.tech,
                 technology_selection=inputs.technology, settings=settings, lvs_database=database,
-                layout=inputs.layout if inputs.HasField('layout') else None)
+                layout=inputs.layout if inputs.HasField('layout') else None,
+                lvs_inputs=inputs.lvs_inputs if inputs.HasField('lvs_inputs') else None)
             self.verify_live_sources(args, inputs, self.run_directory(args))
+            self.verify_lvs_deck(inputs)
             try:
                 path = create_file_directory(args.out_pex_input_path)
             except OSError as exc:
@@ -2445,7 +2487,7 @@ class KpexCLI:
             written = write_pex_input(path, prepared)
             self.run_result.add_file(FileKind.PEX_INPUT, str(written), engine=ExtractionEngine.K25D)
             info(f"Wrote PEX input to: {written}")
-        return snapshot, geometry, settings
+        return settings
 
     def save_connectivity_snapshot(self, args: argparse.Namespace, snapshot: ExtractionConnectivity
                                    ) -> ArtifactReference:
@@ -3090,6 +3132,13 @@ class KpexCLI:
             verify_artifacts(artifact_dir, [inputs.lvs_database_artifact])
 
     @staticmethod
+    def verify_lvs_deck(inputs: ExtractionInputProvenance):
+        """Recheck the LVS deck of a live run before publishing what derives from its LVS database."""
+        if inputs.HasField('lvs_inputs') and \
+                deck_fingerprint(inputs.lvs_inputs.deck.script_path) != inputs.lvs_inputs.deck:
+            raise ArtifactError(f"The LVS deck of '{inputs.lvs_inputs.deck.script_path}' changed during the run")
+
+    @staticmethod
     def verify_rcx25_inputs(args: argparse.Namespace, inputs: ExtractionInputProvenance, artifact_dir: Path):
         """Check the files used in this run again before publishing its result or replayed netlists."""
         KpexCLI.verify_live_sources(args, inputs, artifact_dir)
@@ -3122,6 +3171,7 @@ class KpexCLI:
             inputs=args.extraction_inputs)
         if args.pex_input_replay is None:
             self.verify_rcx25_inputs(args, args.extraction_inputs, self.run_directory(args))
+            self.verify_lvs_deck(args.extraction_inputs)
         else:
             args.pex_input_replay.verify_result(result)
             args.pex_input_replay.verify_file()
@@ -3499,9 +3549,12 @@ class KpexCLI:
                 lvs_cache_entry = self.lvs_cache_entry(args)
 
                 lvs_needed = True
+                extraction_inputs: Optional[ExtractionInputProvenance] = getattr(args, 'extraction_inputs', None)
+                # NOTE: of the inputs before LVS reads them, also for the provenance of the extraction
+                lvs_fingerprint = self.lvs_input_fingerprint(args) \
+                    if args.cache_lvs or extraction_inputs is not None else None
 
                 if args.cache_lvs:
-                    lvs_fingerprint = self.lvs_input_fingerprint(args)
                     cache_miss_reasons = lvs_cache_entry.cache_miss_reasons(lvs_fingerprint)
                     if cache_miss_reasons:
                         info(f"Cache miss: {'; '.join(cache_miss_reasons)}")
@@ -3530,12 +3583,18 @@ class KpexCLI:
                         sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                     self.run_result.add_file(FileKind.LOG, lvs_log_path)
                     if args.cache_lvs:
+                        # NOTE: the cache keeps the database under the inputs as LVS read them, not as they were
+                        #       before a change during the run
+                        changes = fingerprint_differences(lvs_fingerprint, self.lvs_input_fingerprint(args))
+                        if changes:
+                            raise ArtifactError(f"The LVS inputs changed during the run: {'; '.join(changes)}")
                         lvs_cache_entry.store(lvsdb_path=lvsdb_path, fingerprint=lvs_fingerprint)
 
                 self.run_result.add_file(FileKind.LVSDB, lvsdb_path)
-                if getattr(args, 'extraction_inputs', None) is not None:
-                    args.extraction_inputs.lvs_database_artifact.CopyFrom(
+                if extraction_inputs is not None:
+                    extraction_inputs.lvs_database_artifact.CopyFrom(
                         artifact_reference(Path(lvsdb_path), self.run_directory(args)))
+                    extraction_inputs.lvs_inputs.CopyFrom(lvs_fingerprint)
                 lvsdb.read(lvsdb_path)
         return lvsdb
 
@@ -3885,7 +3944,9 @@ class KpexCLI:
             return
 
         if args.pex_input_replay is not None:
-            self._run_2_5d(args, tech_info, pex_context=None, exclusions=None, schematic=None)
+            replay = args.pex_input_replay.message
+            self._run_2_5d(args, tech_info, pex_context=None, snapshot=replay.connectivity,
+                           geometry=replay.extraction_geometry, exclusions=None, schematic=None)
             return
 
         rule('Prepare LVSDB')
@@ -3907,7 +3968,7 @@ class KpexCLI:
         if args.prepare_only:
             self.run_result.enter(Stage.K25D)
             self.check_coupling_policy(args, pex_context.top_circuit, tech_info, ())
-            self.prepare_2_5d_inputs(args, pex_context, tech_info)
+            self.prepare_2_5d_inputs(args, *self.export_2_5d_inputs(pex_context), tech_info)
             return
         rule('Non-empty layers in LVS database')
         for gds_pair, layer_info in pex_context.extracted_layers.items():
@@ -3946,7 +4007,17 @@ class KpexCLI:
                     layers=nonempty_layers,
                     layout_dump_path=str(nonempty))
 
-        exclusions = self.exclusions_of(args, pex_context, tech_info)
+        snapshot: Optional[ExtractionConnectivity] = None
+        geometry: Optional[ExtractionGeometry] = None
+        exclusions: Optional[Exclusions] = None
+        if args.run_2_5D or self.excludes_anything(args):
+            if args.run_2_5D:
+                self.remove_earlier_2_5d_outputs(args)
+            # NOTE: once, for the exclusions and the 2.5D engine
+            snapshot, geometry = self.export_2_5d_inputs(pex_context)
+            if self.excludes_anything(args):
+                exclusions = self.exclusions_of(args, ExtractionGeometryRegions(geometry, snapshot, tech_info),
+                                                pex_context.labels_by_net_name)
         self.run_result.devices = self.device_counts(pex_context.top_circuit, tech_info.device_models,
                                                      args.blackbox_devices,
                                                      exclusions.removed_device_blocks if exclusions is not None
@@ -3981,12 +4052,14 @@ class KpexCLI:
                 log_peak_memory('FastCap2')
 
         if args.run_2_5D:
-            self._run_2_5d(args, tech_info, pex_context, exclusions, schematic)
+            self._run_2_5d(args, tech_info, pex_context, snapshot, geometry, exclusions, schematic)
 
     def _run_2_5d(self,
                   args: argparse.Namespace,
                   tech_info: TechInfo,
                   pex_context: Optional[KLayoutExtractionContext],
+                  snapshot: ExtractionConnectivity,
+                  geometry: ExtractionGeometry,
                   exclusions: Optional[Exclusions],
                   schematic: Optional[SpiceNetlist]):
         rule("kpex/2.5D PEX Engine")
@@ -3997,14 +4070,14 @@ class KpexCLI:
 
         if args.pex_input_replay is not None:
             args.pex_input_replay.verify_file()
-        remove_pex_result(self.kpex_2_5d_result_stem(args))
-        if pex_context is not None:
-            remove_pex_result(self.connectivity_snapshot_stem(args))
-            remove_pex_result(self.extraction_geometry_stem(args))
+            remove_pex_result(self.kpex_2_5d_result_stem(args))
+        # NOTE: a live run has removed its earlier outputs before exporting its inputs
 
         self._rcx25_extraction_results = self.run_kpex_2_5d_engine(  # NOTE: store for test case
             args=args,
             pex_context=pex_context,
+            snapshot=snapshot,
+            geometry=geometry,
             tech_info=tech_info,
             report_path=report_path,
             netlist_csv_path=netlist_csv_path,

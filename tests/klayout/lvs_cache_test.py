@@ -38,6 +38,7 @@ from unittest import mock
 
 from packaging.version import Version
 
+from kpex.common.artifacts import ArtifactError
 from kpex.kpex_cli import InputMode, KpexCLI
 from kpex.klayout.lvs_cache import (
     FINGERPRINT_FORMAT_VERSION,
@@ -70,11 +71,17 @@ class FakeKLayoutLVS:
     """
     Stands in for subprocess.Popen, emulating a successful KLayout LVS run
     """
-    def __init__(self):
+    def __init__(self, during_run: Optional[Callable[[], None]] = None):
+        """
+        :param during_run: called while LVS runs, e.g. to change its inputs
+        """
         self.call_count = 0
+        self.during_run = during_run
 
     def __call__(self, args: List[str], **kwargs):
         self.call_count += 1
+        if self.during_run is not None:
+            self.during_run()
         report_path = next(a.removeprefix('report=') for a in args if a.startswith('report='))
         write_file(report_path, '#%lvsdb-klayout\n')
         proc = mock.Mock()
@@ -283,8 +290,8 @@ class KpexCLILVSCacheTest(TempDirTestCase):
             self.assertEqual(0o666 & ~mask, stat.S_IMODE(os.stat(self.lvsdb_path).st_mode))
             self.assertEqual(0o600, stat.S_IMODE(os.stat(self.cache_entry.lvsdb_path).st_mode))
 
-    def create_lvsdb(self) -> Tuple[Any, FakeKLayoutLVS, mock.Mock]:
-        fake_klayout = FakeKLayoutLVS()
+    def create_lvsdb(self, during_lvs: Optional[Callable[[], None]] = None) -> Tuple[Any, FakeKLayoutLVS, mock.Mock]:
+        fake_klayout = FakeKLayoutLVS(during_lvs)
         with mock.patch('kpex.klayout.lvs_runner.subprocess.Popen', fake_klayout), \
              mock.patch('kpex.kpex_cli.info') as info_mock:
             lvsdb = KpexCLI().create_lvsdb(self.args)
@@ -356,6 +363,25 @@ class KpexCLILVSCacheTest(TempDirTestCase):
         _, fake_klayout, info_mock = self.create_lvsdb()
 
         self.assert_cache_miss("the LVS deck changed (rule_decks/globals.lvs)", fake_klayout, info_mock)
+
+    def test_inputs_changed_during_lvs_leave_no_cache_entry(self):
+        # NOTE: the cache would keep the LVS database under the inputs before the change, and give it to a run
+        #       of those inputs. Each input is a part of the fingerprint of its own
+        changed_paths = {'deck': os.path.join(self.tmp_dir, 'deck', 'rule_decks', 'globals.lvs'),
+                         'layout': self.gds_path,
+                         'schematic': self.args.effective_schematic_path}
+        for name, path in changed_paths.items():
+            with self.subTest(changed=name):
+                shutil.rmtree(self.cache_entry.dir_path, ignore_errors=True)
+                with self.assertRaisesRegex(ArtifactError, f"The LVS inputs changed during the run: the .*{name}"):
+                    self.create_lvsdb(during_lvs=lambda: write_file(path, f"changed {name}\n"))
+                self.assertFalse(os.path.exists(self.cache_entry.lvsdb_path))
+                self.assertFalse(os.path.exists(self.cache_entry.fingerprint_path))
+                # the inputs as changed, which no longer change, fill the cache, and the next run reuses it
+                _, fake_klayout, info_mock = self.create_lvsdb()
+                self.assert_cache_miss("there is no cached LVSDB", fake_klayout, info_mock)
+                _, fake_klayout, _ = self.create_lvsdb()
+                self.assertEqual(0, fake_klayout.call_count)
 
     def test_cache_miss_after_a_klayout_upgrade(self):
         self.make_cache_hit()

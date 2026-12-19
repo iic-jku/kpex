@@ -205,6 +205,27 @@ def test_layer_regions_of_the_saved_geometry_are_those_of_the_context(tmp_path: 
             assert_same_shapes(context.shapes_of_layer(gds_pair, lvs_layer_names=names),
                                regions.shapes_of_layer(gds_pair, lvs_layer_names=names), f'{gds_pair}, {names}')
 
+    # NOTE: by net and by device terminal, as the exclusions take them
+    for lvs_layer_name, expected_by_net in context.shapes_by_net_name_by_lvs_layer.items():
+        actual_by_net = regions.shapes_by_net_name(lvs_layer_name)
+        assert actual_by_net.keys() == expected_by_net.keys(), lvs_layer_name
+        for net_name, shapes in expected_by_net.items():
+            assert (shapes ^ actual_by_net[net_name]).is_empty(), (lvs_layer_name, net_name)
+            assert regions.shapes_by_net_name(lvs_layer_name, [net_name]).keys() == {net_name}
+    for device in context.top_circuit.each_device():
+        for index, terminal in enumerate(device.device_class().terminal_definitions()):
+            # Query the LVS database directly, independently of the abstract placement cache.
+            expected: Dict[str, kdb.Region] = defaultdict(kdb.Region)
+            for reference in context.terminal_refs[(device.id(), terminal.id())]:
+                for layer, shapes in context.lvsdb.shapes_of_terminal(reference).items():
+                    if not shapes.is_empty():
+                        expected[context.lvsdb.layer_name(layer)] += shapes
+            actual = regions.terminal_shapes(device.id(), index)
+            assert len(actual) == len(dict(actual)), (device.expanded_name(), terminal.name)
+            assert dict(actual).keys() == expected.keys(), (device.expanded_name(), terminal.name)
+            for lvs_layer_name, shapes in actual:
+                assert (shapes ^ expected[lvs_layer_name]).is_empty(), (device.expanded_name(), terminal.name)
+
 
 @pytest.mark.parametrize('mode,design,blackbox,existing_substrate,pairs,encoding', [
     # A new substrate net under two plates, and an existing substrate terminal of a retained device.
@@ -299,14 +320,19 @@ def test_recorded_technology_needs_the_same_resolved_selection(tmp_path: Path, c
     assert not report.exists()
 
 
-@pytest.mark.parametrize('mode', [PEXMode.C, PEXMode.CC, PEXMode.R, PEXMode.RC])
-def test_resistance_extractor_must_match_mode(tmp_path: Path, mode: PEXMode):
-    # A missing backend in RC mode must not silently produce a network of lumped capacitances.
+@pytest.mark.parametrize('mode,has_backend,has_request', [
+    (PEXMode.C, True, False), (PEXMode.CC, True, False), (PEXMode.CC, False, True),
+    (PEXMode.R, False, False), (PEXMode.RC, False, False),
+    (PEXMode.RC, True, False), (PEXMode.RC, False, True),
+])
+def test_resistance_extractor_must_match_mode(tmp_path: Path, mode: PEXMode, has_backend: bool, has_request: bool):
+    # A missing backend or request in RC mode must not silently produce a network of lumped capacitances.
     regions = ExtractionGeometryRegions(mosfet_geometry(), mosfet_snapshot(), tech_info(PDKName.SKY130A))
-    backend = None if mode in (PEXMode.R, PEXMode.RC) else mock.Mock()
     with pytest.raises(ValueError, match='resistance extractor'):
         RCX25Extractor(geometry=regions, recorded_technology=None, pex_mode=mode, scale_ratio_to_fit_halo=False,
-                       report_path=str(tmp_path / 'report.rdb'), report_caps=False, r_extractor=backend)
+                       report_path=str(tmp_path / 'report.rdb'), report_caps=False,
+                       r_extractor=mock.Mock() if has_backend else None,
+                       r_request=mock.Mock() if has_request else None)
 
 
 @pytest.mark.parametrize('pdk,design,model,terminal,placements,fingers', [

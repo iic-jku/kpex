@@ -22,9 +22,9 @@
 # --------------------------------------------------------------------------------
 #
 from collections import defaultdict
+import dataclasses
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 from unittest import mock
 
 import allure
@@ -33,14 +33,16 @@ import klayout.pex as klp
 import numpy as np
 import pytest
 
+from kpex.klayout._resistance_tech import KLayoutResistanceOptions
 from kpex.klayout.rex_core import extract_resistor_network, prepare_via_regions
+from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.klayout.via_geometry import via_contact, via_grid_scale, via_grid_transform
 from kpex.util.disjoint_sets import DisjointSets
 from kpex.rcx25.r.r_extractor import RExtractionTechError, RExtractor
 from kpex.rcx25.exclusion import ExclusionError, Exclusions, polygons_by_center_inside
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
-from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.vacask import vacask_port_admittance, requires_vacask
 from tests.common.xyce import xyce_port_admittance, requires_xyce
@@ -49,13 +51,33 @@ from tests.common.xyce import xyce_port_admittance, requires_xyce
 pytestmark = allure.parent_suite("KLayout resistance extraction adapter")
 
 
+def via_stack_layers(sheet_resistance: float = 1.0) -> RExtractionLayers:
+    """Wires on the layers 0 to 2, joined by the vias on the layers 3 and 4, of 1 Ω·µm²"""
+    layers = RExtractionLayers()
+    for layer in range(3):
+        conductor = layers.conductors.add(kind=RExtractionLayers.Conductor.KIND_WIRE,
+                                          sheet_resistance_ohm_per_square=sheet_resistance)
+        conductor.layer.id = layer
+        conductor.layer.canonical_layer_name = f'metal{layer}'
+    for index in range(2):
+        via = layers.vias.add(resistance_ohm_um2=1.0)
+        via.layer.id = index + 3
+        via.layer.canonical_layer_name = f'via{index + 3}'
+        via.bottom_conductor.id = index
+        via.top_conductor.id = index + 1
+    return layers
+
+
+def square_counting_options(merge_distance: float = 0.0) -> KLayoutResistanceOptions:
+    return KLayoutResistanceOptions(RExtractorTech.ALGORITHM_SQUARE_COUNTING, RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                    delaunay_b=0.0, delaunay_amax=0.0, via_merge_distance=merge_distance,
+                                    skip_simplify=True)
+
+
 def via_stack(shape: str, merge_distance: float = 0.0,
               sheet_resistance: float = 1.0) -> Tuple[RExtractorTech, Dict[int, kdb.Region]]:
-    tech = RExtractorTech(skip_simplify=True)
-    for layer in range(3):
-        conductor = tech.conductors.add(resistance=sheet_resistance,
-                                        algorithm=RExtractorTech.ALGORITHM_SQUARE_COUNTING)
-        conductor.layer.id = layer
+    tech = RExtractorTech()
+    square_counting_options(merge_distance).populate(tech, via_stack_layers(sheet_resistance))
     metal = kdb.Region(kdb.Box(0, 0, 10000, 10000))
     if shape != 'box':
         metal -= kdb.Region(kdb.Box(1000, 1000, 9000, 9000))
@@ -66,10 +88,6 @@ def via_stack(shape: str, merge_distance: float = 0.0,
         via = kdb.Region(kdb.Box(200, 200, 9800, 9800)) - kdb.Region(kdb.Box(800, 800, 9200, 9200))
     regions = {layer: metal.dup() for layer in range(3)}
     for index in range(2):
-        entry = tech.vias.add(resistance=1.0, merge_distance=merge_distance)
-        entry.layer.id = index + 3
-        entry.bottom_conductor.id = index
-        entry.top_conductor.id = index + 1
         regions[index + 3] = via.dup()
     return tech, regions
 
@@ -285,8 +303,8 @@ def diamond_ring(width: int = 3, height: int = 3, inset: int = 1) -> kdb.Region:
 def test_square_counting_reports_missing_tip_pin(metal: kdb.Region, pins: List[Tuple[int, int, int, str]],
                                                 missing: str):
     extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING, {0: metal}, pins)
-    request.tech.ClearField('vias')
-    del request.tech.conductors[1:]
+    request.layers.ClearField('vias')
+    del request.layers.conductors[1:]
     with pytest.raises(RExtractionTechError) as error:
         extractor.extract(request)
     message = str(error.value)
@@ -546,15 +564,23 @@ def test_oblique_meander_resistance(segments: int, relative: float):
     assert wire_squares(metal, [points[0], points[-1]]) == pytest.approx(expected, rel=relative)
 
 
-@pytest.mark.parametrize('automatic', [(), (0,), (0, 1)])
-def test_wire_tessellation_failure_names_net_and_automatic_layers(automatic: Tuple[int, ...]):
+@pytest.mark.parametrize('wire_algorithm,well_layers,automatic', [
+    (RExtractorTech.ALGORITHM_TESSELATION, (), ()),
+    (None, (1,), (0,)),  # a well has the explicit substrate algorithm
+    (None, (), (0, 1)),  # the box chooses square counting
+])
+def test_wire_tessellation_failure_names_net_and_automatic_layers(wire_algorithm: Optional[RExtractorTech.Algorithm],
+                                                                   well_layers: Tuple[int, ...],
+                                                                   automatic: Tuple[int, ...]):
     # KLayout extracts the net in one call. It may not identify the failing
     # layer, so report all automatic mesh choices, never an inferred culprit.
     regions = {0: diamond(100, 100), 1: diamond(200, 200), 2: kdb.Region(kdb.Box(-50, -50, 50, 50))}
     extractor, request = request_for_regions(RExtractorTech.ALGORITHM_TESSELATION, regions,
                                              [(0, -50, 0, 'A'), (0, 50, 0, 'B')])
-    for layer in (*automatic, 2):
-        request.tech.conductors[layer].ClearField('algorithm')
+    extractor.klayout_options = dataclasses.replace(extractor.klayout_options, wire_algorithm=wire_algorithm)
+    for conductor in request.layers.conductors:
+        if conductor.layer.id in well_layers:
+            conductor.kind = RExtractionLayers.Conductor.KIND_WELL
     failure = RuntimeError('triangle is not orientable')
     with mock.patch.object(klp, 'RNetExtractor') as native:
         native.return_value.extract.side_effect = failure
@@ -615,7 +641,9 @@ def test_coincident_pins_keep_their_short_and_sheet_resistance():
 def test_upper_tip_label_outside_top_circuit_is_not_required():
     pins = [(0, 0, -3, 'A'), (0, 0, 3, 'B')]
     extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING, {0: diamond(3, 3)}, pins)
-    extractor.pex_context.port_label_keys.remove(pins[1])
+    net = request.net_extraction_requests[0]
+    net.subcell_pins.add().CopyFrom(net.pins[1])
+    del net.pins[1]
     network, = extractor.extract(request).networks
     assert [n.node_name for n in network.nodes if n.node_kind == RNode.KIND_PIN] == ['A']
 
@@ -625,9 +653,95 @@ def test_tip_pin_inside_excluded_block_names_its_cut():
     exclusions = Exclusions.from_region(kdb.Region(kdb.Box(-4, 1, 4, 4)), ports=True)
     extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
                                              {0: diamond(3, 3)}, pins, exclusions)
-    extractor.pex_context.top_circuit = kdb.Circuit()
     network, = extractor.extract(request).networks
     assert {n.node_name: n.node_kind for n in network.nodes} == {'A': RNode.KIND_PIN, 'B': RNode.KIND_EXCLUSION_PORT}
+
+
+def test_subcell_pin_names_only_a_port_within_an_exclusion_marker():
+    # B is a label in a subcell: no port of the net, but the name of the port of the model within the marker
+    pins = [(0, 0, -3, 'A'), (0, 0, 3, 'B')]
+    exclusions = Exclusions.from_region(kdb.Region(kdb.Box(-4, 1, 4, 4)), ports=True)
+    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                             {0: diamond(3, 3)}, pins, exclusions)
+    net = request.net_extraction_requests[0]
+    net.subcell_pins.add().CopyFrom(net.pins[1])
+    del net.pins[1]
+    network, = extractor.extract(request).networks
+    assert {n.node_name: n.node_kind for n in network.nodes} == {'A': RNode.KIND_PIN, 'B': RNode.KIND_EXCLUSION_PORT}
+
+
+def test_lvs_name_decides_which_labels_name_the_net():
+    # KPEX names the net VDD after a label in a subcell, the LVS netlist $1: no label names it there,
+    # so its port is at its first label rather than at VDD (#404)
+    pins = [(0, -3, 0, 'A'), (0, 3, 0, 'VDD')]
+    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                             {0: kdb.Region(kdb.Box(-3, -1, 3, 1))}, pins)
+    net = request.net_extraction_requests[0]
+    net.net_name = 'VDD'
+    for pin in net.pins:
+        pin.net_name = net.net_name
+
+    def pin_names() -> List[str]:
+        network, = extractor.extract(request).networks
+        return [n.node_name for n in network.nodes if n.node_kind == RNode.KIND_PIN]
+
+    assert pin_names() == ['VDD']
+    net.lvs_name = '$1'
+    assert pin_names() == ['A']
+
+
+def piece_names(extractor: RExtractor, request: RExtractionRequest) -> Set[str]:
+    network, = extractor.extract(request).networks
+    return {name for node in network.nodes for name in node.piece_names}
+
+
+def test_piece_names_avoid_the_net_names_of_the_circuit():
+    # A label can have any text, also the one of a piece of another net
+    exclusions = Exclusions.from_region(kdb.Region(kdb.Box(-4, 1, 4, 4)), ports=True)
+    extractor, request = request_for_regions(RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                                             {0: diamond(3, 3)}, [(0, 0, -3, 'A'), (0, 0, 3, 'B')], exclusions)
+    names = piece_names(extractor, request)
+    assert names
+    request.circuit_net_names.extend(sorted(names))
+    assert piece_names(extractor, request) == {f"{name}#" for name in names}
+    request.circuit_net_names.extend(sorted(f"{name}#" for name in names))
+    assert piece_names(extractor, request) == {f"{name}##" for name in names}
+
+
+def two_islands_with_tap(tap_layer_ids: Sequence[Optional[int]]) -> Tuple[RExtractor, RExtractionRequest]:
+    """
+    Two pieces of one net, joined by LVS through the substrate where the conductor 0 touches the tap layer 9,
+    as read from a saved request
+
+    :param tap_layer_ids: of the tap connections to conductor 0, None for one without tap layer
+    """
+    left, right = kdb.Box(-10, 0, -6, 2), kdb.Box(6, 0, 10, 2)
+    extractor, request = request_for_regions(
+        RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+        {0: kdb.Region(left) + kdb.Region(right), 9: kdb.Region(kdb.Box(8, 0, 9, 2))},
+        [(0, -8, 1, 'A'), (0, 8, 1, 'B')])
+    for tap_layer_id in tap_layer_ids:
+        connection = request.tap_connections.add()
+        connection.conductor.id = 0
+        if tap_layer_id is not None:
+            connection.tap_layer.id = tap_layer_id
+    return extractor, RExtractionRequest.FromString(request.SerializeToString())
+
+
+@pytest.mark.parametrize('tap_layer_ids, joined', [([], []), ([9], ['B'])], ids=['without', 'with'])
+def test_tap_connection_joins_conductor_to_substrate(tap_layer_ids: List[int], joined: List[str]):
+    extractor, request = two_islands_with_tap(tap_layer_ids)
+    network, = extractor.extract(request).networks
+    names = {node.node_id: node.node_name for node in network.nodes}
+    assert sorted(names[node_id] for node_id in network.substrate_joined_node_ids) == joined
+
+
+@pytest.mark.parametrize('tap_layer_id', [None, 0, 3], ids=['absent', 'conductor', 'via'])
+def test_tap_connection_of_conductor_or_via_is_rejected(tap_layer_id: Optional[int]):
+    # NOTE: the conductor as tap layer, explicitly or as an absent one reads, would join both islands
+    extractor, request = two_islands_with_tap([tap_layer_id])
+    with pytest.raises(RExtractionTechError, match=r'^tap connection'):
+        extractor.extract(request)
 
 
 @pytest.mark.parametrize('algorithm', [RExtractorTech.ALGORITHM_SQUARE_COUNTING,
@@ -986,19 +1100,21 @@ def test_diagonal_via_retained_across_exclusion_keeps_connection(ports: bool):
     # Remove surrounding landing metal, while the piece's centre stays outside
     # the marker. Only the exact via footprint remains to carry its connection.
     cut = octagonal_ring()
-    tech, _ = via_stack('ring')
-    RExtractor.add_ideal_layers(tech)
+    layers = via_stack_layers()
+    RExtractor.add_ideal_layers(layers)
+    tech = RExtractorTech()
+    square_counting_options().populate(tech, layers)
     regions = {layer: cut.sized(50) for layer in range(3)}
     regions.update({3: cut.dup(), 4: cut.dup()})
     mask = kdb.Region(kdb.Box(4394, 4380, 4396, 4400))
     exclusions = Exclusions.from_region(mask, ports=ports)
-    extractor = RExtractor(SimpleNamespace(dbu=0.001), RExtractorTech.ALGORITHM_SQUARE_COUNTING,
-                           RExtractorTech.ALGORITHM_SQUARE_COUNTING, 0.5, 0.0, 0.0, True, exclusions)
+    extractor = RExtractor(RExtractorTech.ALGORITHM_SQUARE_COUNTING, RExtractorTech.ALGORITHM_SQUARE_COUNTING,
+                           0.5, 0.0, 0.0, True, exclusions)
     vertices = defaultdict(list, {0: [kdb.Point(-4907, 7)], 2: [kdb.Point(4933, 7)]})
     pins = defaultdict(list, {0: [('A', 'N')], 2: [('B', 'N')]})
     polygon_ports = defaultdict(list)
-    split = extractor.split_at_exclusions(tech, regions, vertices, pins, polygon_ports,
-                                          defaultdict(list), {i: f'metal{i}' for i in range(3)})
+    split = extractor.split_at_exclusions(layers, regions, vertices, pins, polygon_ports,
+                                          defaultdict(list), {i: f'metal{i}' for i in range(3)}, 0.001)
     # The diagonal piece is retained; no via area may become an ideal short.
     for layer in (3, 4):
         assert (regions[layer] ^ cut).is_empty()
@@ -1045,25 +1161,14 @@ def diagonal_request(algorithm: RExtractorTech.Algorithm, cut: kdb.Region,
 def request_for_regions(algorithm: RExtractorTech.Algorithm, regions: Dict[int, kdb.Region],
                         pins: List[Tuple[int, int, int, str]],
                         exclusions: Exclusions | None = None) -> Tuple[RExtractor, RExtractionRequest]:
-    from kpex_protobuf.kpex.tech.tech_pb2 import Technology
-    context = SimpleNamespace(dbu=0.001, tech=SimpleNamespace(computed_layer_info_by_name={}, tech=Technology()),
-                              annotated_layout=None, klayout_net_names={}, port_label_keys=set(pins))
-    extractor = RExtractor(context, algorithm, algorithm, 0.5, 0.0, 0.0, True, exclusions)
-    tech, _ = via_stack('ring')
-    for conductor in tech.conductors:
-        conductor.algorithm = algorithm
-        conductor.triangulation_min_b = 0.5
-        conductor.layer.canonical_layer_name = f'metal{conductor.layer.id}'
-    for via in tech.vias:
-        via.layer.canonical_layer_name = f'via{via.layer.id}'
-    if exclusions is not None:
-        RExtractor.add_ideal_layers(tech)
-    request = RExtractionRequest(tech=tech)
+    extractor = RExtractor(algorithm, algorithm, 0.5, 0.0, 0.0, True, exclusions)
+    request = RExtractionRequest(database_unit_um=0.001, layers=via_stack_layers())
+    shapes_converter = ShapesConverter(dbu=request.database_unit_um)
     net = request.net_extraction_requests.add(net_name=','.join(pin[3] for pin in pins))
     for layer, region in regions.items():
         entry = net.region_by_layer.add()
         entry.layer.id = layer
-        extractor.shapes_converter.klayout_region_to_pb(region, entry.region)
+        shapes_converter.klayout_region_to_pb(region, entry.region)
     for layer, x, y, label in pins:
         pin = net.pins.add(label=label, net_name=net.net_name)
         pin.layer.id = layer

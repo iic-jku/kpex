@@ -28,17 +28,15 @@ import klayout.rdb as rdb
 import klayout.db as kdb
 
 from .extraction_results import *
-from .r._diagnostics import element_marker, node_marker, point_marker_box
-from .types import EdgeNeighborhood
+from .c._diagnostics import CapacitanceDiagnostics
+from .r._diagnostics import point_marker_box, resistance_diagnostics
 from ..types import LayerName
-from kpex.rcx25.c.geometry_restorer import GeometryRestorer
+from kpex.klayout.diagnostic_markers import add_diagnostic_categories
 from kpex.klayout.output_files import write_output_file
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 
 import kpex_protobuf.kpex.layout.device_pb2 as device_pb2
 import kpex_protobuf.kpex.layout.pin_pb2 as pin_pb2
-import kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 as r_extractor_tech_pb2
-import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 import kpex_protobuf.kpex.request.pex_request_pb2 as pex_request_pb2
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 
@@ -48,20 +46,13 @@ VarShapes = kdb.Shapes | kdb.Region | List[kdb.Edge] | List[kdb.Polygon | kdb.Bo
 class ExtractionReporter:
     def __init__(self,
                  cell_name: str,
-                 dbu: float,
-                 report_caps: bool):
-        """
-        :param report_caps: a category for each capacitance contribution (overlap, sidewall, fringe),
-                            with its shapes, which takes much memory and time on large layouts
-                            (e.g. 0.8 GB of 1.8 GB and 12 of 51 s for the RC extraction of adc_comp_latch)
-        """
+                 dbu: float):
         self.report = rdb.ReportDatabase(f"PEX {cell_name}")
         self.cell = self.report.create_cell(cell_name)
         self.dbu = dbu
         self.dbu_trans = kdb.CplxTrans(mag=dbu)
         self.category_name_counter: Dict[str, int] = defaultdict(int)
         self.shapes_converter = ShapesConverter(dbu=dbu)
-        self.report_caps = report_caps
 
     @cached_property
     def cat_common(self) -> rdb.RdbCategory:
@@ -76,8 +67,8 @@ class ExtractionReporter:
         return self.report.create_category("[R] Extraction Request")
 
     @cached_property
-    def cat_rex_tech(self) -> rdb.RdbCategory:
-        return self.report.create_category(self.cat_rex_request, "[R] Extraction Tech")
+    def cat_rex_layers(self) -> rdb.RdbCategory:
+        return self.report.create_category(self.cat_rex_request, "[R] Extraction Layers")
 
     @cached_property
     def cat_rex_request_devices(self) -> rdb.RdbCategory:
@@ -115,22 +106,6 @@ class ExtractionReporter:
     def cat_vias(self) -> rdb.RdbCategory:
         return self.report.create_category("Vias")
 
-    @cached_property
-    def cat_overlap(self) -> rdb.RdbCategory:
-        return self.report.create_category("[C] Overlap")
-
-    @cached_property
-    def cat_sidewall(self) -> rdb.RdbCategory:
-        return self.report.create_category("[C] Sidewall")
-
-    @cached_property
-    def cat_fringe(self) -> rdb.RdbCategory:
-        return self.report.create_category("[C] Fringe / Side Overlap")
-
-    @cached_property
-    def cat_edge_neighborhood(self) -> rdb.RdbCategory:
-        return self.report.create_category("[C] Edge Neighborhood Visitor")
-
     def save(self, path: str):
         write_output_file(self.report.save, path)
 
@@ -145,112 +120,11 @@ class ExtractionReporter:
                                  shapes)
         return rdb_cat
 
-    def output_overlap(self,
-                       overlap_cap: OverlapCap,
-                       bottom_polygon: kdb.PolygonWithProperties,
-                       top_polygon: kdb.PolygonWithProperties,
-                       overlap_area: kdb.Region):
-        if not self.report_caps:
-            return
-        cat_overlap_top_layer = self.report.create_category(self.cat_overlap,
-                                                            f"top_layer={overlap_cap.key.layer_top}")
-        cat_overlap_bot_layer = self.report.create_category(cat_overlap_top_layer,
-                                                            f'bot_layer={overlap_cap.key.layer_bot}')
-        cat_overlap_nets = self.report.create_category(cat_overlap_bot_layer,
-                                                       f'{overlap_cap.key.net_top} – {overlap_cap.key.net_bot}')
-        self.category_name_counter[cat_overlap_nets.path()] += 1
-        cat_overlap_cap = self.report.create_category(
-            cat_overlap_nets,
-            f"#{self.category_name_counter[cat_overlap_nets.path()]} "
-            f"{round(overlap_cap.cap_value, 3)} fF",
-        )
-
-        self.output_shapes(cat_overlap_cap, "Top Polygon", [top_polygon])
-        self.output_shapes(cat_overlap_cap, "Bottom Polygon", [bottom_polygon])
-        self.output_shapes(cat_overlap_cap, "Overlap Area", overlap_area)
-
-    def output_sidewall(self,
-                        sidewall_cap: SidewallCap,
-                        inside_edge: kdb.Edge,
-                        outside_edge: kdb.Edge):
-        if not self.report_caps:
-            return
-        cat_sidewall_layer = self.report.create_category(self.cat_sidewall,
-                                                         f"layer={sidewall_cap.key.layer}")
-        cat_sidewall_net_inside = self.report.create_category(cat_sidewall_layer,
-                                                              f'inside={sidewall_cap.key.net1}')
-        cat_sidewall_net_outside = self.report.create_category(cat_sidewall_net_inside,
-                                                               f'outside={sidewall_cap.key.net2}')
-        self.category_name_counter[cat_sidewall_net_outside.path()] += 1
-
-        self.output_shapes(
-            cat_sidewall_net_outside,
-            f"#{self.category_name_counter[cat_sidewall_net_outside.path()]}: "
-            f"len {sidewall_cap.length} µm, "
-            f"distance {sidewall_cap.distance} µm, "
-            f"{round(sidewall_cap.cap_value, 3)} fF",
-            [inside_edge, outside_edge]
-        )
-
-    def output_sideoverlap(self,
-                           sideoverlap_cap: SideOverlapCap,
-                           inside_edge: kdb.Edge,
-                           outside_polygon: kdb.Polygon,
-                           lateral_shield: Optional[kdb.Region]):
-        if not self.report_caps:
-            return
-        cat_sideoverlap_layer_inside = self.report.create_category(self.cat_fringe,
-                                                                   f"inside_layer={sideoverlap_cap.key.layer_inside}")
-        cat_sideoverlap_net_inside = self.report.create_category(cat_sideoverlap_layer_inside,
-                                                                 f'inside_net={sideoverlap_cap.key.net_inside}')
-        cat_sideoverlap_layer_outside = self.report.create_category(cat_sideoverlap_net_inside,
-                                                                    f'outside_layer={sideoverlap_cap.key.layer_outside}')
-        cat_sideoverlap_net_outside = self.report.create_category(cat_sideoverlap_layer_outside,
-                                                                  f'outside_net={sideoverlap_cap.key.net_outside}')
-        self.category_name_counter[cat_sideoverlap_net_outside.path()] += 1
-
-        cat_sideoverlap_cap = self.report.create_category(
-            cat_sideoverlap_net_outside,
-            f"#{self.category_name_counter[cat_sideoverlap_net_outside.path()]}: "
-            f"{round(sideoverlap_cap.cap_value, 3)} fF"
-        )
-
-        self.output_shapes(cat_sideoverlap_cap, 'Inside Edge', inside_edge)
-
-        shapes = kdb.Shapes()
-        shapes.insert(outside_polygon)
-        self.output_shapes(cat_sideoverlap_cap, 'Outside Polygon', shapes)
-
-        if lateral_shield is not None:
-            self.output_shapes(cat_sideoverlap_cap, 'Lateral Shield',
-                               [lateral_shield])
-
-    def output_edge_neighborhood(self,
-                                 inside_layer: LayerName,
-                                 all_layer_names: List[LayerName],
-                                 edge: kdb.EdgeWithProperties,
-                                 neighborhood: EdgeNeighborhood,
-                                 geometry_restorer: GeometryRestorer):
-        cat_en_layer_inside = self.report.create_category(self.cat_edge_neighborhood, f"inside_layer={inside_layer}")
-        inside_net = edge.property('net')
-        cat_en_net_inside = self.report.create_category(cat_en_layer_inside, f'inside_net={inside_net}')
-
-        for edge_interval, polygons_by_child in neighborhood:
-            cat_en_edge_interval = self.report.create_category(cat_en_net_inside, f"Edge Interval: {edge_interval}")
-            self.category_name_counter[cat_en_edge_interval.path()] += 1
-            cat_en_edge = self.report.create_category(
-                cat_en_edge_interval,
-                f"#{self.category_name_counter[cat_en_edge_interval.path()]}"
-            )
-            self.output_shapes(cat_en_edge, "Edge", [edge])  # geometry_restorer.restore_edge(edge))
-
-            for child_index, polygons in polygons_by_child.items():
-                self.output_shapes(
-                    cat_en_edge,
-                    f"Child {child_index}: "
-                    f"{child_index < len(all_layer_names) and all_layer_names[child_index] or 'None'}",
-                    [geometry_restorer.restore_polygon(p) for p in polygons]
-                )
+    def output_capacitance_diagnostics(self, diagnostics: CapacitanceDiagnostics):
+        """
+        :param diagnostics: of the capacitance extraction, rendered as top-level categories
+        """
+        add_diagnostic_categories(self.report, self.cell, None, diagnostics.categories(), self.dbu)
 
     def output_devices(self,
                        devices: List[device_pb2.Device]):
@@ -330,26 +204,25 @@ class ExtractionReporter:
         sh.insert(pin_point)
         self.output_shapes(cat_pin_layer, label.string, sh)
 
-    def output_rex_tech(self, tech: r_extractor_tech_pb2.RExtractorTech):
-        layer_by_id = {c.layer.id: c.layer for c in tech.conductors}
+    def output_rex_layers(self, layers: pex_request_pb2.RExtractionLayers):
+        layer_by_id = {c.layer.id: c.layer for c in layers.conductors}
 
-        self.report.create_category(self.cat_rex_tech, f"Skip simplify: {tech.skip_simplify}")
-        cat_conductors = self.report.create_category(self.cat_rex_tech, 'Conductors')
-        cat_vias = self.report.create_category(self.cat_rex_tech, 'Vias')
-        for c in tech.conductors:
+        cat_conductors = self.report.create_category(self.cat_rex_layers, 'Conductors')
+        cat_vias = self.report.create_category(self.cat_rex_layers, 'Vias')
+        for c in layers.conductors:
             self.report.create_category(
                 cat_conductors,
                 f"{c.layer.id}: {c.layer.canonical_layer_name} (LVS {c.layer.lvs_layer_name}), "
-                f"{round(c.resistance, 3)} Ω/□"
+                f"{round(c.sheet_resistance_ohm_per_square, 3)} Ω/□"
             )
-        for v in tech.vias:
+        for v in layers.vias:
             bot = layer_by_id[v.bottom_conductor.id].canonical_layer_name
             top = layer_by_id[v.top_conductor.id].canonical_layer_name
             self.report.create_category(
                 cat_vias,
                 f"{v.layer.id}: {v.layer.canonical_layer_name} (LVS {v.layer.lvs_layer_name}, "
                 f"{bot}↔︎{top}), "
-                f"{round(v.resistance, 3)} Ω·µm²"
+                f"{round(v.resistance_ohm_um2, 3)} Ω·µm²"
             )
 
     def output_net_extraction_request(self, request: pex_request_pb2.RNetExtractionRequest):
@@ -358,51 +231,24 @@ class ExtractionReporter:
         cat_device_terminals = self.report.create_category(cat_req, "Device Terminals")
         cat_layer_regions = self.report.create_category(cat_req, "Layer Regions")
         self.output_pins(request.pins, cat_pins)
+        if request.subcell_pins:
+            self.output_pins(request.subcell_pins, self.report.create_category(cat_req, "Subcell Pins"))
         self.output_device_terminals(terminals=request.device_terminals, category=cat_device_terminals)
         for l2r in request.region_by_layer:
             self.output_shapes(cat_layer_regions, f"Layer {l2r.layer.canonical_layer_name}",
                                self.shapes_converter.klayout_region(l2r.region))
 
     def output_rex_request(self, request: pex_request_pb2.RExtractionRequest):
-        self.output_rex_tech(request.tech)
+        self.output_rex_layers(request.layers)
         self.output_devices(request.devices)
         self.output_pins(request.pins, category=self.cat_rex_request_pins)
 
         for r in request.net_extraction_requests:
             self.output_net_extraction_request(r)
 
-    def output_rex_result_network(self, network: r_network_pb2.RNetwork):
-        cat_network = self.report.create_category(self.cat_rex_result_networks, f"Net {network.net_name}")
-        cat_nodes = self.report.create_category(cat_network, f"Nodes")
-        cat_elements = self.report.create_category(cat_network, f"Elements")
-
-        node_id_to_node: Dict[int, r_network_pb2.RNode] = {}
-
-        for node in network.nodes:
-            self.output_node(node, category=cat_nodes)
-            node_id_to_node[node.node_id] = node
-        for element in network.elements:
-            self.output_element(element, node_id_to_node, category=cat_elements)
-
     def output_rex_result(self,
                           result: pex_result_pb2.RExtractionResult):
-        for network in result.networks:
-            self.output_rex_result_network(network)
-
-    def output_node(self,
-                    node: r_network_pb2.RNode,
-                    category: rdb.RdbCategory):
-        title, box = node_marker(node)
-        shapes = kdb.Shapes()
-        shapes.insert(self.shapes_converter.klayout_box(box))
-        self.output_shapes(category, title, shapes)
-
-    def output_element(self,
-                       element: r_network_pb2.RElement,
-                       node_id_to_node: Dict[int, r_network_pb2.RNode],
-                       category: rdb.RdbCategory):
-        title, first, last = element_marker(element, node_id_to_node)
-        # Keep the report's integer box centers, including rounding at half a DBU.
-        path = kdb.Path([self.shapes_converter.klayout_box(first).center(),
-                         self.shapes_converter.klayout_box(last).center()], width=5)
-        self.output_shapes(category, title, [path.polygon()])
+        # NOTE: no empty categories for a result without networks
+        if result.networks:
+            add_diagnostic_categories(self.report, self.cell, self.cat_rex_result_networks,
+                                      resistance_diagnostics(result), self.dbu)

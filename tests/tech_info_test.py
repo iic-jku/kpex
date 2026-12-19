@@ -535,9 +535,9 @@ class Test(unittest.TestCase):
             tech = tech_pb2.Technology(name='test')
             tech.process_parasitics.side_halo = side_halo
             with self.subTest(side_halo=side_halo), tempfile.TemporaryDirectory() as tmp_dir:
-                with self.assertRaisesRegex(TechDefError, rf"process_parasitics\.side_halo has to be a finite number "
-                                                          rf"> 0 \(in µm\), but in .*test_tech\.pb\.json "
-                                                          rf"it is {side_halo:g}$"):
+                with self.assertRaisesRegex(TechDefError, rf"but in .*test_tech\.pb\.json\n"
+                                                          rf"  - process_parasitics\.side_halo is {side_halo!r} um; "
+                                                          rf"expected a finite value > 0$"):
                     TechInfo.parse_tech_def(write_tech_def(tmp_dir, tech))
 
     def test_the_reader_refuses_capacitances_that_are_negative_or_not_finite(self):
@@ -553,14 +553,21 @@ class Test(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             with self.assertRaises(TechDefError) as refusal:
                 TechInfo.parse_tech_def(write_tech_def(tmp_dir, tech))
-        self.assertEqual(['  - the substrate area capacitance of met1 is nan',
-                          '  - the substrate perimeter capacitance of met1 is -1',
-                          '  - the overlap capacitance of met2 over met1 is -23',
-                          '  - the sidewall capacitance of met1 is inf',
-                          '  - the side overlap capacitance of met1 to met2 is -8'],
+        capacitance = '  - process_parasitics.capacitance.'
+        self.assertEqual([f"{capacitance}substrates[layer_name='met1'].area_capacitance is nan aF/um2; "
+                          "expected a finite value >= 0",
+                          f"{capacitance}substrates[layer_name='met1'].perimeter_capacitance is -1.0 aF/um; "
+                          "expected a finite value >= 0",
+                          f"{capacitance}overlaps[top_layer_name='met2', bottom_layer_name='met1'].capacitance "
+                          "is -23.0 aF/um2; expected a finite value >= 0",
+                          f"{capacitance}sidewalls[layer_name='met1'].capacitance is inf aF; "
+                          "expected a finite value >= 0",
+                          f"{capacitance}sideoverlaps[in_layer_name='met1', out_layer_name='met2'].capacitance "
+                          "is -8.0 aF/um; expected a finite value >= 0"],
                          str(refusal.exception).splitlines()[1:])
         self.assertRegex(str(refusal.exception).splitlines()[0],
-                         r"^Capacitances have to be finite numbers ≥ 0, but in .*test_tech\.pb\.json$")
+                         r"^Values have to lie in the domains that the technology schema declares, "
+                         r"but in .*test_tech\.pb\.json$")
 
     def test_process_conductor_gds_pairs_are_from_the_bottom_up(self):
         tech = tech_pb2.Technology(name='test')

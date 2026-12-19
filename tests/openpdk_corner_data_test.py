@@ -56,7 +56,7 @@ def test_invalid_nominal_resistance_preserves_previous_catalog(tmp_path: Path):
     tech = TechInfo.parse_tech_def(PDK.SKY130A.config.tech_pb_json_path)
     before = {p: p.read_bytes() for p in write_bundled_corner_catalog(tech, path)}
     tech.process_parasitics.resistance.layers[0].resistance = -1.0
-    with pytest.raises(TechDefError, match='Resistance'):
+    with pytest.raises(TechDefError, match=r'\.resistance is -1\.0 mOhm/sq'):
         write_bundled_corner_catalog(tech, path)
     assert {p: p.read_bytes() for p in before} == before
     load_technology_catalog(path)
@@ -187,10 +187,11 @@ def test_fitted_sidewall_numerator_is_not_mistaken_for_monotonic_capacitance():
     (lambda d: d['capacitance']['low']['base']['overlaps'].__setitem__(0, 42), 'Invalid corner coefficient row'),
     (lambda d: d['capacitance']['low']['base']['overlaps'].pop(0), 'Incomplete low'),
     (lambda d: d['capacitance']['low']['base']['sidewalls'].append(
-        d['capacitance']['low']['base']['sidewalls'][0]), 'Duplicate sidewalls'),
+        d['capacitance']['low']['base']['sidewalls'][0]), 'sidewalls table has duplicate row keys'),
     (lambda d: d['capacitance']['nominal']['base']['substrates'][0].__setitem__(1, 1.0), 'Imported nominal'),
-    (lambda d: d['capacitance']['low']['base']['substrates'][0].__setitem__(1, -math.ulp(0.0)), 'Invalid substrates'),
-    (lambda d: d['capacitance']['high']['base']['sidewalls'][0].__setitem__(2, math.inf), 'Invalid sidewalls'),
+    (lambda d: d['capacitance']['low']['base']['substrates'][0].__setitem__(1, -math.ulp(0.0)),
+     r'substrates\[.*\]\.area_capacitance is -5e-324 aF/um2'),
+    (lambda d: d['capacitance']['high']['base']['sidewalls'][0].__setitem__(2, math.inf), r'sidewalls\[.*\]\.offset is inf um'),
     (lambda d: d['capacitance']['low']['base']['substrates'][0].__setitem__(1, False), 'must be numbers'),
     (lambda d: d['capacitance']['high']['mim'][0].__setitem__(2, 'false'), 'must be numbers'),
 ])
