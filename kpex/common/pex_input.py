@@ -35,11 +35,13 @@ from google.protobuf.json_format import MessageToDict
 
 from .artifacts import ArtifactError, ProtobufEncoding, is_sha256_digest, read_message, write_message
 from .connectivity_snapshot import snapshot_top_circuit, validate_connectivity_snapshot
+from .extraction_exclusions import validate_extraction_exclusions
 from .extraction_geometry import validate_device_layer_shapes, validate_extraction_geometry
 from ..tech_catalog import DatasetIdentity, TechnologySelection, _device_references, _id, _provenance, _validate_values
 from ..tech_identity import message_sha256
 from ..tech_info import TechDefError, TechInfo
 from ..util.multiple_choice import MultipleChoicePattern
+from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
 from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
@@ -179,10 +181,11 @@ def _validate_components(message: PEXInput):
         raise ValueError(f"Saved capacitance inputs require C or CC, got mode {settings.mode}")
     if settings.port_label_policy not in (Settings.PORT_LABEL_POLICY_AUTO, Settings.PORT_LABEL_POLICY_TOP):
         raise ValueError("Saved capacitance inputs require port label policy auto or top")
-    if (settings.exclusion_marker_mode != Settings.EXCLUSION_MARKER_MODE_IGNORE or
-            settings.exclusion_marker_layers or settings.cut_specifications or settings.cut_kept_net_patterns or
-            settings.excluded_net_patterns):
-        raise ValueError("Saved capacitance inputs cannot reproduce exclusions or cuts")
+    honors_markers = settings.exclusion_marker_mode != Settings.EXCLUSION_MARKER_MODE_IGNORE
+    excludes = bool(honors_markers or settings.exclusion_marker_layers or settings.cut_specifications or
+                    settings.cut_kept_net_patterns or settings.excluded_net_patterns)
+    if excludes != message.HasField('exclusions'):
+        raise ValueError("Exclusions are saved if and only if the settings leave something out of the extraction")
     if not math.isfinite(settings.side_halo_um) or settings.side_halo_um <= 0:
         raise ValueError(f"Side halo must be finite and > 0 µm, got {settings.side_halo_um}")
     validate_connectivity_snapshot(snapshot)
@@ -193,6 +196,20 @@ def _validate_components(message: PEXInput):
     validate_extraction_geometry(geometry, snapshot, connectivity_sha256(snapshot))
     if (geometry.device_modeling == ExtractionGeometry.BLACK_BOX) != settings.blackbox_devices:
         raise ValueError("Extraction geometry and settings disagree on device modeling")
+    if message.HasField('exclusions'):
+        kinds = {block.kind for block in message.exclusions.blocks}
+        if ExtractionExclusions.BLOCK_KIND_MARKER in kinds and not honors_markers:
+            raise ValueError("Exclusions with blocks of markers need settings that honor the exclusion markers")
+        if (ExtractionExclusions.BLOCK_KIND_CUT in kinds or message.exclusions.labels_outside_cut_cells) \
+                and not settings.cut_specifications:
+            raise ValueError("Exclusions with blocks of cut cells, or the labels outside them, "
+                             "need settings that cut cells")
+        layer_names = {layer.name for layer in message.technology.layers} | \
+                      {layer.name for layer in message.technology.process_stack.layers}
+        try:
+            validate_extraction_exclusions(message.exclusions, snapshot, layer_names)
+        except ValueError as exc:
+            raise ValueError(f"Invalid exclusions: {exc}") from exc
     if message.HasField('device_layer_shapes'):
         if not settings.blackbox_devices:
             raise ValueError("Device layer shapes need black-box device modeling, for the device capacitance checks")
@@ -218,16 +235,19 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
                       technology: Technology, technology_selection: TechnologySelectionRecord,
                       settings: Settings, lvs_database: Optional[FileFingerprint] = None,
                       layout: Optional[FileFingerprint] = None,
-                      device_layer_shapes: Optional[DeviceLayerShapes] = None) -> PEXInput:
+                      device_layer_shapes: Optional[DeviceLayerShapes] = None,
+                      exclusions: Optional[ExtractionExclusions] = None) -> PEXInput:
     """
     Copy the prepared messages and seal their relationship before any run-specific overrides.
 
     :param device_layer_shapes: of the layout of a black-box extraction, for the device capacitance checks
+    :param exclusions: of the layout, if the settings leave anything out of the extraction
     """
     message = PEXInput(schema_version=PEX_INPUT_SCHEMA_VERSION, kpex_version=connectivity.kpex_version,
                        connectivity=connectivity, extraction_geometry=extraction_geometry,
                        technology=technology, technology_selection=technology_selection, settings=settings,
-                       lvs_database=lvs_database, layout=layout, device_layer_shapes=device_layer_shapes)
+                       lvs_database=lvs_database, layout=layout, device_layer_shapes=device_layer_shapes,
+                       exclusions=exclusions)
     try:
         message.content_sha256 = _content_sha256(message)
         _validate_components(message)

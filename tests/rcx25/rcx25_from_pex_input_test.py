@@ -33,6 +33,7 @@ from typing import Callable, Dict, Tuple
 from unittest import mock
 
 import allure
+import klayout.db as kdb
 import numpy as np
 import pytest
 
@@ -47,7 +48,8 @@ from kpex.rcx25.extraction_results import ExtractionResults
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind, RESULT_FILE_NAME
 from kpex.tech_info import TechInfo
-from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
+from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
+from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult
 from tests.common.cli_runner import run_cli
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName
@@ -381,6 +383,45 @@ def test_matching_explicit_options_and_fresh_report(tmp_path: Path, prepared_inp
     assert run.code == 0, run.output
     assert (tmp_path / 'run.json').is_file()
     assert any(item.kind == FileKind.REPORT and Path(item.path).is_file() for item in run.cli.run_result.files)
+
+
+def exclusion_outcome(run: Run) -> ExclusionOutcome:
+    return read_pex_result(run.result_path).top_cell_extraction_result.rcx25_extraction.exclusion_outcome
+
+
+# NOTE: each kind of block that the input saves from the layout: a marker with ports, and cut cells with their devices,
+#       of which --cut-keep-net takes a net, and the labels that name their ports, also of nets that only cut cells
+#       name (#417). The nets of --exclude-net, and those that nothing connects to the netlist within the blocks, the
+#       replay finds again. Both runs that write an input prepare the exclusions: an extraction, and one that only
+#       prepares
+@pytest.mark.parametrize('cell,arguments,kind,removed_devices,prepare_only', [
+    ('exclusion_wire_through', ('--exclusion-markers', 'ports'), ExtractionExclusions.BLOCK_KIND_MARKER, False, False),
+    ('cut_coil', ('--cut', 'coil=xind', '--cut-keep-net', 'VDD'), ExtractionExclusions.BLOCK_KIND_CUT, False, False),
+    ('cut_block_with_mos', ('--cut', 'block=X', '--exclude-net', 'A'), ExtractionExclusions.BLOCK_KIND_CUT, True,
+     True),
+    ('cut_block_x2_wired_in_top', ('--cut', 'block=X'), ExtractionExclusions.BLOCK_KIND_CUT, False, False),
+])
+def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: str, arguments: Tuple[str, ...],
+                                                        kind: int, removed_devices: bool, prepare_only: bool):
+    design = Design(PDKName.IHP_SG13G2, ('test_patterns', f'{cell}.gds.gz'))
+    source = tmp_path / 'input.pb'
+    options = ('--mode', 'CC', '--layout', design.gds_path, *arguments)
+    if prepare_only:
+        prepared = extract(tmp_path / 'prepared', design, *options, '--prepare-only', '--out-pex-input', str(source))
+        assert prepared.code == 0, prepared.output
+        direct = extract(tmp_path / 'direct', design, *options)
+    else:
+        direct = extract(tmp_path / 'direct', design, *options, '--out-pex-input', str(source))
+    assert direct.code == 0, direct.output
+    with mock.patch.object(kdb.Layout, 'read', side_effect=AssertionError('read a layout')):
+        again = replay(tmp_path / 'again', source)
+    assert_same_netlists(direct, again)
+    saved = read_pex_input(source).exclusions
+    assert {block.kind for block in saved.blocks} == {kind}
+    assert bool(saved.removed_devices) == removed_devices
+    assert exclusion_outcome(again) == exclusion_outcome(direct)
+    rewritten = replay(tmp_path / 'rewritten', source, '--from-result', str(again.result_path))
+    assert_same_netlists(direct, rewritten)
 
 
 def test_grounded_input_cannot_request_coupled_output(tmp_path: Path, prepared_inputs: Callable[..., bytes]):

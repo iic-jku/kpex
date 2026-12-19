@@ -957,6 +957,11 @@ Prepared from a layout with black-box device modeling, it also contains `DeviceL
 the merged shapes of the layout on the tech-info device layers of its metal capacitor classes.
 The device capacitance checks take the recognition markers from them, as the geometry has only
 the layers of LVS.
+If the settings leave anything out of the extraction, it also contains `ExtractionExclusions`:
+the blocks of the exclusion markers and cut cells, and the devices of the cut cells, as prepared
+from the layout, whose cells tell them. The extraction finds again what the connectivity and
+geometry tell: the nets that `--exclude-net` matches, and the nets within the blocks that nothing
+connects to the netlist.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
 LVS database and catalog paths record provenance only. Reading the input never opens them.

@@ -196,20 +196,35 @@ def net_shapes_by_conductor_layer(geometry: ExtractionGeometryRegions,
 
 def prepare_exclusions(exclusions: Exclusions, geometry: ExtractionGeometryRegions):
     """
-    Finds the devices of the cut cells and the nets within the exclusion blocks that nothing connects to the netlist,
-    and warns of what the extraction leaves out with the markers beyond what they stand for
+    Finds the devices of the cut cells, by the cells of the layout, and the nets within the exclusion blocks that
+    nothing connects to the netlist, and warns of what the extraction leaves out with the markers beyond what they
+    stand for
 
     :param geometry: of the extraction, with its connectivity snapshot and tech info
     """
     if not exclusions.blocks:
         return
-
-    tech_info = geometry.tech
     exclusions.removed_device_blocks = devices_of_cut_cells(exclusions, geometry)
     if exclusions.removed_device_blocks:
-        info(f"The netlist leaves out the {len(exclusions.removed_device_blocks)} devices of the cut cells")
         add_filled_diffusion_to_cut_cells(exclusions, geometry)
+    prepare_nets_of_exclusions(exclusions, geometry)
 
+
+def prepare_nets_of_exclusions(exclusions: Exclusions, geometry: ExtractionGeometryRegions):
+    """
+    Finds the nets within the exclusion blocks that nothing connects to the netlist, and warns of what the extraction
+    leaves out with the markers beyond what they stand for, also of exclusions saved without the layout
+    (see restore_exclusions)
+
+    :param exclusions: with their blocks and the devices of their cut cells
+    :param geometry: of the extraction, with its connectivity snapshot and tech info
+    """
+    if not exclusions.blocks:
+        return
+    if exclusions.removed_device_blocks:
+        info(f"The netlist leaves out the {len(exclusions.removed_device_blocks)} devices of the cut cells")
+
+    tech_info = geometry.tech
     K = tech_pb2.ComputedLayerInfo.Kind
     layers_within: Dict[NetName, Set[LayerName]] = defaultdict(set)
     layers_within_markers: Dict[NetName, Set[LayerName]] = defaultdict(set)

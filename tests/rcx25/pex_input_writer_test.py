@@ -161,7 +161,7 @@ def test_prepare_only_keeps_layout_and_generated_database_provenance(tmp_path: P
 
 @pytest.mark.parametrize('arguments', [
     ('--mode', 'R'), ('--mode', 'RC'), ('--from-result', 'missing.pb'), ('--magic',), ('--fastercap',),
-    ('--schematic', 'missing.spice'), ('--exclude-net', 'N'), ('--cut', 'top'), ('--check-device-caps',),
+    ('--schematic', 'missing.spice'), ('--check-device-caps',),
     ('--report-caps', 'y'), ('--out-netlist', 'out.spice'), ('--coupling', 'grounded'),
     ('--out-pex-input', 'invalid.txt'),
 ])

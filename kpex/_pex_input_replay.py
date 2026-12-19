@@ -171,7 +171,7 @@ class PEXInputReplay:
             raise ArtifactError('The extraction settings of the result differ from the PEX input')
         if extraction.database_unit_um != self.message.extraction_geometry.database_unit_um:
             raise ArtifactError('The database unit of the result differs from the PEX input')
-        if extraction.exclusion_outcome.ListFields():
+        if extraction.exclusion_outcome.ListFields() and not self.message.HasField('exclusions'):
             raise ArtifactError('The result records exclusions absent from the PEX input')
         problems = stale_result_problems(result, self.message.connectivity)
         if problems:
