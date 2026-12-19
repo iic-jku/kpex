@@ -288,6 +288,59 @@ This explicit combination does not claim a correlated resistance corner, matchin
 geometry or matching device-capacitance references. The bundled catalogs therefore continue
 to expose `nominal` as their only scenario until those independent data are qualified.
 
+#### Exchanging `MAGIC` extraction rows
+
+To re-import the extraction rows from a preprocessed `MAGIC` file, write a candidate catalog
+to a new directory. Rules for this import exist for `sky130A`:
+
+```sh
+poetry run python -m scripts.gen_tech_pb.import_magic_extraction sky130A path/to/sky130A-extract.tech \
+  --base-catalog kpex_protobuf/tech/sky130A/catalog.pb.json --out-dir build/magic-import
+```
+
+The import reads the default capacitance rows of the rules' extraction style. It reads the nominal
+variant `()` and the variants that the corner tables name for `low` and `high`. It maps each type
+list to KPEX layers, then applies the diffusion projection and MIM values of the corner tables.
+It prints the semantic differences from the base catalog, which it leaves unchanged.
+
+Import rules:
+
+- Values must be given with `units microns`. Lambda-based values depend on the database unit,
+  which the extraction section doesn't state
+- Rows keep their direction: the first type list is the upper plate of an overlap and the edge
+  of a fringe row
+- Rows with explicit shielding types are rejected, as the KPEX tables cannot represent them.
+  So are non-numeric values, unexpected fields and unknown statements, with their line numbers
+- Every type list needs KPEX layers. Each deliberately omitted statement needs a rule with its reason
+- The variants of one corner must give the same rows
+- A file other than the recorded preprocessed source needs `--source-uri`, `--source-revision`
+  and `--source-sha256` of its upstream file. They replace the source record of the imported datasets
+- Each imported dataset of the base catalog must cite the extraction source exactly once. Without
+  the source options, the base must already cite the recorded source, e.g. not a candidate of
+  another file
+
+Re-importing the recorded `sky130A` file reproduces the bundled catalog byte for byte. The
+candidate keeps the data revisions. Record an accepted change in the corner tables, the recipe
+and their provenance history.
+
+The export goes the other way, for `MAGIC` runs with the coefficients of a catalog scenario, such
+as a calibration candidate. It writes a copy of the extraction file with a new style:
+
+```sh
+poetry run python -m scripts.gen_tech_pb.export_magic_extraction sky130A path/to/sky130A-extract.tech \
+  --catalog review/catalog.pb.json --scenario calibration-candidate \
+  --style-name kpex_candidate --output build/sky130A-extract.tech
+```
+
+The new style copies the statements of one variant of the rules' style, by default the nominal
+variant `()`. `--variant` selects a source variant of the `low` or `high` corner tables. The
+default capacitance rows and the side halo get the scenario's values. Omitted statements keep
+their upstream values. The export checks that importing the new style, with the projections of
+the variant's corner, gives the scenario's table. It rejects:
+
+- Rows that one statement sets together but that differ, including the rows of projected layers
+- Rows that the scenario lacks or that no statement sets
+
 ### Running tests
 
 - `./run_unit_tests.sh`, `./run_integration_tests.sh`: with coverage and an allure report in `build/`

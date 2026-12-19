@@ -66,6 +66,11 @@ _NUMERATOR_UNIT = _unit(CapacitanceInfo.SidewallCapacitance, 'capacitance')
 _LENGTH_UNIT = _unit(CapacitanceInfo.SidewallCapacitance, 'offset')
 
 
+def table_units() -> Dict[str, str]:
+    """The declared units of the corner table rows: area and edge coefficients, sidewall numerator and offset."""
+    return {'area': _AREA_UNIT, 'edge': _EDGE_UNIT, 'numerator': _NUMERATOR_UNIT, 'length': _LENGTH_UNIT}
+
+
 def _validate_capacitance(capacitance: CapacitanceInfo):
     problems = quantity_problems(capacitance, 'capacitance') + row_key_problems(capacitance)
     if problems:
@@ -107,7 +112,8 @@ def _validate_row(row: List[Any], names: int, values: int):
         raise ValueError(f'Corner coefficients must be numbers, not booleans or strings: {row}')
 
 
-def _build_capacitance(tables: Dict[str, Any]) -> CapacitanceInfo:
+def build_corner_capacitance(tables: Dict[str, Any]) -> CapacitanceInfo:
+    """Rows of one corner: the source rows, then the diffusion projection and MIM device-model values."""
     capacitance = CapacitanceInfo()
     builders = {
         'substrates': add_substrate_cap,
@@ -130,8 +136,8 @@ def _build_capacitance(tables: Dict[str, Any]) -> CapacitanceInfo:
     return capacitance
 
 
-def load_corner_capacitances(technology: Technology, table_path: Path) -> List[TechnologyDataset]:
-    """Reject incomplete imports and changes to the established nominal coefficient interpretation."""
+def read_corner_document(table_path: Path, technology_id: str) -> Dict[str, Any]:
+    """The capacitance corner tables of a technology, with nominal, low and high data."""
     # A repeated parent key can hide a conflicting unit just as a repeated
     # option can. Reject both before json.loads collapses either declaration.
     def unique_fields(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
@@ -144,24 +150,35 @@ def load_corner_capacitances(technology: Technology, table_path: Path) -> List[T
 
     document = json.loads(table_path.read_text(encoding='utf-8'), object_pairs_hook=unique_fields)
     if type(document['schema_version']) is not int or document['schema_version'] != 1 \
-            or document['technology_id'] != technology.name:
+            or document['technology_id'] != technology_id:
         raise ValueError(f'Unexpected technology corner table in {table_path}')
     if set(document['capacitance']) != {'nominal', 'low', 'high'}:
         raise ValueError('Corner capacitance table needs nominal, low and high data')
+    return document
+
+
+def extraction_table_source(document: Dict[str, Any]) -> TechnologySource:
+    """The source of the corner tables' rows, whose units match the rows without scaling."""
+    return _extraction_source(ParseDict(document['provenance'], TechnologyProvenance()))
+
+
+def load_corner_capacitances(technology: Technology, table_path: Path) -> List[TechnologyDataset]:
+    """Reject incomplete imports and changes to the established nominal coefficient interpretation."""
+    document = read_corner_document(table_path, technology.name)
     provenance = ParseDict(document['provenance'], TechnologyProvenance())
     extraction_source = _extraction_source(provenance)
     context = f'{technology.name} (data revision {provenance.data_revision})'
     nominal = CapacitanceDataset(side_halo=technology.process_parasitics.side_halo,
                                  capacitance=technology.process_parasitics.capacitance)
     imported_nominal = CapacitanceDataset(side_halo=document['side_halo'],
-                                          capacitance=_build_capacitance(document['capacitance']['nominal']))
+                                          capacitance=build_corner_capacitance(document['capacitance']['nominal']))
     changes = _capacitance_changes(nominal, imported_nominal, compare_values=True)
     if changes:
         raise ValueError(f'Imported nominal capacitance differs from existing technology {context}\n' +
                          '\n'.join(changes))
     datasets = []
     for corner in ('low', 'high'):
-        capacitance = _build_capacitance(document['capacitance'][corner])
+        capacitance = build_corner_capacitance(document['capacitance'][corner])
         changes = _capacitance_changes(nominal, CapacitanceDataset(capacitance=capacitance), compare_values=False)
         if changes:
             raise ValueError(f'Incomplete {corner} capacitance rows relative to nominal for {context}\n' +
