@@ -89,3 +89,39 @@ message MaxwellCapacitanceMatrix {
     IndexConvention index_convention = 80;
     ElectrostaticBoundaryConditions boundary_conditions = 90;
 }
+
+// A transformation of a capacitance matrix into another. Each takes and gives a matrix
+// in charge rows (Q = C V), in farads, of all its conductors.
+message CapacitanceTransformation {
+    enum Kind {
+        KIND_UNSPECIFIED = 0;
+        // (C + Cᵀ) / 2: each mutual coefficient becomes the mean of it and its reciprocal
+        SYMMETRIZATION = 1;
+        // Joins the conductors of each group into one, at one potential, e.g. the parts of a net, of a
+        // symmetric matrix. The capacitances between conductors of a group vanish, and those left out
+        // go nowhere. The group's capacitances to the other groups and to the reference potential are
+        // the sums of those of its conductors: with Q_g the charge of group g, Q_g = sum_h C'_gh V_h.
+        AGGREGATION = 2;
+    }
+    message Aggregation {
+        // The group of each conductor of the source matrix, in its order, as the resulting matrix names it.
+        // The resulting matrix has the groups in the order of their first conductor.
+        repeated string group_ids = 1;
+        // Couplings that a model accounts for instead, e.g. of a device, between conductors of different groups
+        message ConductorPair {
+            string conductor_id_a = 1;
+            string conductor_id_b = 2;
+        }
+        repeated ConductorPair omitted_couplings = 2;
+        // Conductors whose capacitance to the reference potential, their row sum, is left out
+        repeated string omitted_reference_conductor_ids = 3;
+    }
+    Kind kind = 1;
+    Aggregation aggregation = 10; // of AGGREGATION
+}
+
+// A matrix transformed from a native one, e.g. the matrix of the nets of a netlist, with its transformations
+message TransformedCapacitanceMatrix {
+    repeated CapacitanceTransformation transformations = 1; // in their order
+    MaxwellCapacitanceMatrix matrix = 2; // without native labels
+}

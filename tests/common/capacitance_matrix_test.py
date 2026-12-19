@@ -34,9 +34,8 @@ import unittest
 
 from kpex.common.capacitance_matrix import CapacitanceMatrix, _netlist_capacitances, symmetrized_capacitance_matrix
 from tests.common.cli_runner import run_python_script
-from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
-    ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix as Matrix,
-)
+from tests.common.native_matrix import maxwell_matrix
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import MaxwellCapacitanceMatrix as Matrix
 
 
 @allure.parent_suite("Unit Tests")
@@ -127,19 +126,6 @@ class Test(unittest.TestCase):
         matrix.write_csv(str(self.output_path), separator=',')
         self.assertEqual('A,B\n1.23456789012,-2e-16\n-3e-16,4e-15\n',
                          self.output_path.read_text(encoding='utf-8'))
-
-
-def maxwell_matrix(names: List[str], rows: List[List[float]],
-                   index_convention: int = Matrix.EXCITATION_ROWS) -> Matrix:
-    """
-    :return: a native field-solver matrix of all conductors, in farads
-    """
-    matrix = Matrix(unit=Matrix.FARAD, conductor_ids=names, conductor_selection=Matrix.ALL_CONDUCTORS,
-                    index_convention=index_convention)
-    matrix.boundary_conditions.outer_boundary = Boundary.OPEN_DOMAIN
-    for row in rows:
-        matrix.rows.add(values=row)
-    return matrix
 
 
 @allure.parent_suite("Unit Tests")

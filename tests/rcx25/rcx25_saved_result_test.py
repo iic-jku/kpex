@@ -48,11 +48,13 @@ from kpex.rcx25.coupling import CouplingPolicy, CouplingPolicyError, apply_coupl
 from kpex.rcx25._summary import DeviceTerminalKey, NetCoupleKey
 from kpex.rcx25.pex_mode import PEXMode
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import DeviceClass
+from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeCapacitance, NodeReference, PEXResult, \
     RCX25ExtractionSettings as Settings
 from tests.common.cli_runner import run_python_script
 from tests.common.device_model_mappings import device_models
+from tests.common.lvs_inputs import lvs_inputs
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.saved_pex_result import rewrite_result
@@ -82,6 +84,33 @@ def capacitances(result: PEXResult) -> RepeatedCompositeFieldContainer[NodeCapac
 
 def settings(result: PEXResult) -> Settings:
     return result.top_cell_extraction_result.rcx25_extraction.settings
+
+
+LAYOUT = FileFingerprint(path='/designs/nfet.gds', sha256='d' * 64)
+
+
+def _lvs_run(result: PEXResult):
+    """The run's LVS wrote the result's LVS database from the layout"""
+    result.inputs.layout.CopyFrom(LAYOUT)
+    result.inputs.lvs_inputs.CopyFrom(lvs_inputs(LAYOUT))
+
+
+def _lvs_run_of_supplied_database(result: PEXResult):
+    _lvs_run(result)
+    result.inputs.lvs_database_input.CopyFrom(FileFingerprint(path='/designs/nfet.lvsdb.gz', sha256='e' * 64))
+
+
+def _lvs_run_of_other_layout(result: PEXResult):
+    _lvs_run(result)
+    result.inputs.layout.sha256 = 'f' * 64
+
+
+def _pex_input_with_lvs_run(result: PEXResult):
+    inputs = result.inputs
+    for field in ('lvs_database_artifact', 'connectivity_snapshot', 'extraction_geometry'):
+        inputs.ClearField(field)
+    inputs.pex_input.CopyFrom(FileFingerprint(path='input.pb', sha256='d' * 64))
+    inputs.lvs_inputs.CopyFrom(lvs_inputs(LAYOUT))
 
 
 @pytest.mark.parametrize('mode,encoding', [*((mode, ProtobufEncoding.BINARY) for mode in MODES),
@@ -324,6 +353,12 @@ def _white_boxed(*device_ids: int, removed: Sequence[int] = ()) -> Callable[[PEX
      'the LVS database needs a lowercase SHA256 digest'),
     (lambda result: setattr(result.inputs.layout, 'path', 'cell.gds'), 'the layout needs a lowercase SHA256'),
     (lambda result: setattr(result.inputs.schematic, 'sha256', 'a' * 65), 'the schematic needs a lowercase SHA256'),
+    # LVS inputs: only of the run's own LVS, of the layout it records
+    (_lvs_run_of_supplied_database, 'the LVS inputs need the LVS database that their run wrote and its layout'),
+    (lambda result: result.inputs.lvs_inputs.CopyFrom(lvs_inputs(LAYOUT)),
+     'the LVS inputs need the LVS database that their run wrote and its layout'),
+    (_lvs_run_of_other_layout, 'the LVS inputs have another layout than the extraction'),
+    (_pex_input_with_lvs_run, 'a PEX input cannot be combined with layout, schematic, LVS or separate artifacts'),
 ])
 def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[PEXResult], None], message: str):
     rewrite_result(saved.path, change)
@@ -345,6 +380,7 @@ def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[P
     _capacitance(0.0),
     _capacitance(1.7976931348623157e308),
     lambda result: setattr(result.inputs.layout, 'sha256', '0' * 64),
+    _lvs_run,
 ])
 def test_values_at_their_bounds_are_accepted(saved: SavedRCX25Result, change: Callable[[PEXResult], None]):
     rewrite_result(saved.path, change)
