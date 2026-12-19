@@ -28,17 +28,17 @@ import klayout.rdb as rdb
 import klayout.db as kdb
 
 from .extraction_results import *
-from .r._diagnostics import element_marker, node_marker, point_marker_box
+from .r._diagnostics import point_marker_box, resistance_diagnostics
 from .types import EdgeNeighborhood
 from ..types import LayerName
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
+from kpex.klayout.diagnostic_markers import add_diagnostic_categories
 from kpex.klayout.output_files import write_output_file
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 
 import kpex_protobuf.kpex.layout.device_pb2 as device_pb2
 import kpex_protobuf.kpex.layout.pin_pb2 as pin_pb2
 import kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 as r_extractor_tech_pb2
-import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 import kpex_protobuf.kpex.request.pex_request_pb2 as pex_request_pb2
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 
@@ -371,38 +371,7 @@ class ExtractionReporter:
         for r in request.net_extraction_requests:
             self.output_net_extraction_request(r)
 
-    def output_rex_result_network(self, network: r_network_pb2.RNetwork):
-        cat_network = self.report.create_category(self.cat_rex_result_networks, f"Net {network.net_name}")
-        cat_nodes = self.report.create_category(cat_network, f"Nodes")
-        cat_elements = self.report.create_category(cat_network, f"Elements")
-
-        node_id_to_node: Dict[int, r_network_pb2.RNode] = {}
-
-        for node in network.nodes:
-            self.output_node(node, category=cat_nodes)
-            node_id_to_node[node.node_id] = node
-        for element in network.elements:
-            self.output_element(element, node_id_to_node, category=cat_elements)
-
     def output_rex_result(self,
                           result: pex_result_pb2.RExtractionResult):
-        for network in result.networks:
-            self.output_rex_result_network(network)
-
-    def output_node(self,
-                    node: r_network_pb2.RNode,
-                    category: rdb.RdbCategory):
-        title, box = node_marker(node)
-        shapes = kdb.Shapes()
-        shapes.insert(self.shapes_converter.klayout_box(box))
-        self.output_shapes(category, title, shapes)
-
-    def output_element(self,
-                       element: r_network_pb2.RElement,
-                       node_id_to_node: Dict[int, r_network_pb2.RNode],
-                       category: rdb.RdbCategory):
-        title, first, last = element_marker(element, node_id_to_node)
-        # Keep the report's integer box centers, including rounding at half a DBU.
-        path = kdb.Path([self.shapes_converter.klayout_box(first).center(),
-                         self.shapes_converter.klayout_box(last).center()], width=5)
-        self.output_shapes(category, title, [path.polygon()])
+        add_diagnostic_categories(self.report, self.cell, self.cat_rex_result_networks,
+                                  resistance_diagnostics(result), self.dbu)
