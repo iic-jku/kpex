@@ -28,7 +28,7 @@ import allure
 import pytest
 
 from kpex.klayout.r_extraction_request import prepare_r_extraction_request
-from kpex.rcx25.r._materials import check_request
+from kpex.rcx25.r.r_extraction_request import check_request
 from tests.common.pdk_test_config import PDKName
 from tests.klayout.lvsdb_extractor_test import pattern_context
 

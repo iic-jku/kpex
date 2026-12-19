@@ -37,7 +37,8 @@ import pytest
 
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.r_extraction_request import prepare_layers, prepare_r_extraction_request
-from kpex.rcx25.r._materials import check_layers, check_request, resistance_materials
+from kpex.rcx25.r._materials import check_layers, resistance_materials
+from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.rcx25.r.r_extractor import (
     RExtractionTechError,
     RExtractor,
@@ -401,6 +402,23 @@ def test_lvs_layers_of_one_gds_pair_need_the_same_resistance_model():
     info.computed_layer_info_by_name['li_vpp'].layer_info.purpose = tech_pb2.LayerInfo.PURPOSE_N_IMPLANT
     with pytest.raises(RExtractionTechError, match=r'li_vpp.*LVS layer li_con.*\(67, 20\)'):
         resistance_materials(info, sources).populate(RExtractionLayers(), layer_id)
+
+
+def test_request_check_needs_no_klayout():
+    # NOTE: a saved PEX input is read, and its resistance extraction request checked, without KLayout
+    check = run_python_script("""
+import sys
+sys.modules['klayout'] = None
+from kpex.rcx25.r.r_extraction_request import RExtractionTechError, check_request
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
+try:
+    check_request(RExtractionRequest())
+except RExtractionTechError as error:
+    assert 'database unit' in str(error), error
+else:
+    raise AssertionError('a request without database unit passed')
+""")
+    assert check.returncode == 0, check.stderr
 
 
 @pytest.mark.parametrize('database_unit_um', [math.ulp(0.0), 0.001, sys.float_info.max])

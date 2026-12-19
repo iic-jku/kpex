@@ -51,7 +51,8 @@ from kpex.rcx25.exclusion import (
     listed_names,
     polygons_by_center_inside,
 )
-from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError, check_request
+from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError
+from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.util.disjoint_sets import DisjointSets
 
 import kpex_protobuf.kpex.layout.device_pb2 as device_pb2

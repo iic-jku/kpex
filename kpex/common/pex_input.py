@@ -40,7 +40,7 @@ from .extraction_geometry import validate_device_layer_shapes, validate_extracti
 from ..tech_catalog import DatasetIdentity, TechnologySelection, _device_references, _id, _provenance, _validate_values
 from ..tech_identity import message_sha256
 from ..tech_info import TechDefError, TechInfo
-from ..rcx25.r._materials import RExtractionTechError, check_request
+from ..rcx25.r.r_extraction_request import RExtractionTechError, check_request
 from ..util.multiple_choice import MultipleChoicePattern
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
