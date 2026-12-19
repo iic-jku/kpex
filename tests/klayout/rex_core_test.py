@@ -38,7 +38,6 @@ from kpex.common.planar_geometry import GridBox
 from kpex.klayout.rex_core import (
     KLayoutResistanceSolver, extract_resistor_network, prepare_via_regions, resistance_network,
 )
-from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.klayout.via_geometry import via_contact, via_grid_scale, via_grid_transform
 from kpex.util.disjoint_sets import DisjointSets
 from kpex.rcx25.r.r_extractor import RExtractionTechError, RExtractor
@@ -48,6 +47,7 @@ from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
+from tests.common.resistance_requests import add_net, klayout_solver, resistance_layers
 from tests.common.vacask import vacask_port_admittance, requires_vacask
 from tests.common.xyce import xyce_port_admittance, requires_xyce
 
@@ -57,19 +57,7 @@ pytestmark = allure.parent_suite("KLayout resistance extraction adapter")
 
 def via_stack_layers(sheet_resistance: float = 1.0) -> RExtractionLayers:
     """Wires on the layers 0 to 2, joined by the vias on the layers 3 and 4, of 1 Ω·µm²"""
-    layers = RExtractionLayers()
-    for layer in range(3):
-        conductor = layers.conductors.add(kind=RExtractionLayers.Conductor.KIND_WIRE,
-                                          sheet_resistance_ohm_per_square=sheet_resistance)
-        conductor.layer.id = layer
-        conductor.layer.canonical_layer_name = f'metal{layer}'
-    for index in range(2):
-        via = layers.vias.add(resistance_ohm_um2=1.0)
-        via.layer.id = index + 3
-        via.layer.canonical_layer_name = f'via{index + 3}'
-        via.bottom_conductor.id = index
-        via.top_conductor.id = index + 1
-    return layers
+    return resistance_layers([sheet_resistance] * 3, [(0, 1, 1.0), (1, 2, 1.0)])
 
 
 def square_counting_options(merge_distance: float = 0.0) -> KLayoutResistanceOptions:
@@ -719,6 +707,38 @@ def test_piece_names_avoid_the_net_names_of_the_circuit():
     assert piece_names(extractor, request) == {f"{name}##" for name in names}
 
 
+@pytest.mark.parametrize('second', [
+    pytest.param(kdb.Box(0, 0, 1000, 1000), id='coincident'),
+    pytest.param(kdb.Box(200, 200, 800, 800), id='nested'),
+    pytest.param(kdb.Box(500, 0, 1500, 1000), id='overlapping'),
+    pytest.param(kdb.Box(1000, 0, 2000, 1000), id='abutting'),
+    pytest.param(kdb.Box(1001, 0, 2001, 1000), id='one_dbu_apart'),
+])
+@pytest.mark.parametrize('algorithm', [
+    pytest.param(RExtractorTech.ALGORITHM_SQUARE_COUNTING, id='square_counting'),
+    pytest.param(RExtractorTech.ALGORITHM_TESSELATION, id='tessellation'),
+])
+def test_terminals_on_one_another(second: kdb.Box, algorithm: RExtractorTech.Algorithm):
+    # NOTE: e.g. the terminals of two devices on shared metal. KLayout's tessellation gives a node to only one of
+    #       terminals that overlap or abut, so the device of the other would stay on its net, without the
+    #       resistance to it. Square counting places each terminal at its center
+    request = RExtractionRequest(database_unit_um=0.001, layers=resistance_layers([1.0]))
+    add_net(request, {0: kdb.Region(kdb.Box(0, 0, 12000, 1000))},
+            terminals=[(0, kdb.Box(0, 0, 1000, 1000), 'A'), (0, second, 'B'), (0, kdb.Box(11000, 0, 12000, 1000), 'C')],
+            net_name='N')
+    extractor = RExtractor(klayout_solver(algorithm))
+    separate = second.left > 1000
+    if algorithm == RExtractorTech.ALGORITHM_TESSELATION and not separate:
+        with pytest.raises(RExtractionTechError, match="net 'N' on metal0 has no node for the terminal [AB] of device 1"):
+            extractor.extract(request)
+        return
+    from tests.rcx25.rcx25_test_helpers import network_resistance
+    network, = extractor.extract(request).networks
+    center_distance = (second.center().x - 500) / 1000
+    expected = 0.001 if algorithm == RExtractorTech.ALGORITHM_TESSELATION else center_distance
+    assert network_resistance(network, 'A', 'B') == pytest.approx(expected, rel=1e-9)
+
+
 def two_islands_with_tap(tap_layer_ids: Sequence[Optional[int]]) -> Tuple[RExtractor, RExtractionRequest]:
     """
     Two pieces of one net, joined by LVS through the substrate where the conductor 0 touches the tap layer 9,
@@ -1168,24 +1188,10 @@ def diagonal_request(algorithm: RExtractorTech.Algorithm, cut: kdb.Region,
                                [(0, -4907, 7, 'A'), (2, 4933, 7, 'B')], exclusions)
 
 
-def klayout_solver(algorithm: RExtractorTech.Algorithm) -> KLayoutResistanceSolver:
-    return KLayoutResistanceSolver(KLayoutResistanceOptions(algorithm, algorithm, 0.5, 0.0, 0.0, True))
-
-
 def request_for_regions(algorithm: RExtractorTech.Algorithm, regions: Dict[int, kdb.Region],
                         pins: List[Tuple[int, int, int, str]],
                         exclusions: Exclusions | None = None) -> Tuple[RExtractor, RExtractionRequest]:
     extractor = RExtractor(klayout_solver(algorithm), exclusions)
     request = RExtractionRequest(database_unit_um=0.001, layers=via_stack_layers())
-    shapes_converter = ShapesConverter(dbu=request.database_unit_um)
-    net = request.net_extraction_requests.add(net_name=','.join(pin[3] for pin in pins))
-    for layer, region in regions.items():
-        entry = net.region_by_layer.add()
-        entry.layer.id = layer
-        shapes_converter.klayout_region_to_pb(region, entry.region)
-    for layer, x, y, label in pins:
-        pin = net.pins.add(label=label, net_name=net.net_name)
-        pin.layer.id = layer
-        pin.label_point.x = x
-        pin.label_point.y = y
+    add_net(request, regions, pins)
     return extractor, request

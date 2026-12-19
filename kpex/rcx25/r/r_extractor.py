@@ -978,6 +978,8 @@ class RExtractor:
             polygon_port_node_ids = {(rn.layer_id, rn.terminal_index): rn.node_id
                                      for rn in resistor_network.nodes
                                      if rn.kind is ResistanceNodeKind.POLYGON_TERMINAL}
+            self._check_polygon_terminal_nodes(result_network.net_name, set(polygon_port_node_ids), regions,
+                                               polygon_ports, polygon_port_device_terminals, node_layer_names)
             node_id_ties = [(polygon_port_node_ids[a], polygon_port_node_ids[b]) for a, b in split.polygon_port_ties]
 
             cut_port_names: Dict[PolygonPortKey, str] = {}
@@ -1363,6 +1365,33 @@ class RExtractor:
         for n in nodes:
             pieces[node_sets.find(n.node_id)].append(n)
         return list(pieces.values())
+
+    @staticmethod
+    def _check_polygon_terminal_nodes(net_name: NetName,
+                                      with_nodes: Set[PolygonPortKey],
+                                      regions: Dict[int, kdb.Region],
+                                      polygon_ports: Dict[int, List[kdb.Polygon]],
+                                      polygon_port_device_terminals: PolygonPortTerminals,
+                                      layer_names: Dict[int, LayerName]):
+        """
+        Check that the solver gave a node to each polygon terminal on the shapes of its layer: the device terminal
+        of one without a node would stay on its net, without the resistance to it
+
+        :param with_nodes: the layer ID and the index of each polygon terminal with a node
+        """
+        for layer_id, polygons in polygon_ports.items():
+            shapes = regions.get(layer_id, None)
+            if shapes is None or layer_id not in layer_names:
+                continue  # NOTE: e.g. the bulk of a transistor on the substrate
+            for index, polygon in enumerate(polygons):
+                if (layer_id, index) in with_nodes or (shapes & kdb.Region(polygon)).is_empty():
+                    continue
+                terminal = polygon_port_device_terminals[layer_id][index]
+                what = 'port' if terminal is None else f"terminal {terminal.name} of device {terminal.device_id}"
+                box = polygon.bbox()
+                raise RExtractionTechError(
+                    f"The resistance network of net '{net_name}' on {layer_names[layer_id]} has no node for the {what} "
+                    f"at ({box.left}, {box.bottom}; {box.right}, {box.top}) DBU, which overlaps the shapes of the net")
 
     @staticmethod
     def _check_pin_connections(net_name: NetName,
