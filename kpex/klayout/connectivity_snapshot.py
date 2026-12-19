@@ -67,7 +67,8 @@ class ConnectivityNetlist:
     netlist: kdb.Netlist
     top_cell_name: str
     substrate_net_name: NetName
-    # the schematic names of the devices of the top circuit (its nets have their schematic names already)
+    # the schematic names of the devices of the top circuit (its nets have their schematic names already),
+    # and the schematic's port order
     schematic_names: SchematicNames
 
     @property
@@ -79,18 +80,19 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
                                  top_cell_name: str,
                                  substrate_net_name: NetName,
                                  labels_by_net_name: Mapping[NetName, Collection[Label]],
-                                 schematic_device_names: Mapping[int, str],
+                                 schematic_names: SchematicNames,
                                  kpex_version: str) -> ExtractionConnectivity:
     """
     :param netlist: as prepared for the extraction (see KLayoutExtractionContext.prepare_extraction),
                     whose nets have unique names
     :param substrate_net_name: see KLayoutExtractionContext.substrate_net_name
     :param labels_by_net_name: of the nets of the top circuit (see KLayoutExtractionContext.labels_by_net_name)
-    :param schematic_device_names: of the devices of the top circuit, by device ID (see SchematicNames)
+    :param schematic_names: of the devices of the top circuit, by device ID, and the schematic's port order
     :return: of the circuits, with the IDs of their devices and subcircuit instances,
              to which extraction results refer
     """
-    snapshot = ExtractionConnectivity(schema_version=CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, kpex_version=kpex_version)
+    snapshot = ExtractionConnectivity(schema_version=CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, kpex_version=kpex_version,
+                                      schematic_port_names=schematic_names.port_names)
     class_ids: Dict[str, int] = {}
     for device_class in netlist.each_device_class():
         device_type = DEVICE_CLASS_TYPE_BY_KLAYOUT_CLASS.get(type(device_class))
@@ -133,7 +135,7 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
                 id=device.id(), name=device.name, device_class_id=class_ids[device_class.name],
                 terminal_net_ids=[net_id(device.net_for_terminal(t.id())) for t in device_class.terminal_definitions()],
                 parameter_values=[device.parameter(p.id()) for p in device_class.parameter_definitions()],
-                schematic_name=schematic_device_names.get(device.id(), '') if is_top else '')
+                schematic_name=schematic_names.device_names.get(device.id(), '') if is_top else '')
         for subcircuit in circuit.each_subcircuit():
             reference = subcircuit.circuit_ref()
             message.subcircuit_instances.add(
@@ -226,7 +228,8 @@ def connectivity_netlist(snapshot: ExtractionConnectivity) -> ConnectivityNetlis
 
     top = snapshot_top_circuit(snapshot)
     schematic_names = SchematicNames(device_names={device.id: device.schematic_name for device in top.devices
-                                                   if device.schematic_name})
+                                                   if device.schematic_name},
+                                     port_names=list(snapshot.schematic_port_names))
     return ConnectivityNetlist(netlist=netlist, top_cell_name=top.name,
                                substrate_net_name=snapshot_substrate_net_name(snapshot),
                                schematic_names=schematic_names)

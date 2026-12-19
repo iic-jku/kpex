@@ -176,7 +176,7 @@ def _validate_components(message: PEXInput):
     if not message.kpex_version.strip() or message.kpex_version != snapshot.kpex_version or \
             message.kpex_version != geometry.kpex_version:
         raise ValueError("Missing or inconsistent producer versions")
-    for field in ('layout', 'lvs_database'):
+    for field in ('layout', 'schematic', 'lvs_database'):
         if message.HasField(field):
             fingerprint = getattr(message, field)
             if not fingerprint.path.strip() or not is_sha256_digest(fingerprint.sha256):
@@ -274,6 +274,7 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
                       device_layer_shapes: Optional[DeviceLayerShapes] = None,
                       exclusions: Optional[ExtractionExclusions] = None,
                       r_extraction_request: Optional[RExtractionRequest] = None,
+                      schematic: Optional[FileFingerprint] = None,
                       lvs_inputs: Optional[LVSInputFingerprint] = None) -> PEXInput:
     """
     Copy the prepared messages and seal their relationship before any run-specific overrides.
@@ -281,13 +282,15 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
     :param device_layer_shapes: of the layout of a black-box extraction, for the device capacitance checks
     :param exclusions: of the layout, if the settings leave anything out of the extraction
     :param r_extraction_request: of the layout, for the modes R and RC (see prepare_r_extraction_request)
+    :param schematic: of the names and the port order of the connectivity, if any
     :param lvs_inputs: of the LVS run that wrote the LVS database from the layout, if KPEX ran it
     """
     message = PEXInput(schema_version=PEX_INPUT_SCHEMA_VERSION, kpex_version=connectivity.kpex_version,
                        connectivity=connectivity, extraction_geometry=extraction_geometry,
                        technology=technology, technology_selection=technology_selection, settings=settings,
-                       lvs_database=lvs_database, layout=layout, device_layer_shapes=device_layer_shapes,
-                       exclusions=exclusions, r_extraction_request=r_extraction_request, lvs_inputs=lvs_inputs)
+                       lvs_database=lvs_database, layout=layout, schematic=schematic,
+                       device_layer_shapes=device_layer_shapes, exclusions=exclusions,
+                       r_extraction_request=r_extraction_request, lvs_inputs=lvs_inputs)
     try:
         message.content_sha256 = _content_sha256(message)
         _validate_components(message)

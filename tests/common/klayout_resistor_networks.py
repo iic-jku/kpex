@@ -23,45 +23,16 @@
 #
 
 """
-Resistor networks for the R extractor in place of KLayout's (klayout.pex.RNetwork), with the resistors given
-by the test, between KLayout's nodes or nodes given by the test
+Resistor networks for the KLayout resistance solver in place of KLayout's (klayout.pex.RNetwork), with the
+resistors given by the test, between KLayout's nodes
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterator, List, Optional, Union
+from typing import Iterator, List, Optional
 
-import klayout.db as kdb
 import klayout.pex as klp
-
-
-@dataclass(frozen=True)
-class Node:
-    """
-    An internal node of a layer at a location, like KLayout's (klayout.pex.RNode)
-    """
-    node_id: int
-    box: kdb.DBox
-    layer_index: int = 0
-
-    def object_id(self) -> int:
-        return self.node_id
-
-    def type(self) -> klp.RNodeType:
-        return klp.RNodeType.Internal
-
-    def layer(self) -> int:
-        return self.layer_index
-
-    def port_index(self) -> int:
-        return 0
-
-    def location(self) -> kdb.DBox:
-        return self.box
-
-
-NetworkNode = Union[klp.RNode, Node]
 
 
 @dataclass(frozen=True)
@@ -69,14 +40,14 @@ class Resistor:
     """
     A resistor between two nodes, like KLayout's elements (klayout.pex.RElement)
     """
-    node_a: NetworkNode
-    node_b: NetworkNode
+    node_a: klp.RNode
+    node_b: klp.RNode
     value: float
 
-    def a(self) -> NetworkNode:
+    def a(self) -> klp.RNode:
         return self.node_a
 
-    def b(self) -> NetworkNode:
+    def b(self) -> klp.RNode:
         return self.node_b
 
     def resistance(self) -> float:
@@ -88,12 +59,12 @@ class ResistorNetwork:
     """
     Nodes and the resistors between them, like KLayout's resistor network (klayout.pex.RNetwork)
     """
-    nodes: List[NetworkNode]
+    nodes: List[klp.RNode]
     resistors: List[Resistor]
     # NOTE: the one of KLayout's nodes, which stay valid only as long as it exists
     klayout_network: Optional[klp.RNetwork] = None
 
-    def each_node(self) -> Iterator[NetworkNode]:
+    def each_node(self) -> Iterator[klp.RNode]:
         return iter(self.nodes)
 
     def each_element(self) -> Iterator[Resistor]:

@@ -97,8 +97,7 @@ def exported(context: KLayoutExtractionContext) -> Tuple[ExtractionConnectivity,
                                             top_cell_name=context.annotated_top_cell.name,
                                             substrate_net_name=context.substrate_net_name,
                                             labels_by_net_name=context.labels_by_net_name,
-                                            schematic_device_names=context.schematic_names.device_names,
-                                            kpex_version='0.0.0')
+                                            schematic_names=context.schematic_names, kpex_version='0.0.0')
     validate_connectivity_snapshot(snapshot)
     snapshot_sha256 = hashlib.sha256(snapshot.SerializeToString(deterministic=True)).hexdigest()
     return snapshot, snapshot_sha256, export_extraction_geometry(context, snapshot, snapshot_sha256, '0.0.0')

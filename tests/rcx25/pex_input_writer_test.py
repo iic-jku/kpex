@@ -192,8 +192,7 @@ def test_lvs_deck_changed_during_the_run_publishes_nothing(tmp_path: Path, prepa
 
 
 @pytest.mark.parametrize('arguments', [
-    ('--from-result', 'missing.pb'), ('--magic',), ('--fastercap',),
-    ('--schematic', 'missing.spice'), ('--check-device-caps',),
+    ('--from-result', 'missing.pb'), ('--magic',), ('--fastercap',), ('--check-device-caps',),
     ('--report-caps', 'y'), ('--out-netlist', 'out.spice'), ('--coupling', 'grounded'),
     ('--out-pex-input', 'invalid.txt'),
 ])

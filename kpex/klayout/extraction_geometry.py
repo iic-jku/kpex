@@ -180,7 +180,7 @@ def extraction_geometry_regions(pex_context: KLayoutExtractionContext) -> Extrac
                                             top_cell_name=pex_context.annotated_top_cell.name,
                                             substrate_net_name=pex_context.substrate_net_name,
                                             labels_by_net_name=pex_context.labels_by_net_name,
-                                            schematic_device_names=pex_context.schematic_names.device_names,
+                                            schematic_names=pex_context.schematic_names,
                                             kpex_version=__version__)
     validate_connectivity_snapshot(snapshot)
     # NOTE: of the bytes that a run would save in binary protobuf

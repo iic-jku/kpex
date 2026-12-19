@@ -189,6 +189,8 @@ def disconnect_gate(message: PEXInput):
     (lambda m: setattr(m.extraction_geometry, 'database_unit_um', math.nan), 'database unit'),
     (disconnect_gate, 'unconnected'),
     (lambda m: m.layout.SetInParent(), 'layout fingerprint'),
+    (lambda m: m.schematic.SetInParent(), 'schematic fingerprint'),
+    (lambda m: m.schematic.CopyFrom(FileFingerprint(path='a.spice', sha256='A' * 64)), 'schematic fingerprint'),
     (lambda m: setattr(m.technology_selection, 'resolved_technology_sha256', 'a' * 64), 'Resolved technology'),
     (lambda m: setattr(m.technology_selection.datasets.capacitance, 'sha256', 'a' * 64), 'capacitance dataset'),
     (lambda m: m.technology_selection.ClearField('catalog_sha256'), 'catalog SHA256'),
