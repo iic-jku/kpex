@@ -342,16 +342,16 @@ def test_collection_without_its_evidence_publishes_nothing(install: Callable[[st
 # Each run removes the run directory of the backend before preparing its case, and the saved result refers
 # to its files by hash: an input there would be lost, an output there would replace the evidence. Also by
 # another name, a link to the directory. The parser rejects an output that is an input (ExitCode.USAGE),
-# argument validation the others (1), before the solver runs.
+# argument validation the others (1), before the solver runs. Messages name the paths as the platform spells them.
 @pytest.mark.parametrize('case, code, message', [
-    ('options-in-run', 1, '--field-solver-options RUN/controls.pb.json lies in the field-solver run directory '
-                          'RUN, which the run removes first'),
-    ('options-through-link', 1, '--field-solver-options LINK/controls.pb.json lies in the field-solver run '
-                                'directory RUN, which the run removes first'),
-    ('options-as-netlist', ExitCode.USAGE, '--out-netlist OPTIONS would overwrite --field-solver-options OPTIONS'),
-    ('netlist-in-run', 1, '--out-netlist RUN/cases/layout/report.json lies in the field-solver run directory RUN, '
+    ('options-in-run', 1, '--field-solver-options {options} lies in the field-solver run directory {run}, '
+                          'which the run removes first'),
+    ('options-through-link', 1, '--field-solver-options {options} lies in the field-solver run directory {run}, '
+                                'which the run removes first'),
+    ('options-as-netlist', ExitCode.USAGE, '--out-netlist {options} would overwrite --field-solver-options {options}'),
+    ('netlist-in-run', 1, '--out-netlist {report} lies in the field-solver run directory {run}, '
                           'which only the backend writes'),
-    ('result-in-run', 1, 'RUN/result.pb.json lies in the field-solver run directory RUN, '
+    ('result-in-run', 1, '--out-result {result} lies in the field-solver run directory {run}, '
                          'which only the backend writes'),
 ])
 def test_inputs_and_outputs_in_the_run_directory_of_the_backend_fail(install: Callable[[str], None],
@@ -368,13 +368,14 @@ def test_inputs_and_outputs_in_the_run_directory_of_the_backend_fail(install: Ca
                }.get(case, tmp_path / 'controls.pb.json')
     options.parent.mkdir(exist_ok=True) if case != 'options-through-link' else link.symlink_to(run, True)
     options.write_text('{}', encoding='utf-8')
+    result = run / 'result.pb.json'
     arguments = {'options-as-netlist': ('--out-netlist', str(options)),
                  'netlist-in-run': ('--out-netlist', str(report)),
-                 'result-in-run': ('--out-result', str(run / 'result.pb.json'))}.get(case, ())
+                 'result-in-run': ('--out-result', str(result))}.get(case, ())
     exit_code, output, _ = extract(tmp_path / 'out', '--field-solver', 'layout-fixture',
                                    '--field-solver-options', str(options), *arguments)
     assert exit_code == code, output
-    expected = message.replace('RUN', str(run)).replace('LINK', str(link)).replace('OPTIONS', str(options))
+    expected = message.format(options=options, run=run, report=report, result=result)
     assert expected in ' '.join(output.split()), output
     assert options.read_text(encoding='utf-8') == '{}'
     assert report.read_bytes() == evidence
@@ -464,7 +465,8 @@ def test_field_solver_arguments_fail_before_reading_the_lvs_database(install: Ca
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver")
 def test_analytical_run_without_backend_options_extracts(tmp_path: Path):
-    # The control of the cases without --field-solver of test_field_solver_arguments_fail_before_reading_the_lvs_database
+    # The control of the cases without --field-solver of
+    # test_field_solver_arguments_fail_before_reading_the_lvs_database
     code, output, cli = extract(tmp_path, '--2.5D', '--mode', 'CC')
     assert code == 0, output
     assert run_result(Path(cli.run_result.run_dir))['engines'] == ['KPEX/2.5D']
