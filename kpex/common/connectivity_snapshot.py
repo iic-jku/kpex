@@ -55,6 +55,20 @@ def snapshot_device_name(device: Circuit.Device) -> str:
     return device.name or f"${device.id}"
 
 
+def snapshot_device_parameter(device_class: DeviceClass, device: Circuit.Device, name: str) -> float:
+    """
+    :param device_class: of the device
+    :param name: of a parameter definition of the class, case-sensitive, as by KLayout's Device.parameter
+    :return: the value of the parameter of the device
+    :raise ValueError: for a parameter the class doesn't define, naming those it does
+    """
+    for definition, value in zip(device_class.parameter_definitions, device.parameter_values):
+        if definition.name == name:
+            return value
+    raise ValueError(f"device class '{device_class.name}' has no parameter '{name}', valid parameters: "
+                     + ', '.join(definition.name for definition in device_class.parameter_definitions))
+
+
 def snapshot_substrate_net_name(snapshot: ExtractionConnectivity) -> str:
     """The existing substrate net, or the one the netlist creates for substrate capacitances."""
     if snapshot.HasField('substrate_net_id'):

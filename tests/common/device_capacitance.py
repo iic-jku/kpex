@@ -28,11 +28,13 @@ from typing import Any, Dict, Tuple
 
 import klayout.db as kdb
 
+from kpex.klayout.extraction_geometry import ExtractionGeometryRegions, extraction_geometry_regions
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.pdk_config import PDK
 from kpex.rcx25.c.device_capacitance_references import DeviceCapacitanceReference
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
+from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Circuit, ExtractionConnectivity
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 
@@ -55,7 +57,11 @@ def write_references(path: Path, document: Dict[str, Any]) -> str:
 
 
 
-def layout_context(design: str = DESIGN) -> Tuple[KLayoutExtractionContext, kdb.Layout, kdb.Cell]:
+def layout_geometry(design: str = DESIGN) -> Tuple[ExtractionGeometryRegions, kdb.Layout, kdb.Cell]:
+    """
+    :return: the extraction geometry of a test pattern, with its connectivity snapshot and tech info,
+             the layout and its top cell, with the recognition markers of the devices
+    """
     extraction = RCX25Extraction(PDK_CONFIG, PEXMode.CC, blackbox=True)
     lvsdb = extraction.read_lvsdb('test_patterns', design)
     tech = TechInfo.from_json(PDK.IHP_SG13G2.config.tech_pb_json_path, dielectric_filter=None)
@@ -64,4 +70,11 @@ def layout_context(design: str = DESIGN) -> Tuple[KLayoutExtractionContext, kdb.
     layout = kdb.Layout()
     layout.read(PDK_CONFIG.gds_path('test_patterns', design))
     # The cell is owned by the layout, which the test must keep alive too.
-    return context, layout, layout.cell(context.annotated_top_cell.name)
+    return extraction_geometry_regions(context), layout, layout.cell(context.annotated_top_cell.name)
+
+
+def set_device_parameter(snapshot: ExtractionConnectivity, device: Circuit.Device, name: str, value: float):
+    """Set the value of a parameter of a device of the snapshot, by its name in the device's class."""
+    device_class = next(c for c in snapshot.device_classes if c.id == device.device_class_id)
+    names = [definition.name for definition in device_class.parameter_definitions]
+    device.parameter_values[names.index(name)] = value
