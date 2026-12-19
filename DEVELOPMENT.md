@@ -1020,7 +1020,6 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 - with missing or mixed input sources, or a missing or invalid SHA256 for the technology or any supplied file
 - with LVS inputs that are incomplete, lack the SHA256 of their script, or are of a supplied LVS database
   or of another layout than the result's
-- with a prepared input for any mode except `C` or `CC`
 - without the connectivity snapshot of a layout-based result
 - whose connectivity snapshot, extraction geometry or LVS database artifact is missing, a symlink,
   outside the result's directory or changed
@@ -1029,7 +1028,7 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 
 Before extracting from a layout or LVS database, the 2.5D engine saves the circuit as
 `<cell>_k25d_pex_connectivity.pb`, or `.pb.json` with `--pex-result-format json`, a
-`kpex.connectivity.ExtractionConnectivity` with `schema_version` 1, listed as `connectivity_snapshot`.
+`kpex.connectivity.ExtractionConnectivity` with `schema_version` 2, listed as `connectivity_snapshot`.
 It is the LVS netlist as prepared for the extraction: nets named uniquely, after labels and the
 schematic, and the pins of the port labels. Its netlists derive from it, also with `--from-result`.
 It has, independent of KLayout's objects:
@@ -1039,6 +1038,10 @@ It has, independent of KLayout's objects:
 - the circuits: their nets, ports in order, devices with the net of each terminal and the value of each
   parameter, and subcircuit instances with the net of each port
 - the schematic names of the devices of the top circuit that correspond unambiguously
+- the texts of the labels on each net of the top circuit, also of subcells (e.g. P and Q on a net P,Q),
+  which tell the exclusions the nets that only labels of cut cells name
+- the ports of the schematic's circuit of the top circuit, in its order, which the ports of the
+  netlists follow (see [Top-level port order](#top-level-port-order))
 - the substrate net: a net of the top circuit, or a name the netlist lacks, which the RC netlist
   creates where a capacitance needs it
 
@@ -1047,7 +1050,9 @@ circuit regardless of case, as SPICE reads them; saved results refer to nets by 
 It has neither geometry, which the extraction geometry has, nor technology data.
 
 `kpex.common.connectivity_snapshot.read_connectivity_snapshot`, which needs no KLayout, rejects:
-- another schema version, or a file that is not a valid message of its encoding
+- another schema version, or a file that is not a valid message of its encoding. A snapshot of
+  an earlier version is to be regenerated from the original inputs, as version 1 had no schematic
+  port order
 - an ID that is 0 or not unique, or a reference to a device class, net or circuit that the snapshot lacks
 - a device class without name, of an unspecified type, with fewer terminals than its type fixes,
   or with names of terminals or parameters that are empty or not unique
@@ -1056,10 +1061,13 @@ It has neither geometry, which the extraction geometry has, nor technology data.
 - a subcircuit instance whose port nets do not match its circuit in number, or a circuit that
   instantiates itself, also through others
 - net names that are not unique regardless of case, or a missing or ambiguous substrate net
+- labels of a net that are not each once in code point order, or labels of a net of another circuit
+  than the top circuit
+- a schematic port without name, or schematic port names that are not unique regardless of case
 
 The extraction rejects a snapshot that its reader would reject, and writes none.
 
-### Prepared capacitance input
+### Prepared extraction input
 
 `kpex extract --2.5D` with `--out-pex-input PATH` saves one `kpex.request.PEXInput` with
 `schema_version` 1 before calculating capacitances. With `--prepare-only` the run stops after
@@ -1069,10 +1077,23 @@ The reader and writer accept files up to and including 256 MiB in either encodin
 
 A prepared input contains `ExtractionConnectivity`, `ExtractionGeometry`, the resolved
 `Technology`, its `TechnologySelectionRecord` and the effective `RCX25ExtractionSettings`.
+Prepared from a layout with black-box device modeling, it also contains `DeviceLayerShapes`:
+the merged shapes of the layout on the tech-info device layers of its metal capacitor classes.
+The device capacitance checks take the recognition markers from them, as the geometry has only
+the layers of LVS.
+If the settings leave anything out of the extraction, it also contains `ExtractionExclusions`:
+the blocks of the exclusion markers and cut cells, and the devices of the cut cells, as prepared
+from the layout, whose cells tell them. The extraction finds again what the connectivity and
+geometry tell: the nets that `--exclude-net` matches, and the nets within the blocks that nothing
+connects to the netlist.
+For `--mode R` and `RC`, it also contains the `RExtractionRequest` of the resistance extraction,
+as prepared from the LVS database: its conductors and vias, pins, devices and the shapes of each net.
+It repeats the shapes of the geometry on the conductor layers, as the resistance extraction takes
+its pins and the names of the nets in LVS from the LVS database, which the replay doesn't read.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
-LVS database and catalog paths record provenance only, as do the inputs of the LVS run that wrote
-the database, if KPEX ran it (see the saved result above). Reading the input never opens them.
+schematic, LVS database and catalog paths record provenance only, as do the inputs of the LVS run
+that wrote the database, if KPEX ran it (see the saved result above). Reading the input never opens them.
 
 `kpex.common.pex_input.read_pex_input` checks the message and the relationships between its parts.
 
@@ -1287,7 +1308,9 @@ The `KPEX/2.5D` interface follows a defined order:
 Schematic selection uses the circuit named by the layout cell, ignoring case, or the sole
 subcircuit that no element calls. Ambiguous selection emits a warning and the existing
 schematic checks still report the problem. Names match ignoring case. Sorting compares
-case-insensitive names first, then exact spelling as a tie-breaker.
+case-insensitive names first, then exact spelling as a tie-breaker. The connectivity snapshot
+records the ports of the selected declaration, so `--from-result` and `--from-pex-input` keep
+the order without reading the schematic.
 
 Ordering preserves port membership, spelling and electrical connections. Coalesced labels
 in `CC` mode occupy the earliest matching schematic position. Missing schematic pins remain
@@ -1313,11 +1336,7 @@ IDs or ones from 2²⁴ on, which it uses itself, vias without both conductors a
 negative or not finite before any net is extracted.
 
 Resolving and checking these properties needs no KLayout bindings. A request prepared from an LVS
-database uses the layer indexes of its layout as layer IDs. The KLayout extraction translates the layers
-and its numerical settings to KLayout's `RExtractorTech`. These settings select square counting or
-tessellation for wires and for the other conductor kinds, control triangulation and via merging, and
-specify whether to simplify the network. Building the geometry and extracting the network still require
-KLayout.
+database uses the layer indexes of its layout as layer IDs.
 
 The request holds everything the extraction reads of the layout, so it runs without the LVS database:
 
@@ -1329,6 +1348,27 @@ The request holds everything the extraction reads of the layout, so it runs with
   the labels that name the net
 - Per net, its labels that can be ports, and those in subcells that only name the ports of the models
   within exclusion markers
+
+The extraction splits each net at exclusion markers and hands its shapes and terminals, in database
+units, with the layers to a resistance solver. Pins are point terminals, device terminals and the ports
+at the cuts of exclusion markers polygon terminals. The solver returns the nodes it places, each with
+its kind, layer, terminal and bounding box, and the finite resistances between them. The extraction
+checks that network, with at most one node for each terminal, known by its kind, layer and index. It
+joins resistors in parallel as one, and fails where their conductances cancel. Then it names, orders
+and joins the nodes, so another solver gives the same result without reimplementing LVS or netlist
+assembly. Splitting at exclusion markers uses KLayout's geometry operations, but only the KLayout
+solver loads `klayout.pex`.
+
+Each terminal on the shapes of its layer needs a node. The device of a terminal without one would stay
+on its net, without the resistance to it, so the extraction reports the net, the layer and the terminal.
+A terminal that misses the shapes of its layer has no node, and its device stays on its net. An explicit
+`wire_algorithm` of tessellation gives only one node to polygon terminals that overlap or abut.
+
+The KLayout solver translates the layers and its numerical settings (`KLayoutResistanceOptions`) to
+KLayout's `RExtractorTech`. These settings select square counting or tessellation for wires and for the
+other conductor kinds, control triangulation and via merging, and specify whether to simplify the
+network. Branches that KLayout returns with an infinite resistance, as they carry no current, are left
+out, while their nodes remain.
 
 By default, `R` and `RC` choose the wire algorithm separately for each net and conductor layer.
 They use tessellation for sloping edges. Separate islands of that net on the layer share
@@ -1355,9 +1395,9 @@ mesh underestimated resistance by 0.7% for 50 segments and 4.0% for 500 segments
 KLayout 0.30.14. The reference counts centerline length divided by width, subtracting
 0.44 squares for each [right-angle corner](https://courses.washington.edu/mengr487/the_labs/Lab3.pdf#page=5).
 These examples do not bound the error for other layouts. To check mesh sensitivity, pass a
-smaller positive `delaunay_amax` in µm² to `RExtractor`. For the 50-segment example, a limit of
-0.002 µm² reduced the error to 0.34% and increased extraction time from 0.06 s to 0.48 s
-in one local run.
+smaller positive `delaunay_amax` in µm² to `KLayoutResistanceOptions`. For the 50-segment
+example, a limit of 0.002 µm² reduced the error to 0.34% and increased extraction time from
+0.06 s to 0.48 s in one local run.
 
 ### Device capacitance comparisons
 
@@ -1366,9 +1406,10 @@ markers against nominal model values from the tech info's device mappings. Devic
 reference are named in warnings. A layout without any supported device is an error.
 `--check-device-caps references.json` instead selects only the file's device/terminal pairs,
 overriding the automatic selection with explicit references and optional ratio bounds. It needs `--2.5D`, `--blackbox y`,
-`--mode CC` or `--mode RC`, and the original `--layout`. Adding `--layout` to `--lvsdb` supplies the
-recognition markers without rerunning LVS. Device abstracts in an LVS database can contain only
-terminal pins, so their bounding boxes do not define the recognition markers.
+`--mode C`, `CC` or `RC`, and the original `--layout`. With `--from-pex-input`, the saved input must be of a mode with
+capacitances and prepared from `--layout` with `--blackbox y`, which records the recognition markers.
+Adding `--layout` to `--lvsdb` supplies the recognition markers without rerunning LVS. Device abstracts
+in an LVS database can contain only terminal pins, so their bounding boxes do not define the recognition markers.
 
 A tech-info `DeviceCapacitanceModel` names two LVS terminals and evaluates a capacitance in
 farads using the existing mapping's exported model parameters. Its `capacitance`, local

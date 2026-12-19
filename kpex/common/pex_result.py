@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
     from kpex_protobuf.kpex.result.pex_result_pb2 import (
         AnalyticalCapacitanceResult, FieldSolverCapacitanceResult, PEXResult, RCX25Extraction,
+        RCX25ExtractionSettings,
     )
     from kpex_protobuf.kpex.result.solver_conductor_pb2 import SolverConductor
     from ..device_models import DeviceModels
@@ -258,18 +259,28 @@ def _validate_netlist_matrix(capacitance: FieldSolverCapacitanceResult):
                              f"'{body.name}' into the nets '{first}' and '{net}'")
 
 
-def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
+def validate_rcx25_setting_choices(settings: RCX25ExtractionSettings):
+    """
+    :param settings: of a result, or of a PEX input
+    :raise ValueError: for a mode, port-label policy or exclusion marker mode that is unset or unknown
+    """
     from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 
-    cell = result.top_cell_extraction_result
-    extraction = cell.rcx25_extraction
-    settings = extraction.settings
     for name, value, enum in (('mode', settings.mode, Settings.Mode),
                               ('port-label policy', settings.port_label_policy, Settings.PortLabelPolicy),
                               ('exclusion marker mode', settings.exclusion_marker_mode, Settings.ExclusionMarkerMode)):
         if value == 0 or value not in enum.values():
             raise ValueError(f'unsupported {name} {value}, supported: '
                              f'{", ".join(key for key, number in enum.items() if number != 0)}')
+
+
+def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
+    from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
+
+    cell = result.top_cell_extraction_result
+    extraction = cell.rcx25_extraction
+    settings = extraction.settings
+    validate_rcx25_setting_choices(settings)
     if not (math.isfinite(settings.side_halo_um) and settings.side_halo_um > 0):
         raise ValueError(f'the side halo must be finite and > 0 µm, not {settings.side_halo_um}')
     if not (math.isfinite(extraction.database_unit_um) and extraction.database_unit_um > 0):
@@ -474,15 +485,12 @@ def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     if not is_sha256_digest(inputs.technology.resolved_technology_sha256):
         raise ValueError('the technology needs the SHA256 digest of its resolved data')
     if inputs.HasField('pex_input'):
-        from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
         if any(inputs.HasField(field) for field in ('layout', 'schematic', 'lvs_database_input',
                                                      'lvs_database_artifact', 'lvs_inputs', 'connectivity_snapshot',
                                                      'extraction_geometry')):
             raise ValueError('a PEX input cannot be combined with layout, schematic, LVS or separate artifacts')
         if not inputs.pex_input.path.strip() or not is_sha256_digest(inputs.pex_input.sha256):
             raise ValueError('the PEX input needs a file name and a lowercase SHA256 digest')
-        if result.top_cell_extraction_result.rcx25_extraction.settings.mode not in (Settings.MODE_C, Settings.MODE_CC):
-            raise ValueError('a PEX input requires mode C or CC')
         # A fingerprint names no companion. Only the caller supplies the input file to verify.
         return []
     fingerprints = [(name, getattr(inputs, field)) for name, field in (('layout', 'layout'),

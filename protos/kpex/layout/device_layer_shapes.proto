@@ -1,0 +1,41 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+
+package kpex.layout;
+
+import "kpex/geometry/planar_shapes.proto";
+import "kpex/tech/tech.proto";
+
+// The shapes of a layout on device layers of its technology (see kpex.tech.DeviceLayers), flat, in the coordinates
+// of an extraction geometry (see ExtractionGeometry), which has only the layers of LVS. They tell the extent of
+// a device, as the LVS netlist is flat, e.g. by the recognition markers of the metal capacitors, within which
+// the device capacitance checks compare the coupling of the plates (kpex --check-device-caps).
+message DeviceLayerShapes {
+    message Layer {
+        kpex.tech.GDSPair gds_pair = 1; // unique within the message
+        repeated kpex.geometry.Polygon2D polygons = 2; // merged
+    }
+
+    // The layers the layout has shapes on, of those the frontend selected
+    repeated Layer layers = 1;
+}

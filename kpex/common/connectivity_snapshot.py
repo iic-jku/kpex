@@ -34,6 +34,7 @@ from typing import Collection, Dict, Final, List, Optional, Set, TYPE_CHECKING
 
 from .artifacts import ArtifactError, ProtobufEncoding, read_message, write_message_artifact
 from .pex_result import pex_result_max_bytes
+from ..types import Label, NetName
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import (
@@ -41,7 +42,8 @@ if TYPE_CHECKING:
     )
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 
-CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION: Final[int] = 1
+# NOTE: 2 added the schematic port order, without which the netlists of a snapshot of 1 would have the layout's
+CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION: Final[int] = 2
 
 
 def snapshot_top_circuit(snapshot: ExtractionConnectivity) -> Circuit:
@@ -54,11 +56,30 @@ def snapshot_device_name(device: Circuit.Device) -> str:
     return device.name or f"${device.id}"
 
 
+def snapshot_device_parameter(device_class: DeviceClass, device: Circuit.Device, name: str) -> float:
+    """
+    :param device_class: of the device
+    :param name: of a parameter definition of the class, case-sensitive, as by KLayout's Device.parameter
+    :return: the value of the parameter of the device
+    :raise ValueError: for a parameter the class doesn't define, naming those it does
+    """
+    for definition, value in zip(device_class.parameter_definitions, device.parameter_values):
+        if definition.name == name:
+            return value
+    raise ValueError(f"device class '{device_class.name}' has no parameter '{name}', valid parameters: "
+                     + ', '.join(definition.name for definition in device_class.parameter_definitions))
+
+
 def snapshot_substrate_net_name(snapshot: ExtractionConnectivity) -> str:
     """The existing substrate net, or the one the netlist creates for substrate capacitances."""
     if snapshot.HasField('substrate_net_id'):
         return next(net.name for net in snapshot_top_circuit(snapshot).nets if net.id == snapshot.substrate_net_id)
     return snapshot.new_substrate_net_name
+
+
+def snapshot_labels_by_net_name(snapshot: ExtractionConnectivity) -> Dict[NetName, Set[Label]]:
+    """The labels of the nets of the top circuit that have any, by net name, in a validated snapshot."""
+    return {net.name: set(net.labels) for net in snapshot_top_circuit(snapshot).nets if net.labels}
 
 
 def fixed_terminal_count(device_type: DeviceClass.Type) -> int:
@@ -119,8 +140,10 @@ def validate_connectivity_snapshot(snapshot: ExtractionConnectivity):
     :raise ValueError: naming the first violation of the contract
     """
     if snapshot.schema_version != CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION:
+        earlier = 0 < snapshot.schema_version < CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION
         raise ValueError(f'unsupported schema version {snapshot.schema_version}, '
-                         f'supported: {CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION}')
+                         f'supported: {CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION}'
+                         f"{', regenerate it from the original inputs' if earlier else ''}")
     classes = _validated_device_classes(snapshot.device_classes)
     circuits: Dict[int, Circuit] = {}
     circuit_names: Set[str] = set()
@@ -138,6 +161,12 @@ def validate_connectivity_snapshot(snapshot: ExtractionConnectivity):
 
     if snapshot.top_circuit_id not in circuits:
         raise ValueError(f'the top circuit {snapshot.top_circuit_id} is not a circuit of the snapshot')
+    for circuit in snapshot.circuits:
+        if circuit.id != snapshot.top_circuit_id:
+            for net in circuit.nets:
+                if net.labels:
+                    raise ValueError(f"net {net.id} of circuit '{circuit.name}' has labels, "
+                                     f"which only nets of the top circuit have")
     top_net_names = net_names_by_circuit[snapshot.top_circuit_id]
     if snapshot.HasField('substrate_net_id'):
         if snapshot.substrate_net_id not in top_net_names:
@@ -151,6 +180,13 @@ def validate_connectivity_snapshot(snapshot: ExtractionConnectivity):
                              f"refer to it by substrate_net_id")
     else:
         raise ValueError('the substrate net is missing')
+    folded_port_names: Set[str] = set()
+    for name in snapshot.schematic_port_names:
+        if not name:
+            raise ValueError('a port of the schematic has no name')
+        if name.casefold() in folded_port_names:
+            raise ValueError(f"the schematic port name '{name}' is not unique regardless of case")
+        folded_port_names.add(name.casefold())
 
 
 def _check_id(object_id: int, what: str, present: Collection[int]):
@@ -210,6 +246,8 @@ def _validated_circuit(circuit: Circuit,
             raise ValueError(f'net {net.id} of {where} has no name')
         if net.name.casefold() in folded_names:
             raise ValueError(f"the net name '{net.name}' of {where} is not unique regardless of case")
+        if list(net.labels) != sorted(set(net.labels)):
+            raise ValueError(f"the labels of net {net.id} of {where} are not each once in code point order")
         net_names[net.id] = net.name
         folded_names.add(net.name.casefold())
 
