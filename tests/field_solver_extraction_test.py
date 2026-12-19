@@ -50,8 +50,10 @@ from kpex.pex25d.diagnostics import ExitCode
 from kpex.plugin_api.v1.field_solver import FIELD_SOLVER_ENTRY_POINT_GROUP
 from kpex.run_result import FileKind
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
-    CapacitanceDerivation as Derivation, ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix,
+    CapacitanceDerivation as Derivation, CapacitanceTransformation as Transformation,
+    ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix,
 )
+from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole as Role, SolverIdentity
 from kpex_protobuf.kpex.result.solver_run_pb2 import (
     SolverRunCase, SolverRunCaseResult, SolverRunCheckpoint, SolverRunOptions,
@@ -59,6 +61,7 @@ from kpex_protobuf.kpex.result.solver_run_pb2 import (
 from tests.common.cli_runner import run_cli, run_result
 from tests.common.csv_comparison import assert_csv_matches_expected
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
+from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.plugin_entry_points import EntryPoint
 
@@ -198,6 +201,21 @@ def test_installed_backend_extracts_layout_into_saved_result_and_netlist(install
     assert list(field.native_matrix.conductor_ids) == ['sky130_gnd', 'PLATE']
     assert [list(row.values) for row in field.native_matrix.rows] == rows(['sky130_gnd', 'PLATE'], PRIMARY)
     assert field.solver.name.endswith('layout-fixture')
+    # Without the scene, the saved result says which body each axis of the native matrix is, in its order,
+    # and its netlist matrix joins them into the nets of the netlist. The scene has no accounting regions,
+    # so each net is one conductor, and the netlist matrix is the symmetrized native one, in its order.
+    assert {c.conductor_id: (c.body.kind, c.body.name, list(c.accounting_regions), c.layer, c.ground_plane)
+            for c in field.conductors} == {'PLATE': (ElectricalBody.NET, 'PLATE', [], '', False),
+                                           'sky130_gnd': (ElectricalBody.NET, 'sky130_gnd', [], '', False)}
+    assert [c.conductor_id for c in field.conductors] == ['sky130_gnd', 'PLATE']
+    netlist = field.netlist_matrix
+    assert [item.kind for item in netlist.transformations] == [Transformation.SYMMETRIZATION,
+                                                               Transformation.AGGREGATION]
+    assert list(netlist.transformations[1].aggregation.group_ids) == ['sky130_gnd', 'PLATE']
+    assert list(netlist.matrix.conductor_ids) == ['sky130_gnd', 'PLATE']
+    assert [list(row.values) for row in netlist.matrix.rows] == [
+        approx(row) for row in rows(['sky130_gnd', 'PLATE'], PRIMARY)]
+    # The controls of the backend, with which a collection reads the outputs again
     assert field.options.solver_controls.Is(Empty.DESCRIPTOR)
     assert (field.options.jobs, field.options.threads_per_job) == (1, 2)
     assert field.inputs[0].path == 'FieldSolver_Run/cases/layout/inputs/solve.py'

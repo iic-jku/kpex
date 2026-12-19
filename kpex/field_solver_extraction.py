@@ -26,7 +26,8 @@
 KPEX runs one case on the physical scene of the layout: the backend prepares the solver
 input in a run directory of its own, KPEX runs the solver, and the backend collects the
 native matrix of all conductors. The saved result is a field-solver capacitance result,
-like that of FasterCap, with the matrix of the backend's primary derivation.
+like that of FasterCap, with the matrix of the backend's primary derivation, what its
+conductors are, and the matrix of the nets of the netlist transformed from it.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ from pathlib import Path
 import shutil
 import stat
 import threading
-from typing import Collection, Final, NamedTuple, Optional, TYPE_CHECKING
+from typing import Callable, Collection, Final, NamedTuple, Optional, TYPE_CHECKING
 
 from .common.field_solver import FieldSolverError, MAX_THREADS_PER_JOB, SolveOptions
 
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase, SolverRunCheckpoint
+    from .pex25d.accounting import SceneCapacitanceMap
     from .plugin_api.v1.field_solver import FieldSolverBackend
 
 
@@ -113,12 +115,16 @@ def prepare_layout_case(selection: FieldSolverSelection, scene: PEX25DScene, roo
 
 
 def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCase, checkpoint: SolverRunCheckpoint,
-                             root: Path, cell_name: str, result_directory: Path, scene_path: Path) -> PEXResult:
+                             root: Path, cell_name: str, result_directory: Path, scene_path: Path,
+                             scene_accounting: SceneCapacitanceMap,
+                             net_name: Optional[Callable[[str], str]]) -> PEXResult:
     """Collect the native matrix of an executed case into a saved result.
 
     :param root: of the case, below result_directory
     :param result_directory: that the paths of the result's artifacts are relative to
     :param scene_path: of the physical scene that the case was prepared from, below result_directory
+    :param scene_accounting: of that scene, which defines the conductors and their nets
+    :param net_name: of the net of the netlist of a body, if not its name
     :raise FieldSolverError: if the execution failed, or its result cannot be collected
     """
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
@@ -126,6 +132,7 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
     from .common.artifacts import artifact_reference
+    from .common.capacitance_transformation import netlist_matrix
     from .common.field_solver_run import collect_run_case
     from .common.pex_result import PEX_RESULT_SCHEMA_VERSION
     from .version import __version__
@@ -167,6 +174,13 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
     for output in checkpoint.outputs:
         capacitance.outputs.add(artifact=relocated(output.artifact), role=output.role)
     capacitance.derivation = evaluation.derivation
-    capacitance.native_matrix.CopyFrom(evaluation.native_matrix)
+    native = capacitance.native_matrix
+    native.CopyFrom(evaluation.native_matrix)
     capacitance.source_artifacts.extend(relocated(item) for item in evaluation.source_artifacts)
+    try:
+        capacitance.conductors.extend(scene_accounting.solver_conductors(native.conductor_ids))
+        capacitance.netlist_matrix.CopyFrom(
+            netlist_matrix(native, scene_accounting.netlist_aggregation(native.conductor_ids, net_name)))
+    except ValueError as exc:
+        raise FieldSolverError(f'Cannot map the native matrix of {solver.name} to the nets: {exc}') from exc
     return result

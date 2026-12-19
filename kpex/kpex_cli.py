@@ -2017,9 +2017,7 @@ class KpexCLI:
         self.run_result.add_file(FileKind.LOG, log_path, engine=ExtractionEngine.FASTERCAP)
         if completed.report is not None:
             self.run_result.add_file(FileKind.LOG, str(prepared.report), engine=ExtractionEngine.FASTERCAP)
-        substrate_net_name = pex_context.substrate_net_name
-        net_name = (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
-            if exclusions is not None else None
+        net_name = self.netlist_net_name(pex_context, exclusions)
         result = completed.collect(lambda labels: scene_accounting.netlist_aggregation(labels, net_name))
         write_pex_result(Path(result_path), result)
         info(f"Wrote FasterCap result to: {result_path}")
@@ -2061,12 +2059,23 @@ class KpexCLI:
         if checkpoint.HasField('log'):
             self.run_result.add_file(FileKind.LOG, str(root / checkpoint.log.path), engine=engine)
         result = layout_extraction_result(selection, case, checkpoint, root, args.effective_cell_name,
-                                          self.run_directory(args), Path(scene_path))
+                                          self.run_directory(args), Path(scene_path), scene_accounting,
+                                          self.netlist_net_name(pex_context, exclusions))
         write_pex_result(Path(result_path), result)
         info(f"Wrote field-solver result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=engine)
         field = result.top_cell_extraction_result.c_result.field_solver_result
         self.write_field_solver_netlists(args, engine, paths, pex_context, field, exclusions)
+
+    @staticmethod
+    def netlist_net_name(pex_context: KLayoutExtractionContext,
+                         exclusions: Optional[Exclusions]) -> Optional[Callable[[str], str]]:
+        """
+        :return: the net of the netlist of a body of the physical scene, None if that is its name
+        """
+        substrate_net_name = pex_context.substrate_net_name
+        return (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
+            if exclusions is not None else None
 
     def write_field_solver_netlists(self,
                                     args: argparse.Namespace,
