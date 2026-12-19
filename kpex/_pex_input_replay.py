@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
     from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
     from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult
+    from .device_models import DeviceModels
     from .tech_info import TechInfo
     from .types import GDSPair, LVSLayerName
 
@@ -456,8 +457,11 @@ class PEXInputReplay:
                                           sorted((net_name, names_by_gds_pair[gds_pair][0])
                                                  for net_name, gds_pair in unrequested)))
 
-    def verify_result(self, result: PEXResult):
-        """Compare a result to the file the caller supplied, never to its recorded path."""
+    def verify_result(self, result: PEXResult, device_models: DeviceModels):
+        """Compare a result to the file the caller supplied, never to its recorded path.
+
+        :param device_models: of the technology of the input, which tell the devices that white-box mode removes
+        """
         from .common.pex_result import stale_result_problems
 
         if not result.inputs.HasField('pex_input'):
@@ -477,6 +481,6 @@ class PEXInputReplay:
         cut_device_ids = sorted(removed.device_id for removed in self.message.exclusions.removed_devices)
         if sorted(extraction.exclusion_outcome.removed_device_ids) != cut_device_ids:
             raise ArtifactError('The devices the result removes differ from those of the cut cells of the PEX input')
-        problems = stale_result_problems(result, self.message.connectivity)
+        problems = stale_result_problems(result, self.message.connectivity, device_models)
         if problems:
             raise ArtifactError('The result differs from the PEX input: ' + ', '.join(problems))

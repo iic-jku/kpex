@@ -98,6 +98,7 @@ A21O_SCHEMATIC = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sg13g2_a21o_1', 'sg
 NMOS_DIODE = Design(PDKName.IHP_SG13G2, ('test_patterns', 'exclusion_nmos_diode2.gds.gz'))
 NFET_BESIDE_CUT = Design(PDKName.SKY130A, ('test_patterns', 'cut_nfet_finger_beside_top.gds.gz'))
 NFET = Design(PDKName.SKY130A, ('test_patterns', 'nfet_li1.gds.gz'))
+MIM_CAP = Design(PDKName.SKY130A, ('cap_mim_m3_w18p9_l5p1', 'cap_mim_m3_w18p9_l5p1.gds.gz'))
 VARACTOR = Design(PDKName.SKY130A, ('test_patterns', 'cap_var_lvt_w1_l2_hvt_w2_l0p5.gds.gz'))
 
 
@@ -435,6 +436,9 @@ def plain_extraction(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., 
     (NMOS_DIODE, ('--mode', 'RC', '--layout', NMOS_DIODE.gds_path, '--exclusion-markers', 'ports'), ()),
     # a device that a cut removes, left to its model
     (NFET_BESIDE_CUT, ('--mode', 'R', '--blackbox', 'y', '--layout', NFET_BESIDE_CUT.gds_path, '--cut', 'block=X'), ()),
+    # a metal capacitor that white-box mode removes, and one that keeps its model
+    (MIM_CAP, ('--mode', 'CC'), ()),
+    (MIM_CAP, ('--mode', 'CC', '--blackbox', 'y'), ()),
 ], ids=lambda value: ' '.join(value) if isinstance(value, tuple) else None)
 def test_netlists_written_again_are_those_of_the_extraction(tmp_path: Path, plain_extraction: Callable[..., Run],
                                                              design: Design, extraction_arguments: Sequence[str],
@@ -1576,6 +1580,9 @@ def test_invalid_terminal_cannot_bypass_extracted_resistance(tmp_path: Path, nfe
      'of the connectivity snapshot has no terminal'),
     (lambda result: result.top_cell_extraction_result.rcx25_extraction.exclusion_outcome.removed_device_ids
      .append(99), 'the connectivity snapshot has no device 99 that the exclusions removed'),
+    # NOTE: the netlists would lose the model of the transistor
+    (lambda result: result.top_cell_extraction_result.rcx25_extraction.white_boxed_device_ids.append(1),
+     'which is no metal capacitor'),
     (lambda result: setattr(result.top_cell_extraction_result.c_result.analytical_result, 'substrate_net_name',
                             'VSUBS'), 'the result has its capacitances to VSUBS'),
 ])
@@ -1583,6 +1590,31 @@ def test_result_inconsistent_with_its_snapshot_writes_no_netlist(tmp_path: Path,
                                                                   change: Callable[[PEXResult], None], message: str):
     copy = saved_copy(tmp_path, nfet_result, change)
     assert_inconsistent_snapshot(tmp_path, NFET, copy, message, '--mode', 'RC')
+
+
+@pytest.mark.parametrize('blackbox', ['n', 'y'])
+def test_result_names_the_devices_that_white_box_mode_removes(plain_extraction: Callable[..., Run], blackbox: str):
+    # The capacitances of white-box mode have the capacitance between the plates of the MIM capacitor,
+    # so its netlists leave the device out; those of black-box mode leave it to its model
+    run = plain_extraction(MIM_CAP, '--mode', 'CC', '--blackbox', blackbox)
+    result = read_pex_result(run.result_path)
+    snapshot = read_connectivity_snapshot(run.result_path.parent / result.inputs.connectivity_snapshot.path)
+    top = next(circuit for circuit in snapshot.circuits if circuit.id == snapshot.top_circuit_id)
+    mim_cap, = (device.id for device in top.devices)
+    extraction = result.top_cell_extraction_result.rcx25_extraction
+    assert list(extraction.white_boxed_device_ids) == ([mim_cap] if blackbox == 'n' else [])
+    netlist, = (path for (kind, _), path in run.written().items() if kind == FileKind.NETLIST)
+    assert ('sky130_fd_pr__cap_mim_m3_1' in Path(netlist).read_text(encoding='utf-8')) == (blackbox == 'y')
+
+
+def test_result_that_keeps_a_white_boxed_device_writes_no_netlist(tmp_path: Path, plain_extraction: Callable[..., Run]):
+    # Its model and the capacitances of its plates would count its capacitance twice
+    direct = plain_extraction(MIM_CAP, '--mode', 'CC')
+    copy = saved_copy(tmp_path, direct.result_path,
+                      lambda result: result.top_cell_extraction_result.rcx25_extraction.ClearField(
+                          'white_boxed_device_ids'))
+    assert_inconsistent_snapshot(tmp_path, MIM_CAP, copy, 'white-box mode did not remove the metal capacitor',
+                                 '--mode', 'CC')
 
 
 def assert_inconsistent_snapshot(tmp_path: Path, design: Design, copy: Path, message: str, *arguments: str):
