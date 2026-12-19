@@ -1,8 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3250 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_input_changed_during_extr0/input.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_input_changed_during_extr0/out
-SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
-SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
-INFO     __kpex__:run_result.py:251 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_input_changed_during_extr0/out/input__overlap_plates_100um_x_100um_li1_m1/kpex_result.json
-INFO     __kpex__:kpex_cli.py:2039 Sidewall halo: 10000 µm (--from-pex-input)
-INFO     __kpex__:extractor.py:624 Peak memory (resident set size) after the capacitance extraction: 1.1 GiB
-ERROR    __kpex__:kpex_cli.py:3310 PEX input '/tmp/pytest-of-runner/pytest-0/test_input_changed_during_extr0/input.pb' changed during the run (SHA256 mismatch)
-INFO     __kpex__:kpex_cli.py:3314 Peak memory (resident set size) after the run: 1.1 GiB
