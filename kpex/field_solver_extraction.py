@@ -98,7 +98,7 @@ def prepare_layout_case(selection: FieldSolverSelection, scene: PEX25DScene, roo
                         scene_conductor_ids: Collection[str]) -> SolverRunCase:
     """Write the solver input of the scene below root.
 
-    :param scene_conductor_ids: those that the netlist maps to nets, of which the case's must be
+    :param scene_conductor_ids: those that the netlist maps to nets, which the case's must be, exactly
     :raise FieldSolverError: if the backend cannot prepare the scene, or names other conductors
     """
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase
@@ -108,9 +108,14 @@ def prepare_layout_case(selection: FieldSolverSelection, scene: PEX25DScene, roo
                          checkpoint_path=f'cases/{LAYOUT_CASE_ID}/checkpoint.pb.json')
     (root / 'cases' / LAYOUT_CASE_ID).mkdir(parents=True)
     prepare_run_case(selection.backend, scene, root, case, selection.options, selection.solver)
-    unknown = sorted(set(case.conductor_ids) - set(scene_conductor_ids))
+    prepared, expected = set(case.conductor_ids), set(scene_conductor_ids)
+    unknown = sorted(prepared - expected)
     if unknown:
         raise FieldSolverError(f"{selection.solver.name} prepared conductors that are not in the scene: {unknown}")
+    # The netlist would lose the capacitances of an omitted conductor, e.g. those of the substrate
+    missing = sorted(expected - prepared)
+    if missing:
+        raise FieldSolverError(f"{selection.solver.name} did not prepare the conductors of the scene {missing}")
     return case
 
 

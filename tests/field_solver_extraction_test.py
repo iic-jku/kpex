@@ -127,6 +127,8 @@ class LayoutBackend:
         directory.mkdir()
         # In the order of the solver, which need not be that of the scene
         conductors = sorted(SceneCapacitanceMap(scene).parts, reverse=True)
+        if self.mode == 'omitted-conductor':
+            conductors.remove('sky130_gnd')
         matrices = dict(conductors=conductors, fail=self.mode == 'solver-fails',
                         energy=rows(conductors, PRIMARY), charge=rows(conductors, SECONDARY))
         (directory / 'matrices.json').write_text(json.dumps(matrices), encoding='utf-8')
@@ -283,12 +285,20 @@ def test_field_solver_run_keeps_the_scene_of_an_earlier_fastercap_result(install
     assert fastercap_scene.read_bytes() == b'scene of the FasterCap result'
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver")
-def test_conductors_outside_the_scene_fail_before_the_solver_runs(install: Callable[[str], None], tmp_path: Path):
-    install('unknown-conductor')
+# The netlist maps exactly the conductors of the scene to nets: an extra conductor would have no net,
+# and an omitted one, here the substrate, would lose its capacitances, even with a consistent matrix.
+@pytest.mark.parametrize('mode, message', [
+    ('unknown-conductor', "prepared conductors that are not in the scene: ['GHOST']"),
+    ('omitted-conductor', "did not prepare the conductors of the scene ['sky130_gnd']"),
+])
+def test_conductors_other_than_the_scene_fail_before_the_solver_runs(install: Callable[[str], None],
+                                                                    tmp_path: Path, mode: str, message: str):
+    install(mode)
     code, output, cli = extract(tmp_path, '--field-solver', 'layout-fixture')
     assert code == ExitCode.DIAGNOSTIC_ERRORS, output
-    assert "prepared conductors that are not in the scene: ['GHOST']" in ' '.join(output.split())
+    assert message in ' '.join(output.split())
     assert not (Path(cli.run_result.run_dir) / 'FieldSolver_Run' / 'cases' / 'layout' / 'solver.log').exists()
+    assert not [item for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
 
 
 @allure.parent_suite("Unit Tests")
