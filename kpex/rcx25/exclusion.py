@@ -358,6 +358,21 @@ class BlockKind(StrEnum):
     CUT = 'cut'
 
 
+def block_ports(kind: BlockKind, capacitance_pair: Optional[FrozenSet[LayerName]], ports_at_markers: bool) -> bool:
+    """
+    :param capacitance_pair: the layers between which a marker leaves out only the capacitances
+    :param ports_at_markers: whether a net that enters a marker has a port there (see ExclusionMarkerMode.PORTS)
+    :return: whether a net that enters the block has a port there, which a cut cell always has,
+             and a marker of a capacitance pair never
+    """
+    match kind:
+        case BlockKind.CUT:
+            return True
+        case BlockKind.MARKER:
+            return ports_at_markers and capacitance_pair is None
+    raise NotImplementedError(f"Ports of exclusion blocks of kind {kind}")
+
+
 @dataclass(frozen=True)
 class CutCellInstance:
     """
@@ -751,6 +766,7 @@ class Exclusions:
         :return: a block of each merged polygon
         """
         blocks: List[ExcludedBlock] = []
+        capacitance_pair = marker_layer.layer_names if marker_layer.is_capacitance_pair else None
         for index, polygon in enumerate(region.merged().each(), start=first_index):
             block_region = kdb.Region(polygon.downcast())
             layer_regions = {layer_name: block_region for layer_name in marker_layer.layer_names} \
@@ -758,9 +774,8 @@ class Exclusions:
             blocks.append(ExcludedBlock(name=f"m{index}",
                                         region=block_region,
                                         layer_regions=layer_regions,
-                                        capacitance_pair=marker_layer.layer_names
-                                                         if marker_layer.is_capacitance_pair else None,
-                                        ports=ports and not marker_layer.is_capacitance_pair))
+                                        capacitance_pair=capacitance_pair,
+                                        ports=block_ports(BlockKind.MARKER, capacitance_pair, ports)))
         return blocks
 
     @classmethod

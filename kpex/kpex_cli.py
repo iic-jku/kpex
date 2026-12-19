@@ -2270,7 +2270,9 @@ class KpexCLI:
         if not replay.HasField('exclusions'):
             return None
         geometry = ExtractionGeometryRegions(replay.extraction_geometry, replay.connectivity, tech_info)
-        exclusions = restore_exclusions(replay.exclusions, tech_info.internal_substrate_layer_name)
+        ports_at_markers = replay.settings.exclusion_marker_mode == exclusion_marker_mode_setting(
+            ExclusionMarkerMode.PORTS)
+        exclusions = restore_exclusions(replay.exclusions, tech_info.internal_substrate_layer_name, ports_at_markers)
         exclusions.labels_by_net_name = snapshot_labels_by_net_name(replay.connectivity)
         for pattern in replay.settings.excluded_net_patterns:
             exclusions.excluded_net_names.update(KpexCLI.net_names_matching('--exclude-net', pattern,

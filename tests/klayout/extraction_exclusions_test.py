@@ -27,28 +27,33 @@ from typing import Dict
 
 import allure
 import klayout.db as kdb
+import pytest
 
 from kpex.common.extraction_exclusions import validate_extraction_exclusions
 from kpex.klayout.extraction_exclusions import export_extraction_exclusions, restore_exclusions
 from kpex.rcx25.exclusion import BlockKind, BlockLabel, ExcludedBlock, Exclusions
 from tests.common.connectivity_snapshot_test import device, snapshot
+from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 
 pytestmark = allure.parent_suite('Unit Tests')
 
 
-def test_restored_blocks_have_the_shapes_layers_and_shared_regions_of_the_saved_ones():
+@pytest.mark.parametrize('ports_at_markers', [False, True])
+def test_restored_blocks_have_the_shapes_layers_and_shared_regions_of_the_saved_ones(ports_at_markers: bool):
     # NOTE: the blocks the frontend makes: a marker on each layer, one on some layers, which share its region, one of
     #       a capacitance pair, and a cut cell, whose layers of the same shapes share a region
     #       (see blocks_of_cut_cells), with a layer that --cut-keep-net emptied, a label, and a device, and the labels
     #       outside, of the same text at two positions. Its boxes touch at a corner, so that the merged polygon passes
-    #       the point twice, which a saved polygon may not
+    #       the point twice, which a saved polygon may not. The marker mode of the settings, not the file, decides
+    #       whether the markers have ports, which a cut cell always has, and a marker of a capacitance pair never
     on_some_layers = kdb.Region(kdb.Box(200, 0, 300, 100))
     pair = kdb.Region(kdb.Box(400, 0, 500, 100))
     diffusion = kdb.Region(kdb.Box(0, 200, 10, 210))
     cut = kdb.Region([kdb.Box(0, 200, 10, 210), kdb.Box(10, 210, 20, 220)]).merged()
     blocks = [
-        ExcludedBlock('m0', kdb.Region(kdb.Box(0, 0, 100, 100)), ports=True),
-        ExcludedBlock('m1', on_some_layers, layer_regions={'met1': on_some_layers, 'met2': on_some_layers}),
+        ExcludedBlock('m0', kdb.Region(kdb.Box(0, 0, 100, 100)), ports=ports_at_markers),
+        ExcludedBlock('m1', on_some_layers, layer_regions={'met1': on_some_layers, 'met2': on_some_layers},
+                      ports=ports_at_markers),
         ExcludedBlock('m2', pair, layer_regions={'met1': pair, 'met2': pair},
                       capacitance_pair=frozenset({'met1', 'met2'})),
         ExcludedBlock('X_1', cut, layer_regions={'ndiff': diffusion, 'pdiff': diffusion, 'met1': cut,
@@ -63,7 +68,7 @@ def test_restored_blocks_have_the_shapes_layers_and_shared_regions_of_the_saved_
 
     message = export_extraction_exclusions(exclusions)
     validate_extraction_exclusions(message, connectivity, {'ndiff', 'pdiff', 'met1', 'met2'})
-    restored = restore_exclusions(message, 'VSUBS')
+    restored = restore_exclusions(message, 'VSUBS', ports_at_markers)
 
     assert restored.substrate_layer_name == 'VSUBS'
     assert restored.removed_device_blocks == exclusions.removed_device_blocks
@@ -83,3 +88,18 @@ def test_restored_blocks_have_the_shapes_layers_and_shared_regions_of_the_saved_
     assert x1.layer_regions['ndiff'] is x1.layer_regions['pdiff']
     assert x1.layer_regions['met1'] is x1.region
     assert x1.layer_regions['met2'].is_empty()
+
+
+# NOTE: the IDs of the devices of a snapshot have 64 bits, so a removed device may have an ID just beyond 32 bits
+@pytest.mark.parametrize('device_id', [(1 << 32) - 1, 1 << 32, (1 << 64) - 1])
+def test_removed_device_keeps_an_id_of_the_snapshot(device_id: int):
+    connectivity = snapshot()
+    device(connectivity).id = device_id
+    cut = kdb.Region(kdb.Box(0, 0, 10, 10))
+    exclusions = Exclusions([ExcludedBlock('X_1', cut, layer_regions={'met1': cut}, ports=True, kind=BlockKind.CUT)],
+                            'VSUBS')
+    exclusions.removed_device_blocks = {device_id: 0}
+
+    message = ExtractionExclusions.FromString(export_extraction_exclusions(exclusions).SerializeToString())
+    validate_extraction_exclusions(message, connectivity, {'met1'})
+    assert restore_exclusions(message, 'VSUBS', False).removed_device_blocks == {device_id: 0}
