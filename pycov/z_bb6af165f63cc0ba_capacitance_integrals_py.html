@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/rcx25/c/capacitance_integrals.py: 94%</title>
+    <title>Coverage for kpex/rcx25/c/capacitance_integrals.py: 98%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>rcx25<span class="sep">/</span>c<span class="sep">/</span>capacitance_integrals.py</b>:
-            <span class="pc_cov">94%</span>
+            <span class="pc_cov">98%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,17 +55,17 @@
         </aside>
         <h2>
             <span class="text">82 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">77<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">5<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">80<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">2<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
-            <a id="prevFileLink" class="nav" href="z_bb6af165f63cc0ba__diagnostics_py.html">&#xab; prev</a> &nbsp; &nbsp;
+            <a id="prevFileLink" class="nav" href="z_bb6af165f63cc0ba___init___py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a id="indexLink" class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
             <a id="nextFileLink" class="nav" href="z_bb6af165f63cc0ba_device_capacitance_checks_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-19 04:21 +0000
+            created at 2026-12-19 04:24 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -170,7 +170,7 @@
     <p class="run"><span class="n"><a id="t88" href="#t88">88</a></span><span class="t">    <span class="nam">boundary</span> <span class="op">=</span> <span class="op">-</span><span class="num">2.0</span> <span class="op">*</span> <span class="nam">offset_um</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t89" href="#t89">89</a></span><span class="t">    <span class="nam">intervals</span> <span class="op">=</span> <span class="op">[</span><span class="nam">low</span><span class="op">,</span> <span class="nam">high</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t90" href="#t90">90</a></span><span class="t">    <span class="key">if</span> <span class="nam">low</span> <span class="op">&lt;</span> <span class="nam">boundary</span> <span class="op">&lt;</span> <span class="nam">high</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t91" href="#t91">91</a></span><span class="t">        <span class="nam">intervals</span><span class="op">.</span><span class="nam">insert</span><span class="op">(</span><span class="num">1</span><span class="op">,</span> <span class="nam">boundary</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t91" href="#t91">91</a></span><span class="t">        <span class="nam">intervals</span><span class="op">.</span><span class="nam">insert</span><span class="op">(</span><span class="num">1</span><span class="op">,</span> <span class="nam">boundary</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t">    <span class="nam">integral</span> <span class="op">=</span> <span class="nam">math</span><span class="op">.</span><span class="nam">fsum</span><span class="op">(</span><span class="num">2.0</span> <span class="op">*</span> <span class="nam">_log_ratio</span><span class="op">(</span><span class="nam">a</span><span class="op">,</span> <span class="nam">b</span><span class="op">)</span> <span class="key">if</span> <span class="nam">b</span> <span class="op">&lt;=</span> <span class="nam">boundary</span> <span class="key">else</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t93" href="#t93">93</a></span><span class="t">                         <span class="nam">_log_ratio</span><span class="op">(</span><span class="nam">a</span> <span class="op">+</span> <span class="nam">offset_um</span><span class="op">,</span> <span class="nam">b</span> <span class="op">+</span> <span class="nam">offset_um</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t">                         <span class="key">for</span> <span class="nam">a</span><span class="op">,</span> <span class="nam">b</span> <span class="key">in</span> <span class="nam">zip</span><span class="op">(</span><span class="nam">intervals</span><span class="op">,</span> <span class="nam">intervals</span><span class="op">[</span><span class="num">1</span><span class="op">:</span><span class="op">]</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -216,7 +216,7 @@
     <p class="run"><span class="n"><a id="t134" href="#t134">134</a></span><span class="t">    <span class="key">if</span> <span class="nam">high</span> <span class="op">&lt;</span> <span class="num">1e-8</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t135" href="#t135">135</a></span><span class="t">        <span class="com"># The cubic term is below double precision here. This also prevents</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t136" href="#t136">136</a></span><span class="t">        <span class="com"># underflow of the quadratic primitive before halo normalization.</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">        <span class="key">return</span> <span class="nam">low</span> <span class="op">+</span> <span class="op">(</span><span class="nam">high</span> <span class="op">-</span> <span class="nam">low</span><span class="op">)</span> <span class="op">/</span> <span class="num">2.0</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">        <span class="key">return</span> <span class="nam">low</span> <span class="op">+</span> <span class="op">(</span><span class="nam">high</span> <span class="op">-</span> <span class="nam">low</span><span class="op">)</span> <span class="op">/</span> <span class="num">2.0</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t138" href="#t138">138</a></span><span class="t">    <span class="nam">delta</span> <span class="op">=</span> <span class="nam">high</span> <span class="op">-</span> <span class="nam">low</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t139" href="#t139">139</a></span><span class="t">    <span class="nam">angle</span> <span class="op">=</span> <span class="nam">math</span><span class="op">.</span><span class="nam">atan2</span><span class="op">(</span><span class="nam">delta</span> <span class="op">/</span> <span class="nam">high</span><span class="op">,</span> <span class="nam">low</span> <span class="op">+</span> <span class="num">1.0</span> <span class="op">/</span> <span class="nam">high</span><span class="op">)</span> <span class="key">if</span> <span class="nam">high</span> <span class="op">&gt;</span> <span class="num">1.0</span> <span class="key">else</span> <span class="xx">\</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t140" href="#t140">140</a></span><span class="t">        <span class="nam">math</span><span class="op">.</span><span class="nam">atan2</span><span class="op">(</span><span class="nam">delta</span><span class="op">,</span> <span class="num">1.0</span> <span class="op">+</span> <span class="nam">low</span> <span class="op">*</span> <span class="nam">high</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -246,7 +246,7 @@
     <p class="pln"><span class="n"><a id="t164" href="#t164">164</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Integrate the existing fringe model over a trapezoid or part of it, in fF.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t165" href="#t165">165</a></span><span class="t">    <span class="key">if</span> <span class="nam">alpha</span> <span class="op">==</span> <span class="num">0.0</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t166" href="#t166">166</a></span><span class="t">        <span class="com"># With zero overlap coefficient no fringe reaches the receiver, even when normalized.</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t167" href="#t167">167</a></span><span class="t">        <span class="key">return</span> <span class="num">0.0</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t167" href="#t167">167</a></span><span class="t">        <span class="key">return</span> <span class="num">0.0</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t168" href="#t168">168</a></span><span class="t">    <span class="nam">near</span> <span class="op">=</span> <span class="nam">_mean_fringe_fraction</span><span class="op">(</span><span class="nam">near_first_um</span> <span class="op">+</span> <span class="op">(</span><span class="nam">near_last_um</span> <span class="op">-</span> <span class="nam">near_first_um</span><span class="op">)</span> <span class="op">*</span> <span class="nam">start</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t169" href="#t169">169</a></span><span class="t">                                <span class="nam">near_first_um</span> <span class="op">+</span> <span class="op">(</span><span class="nam">near_last_um</span> <span class="op">-</span> <span class="nam">near_first_um</span><span class="op">)</span> <span class="op">*</span> <span class="nam">stop</span><span class="op">,</span> <span class="nam">alpha</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t170" href="#t170">170</a></span><span class="t">    <span class="nam">far</span> <span class="op">=</span> <span class="nam">_mean_fringe_fraction</span><span class="op">(</span><span class="nam">far_first_um</span> <span class="op">+</span> <span class="op">(</span><span class="nam">far_last_um</span> <span class="op">-</span> <span class="nam">far_first_um</span><span class="op">)</span> <span class="op">*</span> <span class="nam">start</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -259,12 +259,12 @@
 <footer>
     <div class="content">
         <p>
-            <a class="nav" href="z_bb6af165f63cc0ba__diagnostics_py.html">&#xab; prev</a> &nbsp; &nbsp;
+            <a class="nav" href="z_bb6af165f63cc0ba___init___py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
             <a class="nav" href="z_bb6af165f63cc0ba_device_capacitance_checks_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-19 04:21 +0000
+            created at 2026-12-19 04:24 +0000
         </p>
     </div>
 </footer>
