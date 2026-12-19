@@ -89,10 +89,13 @@ from .klayout.extraction_exclusions import export_extraction_exclusions, restore
 from .klayout.extraction_geometry import (
     ExtractionGeometryRegions, export_device_layer_shapes, export_extraction_geometry,
 )
-from .klayout.lvs_cache import LVSCacheEntry, LVSInputFingerprint, file_fingerprint, lvs_input_fingerprint
+from .klayout.lvs_cache import (
+    LVSCacheEntry, LVSInputFingerprint, deck_fingerprint, file_fingerprint, fingerprint_differences,
+    lvs_input_fingerprint,
+)
 from .klayout.lvs_runner import LVSError, LVSRunner
 from .klayout.lvsdb_extractor import KLayoutExtractionContext, KLayoutExtractedLayerInfo, LVSDBError, PORT_LABEL_MODES
-from .klayout.netlist_expander import NetlistExpander, check_field_solver_devices
+from .klayout.netlist_expander import NetlistExpander, capacitance_matrix_of_nets, check_field_solver_devices
 from .klayout.netlist_csv import NetlistCSVWriter
 from .klayout.netlist_printer import NetlistHeader, NetlistPrinter, UnmappedDevicePolicy
 from .klayout.netlist_reducer import NetlistReducer
@@ -1940,6 +1943,7 @@ class KpexCLI:
 
         from .fastercap.fastercap_error import FasterCapExecutionError
         from .fastercap.extraction_result import _prepare_layout
+        from .common.capacitance_transformation import capacitance_matrix
         from .common.capacitance_matrix import CapacitanceMatrix, symmetrized_capacitance_matrix
 
         remove_pex_result(result_stem)
@@ -1959,11 +1963,15 @@ class KpexCLI:
         self.run_result.add_file(FileKind.LOG, log_path, engine=ExtractionEngine.FASTERCAP)
         if completed.report is not None:
             self.run_result.add_file(FileKind.LOG, str(prepared.report), engine=ExtractionEngine.FASTERCAP)
-        result = completed.collect()
+        substrate_net_name = pex_context.substrate_net_name
+        net_name = (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
+            if exclusions is not None else None
+        result = completed.collect(lambda labels: scene_accounting.netlist_aggregation(labels, net_name))
         write_pex_result(Path(result_path), result)
         info(f"Wrote FasterCap result to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=ExtractionEngine.FASTERCAP)
-        native_matrix = result.top_cell_extraction_result.c_result.field_solver_result.native_matrix
+        field = result.top_cell_extraction_result.c_result.field_solver_result
+        native_matrix = field.native_matrix
 
         # The solver can run for hours after argument validation.
         self.require_safe_outputs(self.unsafe_solver_outputs(paths, getattr(args, 'output_netlist_path', None)))
@@ -1971,8 +1979,9 @@ class KpexCLI:
         native_labels = list(native_matrix.native_labels)
         CapacitanceMatrix(conductor_names=native_labels,
                           rows=[list(row.values) for row in native_matrix.rows]).write_csv(raw_csv_path)
-        cap_matrix = symmetrized_capacitance_matrix(native_matrix)
-        CapacitanceMatrix(conductor_names=native_labels, rows=cap_matrix.rows).write_csv(avg_csv_path)
+        # NOTE: the averaged CSV file has the symmetrization of the native matrix, not the one of the nets
+        CapacitanceMatrix(conductor_names=native_labels,
+                          rows=symmetrized_capacitance_matrix(native_matrix).rows).write_csv(avg_csv_path)
         for csv_path in (raw_csv_path, avg_csv_path):
             self.run_result.add_file(FileKind.CAPACITANCE_MATRIX, csv_path, engine=ExtractionEngine.FASTERCAP)
 
@@ -1980,12 +1989,11 @@ class KpexCLI:
         expanded_netlist = netlist_expander.expand(
             extracted_netlist=pex_context.lvsdb.netlist(),
             top_cell_name=pex_context.annotated_top_cell.name,
-            cap_matrix=cap_matrix,
+            cap_matrix=capacitance_matrix(field.netlist_matrix),
             blackbox_devices=args.blackbox_devices,
             device_models=pex_context.tech.device_models,
             substrate_net_name=pex_context.substrate_net_name,
-            exclusions=exclusions,
-            scene_accounting=scene_accounting
+            exclusions=exclusions
         )
 
         # create a nice CSV for reports, useful for spreadsheets
@@ -2141,12 +2149,12 @@ class KpexCLI:
         expanded_netlist = netlist_expander.expand(
             extracted_netlist=pex_context.lvsdb.netlist(),
             top_cell_name=pex_context.annotated_top_cell.name,
-            cap_matrix=FastCapOutputInterpreter().matrix_of_conductors(cap_matrix),
+            cap_matrix=capacitance_matrix_of_nets(FastCapOutputInterpreter().matrix_of_conductors(cap_matrix),
+                                                  pex_context.substrate_net_name, exclusions, scene_accounting),
             blackbox_devices=args.blackbox_devices,
             device_models=pex_context.tech.device_models,
             substrate_net_name=pex_context.substrate_net_name,
-            exclusions=exclusions,
-            scene_accounting=scene_accounting
+            exclusions=exclusions
         )
 
         netlist_printer = self.create_netlist_printer(args, ExtractionEngine.FASTCAP2, pex_context.tech)
@@ -2528,8 +2536,10 @@ class KpexCLI:
                 connectivity=snapshot, extraction_geometry=geometry, technology=tech_info.tech,
                 technology_selection=inputs.technology, settings=settings, lvs_database=database,
                 layout=inputs.layout if inputs.HasField('layout') else None, device_layer_shapes=device_layer_shapes,
-                exclusions=export_extraction_exclusions(exclusions) if exclusions is not None else None)
+                exclusions=export_extraction_exclusions(exclusions) if exclusions is not None else None,
+                lvs_inputs=inputs.lvs_inputs if inputs.HasField('lvs_inputs') else None)
             self.verify_live_sources(args, inputs, self.run_directory(args))
+            self.verify_lvs_deck(inputs)
             try:
                 path = create_file_directory(args.out_pex_input_path)
             except OSError as exc:
@@ -3182,6 +3192,13 @@ class KpexCLI:
             verify_artifacts(artifact_dir, [inputs.lvs_database_artifact])
 
     @staticmethod
+    def verify_lvs_deck(inputs: ExtractionInputProvenance):
+        """Recheck the LVS deck of a live run before publishing what derives from its LVS database."""
+        if inputs.HasField('lvs_inputs') and \
+                deck_fingerprint(inputs.lvs_inputs.deck.script_path) != inputs.lvs_inputs.deck:
+            raise ArtifactError(f"The LVS deck of '{inputs.lvs_inputs.deck.script_path}' changed during the run")
+
+    @staticmethod
     def verify_rcx25_inputs(args: argparse.Namespace, inputs: ExtractionInputProvenance, artifact_dir: Path):
         """Check the files used in this run again before publishing its result or replayed netlists."""
         KpexCLI.verify_live_sources(args, inputs, artifact_dir)
@@ -3214,6 +3231,7 @@ class KpexCLI:
             inputs=args.rcx25_inputs)
         if args.pex_input_replay is None:
             self.verify_rcx25_inputs(args, args.rcx25_inputs, self.run_directory(args))
+            self.verify_lvs_deck(args.rcx25_inputs)
         else:
             args.pex_input_replay.verify_result(result)
             args.pex_input_replay.verify_file()
@@ -3591,9 +3609,12 @@ class KpexCLI:
                 lvs_cache_entry = self.lvs_cache_entry(args)
 
                 lvs_needed = True
+                rcx25_inputs: Optional[ExtractionInputProvenance] = getattr(args, 'rcx25_inputs', None)
+                # NOTE: of the inputs before LVS reads them, also for the provenance of the extraction
+                lvs_fingerprint = self.lvs_input_fingerprint(args) \
+                    if args.cache_lvs or rcx25_inputs is not None else None
 
                 if args.cache_lvs:
-                    lvs_fingerprint = self.lvs_input_fingerprint(args)
                     cache_miss_reasons = lvs_cache_entry.cache_miss_reasons(lvs_fingerprint)
                     if cache_miss_reasons:
                         info(f"Cache miss: {'; '.join(cache_miss_reasons)}")
@@ -3622,12 +3643,18 @@ class KpexCLI:
                         sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                     self.run_result.add_file(FileKind.LOG, lvs_log_path)
                     if args.cache_lvs:
+                        # NOTE: the cache keeps the database under the inputs as LVS read them, not as they were
+                        #       before a change during the run
+                        changes = fingerprint_differences(lvs_fingerprint, self.lvs_input_fingerprint(args))
+                        if changes:
+                            raise ArtifactError(f"The LVS inputs changed during the run: {'; '.join(changes)}")
                         lvs_cache_entry.store(lvsdb_path=lvsdb_path, fingerprint=lvs_fingerprint)
 
                 self.run_result.add_file(FileKind.LVSDB, lvsdb_path)
-                if getattr(args, 'rcx25_inputs', None) is not None:
-                    args.rcx25_inputs.lvs_database_artifact.CopyFrom(
+                if rcx25_inputs is not None:
+                    rcx25_inputs.lvs_database_artifact.CopyFrom(
                         artifact_reference(Path(lvsdb_path), self.run_directory(args)))
+                    rcx25_inputs.lvs_inputs.CopyFrom(lvs_fingerprint)
                 lvsdb.read(lvsdb_path)
         return lvsdb
 

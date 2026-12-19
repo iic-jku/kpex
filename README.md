@@ -246,7 +246,7 @@ board stack either by the `stack_preset` and `material_scenario` of the settings
 `--board-stack ID|PATH`, with `--board-material-scenario ID` if the stack has more than one.
 `pex25d import --from gerber` imports a job without the run directory and result file of `kpex`.
 
-For your own two- or four-layer rigid board, pass the fabrication directory
+For your own two-, four- or six-layer rigid board, pass the fabrication directory
 or ZIP instead of the example directory. Include copper, an unplated outline
 and all drill and rout files, even those missing from the `.gbrjob`.
 The settings file uses `GerberCouponSettings` protobuf JSON.

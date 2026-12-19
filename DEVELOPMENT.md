@@ -166,9 +166,21 @@ JSON names will become compatibility contracts when the format is stabilized.
 
 Selection resolves a fresh, complete `Technology` before `TechInfo` builds any lookup caches.
 R/C table keys must match the default scenario's coverage: a missing row is not an explicit
-zero. Duplicate rows, unknown layers, mismatched dataset kinds or IDs, nonfinite values and
-negative R/C coefficients are errors. Negative fitted sidewall offsets remain valid.
+zero. Duplicate rows, unknown layers and mismatched dataset kinds or IDs are errors.
 No runtime overlays or implicit fallback to nominal values are applied.
+
+The schema declares the unit and value domain of each R/C coefficient and the key fields of
+each table row (`protos/kpex/tech/table_schema.proto`). Loading checks every value against
+its own domain and names the rejected row by its key:
+
+- Sheet, contact and via resistances and all capacitance coefficients: finite and ≥ 0.
+  Zero is an explicit value, e.g. the perimeter capacitance of a MIM plate
+- Fitted sidewall separation offsets: finite, of either sign. Extraction bounds the effective
+  separation below by half the distance
+- `side_halo`: finite and > 0
+
+Key fields state directed roles: `top_layer_name`/`bottom_layer_name` of an overlap and
+`in_layer_name`/`out_layer_name` of a fringe row. The reversed pair is a different row.
 
 `physical_stack_matches` must be true before field-solver extraction or PEX25D export.
 An analytical-only scenario may use the nominal stack for layer identities without claiming
@@ -618,8 +630,8 @@ unrecognized installations retain console parsing and the version warning. A mat
 that lacks a conductor of the input, or names one twice or one the input has not, fails
 the extraction. A charge-accounting part without panels is no conductor of the input.
 The native report is listed with the run's log artifacts. The raw CSV file has the
-native matrix. The netlist and the averaged CSV file have its symmetrization
-`(C + Cᵀ) / 2`, a derivation for the netlist rather than a solver result.
+native matrix. The averaged CSV file has its symmetrization `(C + Cᵀ) / 2`, a derivation
+for the netlist rather than a solver result. The netlist is written from the saved netlist matrix.
 Reusing an extraction output directory replaces its named report, log, result and CSV outputs.
 A failed rerun leaves no result of the earlier run.
 The integration workflow pins the `6.4.0` package and verifies its SHA256 checksum.
@@ -627,9 +639,12 @@ Saved `6.3` reports remain collectable offline with their original precision and
 solver identity. Recompute earlier calibration measurements with the corrected
 solver before fitting coefficients.
 
-Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb`,
+Before writing the netlist, extraction saves the matrix as `<cell>_FasterCap_Result.pb`,
 a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It has:
 - the native matrix, as collected, and its derivation `SURFACE_CHARGE`
+- the netlist matrix, of the nets of the netlist in charge rows, with the transformations that give it
+  from the native matrix: its symmetrization, then the aggregation of the conductors into the nets
+  of the netlist, which records the capacitances that capacitance accounting and exclusions leave out
 - what each conductor of the matrix is, in its order, a `kpex.result.SolverConductor`: its body, a net or
   a floating body with its name, and which part of the body it is where capacitance accounting separates
   parts: its accounting regions, its layer in a region with an exclusion of a layer pair, or the ground plane
@@ -657,8 +672,14 @@ as protobuf JSON instead, `<cell>_FasterCap_Result.pb.json`, which suits small r
 under version control. A rerun removes the result of an earlier run in either encoding.
 A result larger than the reader accepts in its encoding (see below) fails the run, and is not written.
 
-The symmetrized matrix is not saved, as it derives from the native one. The scene pins the
-physical input; the layout, LVS database and technology are not recorded yet.
+The netlist matrix keeps the values that the netlist is written from, and how they derive from the
+native matrix: a consumer can recompute them exactly, or derive another matrix from the native one.
+The aggregation joins the conductors of a net at its potential. Before any capacitance is left out,
+the coefficient of the nets `g` and `h` is the sum of the coefficients of their conductors,
+`C'_gh = Σ_{i∈g} Σ_{j∈h} C_ij`. The capacitance between `g` and `h` is `−C'_gh`, as mutual coefficients
+are negative. A capacitance left out goes nowhere: a coupling is not moved to the reference, and a
+conductor whose capacitance to the reference (its row sum) is left out keeps its couplings.
+The scene pins the physical input; the layout, LVS database and technology are not recorded yet.
 The conductor map names the bodies as the scene does. A floating body is another body than a net
 of the same name, e.g. `neta` and the floating metal `neta`, whose conductor has a label of its own,
 e.g. `FLOATING:neta`.
@@ -675,23 +696,43 @@ e.g. `FLOATING:neta`.
   region, or a layer outside accounting regions
 - two conductors that are the same part of a body, as regions are a set, or more than one ground plane,
   or a ground plane in accounting regions or of a floating body
+- a netlist matrix that is missing, has other transformations than the symmetrization and then the
+  aggregation, or other values or metadata than they give from the native matrix, to the last bit
+- a netlist matrix that puts parts of one body into different nets
+- a netlist matrix whose transformations give a coefficient beyond the range of a double
 - an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
 - a matrix without the log or report it is collected from
 
 The result's directory can be moved or copied as a whole.
 
-For the netlist, KPEX first averages each pair of reciprocal coefficients and applies
-the scene's accounting rules. In the resulting symmetric matrix in farads, the branch
-between conductors `i` and `j` is `-C[i,j]`. The row sum gives the remaining
-capacitance to infinity. The netlist attaches that remainder to the substrate,
-omitting the substrate's own remainder. When the substrate has no matrix axis,
-the first conductor is the reference.
+For example, a solver input has the conductors `A` and `A#x1` of the net `A`, and `B` of the net `B`,
+and the accounting rules leave out the coupling between `A#x1` and `B`. The native matrix, in fF and
+excitation rows (row: the excited conductor, column: the conductor whose charge it is):
 
-For example, the rows `[5, -2]` and `[-2, 3]` in fF give a mutual branch of
-2 fF. With the second conductor as substrate, the first also contributes 3 fF
-to that net, for 5 fF total. Using the first conductor as substrate instead
-gives 2 fF plus the second row's 1 fF. This choice affects the netlist only.
-The saved matrix retains both original rows.
+```text
+         A    A#x1     B
+A      5.0   -1.0   -2.0
+A#x1  -1.2    4.0   -1.4
+B     -2.2   -1.6    6.0
+```
+
+The symmetrization takes the charge rows and averages each coefficient with its reciprocal:
+`A`–`A#x1` −1.1, `A`–`B` −2.1 and `A#x1`–`B` −1.5, with the row sums 1.8, 1.4 and 2.4, the capacitances
+to the reference at infinity. The aggregation joins `A` and `A#x1`: the net `A` has 1.8 + 1.4 = 3.2 to the
+reference and −2.1 to `B`, as the coupling of `A#x1` to `B` is left out, not moved. The netlist matrix:
+
+```text
+       A      B
+A    5.3   -2.1
+B   -2.1    4.5
+```
+
+In the netlist, the branch between the nets `g` and `h` is `-C'_gh`, 2.1 fF between `A` and `B`. The row
+sum, the remaining capacitance to infinity, connects to the substrate, omitting the substrate's own.
+With `B` as substrate, `A` also gets its 3.2 fF to `B`, for 5.3 fF in all. When the substrate is no
+conductor, the first one is the reference. A coefficient that is not a capacitance in the netlist, e.g. a
+positive mutual one, is left out with a warning. Both matrices stay in the result: a consumer can take
+another reference, or derive a matrix without the omission from the native one.
 
 ### Qualifying collected measurements
 
@@ -838,6 +879,47 @@ Keys (`format_version` 2, which goes up when a key is removed or changes its mea
 - `warnings`, `errors`: as logged (`--log-level error` leaves out the warnings)
 - the keys of what a run didn't get to, e.g. `devices` before LVS, or `halo_um` of MAGIC, are `null`
 
+### Saved electrical results
+
+`kpex extract --fastercap` and the 2.5D engine save their electrical result as a `kpex.result.PEXResult`
+before writing any netlist, and their netlists derive from the result as saved (see below and
+[`FasterCap`](#running-calibration-and-collecting-numerical-reports)). A result keeps apart:
+- native data, as the engine computes it, without correction: the native matrix of a field solver, in
+  its index convention and with its derivation, e.g. `SURFACE_CHARGE`, and the resistances and the
+  capacitances between nodes of the 2.5D engine
+- derived data, named and with the transformations that give it from the native data: the netlist matrix
+  of a field solver. A reader recomputes it, and rejects it if it differs
+- provenance: the settings and the inputs by SHA256. The 2.5D engine records its technology and its
+  connectivity snapshot, a field solver its physical scene, its identity, command and files
+
+The netlists are derived when they are written, not saved. The result keeps the names of the nets and of
+the resistor network's nodes. The netlist writer chooses the format and the final spelling of the names.
+
+A native matrix of all conductors has a row and a column for each conductor of the solver input, in the
+order of its conductor IDs, which the conductor map follows. Every conductor is retained and excited, the
+floating bodies (metal on no net) too. None is grounded: the reference potential is at infinity, and the
+row sum of a conductor in charge rows is its capacitance to it. Only calibration measures the grounded
+principal submatrix, which leaves out the conductors held at the reference potential.
+
+Saved results refer to nets by name. A `KPEX/2.5D` result refers to devices by the IDs of its
+connectivity snapshot and records the snapshot by SHA256. If the snapshot lacks nets or devices of the
+result, no netlist is written from it, so a name refers to one net of one extraction. The snapshot's net
+IDs would refer to nets independently of their names, but the netlists are written from a result with its
+snapshot, and use the names. Referring to both would let them contradict each other. Net names therefore
+remain unique within their circuit regardless of case. A field-solver result names the bodies of its
+conductors as the scene does.
+
+`read_pex_result` accepts a result that is complete and consistent with its schema, its files and its
+derived data. That is no numerical qualification: a successful solver run is not shown to be converged
+with respect to its mesh and tolerances. That needs refinement series, see
+[Qualifying collected measurements](#qualifying-collected-measurements). Agreement with a field solver does
+not establish agreement with silicon measurements either.
+
+`schema_version` 1 is provisional, and revised in place until the contract is declared stable. A reader
+rejects another version, and fields its schema lacks rather than ignoring them. A result of an earlier kpex
+can therefore fail to read, e.g. a `FasterCap` result without conductor map: extract it again.
+Binary protobuf (`.pb`) and protobuf JSON (`.pb.json`) carry the same message.
+
 ### Saved result of the `KPEX/2.5D` engine
 
 Before any netlist, the 2.5D engine saves its result as `<cell>_k25d_pex_result.pb`, or with
@@ -861,8 +943,15 @@ connectivity against the result before writing the netlists. Neither run reads t
 files or catalog, and neither writes separate connectivity or geometry files.
 
 A layout-based result records the fingerprints of the supplied `--layout`, `--schematic`
-and `--lvsdb` files. When the run performed LVS it records the generated database as an artifact.
-It also records the connectivity snapshot and extraction geometry as artifacts beside the result.
+and `--lvsdb` files. It also records the connectivity snapshot and extraction geometry as artifacts
+beside the result. When the run performed LVS it records the generated database as an artifact,
+and the inputs of that LVS run (`kpex.klayout.LVSInputFingerprint`), as the LVS cache compares them:
+- the PDK, the KLayout version and the LVS script parameters
+- the SHA256 of each file in the directory of the LVS rule deck, the script among them
+- the layout, the cell and the schematic that LVS compared it with (`--schematic` or a generated one)
+
+A supplied LVS database has no such record, as KPEX does not know its inputs. Before publishing
+the result, the run hashes the deck again and fails if it changed.
 
 A capacitance is between two node references, one per netlist node: a net with the ID of a node
 of its resistor network, or a net alone where no node of its network carries the name of the net.
@@ -880,13 +969,24 @@ A rerun removes the result of an earlier run in either encoding.
 Two extractions of the same inputs save the same connectivity snapshot, extraction geometry and result,
 with the same node IDs, but for resistances, which can differ in the last place.
 
-For `R` and `RC`, the result supplies node labels and marker boxes without loading `KLayout`.
-A point marker extends five database units in each direction. A box location keeps its bounds.
-The report writer resolves resistor endpoints by node ID within each network and uses `KLayout`
-to draw a path five database units wide between the integer box centers. Labels below 1 mΩ
-use milliohms rounded to six decimal places. Other labels use ohms rounded to three decimal
-places. This display rounding leaves the stored resistance unchanged. Writing the report
-still requires `KLayout` and runs only during extraction.
+For `R` and `RC`, the result supplies the diagnostic markers of its resistor networks without
+loading `KLayout`: a category of each net, with the markers of its nodes and resistors
+(`kpex.result.DiagnosticCategory`, coordinates in database units).
+A node marker is a box: a point location extends five database units in each direction,
+a box location keeps its bounds. A resistor marker is a path five database units wide between the
+box centers of its nodes, resolved by node ID within each network and rounded down to the database
+unit, as `KLayout` rounds them. Labels below 1 mΩ use milliohms rounded to six decimal places.
+Other labels use ohms rounded to three decimal places. This display rounding leaves the stored
+resistance unchanged. The `KLayout` report adapter (`kpex.klayout.diagnostic_markers`) renders each
+marker as a category of its title, with an item of each shape: boxes and paths as their outlines,
+polygons with their holes and edges with their direction. Writing the report still runs only during extraction.
+
+With `--report-caps y`, the capacitance extractors add a marker of each contribution without `KLayout`:
+of each overlap, sidewall and fringe, in categories by their layers and nets, numbered in the order the
+extractors find them. A polygon keeps its points and holes as they are. Only the two polygons of an
+overlap have their nets. At `--log-level debug`, the neighborhood of each edge, as the sidewall and
+fringe extraction visits it, adds its markers too. The adapter renders them after the extraction.
+Unlike the markers of the resistor networks, the result does not keep them.
 
 `kpex extract --2.5D --from-result PATH` writes the netlists of a result again (see the README).
 For a layout-based result it checks the following before reading the layout.
@@ -912,6 +1012,8 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 - with a capacitance on a node that the network of its net lacks, between a node and itself,
   twice between the same nodes, or not finite and ≥ 0
 - with missing or mixed input sources, or a missing or invalid SHA256 for the technology or any supplied file
+- with LVS inputs that are incomplete, lack the SHA256 of their script, or are of a supplied LVS database
+  or of another layout than the result's
 - with a prepared input for any mode except `C` or `CC`
 - without the connectivity snapshot of a layout-based result
 - whose connectivity snapshot, extraction geometry or LVS database artifact is missing, a symlink,
@@ -976,7 +1078,8 @@ geometry tell: the nets that `--exclude-net` matches, and the nets within the bl
 connects to the netlist.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
-LVS database and catalog paths record provenance only. Reading the input never opens them.
+LVS database and catalog paths record provenance only, as do the inputs of the LVS run that wrote
+the database, if KPEX ran it (see the saved result above). Reading the input never opens them.
 
 `kpex.common.pex_input.read_pex_input` checks the message and the relationships between its parts.
 
@@ -987,6 +1090,8 @@ LVS database and catalog paths record provenance only. Reading the input never o
 - `content_sha256` covers the deterministic binary encoding of the whole input with this field
   cleared. Reformatting JSON or reordering map entries leaves this digest unchanged
 - A supplied file SHA256 covers the exact bytes parsed, including JSON whitespace
+- Recorded LVS inputs need the LVS database and the layout of their run, and the SHA256 of their
+  deck's script among those of the deck
 
 The checks detect changed data and inconsistent inputs. They do not authenticate the producer.
 The binary digests use the project's protobuf implementation. Deterministic serialization does
@@ -1559,7 +1664,7 @@ mesher.
 
 ## Reading PCB fabrication artwork
 
-`read_artwork` reads a directory or ZIP containing one two- or four-layer rigid
+`read_artwork` reads a directory or ZIP containing one two-, four- or six-layer rigid
 board. Copper, mask and profile regions share a top-view coordinate system.
 The import limit is 4,096 members and 128 MiB of uncompressed data. The
 step-and-repeat limit is 1,000,000 expanded block commands per image.

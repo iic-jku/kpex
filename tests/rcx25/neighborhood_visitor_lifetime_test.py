@@ -32,10 +32,10 @@ import allure
 import klayout.db as kdb
 import pytest
 
+from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.c.overlap_extractor import OverlapExtractor
 from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor
-from kpex.rcx25.extraction_reporter import ExtractionReporter
 from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.tech_info import TechInfo
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
@@ -60,7 +60,7 @@ def test_completed_extractions_release_visitors_and_results(
     original_callback = getattr(visitor_class, callback_name)
     visitors: List[weakref.ReferenceType] = []
     results_refs: List[weakref.ReferenceType] = []
-    report_refs: List[weakref.ReferenceType] = []
+    diagnostics_refs: List[weakref.ReferenceType] = []
     calls = 0
 
     def observe_init(visitor: Any, *args: Any, **kwargs: Any):
@@ -101,12 +101,12 @@ def test_completed_extractions_release_visitors_and_results(
 
     for _ in range(runs):
         results = CellExtractionResults(cell_name='TOP', keep_capacitance_geometry=keep_geometry)
-        report = ExtractionReporter(cell_name='TOP', dbu=0.001, report_caps=True)
+        diagnostics = CapacitanceDiagnostics(contributions=True, edge_neighborhoods=True)
         results_refs.append(weakref.ref(results))
-        report_refs.append(weakref.ref(report))
+        diagnostics_refs.append(weakref.ref(diagnostics))
         arguments = dict(all_layer_names=list(regions), layer_regions_by_name=regions, dbu=0.001,
                          tech_info=tech_info, device_capacitor_plates=DeviceCapacitorPlates(),
-                         results=results, report=report)
+                         results=results, diagnostics=diagnostics)
         if kind == 'edge':
             arguments.update(scale_ratio_to_fit_halo=False, mos_channels=kdb.Region())
         extractor = extractor_class(**arguments)
@@ -126,9 +126,9 @@ def test_completed_extractions_release_visitors_and_results(
                 # Areas of 4, 3 and 1 square micrometres at 10 aF per square
                 # micrometre: lower shields one square micrometre of upper.
                 assert sum(summary.capacitances.values()) == pytest.approx(0.08)
-        del extractor, results, report, arguments
+        del extractor, results, diagnostics, arguments
         gc.collect()
         assert all(reference() is None for reference in results_refs)
-        assert all(reference() is None for reference in report_refs)
+        assert all(reference() is None for reference in diagnostics_refs)
     expected_per_run = 1 if case == 'callback_error' else (3 if kind == 'overlap' else 2)
     assert len(visitors) == runs * expected_per_run

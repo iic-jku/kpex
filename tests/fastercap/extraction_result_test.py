@@ -47,7 +47,7 @@ from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, S
 from tests.common.numeric_assertions import approx
 from tests.common.saved_fastercap_result import (
     CELL_NAME, FASTERCAP_VERSION, fastercap_extraction_args, save_fastercap_result, write_fastercap_deck,
-    fastercap_console, fastercap_process, net_conductors, net_scene_accounting, transient_solver_read,
+    fastercap_console, fastercap_process, net_aggregation, net_conductors, net_scene_accounting, transient_solver_read,
     write_fastercap_outputs,
 )
 
@@ -151,13 +151,13 @@ def test_collect_layout_without_executable(tmp_path: Path, case: str):
          mock.patch('subprocess.Popen', side_effect=AssertionError('unexpected launch')):
         if case in ('missing-log', 'missing-report'):
             with pytest.raises(ArtifactError, match=log.name if case == 'missing-log' else report.name):
-                completed.collect()
+                completed.collect(net_aggregation)
         elif case in ('wrong-input', 'wrong-version'):
             with pytest.raises(FasterCapError, match='different solver input|build version differs'):
-                completed.collect()
+                completed.collect(net_aggregation)
         else:
-            result = completed.collect()
-            assert result == completed.collect()
+            result = completed.collect(net_aggregation)
+            assert result == completed.collect(net_aggregation)
             field = result.top_cell_extraction_result.c_result.field_solver_result
             assert list(field.native_matrix.conductor_ids) == ['A']
             assert field.native_matrix.rows[0].values[0] == approx(7e-15 if version else 2e-15)
@@ -239,7 +239,7 @@ def test_layout_parent_input_identifies_the_same_deck(tmp_path: Path):
     assert Path(primary).samefile(files.inputs[0])
     data = numerical_report(['g1_A'], [[3e-9]], primary)
     with fastercap_process('', json.dumps(data)):
-        result = prepared.launch().collect()
+        result = prepared.launch().collect(net_aggregation)
     field = result.top_cell_extraction_result.c_result.field_solver_result
     assert field.inputs[0].sha256 == sha256_file(files.inputs[0])
 
@@ -268,7 +268,7 @@ def test_layout_collection_with_relative_quoted_input(tmp_path: Path, monkeypatc
         completed = prepared.launch()
     monkeypatch.chdir(tmp_path)
     path = root / 'result.pb'
-    write_pex_result(path, completed.collect())
+    write_pex_result(path, completed.collect(net_aggregation))
     moved = root.rename(tmp_path / 'moved')
     field = read_pex_result(moved / path.name).top_cell_extraction_result.c_result.field_solver_result
     assert _collect_layout_matrix(moved, field, ['A']).rows[0].values[0] == approx(7e-15)
@@ -294,7 +294,7 @@ def test_layout_evidence_is_detached_from_returned_messages(tmp_path: Path, chan
     # Frozen records alone do not freeze the protobuf messages an observer receives.
     if change == 'solver':
         prepared.inputs.solver.executable_sha256 = '0' * 64
-        result = completed.collect().top_cell_extraction_result.c_result.field_solver_result
+        result = completed.collect(net_aggregation).top_cell_extraction_result.c_result.field_solver_result
         assert result.solver.executable_sha256 == sha256_file(Path(sys.executable))
         return
     if change == 'panel':
@@ -307,7 +307,7 @@ def test_layout_evidence_is_detached_from_returned_messages(tmp_path: Path, chan
     path.write_bytes(path.read_bytes() + b' ')
     source.sha256 = sha256_file(path)
     with pytest.raises(ArtifactError, match='SHA256 mismatch'):
-        completed.collect()
+        completed.collect(net_aggregation)
 
 
 def test_undetected_version_is_recorded_as_unknown():
@@ -557,9 +557,9 @@ def test_layout_verifies_bytes_used_to_parse_matrix(tmp_path: Path, source: str)
     # streaming hashes before and after the read see the original file.
     with transient_solver_read(path, original, changed) as reads, \
             pytest.raises(ArtifactError, match='SHA256 mismatch'):
-        completed.collect()
+        completed.collect(net_aggregation)
     assert reads and path.read_bytes() == original
-    native = completed.collect().top_cell_extraction_result.c_result.field_solver_result.native_matrix
+    native = completed.collect(net_aggregation).top_cell_extraction_result.c_result.field_solver_result.native_matrix
     assert native.rows[0].values[0] == approx(2e-15)
 
 
@@ -724,7 +724,7 @@ def test_layout_rerun_unlinks_stale_report_symlink_only(tmp_path: Path):
         prepared = _prepare(tmp_path, deck, files.scene, sys.executable, tmp_path / 'output.log')
     data = numerical_report(['g1_A'], [[7e-9]], deck.list_file)
     with fastercap_process('', json.dumps(data)):
-        prepared.launch().collect()
+        prepared.launch().collect(net_aggregation)
     assert stale.read_bytes() == b'keep'
     assert report.is_file() and not report.is_symlink()
 

@@ -220,7 +220,8 @@ def test_dataset_identity_kind_source_and_keys_are_checked(edit: Callable, messa
 def test_resistance_rejects_negative_and_nonfinite_values(resistance: float, tmp_path: Path):
     path = small_catalog(tmp_path)
     edit_dataset(path, 'resistance', lambda d: setattr(d.resistance.layers[0], 'resistance', resistance))
-    with pytest.raises(TechDefError, match='Resistance .* finite and >= 0'):
+    with pytest.raises(TechDefError, match=r"resistance\.layers\[layer_name='met1'\]\.resistance is .* mOhm/sq; "
+                                           r"expected a finite value >= 0"):
         load_technology_catalog(path)
 
 
@@ -235,7 +236,7 @@ def test_finite_nonnegative_resistance_boundaries(resistance: float, tmp_path: P
 def test_capacitance_halo_must_be_finite_and_strictly_positive(halo: float, tmp_path: Path):
     path = small_catalog(tmp_path)
     edit_dataset(path, 'capacitance', lambda d: setattr(d.capacitance, 'side_halo', halo))
-    with pytest.raises(TechDefError, match='side_halo .* finite number > 0'):
+    with pytest.raises(TechDefError, match=r'process_parasitics\.side_halo is .* um; expected a finite value > 0'):
         load_technology_catalog(path)
 
 
@@ -243,7 +244,8 @@ def test_capacitance_halo_must_be_finite_and_strictly_positive(halo: float, tmp_
 def test_capacitance_coefficients_are_checked_after_resolution(coefficient: float, tmp_path: Path):
     path = small_catalog(tmp_path)
     edit_dataset(path, 'capacitance', lambda d: setattr(d.capacitance.capacitance.overlaps[0], 'capacitance', coefficient))
-    with pytest.raises(TechDefError, match='Capacitances have to be finite'):
+    with pytest.raises(TechDefError, match=r"overlaps\[top_layer_name='met2', bottom_layer_name='met1'\]"
+                                           r"\.capacitance is .* aF/um2"):
         load_technology_catalog(path)
 
 
@@ -313,9 +315,10 @@ def test_analytical_only_scenario_cannot_claim_nominal_physical_or_device_refere
 
 @pytest.mark.parametrize('edit, message', [
     (lambda t: setattr(t, 'name', 'bad name'), 'technology ID'),
-    (lambda t: setattr(t.process_parasitics.resistance.layers[0], 'resistance', -math.ulp(0.0)), 'Resistance'),
-    (lambda t: setattr(t.process_parasitics.resistance.layers[0], 'resistance', math.nan), 'Resistance'),
-    (lambda t: setattr(t.process_parasitics.capacitance.sidewalls[0], 'offset', math.inf), 'Sidewall offset'),
+    (lambda t: setattr(t.process_parasitics.resistance.layers[0], 'resistance', -math.ulp(0.0)),
+     'resistance is -5e-324 mOhm/sq'),
+    (lambda t: setattr(t.process_parasitics.resistance.layers[0], 'resistance', math.nan), 'resistance is nan mOhm/sq'),
+    (lambda t: setattr(t.process_parasitics.capacitance.sidewalls[0], 'offset', math.inf), r'\.offset is inf um'),
     (lambda t: t.process_parasitics.capacitance.overlaps.add(
         top_layer_name='met2', bottom_layer_name='met1', capacitance=12.0), 'overlaps table has duplicate row keys'),
     (lambda t: setattr(t.process_parasitics.capacitance.overlaps[0], 'top_layer_name', 'absent'), 'unknown layers'),
@@ -358,7 +361,8 @@ def test_writer_returns_exactly_its_files_and_leaves_unrelated_data_alone(tmp_pa
 def test_nonfinite_sidewall_offsets_are_rejected(offset: float, tmp_path: Path):
     path = small_catalog(tmp_path)
     edit_dataset(path, 'capacitance', lambda d: setattr(d.capacitance.capacitance.sidewalls[0], 'offset', offset))
-    with pytest.raises(TechDefError, match='Sidewall offset .* must be finite'):
+    with pytest.raises(TechDefError, match=r"sidewalls\[layer_name='met1'\]\.offset is .* um; "
+                                           r"expected a finite value$"):
         load_technology_catalog(path)
 
 

@@ -37,11 +37,11 @@ from typing import Dict, Mapping, Optional, Sequence, Tuple, Union
 
 import klayout.db as kdb
 
+from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.c.overlap_extractor import OverlapExtractor
 from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor
 from kpex.rcx25.exclusion import Exclusions
-from kpex.rcx25.extraction_reporter import ExtractionReporter
 from kpex.rcx25.extraction_results import CellExtractionResults, OverlapKey, SideOverlapKey, SidewallKey
 from kpex.tech_info import TechInfo
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
@@ -127,9 +127,9 @@ def extract_analytical(conductors: Sequence[Conductor],
                                     substrate_layer_name=SUBSTRATE_LAYER,
                                     substrate_net_name=SUBSTRATE_NET,
                                     exclusions=exclusions)
-    report = ExtractionReporter(cell_name='TOP', dbu=DBU, report_caps=False)
+    diagnostics = CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False)
     common = dict(all_layer_names=list(regions), layer_regions_by_name=regions, dbu=DBU, tech_info=technology,
-                  device_capacitor_plates=DeviceCapacitorPlates(), results=results, report=report)
+                  device_capacitor_plates=DeviceCapacitorPlates(), results=results, diagnostics=diagnostics)
     OverlapExtractor(**common).extract()
     SidewallAndFringeExtractor(scale_ratio_to_fit_halo=True, mos_channels=kdb.Region(), **common).extract()
     return results

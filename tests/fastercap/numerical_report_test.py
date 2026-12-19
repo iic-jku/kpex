@@ -40,6 +40,7 @@ from kpex.common.capacitance_matrix import CapacitanceMatrix
 from kpex.fastercap.fastercap_error import FasterCapError, FasterCapExecutionError
 from kpex.fastercap.fastercap_runner import run_fastercap
 from kpex.fastercap.numerical_report import read_numerical_report
+from tests.common.numeric_assertions import approx
 from tests.common.saved_fastercap_result import (
     CELL_NAME, FasterCapDeckFiles, fastercap_console, fastercap_extraction_args, fastercap_process,
     net_scene_accounting, write_fastercap_deck,
@@ -308,6 +309,18 @@ def test_extraction_collects_exactly_the_conductors_of_its_deck(
             'A#x1': (ElectricalBody.NET, 'A', ['exterior'], '', False),
             'REF#substrate': (ElectricalBody.NET, 'REF', [], '', True),
         }
+        # The netlist matrix joins the parts of A at its potential, without exclusions to leave out:
+        # C_AA = 3 + 3 - 1 - 1, C_A,REF = -1 - 1 and C_REF,REF = 3 (fF), in the order of the native matrix
+        netlist = field.netlist_matrix
+        record = netlist.transformations[1].aggregation
+        nets = {'A': 'A', 'A#x1': 'A', 'REF#substrate': 'REF'}
+        assert list(record.group_ids) == [nets[conductor_id] for conductor_id in field.native_matrix.conductor_ids]
+        assert not record.omitted_reference_conductor_ids and not record.omitted_couplings
+        names = list(netlist.matrix.conductor_ids)
+        assert names == list(dict.fromkeys(record.group_ids))
+        expected = {('A', 'A'): 4e-15, ('A', 'REF'): -2e-15, ('REF', 'A'): -2e-15, ('REF', 'REF'): 3e-15}
+        assert [list(row.values) for row in netlist.matrix.rows] == [
+            approx([expected[(row_name, column_name)] for column_name in names]) for row_name in names]
 
 
 @pytest.mark.parametrize('failed_exit', [False, True])
