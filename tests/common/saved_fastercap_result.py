@@ -37,8 +37,10 @@ from typing import Any, Iterable, Iterator, List, Optional, Sequence
 from unittest import mock
 
 from kpex.common.artifacts import ProtobufEncoding, artifact_reference, write_message
+from kpex.common.capacitance_transformation import aggregation
 from kpex.common.solver_runner import SolverInputs, SolverRunResult
 from kpex.fastercap.pex25d_exporter import FasterCapDeck
+from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceTransformation
 from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
 
 CELL_NAME = 'cell'
@@ -71,9 +73,22 @@ def net_conductors(conductor_ids: Iterable[str]) -> List[SolverConductor]:
             for name in conductor_ids]
 
 
+def body_aggregation(conductors: Sequence[SolverConductor]) -> CapacitanceTransformation:
+    """The aggregation of the conductors into their bodies, which leaves out no capacitance"""
+    return aggregation([conductor.conductor_id for conductor in conductors],
+                       [conductor.body.name for conductor in conductors],
+                       lambda i: False, lambda i, j: False)
+
+
+def net_aggregation(conductor_ids: Sequence[str]) -> CapacitanceTransformation:
+    """The aggregation of the conductors of a scene of nets alone into their nets, each its own"""
+    return body_aggregation(net_conductors(conductor_ids))
+
+
 def net_scene_accounting() -> mock.Mock:
     """The capacitance map of a scene of nets alone, for tests of the solver run rather than of the netlist"""
-    return mock.Mock(solver_conductors=mock.Mock(side_effect=net_conductors))
+    return mock.Mock(solver_conductors=mock.Mock(side_effect=net_conductors),
+                     netlist_aggregation=mock.Mock(side_effect=lambda labels, net_name=None: net_aggregation(labels)))
 
 
 def fastercap_extraction_args(output_dir: Path,
@@ -172,13 +187,16 @@ def save_fastercap_result(directory: Path, rows: Sequence[Sequence[float]], *,
                           encoding: ProtobufEncoding = ProtobufEncoding.BINARY) -> SavedFasterCapResult:
     """
     :param rows: FasterCap's matrix in its micrometre scale, excitation rows in the order of conductor_ids
-    :param conductors: what the conductors are, by default nets of their names
+    :param conductors: what the conductors are, in the order of conductor_ids, by default nets of their names;
+                       the netlist joins those of a body
     :param with_report: else the matrix is collected from the log, as of a FasterCap without numerical reports
     :param encoding: of the result, which extraction writes as binary protobuf by default
     """
     from packaging.version import Version
     from kpex.fastercap.extraction_result import fastercap_extraction_result, fastercap_solver_identity
     from kpex.fastercap.result_collection import _FasterCapSources, collect_native_fastercap_matrix
+
+    conductors = net_conductors(conductor_ids) if conductors is None else conductors
 
     files = write_fastercap_deck(directory / 'FasterCap_Input_Files')
     scene, list_file = files.scene, files.inputs[0]
@@ -197,8 +215,8 @@ def save_fastercap_result(directory: Path, rows: Sequence[Sequence[float]], *,
         inputs=SolverInputs(directory, solver, tuple(artifact_reference(path, directory) for path in files.inputs),
                             invocation),
         run=SolverRunResult(arguments, 0, 0.25),
-        controlled_environment={'OMP_NUM_THREADS': '1'}, native_matrix=matrix,
-        conductors=net_conductors(conductor_ids) if conductors is None else conductors)
+        controlled_environment={'OMP_NUM_THREADS': '1'}, native_matrix=matrix, conductors=conductors,
+        netlist_aggregation=body_aggregation(conductors))
     path = write_message(directory / f'{CELL_NAME}_FasterCap_Result{encoding.suffix}', result, encoding=encoding)
     return SavedFasterCapResult(path=path, encoding=encoding, conductor_ids=list(conductor_ids), scene=scene,
                                 inputs=files.inputs, log=log, report=report)
