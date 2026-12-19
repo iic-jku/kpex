@@ -123,6 +123,61 @@ def test_arcs_regions_and_thermal_spokes(tmp_path: Path):
     assert region.count() == 1
 
 
+@pytest.mark.parametrize('code', ['G02', 'G03'])
+def test_full_circle_arc_omitted_endpoint(tmp_path: Path, code: str):
+    explicit = f'D10*\nG75*\nX2000000Y3000000D02*\n{code}X2000000Y3000000I2000000J0D01*'
+    omitted = f'D10*\nG75*\nX2000000Y3000000D02*\n{code}I2000000J0D01*'
+    explicit_dir = tmp_path / 'explicit'
+    omitted_dir = tmp_path / 'omitted'
+    explicit_dir.mkdir()
+    omitted_dir.mkdir()
+    expected = read_artwork(write_job(explicit_dir, board(
+        image('Copper,L1,Top', explicit, definitions='%ADD10C,0.3*%')
+    ))).copper[1]
+    actual = read_artwork(write_job(omitted_dir, board(
+        image('Copper,L1,Top', omitted, definitions='%ADD10C,0.3*%')
+    ))).copper[1]
+    assert actual.count() == 1
+    assert (actual ^ expected).is_empty()
+
+
+@pytest.mark.parametrize('code', ['G02', 'G03'])
+def test_full_circle_arc_omitted_endpoint_in_region(tmp_path: Path, code: str):
+    explicit = (f'G75*\nD10*\nG36*\nX2000000Y3000000D02*\n'
+                f'{code}X2000000Y3000000I2000000J0D01*\nG37*')
+    omitted = (f'G75*\nD10*\nG36*\nX2000000Y3000000D02*\n'
+               f'{code}I2000000J0D01*\nG37*')
+    explicit_dir = tmp_path / 'explicit'
+    omitted_dir = tmp_path / 'omitted'
+    explicit_dir.mkdir()
+    omitted_dir.mkdir()
+    expected = read_artwork(write_job(explicit_dir, board(
+        image('Copper,L1,Top', explicit, definitions='%ADD10C,0.3*%')
+    ))).copper[1]
+    actual = read_artwork(write_job(omitted_dir, board(
+        image('Copper,L1,Top', omitted, definitions='%ADD10C,0.3*%')
+    ))).copper[1]
+    assert actual.count() == 1
+    assert (actual ^ expected).is_empty()
+
+
+def test_zero_length_draw_omitted_endpoint(tmp_path: Path):
+    explicit = 'D10*\nG01*\nX2000000Y3000000D02*\nX2000000Y3000000D01*'
+    omitted = 'D10*\nG01*\nX2000000Y3000000D02*\nD01*'
+    explicit_dir = tmp_path / 'explicit'
+    omitted_dir = tmp_path / 'omitted'
+    explicit_dir.mkdir()
+    omitted_dir.mkdir()
+    expected = read_artwork(write_job(explicit_dir, board(
+        image('Copper,L1,Top', explicit, definitions='%ADD10C,0.3*%')
+    ))).copper[1]
+    actual = read_artwork(write_job(omitted_dir, board(
+        image('Copper,L1,Top', omitted, definitions='%ADD10C,0.3*%')
+    ))).copper[1]
+    assert actual.count() == 1
+    assert (actual ^ expected).is_empty()
+
+
 def four_foil_files(second: str, third: str) -> Dict[str, str]:
     # Distinct pad positions expose swapped foil order even if all files import.
     edge = board(image('Copper'))['edge.gbr']
