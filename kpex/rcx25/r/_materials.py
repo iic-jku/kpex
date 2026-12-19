@@ -24,7 +24,7 @@
 
 """
 Resolve the sheet and cut resistances of the selected LVS layers in layout order,
-and check the resistance extraction requests that carry them
+and check the layers of the resistance extraction requests that carry them
 """
 
 from collections import defaultdict
@@ -36,7 +36,7 @@ from kpex.tech_info import TechInfo
 from kpex.types import CanonicalLayerName, GDSPair, LayerName, LVSLayerName
 from kpex.util.number_range import NON_NEGATIVE_NUMBER, POSITIVE_MICROMETERS, POSITIVE_NUMBER
 from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
-from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
 ConductorKind = RExtractionLayers.Conductor.Kind
@@ -149,22 +149,6 @@ def check_layers(layers: RExtractionLayers):
         for side, conductor in (('below', via.bottom_conductor), ('above', via.top_conductor)):
             if conductor.id not in conductor_ids:
                 raise RExtractionTechError(f"{text}: the layer {side} it, {conductor.id}, is no conductor")
-
-
-def check_request(request: RExtractionRequest):
-    """
-    Checks a resistance extraction request, from whichever producer, before an extraction uses it
-    """
-    if request.database_unit_um not in POSITIVE_NUMBER:
-        raise RExtractionTechError(
-            f"database unit {POSITIVE_NUMBER.error_message(f'{request.database_unit_um} µm')}")
-    check_layers(request.layers)
-    conductor_ids = {c.layer.id for c in request.layers.conductors}
-    for connection in request.tap_connections:
-        if connection.conductor.id not in conductor_ids:
-            raise RExtractionTechError(f"tap connection of layer {connection.tap_layer.id} "
-                                       f"({connection.tap_layer.lvs_layer_name or '?'}): "
-                                       f"its layer {connection.conductor.id} is no conductor")
 
 
 def _endpoint(tech: TechInfo, description: str, side: str, name: LayerName) -> GDSPair:

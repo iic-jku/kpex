@@ -50,7 +50,8 @@ from kpex.rcx25.exclusion import (
     listed_names,
     polygons_by_center_inside,
 )
-from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError, check_request
+from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError
+from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.rcx25.r.resistance_solver import (
     ResistanceNetwork, ResistanceNode, ResistanceNodeKind, ResistanceProblem, ResistanceSolver, check_network,
 )
