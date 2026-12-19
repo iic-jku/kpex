@@ -29,9 +29,9 @@ import unittest
 
 from kpex.common.planar_geometry import GridSegment
 from kpex.rcx25.extraction_results import *
-import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 from tests.common.cli_runner import run_python_script
 from tests.common.grid_geometry import box_area, box_polygon
+from tests.common.resistor_networks import add_wire_network
 
 
 @allure.parent_suite("Unit Tests")
@@ -83,7 +83,7 @@ class CellExtractionResultsTest(unittest.TestCase):
         # a wire W of 100 µm x 1 µm (DBU 1 nm) with its pin at the left end and a junction at the right end,
         # 2 µm beside it a wire V without resistor network (#211 §8)
         results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
-        self.add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+        add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
         results.add_overlap_cap(OverlapCap(key=OverlapKey(layer_top='met1', net_top='W',
                                                           layer_bot='VSUBS', net_bot='VSUBS'),
                                            cap_value=4.0, shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
@@ -115,7 +115,7 @@ class CellExtractionResultsTest(unittest.TestCase):
         # Equal lengths need not carry equal capacitance beside a slanted edge.
         # Both sidewall and fringe contributions must use their integrated share.
         results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
-        self.add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+        add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
         results.add_sidewall_cap(SidewallCap(
             key=SidewallKey('met1', 'W', 'V'), cap_value=4.0,
             distance=2.0, length=100.0, tech_spec=None,
@@ -163,7 +163,7 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
         layer_by_net = {'A': 'met1', 'B': 'met1', 'C': 'met2', 'D': 'met2'}
         results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
         for net_name in ('A', 'B', 'C'):  # NOTE: D has no resistor network
-            self.add_wire_network(results, net_name, layer_by_net[net_name],
+            add_wire_network(results, net_name, layer_by_net[net_name],
                                   [(rng.randrange(0, 70000), rng.randrange(0, 70000), f"$n{i}")
                                    for i in range(rng.randrange(1, 8))])
         for _ in range(100):
@@ -401,31 +401,6 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
         summary = results.summarize()
 
         self.assertEqual({NetCoupleKey('Y', 'Y.$0.3'): 5.0}, summary.resistances)
-
-    @staticmethod
-    def add_wire_network(results: CellExtractionResults,
-                         net_name: str,
-                         layer_name: str,
-                         nodes: List[Tuple[int, int, str]]):
-        """
-        The resistor network of a wire, each node joined to the one before
-
-        :param nodes: (x, y, node name) of a pin (the first node) and wire junctions
-        """
-        K = r_network_pb2.RNode.Kind
-        network = results.r_extraction_result.networks.add(net_name=net_name)
-        for node_id, (x, y, node_name) in enumerate(nodes, start=1):
-            node = network.nodes.add(node_id=node_id, node_name=node_name, layer_name=layer_name,
-                                     node_kind=K.KIND_PIN if node_id == 1 else K.KIND_WIRE_JUNCTION)
-            if node_id > 1:
-                node.net_name = f"{net_name}.{node_name}"
-            node.location.kind = location_pb2.Location.Kind.LOCATION_KIND_POINT
-            node.location.point.x, node.location.point.y = x, y
-            if node_id > 1:
-                element = network.elements.add(resistance=10.0)
-                element.node_a.node_id = node_id - 1
-                element.node_b.node_id = node_id
-
 
     @staticmethod
     def add_network(results: CellExtractionResults,

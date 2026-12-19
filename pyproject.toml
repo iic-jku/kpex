@@ -87,6 +87,7 @@ include = [
     { path = "kpex_protobuf/kpex/result/solver_execution_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/solver_body_map_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/solver_run_pb2.py", format = ["sdist", "wheel"] },
+    { path = "kpex_protobuf/kpex/result/solver_conductor_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/fastercap/calibration_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/workflow_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/solving_pb2.py", format = ["sdist", "wheel"] },

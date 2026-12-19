@@ -299,14 +299,19 @@ def test_recorded_technology_needs_the_same_resolved_selection(tmp_path: Path, c
     assert not report.exists()
 
 
-@pytest.mark.parametrize('mode', [PEXMode.C, PEXMode.CC, PEXMode.R, PEXMode.RC])
-def test_resistance_extractor_must_match_mode(tmp_path: Path, mode: PEXMode):
-    # A missing backend in RC mode must not silently produce a network of lumped capacitances.
+@pytest.mark.parametrize('mode,has_backend,has_request', [
+    (PEXMode.C, True, False), (PEXMode.CC, True, False), (PEXMode.CC, False, True),
+    (PEXMode.R, False, False), (PEXMode.RC, False, False),
+    (PEXMode.RC, True, False), (PEXMode.RC, False, True),
+])
+def test_resistance_extractor_must_match_mode(tmp_path: Path, mode: PEXMode, has_backend: bool, has_request: bool):
+    # A missing backend or request in RC mode must not silently produce a network of lumped capacitances.
     regions = ExtractionGeometryRegions(mosfet_geometry(), mosfet_snapshot(), tech_info(PDKName.SKY130A))
-    backend = None if mode in (PEXMode.R, PEXMode.RC) else mock.Mock()
     with pytest.raises(ValueError, match='resistance extractor'):
         RCX25Extractor(geometry=regions, recorded_technology=None, pex_mode=mode, scale_ratio_to_fit_halo=False,
-                       report_path=str(tmp_path / 'report.rdb'), report_caps=False, r_extractor=backend)
+                       report_path=str(tmp_path / 'report.rdb'), report_caps=False,
+                       r_extractor=mock.Mock() if has_backend else None,
+                       r_request=mock.Mock() if has_request else None)
 
 
 @pytest.mark.parametrize('pdk,design,model,terminal,placements,fingers', [
