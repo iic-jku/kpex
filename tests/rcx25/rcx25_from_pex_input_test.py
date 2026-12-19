@@ -72,6 +72,7 @@ pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX',
 
 PLATE = Design(PDKName.SKY130A, ('test_patterns', PLATES))
 DEVICE = Design(PDKName.SKY130A, ('test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire.gds.gz'))
+MIM_CAP = Design(PDKName.GF180MCUD, ('test_patterns', 'cap_mim_m4m5.gds.gz'))
 OPTIONS = ('--halo', '10000', '--scale', 'n')
 
 
@@ -479,8 +480,9 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
 # NOTE: the resistance extraction from a saved request, also of the parts of the layout that the LVS database lacks:
 #       device terminals and pins (nfet), wells joined at their taps through the substrate, with a reduced netlist
 #       (varactor), a standard cell with the names and port order of its schematic (a21o), diagonal wires through an
-#       exclusion marker with ports (octagon), and cut cells, whose labels make the only names of two nets ports
-#       (#417). Each compares the extraction result, with the networks, their nodes and the capacitances at them,
+#       exclusion marker with ports (octagon), cut cells, whose labels make the only names of two nets ports
+#       (#417), and the plates of a MIM cap, on LVS layers that share a GDS pair (metal4_n_cap and metal4_cap).
+#       Each compares the extraction result, with the networks, their nodes and the capacitances at them,
 #       not only the netlists written from it
 @pytest.mark.parametrize('design,preparation,netlist_options,prepare_only', [
     (NFET, ('--mode', 'R'), (), True),
@@ -490,6 +492,7 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
      ('--mode', 'RC', '--exclusion-markers', 'ports'), (), False),
     (Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_x2_wired_in_top.gds.gz')),
      ('--mode', 'R', '--cut', 'block=X'), (), False),
+    (MIM_CAP, ('--mode', 'RC'), (), False),
 ])
 def test_resistances_of_an_input_are_those_of_its_layout(tmp_path: Path, design: Design,
                                                          preparation: Tuple[str, ...],
@@ -844,9 +847,6 @@ def test_request_connects_each_tap_layer_with_shapes(tmp_path: Path, prepared_in
         assert run.code == 0, run.output
     else:
         assert_rejected(run, reason)
-
-
-MIM_CAP = Design(PDKName.GF180MCUD, ('test_patterns', 'cap_mim_m4m5.gds.gz'))
 
 
 def shapes_named(old: str, new: str) -> Callable[[PEXInput], None]:
