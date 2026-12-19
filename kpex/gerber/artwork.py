@@ -176,7 +176,7 @@ def render_images(streams: Sequence[Tuple[str, str]], dbu: float, *,
 
 
 def read_artwork(path: Path, *, mappings: Optional[Mapping[str, FileMapping]] = None) -> BoardArtwork:
-    """Read one two- or four-layer job. Mapping keys are paths relative to its directory or ZIP root.
+    """Read one two-, four- or six-layer job. Mapping keys are paths relative to its directory or ZIP root.
 
     The third-party job and its original files remain untouched. Only attribute-neutral artwork
     enters KLayout's compositor (KLayout/klayout#2579). Original attribute events and source offsets

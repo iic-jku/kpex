@@ -29,20 +29,24 @@ from pathlib import Path
 import re
 import shutil
 import struct
-from typing import Callable, List
+import sys
+from typing import Callable, List, Sequence, Tuple
 from unittest import mock
 
 import allure
 import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding, sha256_file
+from kpex.common.capacitance_transformation import aggregation, transformed_capacitance_matrix
 from kpex.common.pex_result import read_pex_result, write_pex_result
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
-    CapacitanceDerivation as Derivation, ElectrostaticBoundaryConditions as Boundary,
-    MaxwellCapacitanceMatrix as Matrix,
+    CapacitanceDerivation as Derivation, CapacitanceTransformation as Transformation,
+    ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix as Matrix,
 )
-from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
+from kpex_protobuf.kpex.result.pex_result_pb2 import FieldSolverCapacitanceResult, PEXResult
+from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody, SolverConductor
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
+from tests.common.numeric_assertions import approx
 from tests.common.protobuf_binary import unknown_varint_field
 from tests.common.saved_fastercap_result import SavedFasterCapResult, save_fastercap_result
 from tests.common.saved_pex_result import rewrite_result
@@ -51,6 +55,7 @@ pytestmark = allure.parent_suite('Unit Tests')
 
 # FasterCap's micrometre scale; asymmetric and negative mutual terms are evidence, never repaired
 ROWS = [[3.0e-9, -1.2345678901234567e-9], [-1.25e-9, 2.5e-9]]
+MAX = sys.float_info.max
 
 
 @pytest.fixture
@@ -79,13 +84,16 @@ def test_saved_result_reads_back_unchanged(tmp_path: Path, encoding: ProtobufEnc
 @pytest.mark.parametrize('encoding', list(ProtobufEncoding))
 def test_extreme_values_round_trip_bit_exactly(tmp_path: Path, encoding: ProtobufEncoding):
     # Neither encoding may round or flush the smallest subnormal, the largest finite
-    # double or a negative zero: the result keeps the native evidence exactly
+    # double or a negative zero: the result keeps the native evidence exactly.
+    # The reader recomputes the netlist matrix from them, and compares it exactly
     saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
     values = [[5e-324, -1.7976931348623157e308], [-0.0, math.nextafter(1e-15, 1.0)]]
 
     def change(result: PEXResult):
-        for row, new in zip(capacitance(result).native_matrix.rows, values):
+        field = capacitance(result)
+        for row, new in zip(field.native_matrix.rows, values):
             row.values[:] = new
+        _retransformed(field)
     rewrite_result(saved.path, change)
     matrix = capacitance(read_pex_result(saved.path)).native_matrix
     assert [bits(list(row.values)) for row in matrix.rows] == [bits(row) for row in values]
@@ -166,6 +174,231 @@ def test_conductors_must_be_exactly_those_of_the_solver_input(saved: SavedFaster
                                                              expected: List[str], message: str):
     with pytest.raises(ArtifactError, match=message):
         read_pex_result(saved.path, conductor_ids=expected)
+
+
+NET, FLOATING_BODY = ElectricalBody.NET, ElectricalBody.FLOATING_BODY
+
+
+def _conductor(conductor_id: str, kind: int, name: str, regions: Sequence[str] = (), layer: str = '',
+               ground_plane: bool = False) -> SolverConductor:
+    return SolverConductor(conductor_id=conductor_id, body=ElectricalBody(kind=kind, name=name),
+                           accounting_regions=regions, layer=layer, ground_plane=ground_plane)
+
+
+def _mapped(*conductors: SolverConductor) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        del capacitance(result).conductors[:]
+        capacitance(result).conductors.extend(conductors)
+    return change
+
+
+def _retransformed(field: FieldSolverCapacitanceResult):
+    """Recomputes the netlist matrix of the field-solver result from its native matrix and transformations"""
+    netlist = field.netlist_matrix
+    netlist.CopyFrom(transformed_capacitance_matrix(field.native_matrix, netlist.transformations))
+
+
+def _aggregated(nets: Sequence[str], omitted_reference_conductor_ids: Sequence[str] = (),
+                omitted_couplings: Sequence[Tuple[str, str]] = ()) -> Callable[[PEXResult], None]:
+    """The aggregation of the conductors of the native matrix into these nets, with its exact values"""
+    def change(result: PEXResult):
+        field = capacitance(result)
+        ids = list(field.native_matrix.conductor_ids)
+        field.netlist_matrix.transformations[1].CopyFrom(aggregation(
+            ids, nets, lambda i: ids[i] in omitted_reference_conductor_ids,
+            lambda i, j: (ids[i], ids[j]) in omitted_couplings))
+        _retransformed(field)
+    return change
+
+
+# Each axis of the matrix must be one distinct part of a net or floating body: else a consumer could
+# not tell which net a charge is on, or would count one part twice. Display names alone don't identify.
+@pytest.mark.parametrize('change,message', [
+    (lambda result: capacitance(result).ClearField('conductors'), 'conductor map needs the conductors'),
+    (_mapped(_conductor('A', NET, 'A')), 'conductor map needs the conductors'),
+    (_mapped(_conductor('A', NET, 'A'), _conductor('B', NET, 'B'), _conductor('C', NET, 'C')),
+     'conductor map needs the conductors'),
+    (_mapped(_conductor('B', NET, 'B'), _conductor('A', NET, 'A')), 'in its order'),
+    (_mapped(_conductor('A', ElectricalBody.KIND_UNSPECIFIED, 'A'), _conductor('B', NET, 'B')),
+     "'A' has unsupported body kind 0, supported: NET, FLOATING_BODY"),
+    (_mapped(_conductor('A', NET, 'A'), _conductor('B', max(ElectricalBody.Kind.values()) + 1, 'B')),
+     "'B' has unsupported body kind 3"),
+    (_mapped(_conductor('A', NET, 'A'), _conductor('B', FLOATING_BODY, '')),
+     "the FLOATING_BODY of the conductor 'B' has no name"),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ['r', 'r'])), 'repeated accounting region'),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', [''])), 'empty or repeated accounting region'),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', layer='met1')), 'a layer, but no accounting'),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', FLOATING_BODY, 'F', ground_plane=True)),
+     "ground plane 'B' is a FLOATING_BODY"),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ['r'], ground_plane=True)),
+     "ground plane 'B' is in accounting regions"),
+    (_mapped(_conductor('A', NET, 'N', ground_plane=True), _conductor('B', NET, 'M', ground_plane=True)),
+     r"\['A', 'B'\] are all the ground plane"),
+    (_mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N')), "'A' and 'B' are the same part of the NET 'N'"),
+    # Regions are a set: their order names no other part
+    (_mapped(_conductor('A', NET, 'N', ['r', 's']), _conductor('B', NET, 'N', ['s', 'r'])), 'the same part'),
+    (_mapped(_conductor('A', FLOATING_BODY, 'F'), _conductor('B', FLOATING_BODY, 'F')), 'the same part'),
+])
+def test_invalid_conductor_map_is_rejected(saved: SavedFasterCapResult, change: Callable[[PEXResult], None],
+                                           message: str):
+    rewrite_result(saved.path, change)
+    with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': .*{message}"):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('conductors,nets', [
+    # a floating body named like a net is a body apart, as a scene names floating metal after its location,
+    # in a net of its own or in another, as one in a device that a model accounts for is in the substrate
+    ((_conductor('A', NET, 'N'), _conductor('B', FLOATING_BODY, 'N')), ['N', 'FLOATING:N']),
+    ((_conductor('A', NET, 'N'), _conductor('B', FLOATING_BODY, 'N')), ['N', 'N']),
+    # parts of one net that accounting separates: by region, by layer within it, or the ground plane
+    ((_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ['r'])), ['N', 'N']),
+    ((_conductor('A', NET, 'N', ['r'], 'met1'), _conductor('B', NET, 'N', ['r'], 'met2')), ['N', 'N']),
+    ((_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ground_plane=True)), ['N', 'N']),
+])
+def test_distinct_parts_of_bodies_are_accepted(saved: SavedFasterCapResult, conductors: Sequence[SolverConductor],
+                                               nets: List[str]):
+    def change(result: PEXResult):
+        _mapped(*conductors)(result)
+        _aggregated(nets)(result)
+    rewrite_result(saved.path, change)
+    result = capacitance(read_pex_result(saved.path))
+    assert list(result.conductors) == list(conductors)
+    assert list(result.netlist_matrix.matrix.conductor_ids) == list(dict.fromkeys(nets))
+
+
+def _transformations(*kinds: int) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        netlist = capacitance(result).netlist_matrix
+        aggregated = Transformation()
+        aggregated.CopyFrom(netlist.transformations[1])
+        del netlist.transformations[:]
+        for kind in kinds:
+            netlist.transformations.append(aggregated if kind == Transformation.AGGREGATION
+                                           else Transformation(kind=kind))
+    return change
+
+
+def _netlist_matrix(change: Callable[[Matrix], None]) -> Callable[[PEXResult], None]:
+    return lambda result: change(capacitance(result).netlist_matrix.matrix)
+
+
+def _swapped_nets(matrix: Matrix):
+    # the same capacitances, in another order than of the first conductors of the nets
+    matrix.conductor_ids[:] = list(reversed(matrix.conductor_ids))
+    rows = [list(reversed(row.values)) for row in reversed(matrix.rows)]
+    for row, values in zip(matrix.rows, rows):
+        row.values[:] = values
+
+
+def _record(change: Callable[[Transformation.Aggregation], None]) -> Callable[[PEXResult], None]:
+    return lambda result: change(capacitance(result).netlist_matrix.transformations[1].aggregation)
+
+
+def _parts_of_one_net(result: PEXResult):
+    _mapped(_conductor('A', NET, 'N'), _conductor('B', NET, 'N', ['r']))(result)
+
+
+SYMMETRIZATION, AGGREGATION = Transformation.SYMMETRIZATION, Transformation.AGGREGATION
+
+
+# The netlist is written from the saved netlist matrix: a consumer must get exactly the values that the
+# transformations give from the native matrix, and could not tell an edited or stale one otherwise
+@pytest.mark.parametrize('change,message', [
+    (lambda result: capacitance(result).ClearField('netlist_matrix'), 'the netlist matrix is missing'),
+    (_transformations(), r"needs the transformations \['SYMMETRIZATION', 'AGGREGATION'\], not \[\]"),
+    # the aggregation of a symmetric matrix: in the other order, it would drop one direction of each coupling
+    (_transformations(AGGREGATION, SYMMETRIZATION), r"not \['AGGREGATION', 'SYMMETRIZATION'\]"),
+    (_transformations(AGGREGATION), r"not \['AGGREGATION'\]"),
+    (_transformations(SYMMETRIZATION, AGGREGATION, SYMMETRIZATION), 'needs the transformations'),
+    (_transformations(7, AGGREGATION), r"not \['7', 'AGGREGATION'\]"),
+    (_record(lambda record: record.group_ids.pop()), 'needs a group for each of the 2 conductors, it has 1'),
+    (_record(lambda record: record.omitted_reference_conductor_ids.append('C')),
+     "a capacitance of 'C', which the matrix lacks"),
+    # recorded, but not in the values: the matrix keeps the capacitance of B to the reference
+    (_record(lambda record: record.omitted_reference_conductor_ids.append('B')), 'differs from what its'),
+    (_record(lambda record: record.omitted_couplings.add(conductor_id_a='A', conductor_id_b='B')),
+     'differs from what its'),
+    (_netlist_matrix(lambda matrix: matrix.rows[0].values.__setitem__(
+        1, math.nextafter(matrix.rows[0].values[1], 0.0))), 'differs from what its'),
+    # symmetric, but not the values of the native matrix
+    (_netlist_matrix(lambda matrix: [row.values.__setitem__(index, row.values[index] * 2)
+                                     for row, index in zip(matrix.rows, (1, 0))]), 'differs from what its'),
+    (_netlist_matrix(_swapped_nets), 'differs from what its'),
+    (_netlist_matrix(lambda matrix: matrix.native_labels.extend(['g1_A', 'g1_B'])), 'differs from what its'),
+    (_netlist_matrix(lambda matrix: setattr(matrix, 'index_convention', Matrix.EXCITATION_ROWS)),
+     'differs from what its'),
+    # the parts of a net are at its potential, as the netlist has it
+    (_parts_of_one_net, "puts parts of the NET 'N' into the nets 'A' and 'B'"),
+])
+def test_invalid_netlist_matrix_is_rejected(saved: SavedFasterCapResult, change: Callable[[PEXResult], None],
+                                            message: str):
+    rewrite_result(saved.path, change)
+    with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': .*{message}"):
+        read_pex_result(saved.path)
+
+
+def test_netlist_matrix_without_what_accounting_leaves_out_is_accepted(saved: SavedFasterCapResult):
+    # As exclusions leave out a coupling and a capacitance to the reference that a device model has
+    rewrite_result(saved.path, _aggregated(['A', 'B'], ['B'], [('A', 'B')]))
+    netlist = capacitance(read_pex_result(saved.path)).netlist_matrix
+    record = netlist.transformations[1].aggregation
+    assert list(record.omitted_reference_conductor_ids) == ['B']
+    assert [(pair.conductor_id_a, pair.conductor_id_b) for pair in record.omitted_couplings] == [('A', 'B')]
+    rows = [list(row.values) for row in netlist.matrix.rows]
+    assert rows[0][1] == rows[1][0] == 0.0
+    assert rows[1][1] == 0.0
+
+
+def _native_rows(rows: List[List[float]]) -> Callable[[PEXResult], None]:
+    def change(result: PEXResult):
+        for row, values in zip(capacitance(result).native_matrix.rows, rows):
+            row.values[:] = values
+    return change
+
+
+def _beyond_the_largest_double(result: PEXResult):
+    """Two parts of the net N whose capacitances to the reference add up beyond the largest double"""
+    _native_rows([[1.3e308, 0.0], [0.0, 1.3e308]])(result)
+    _parts_of_one_net(result)
+    netlist = capacitance(result).netlist_matrix
+    netlist.transformations[1].CopyFrom(aggregation(['A', 'B'], ['N', 'N'], lambda i: False, lambda i, j: False))
+    netlist.matrix.conductor_ids[:] = ['N']
+    del netlist.matrix.rows[:]
+    netlist.matrix.rows.add(values=[math.inf])
+
+
+# A recomputation overflows as the saved values did, so only their finiteness tells that a netlist would
+# get an infinite capacitance. The largest double itself, and a mean whose sum overflows, are representable.
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+def test_netlist_matrix_beyond_the_largest_double_is_rejected(tmp_path: Path, encoding: ProtobufEncoding):
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
+    rewrite_result(saved.path, _beyond_the_largest_double)
+    with pytest.raises(ArtifactError, match="Invalid extraction result '.*': .*the transformations give the "
+                                            "coefficient inf of 'N' and 'N', beyond the range of a double"):
+        read_pex_result(saved.path)
+
+
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+@pytest.mark.parametrize('rows,parts_of_one_net,expected', [
+    # the capacitances of the parts of one net to the reference add up to the largest double
+    ([[MAX / 2, 0.0], [0.0, MAX / 2]], True, [[MAX]]),
+    # the sum of the mutual coefficients overflows, their mean does not
+    ([[1.3e308, -1e308], [-1e308, 1.3e308]], False, [[approx(1.3e308), -1e308], [-1e308, approx(1.3e308)]]),
+])
+def test_netlist_matrix_up_to_the_largest_double_reads_back(tmp_path: Path, encoding: ProtobufEncoding,
+                                                           rows: List[List[float]], parts_of_one_net: bool,
+                                                           expected: List[List[float]]):
+    saved = save_fastercap_result(tmp_path / 'run', ROWS, encoding=encoding)
+
+    def change(result: PEXResult):
+        _native_rows(rows)(result)
+        if parts_of_one_net:
+            _parts_of_one_net(result)
+        _aggregated(['N', 'N'] if parts_of_one_net else ['A', 'B'])(result)
+    rewrite_result(saved.path, change)
+    netlist = capacitance(read_pex_result(saved.path)).netlist_matrix.matrix
+    assert [list(row.values) for row in netlist.rows] == expected
 
 
 def _source_is_input(result: PEXResult):

@@ -40,8 +40,10 @@ from kpex.common.capacitance_matrix import CapacitanceMatrix
 from kpex.fastercap.fastercap_error import FasterCapError, FasterCapExecutionError
 from kpex.fastercap.fastercap_runner import run_fastercap
 from kpex.fastercap.numerical_report import read_numerical_report
+from tests.common.numeric_assertions import approx
 from tests.common.saved_fastercap_result import (
-    CELL_NAME, FasterCapDeckFiles, fastercap_console, fastercap_extraction_args, fastercap_process, write_fastercap_deck,
+    CELL_NAME, FasterCapDeckFiles, fastercap_console, fastercap_extraction_args, fastercap_process,
+    net_scene_accounting, write_fastercap_deck,
 )
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -241,17 +243,18 @@ def test_extraction_selects_report_by_version_and_replaces_previous_output(
         for _ in range(2):
             with pytest.raises(MatrixObserved):
                 cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(deck_files.scene),
-                                             None, mock.Mock())
+                                             None, net_scene_accounting())
             assert (f'--report={report}' in launch.call_args.args[0]) == reports_supported
 
 
 @pytest.mark.parametrize('version', ['6.2.1', '6.3.0'])
-@pytest.mark.parametrize('complete', [True, False])
+@pytest.mark.parametrize('complete,reversed_order', [(True, False), (True, True), (False, False)])
 def test_extraction_collects_exactly_the_conductors_of_its_deck(
-        tmp_path: Path, extraction_args: Namespace, version: str, complete: bool):
+        tmp_path: Path, extraction_args: Namespace, version: str, complete: bool, reversed_order: bool):
     # The deck has no conductor of the scene's buried part, so the matrix needs none, from the console
     # or from the report. A matrix without one of the deck's conductors would leave it without
     # capacitance in the netlist: it must fail before writing any result.
+    # A matrix in another order than the deck's keeps its order, which the saved conductor map follows.
     from packaging.version import Version
     from kpex import pex25d
     from kpex.kpex_cli import KpexCLI
@@ -266,7 +269,9 @@ def test_extraction_collects_exactly_the_conductors_of_its_deck(
     pex25d.write(scene, str(scene_path))
     assert len(deck.conductor_ids) == 3, deck.conductor_ids
     solved = deck.conductor_ids if complete else deck.conductor_ids[:-1]
-    labels = [f'g{index + 1}_{name}' for index, name in enumerate(solved)]
+    if reversed_order:
+        solved = list(reversed(solved))
+    labels = [f'g{deck.conductor_ids.index(name) + 1}_{name}' for name in solved]
     rows = [[3e-9 if i == j else -1e-9 for j in range(len(labels))] for i in range(len(labels))]
 
     report = json.dumps(numerical_report(labels, rows, deck.list_file)) if version == '6.3.0' else None
@@ -275,7 +280,7 @@ def test_extraction_collects_exactly_the_conductors_of_its_deck(
         pass
 
     def observe(matrix: Any) -> CapacitanceMatrix:
-        assert list(matrix.conductor_ids) == deck.conductor_ids
+        assert list(matrix.conductor_ids) == solved
         raise MatrixObserved  # Stop at the existing netlist-processing boundary.
 
     cli = KpexCLI()
@@ -290,6 +295,32 @@ def test_extraction_collects_exactly_the_conductors_of_its_deck(
             cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(scene_path), None,
                                          SceneCapacitanceMap(scene))
     assert (tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv').exists() == complete
+    if complete:
+        # The saved result says which part of which net each axis of the matrix is, without the scene
+        from kpex.common.pex_result import read_pex_result
+        from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
+        result = read_pex_result(tmp_path / f'{CELL_NAME}_FasterCap_Result.pb')
+        field = result.top_cell_extraction_result.c_result.field_solver_result
+        assert list(field.native_matrix.conductor_ids) == solved
+        assert [c.conductor_id for c in field.conductors] == solved
+        assert {c.conductor_id: (c.body.kind, c.body.name, list(c.accounting_regions), c.layer, c.ground_plane)
+                for c in field.conductors} == {
+            'A': (ElectricalBody.NET, 'A', [], '', False),
+            'A#x1': (ElectricalBody.NET, 'A', ['exterior'], '', False),
+            'REF#substrate': (ElectricalBody.NET, 'REF', [], '', True),
+        }
+        # The netlist matrix joins the parts of A at its potential, without exclusions to leave out:
+        # C_AA = 3 + 3 - 1 - 1, C_A,REF = -1 - 1 and C_REF,REF = 3 (fF), in the order of the native matrix
+        netlist = field.netlist_matrix
+        record = netlist.transformations[1].aggregation
+        nets = {'A': 'A', 'A#x1': 'A', 'REF#substrate': 'REF'}
+        assert list(record.group_ids) == [nets[conductor_id] for conductor_id in field.native_matrix.conductor_ids]
+        assert not record.omitted_reference_conductor_ids and not record.omitted_couplings
+        names = list(netlist.matrix.conductor_ids)
+        assert names == list(dict.fromkeys(record.group_ids))
+        expected = {('A', 'A'): 4e-15, ('A', 'REF'): -2e-15, ('REF', 'A'): -2e-15, ('REF', 'REF'): 3e-15}
+        assert [list(row.values) for row in netlist.matrix.rows] == [
+            approx([expected[(row_name, column_name)] for column_name in names]) for row_name in names]
 
 
 @pytest.mark.parametrize('failed_exit', [False, True])
@@ -310,7 +341,7 @@ def test_extraction_keeps_failure_report_without_writing_matrix(
          mock.patch.dict('os.environ', {}):
         with pytest.raises(FasterCapError):
             cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(deck_files.scene),
-                                         None, mock.Mock())
+                                         None, net_scene_accounting())
     report = tmp_path / f'{CELL_NAME}_FasterCap_Report.json'
     assert report.is_file()
     assert any(call.args[1] == str(report) for call in cli.run_result.add_file.call_args_list)

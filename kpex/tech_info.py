@@ -28,7 +28,6 @@ from typing import *
 from collections import Counter
 from fnmatch import fnmatchcase
 from functools import cached_property
-import math
 import google.protobuf.json_format
 
 if TYPE_CHECKING:
@@ -36,6 +35,7 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
 from .device_models import DeviceModels
+from .tech_tables import quantity_problems
 from .types import CanonicalLayerName, GDSPair, LayerName, LVSLayerName
 from .util.multiple_choice import MultipleChoicePattern
 from .log import (
@@ -151,40 +151,14 @@ class TechInfo:
             raise TechDefError(
                 f"LVS computed layers have to name the layers of the process stack on their GDS pairs, "
                 f"but in {jsonpb_path}" + ''.join(f"\n  - {p}" for p in problems))
-        # NOTE: as --halo is, which overrides it: a halo of 0 divides by zero in the fringe, a negative one finds
-        #       no neighbors and so drops all capacitances, and an unset one reads as 0
-        side_halo = tech.process_parasitics.side_halo
-        if not (math.isfinite(side_halo) and side_halo > 0):
-            raise TechDefError(f"process_parasitics.side_halo has to be a finite number > 0 (in µm), "
-                               f"but in {jsonpb_path} it is {side_halo:g}")
-        # NOTE: a negative one gives negative capacitances, NaN or infinity spreads into the totals of the nets,
-        #       while 0 is legal (e.g. the perimeter capacitance of a MIM plate)
-        problems = TechInfo.capacitance_problems(tech)
+        # NOTE: a halo of 0 divides by zero in the fringe and a negative one finds no neighbors, a negative
+        #       capacitance or resistance has no physical meaning, and NaN or infinity spreads into the totals of
+        #       the nets. Zero coefficients and signed sidewall offsets are legal
+        problems = quantity_problems(tech.process_parasitics, 'process_parasitics')
         if problems:
             raise TechDefError(
-                f"Capacitances have to be finite numbers ≥ 0, but in {jsonpb_path}"
+                f"Values have to lie in the domains that the technology schema declares, but in {jsonpb_path}"
                 + ''.join(f"\n  - {p}" for p in problems))
-
-    @staticmethod
-    def capacitance_problems(tech: tech_pb2.Technology) -> List[str]:
-        """
-        Report every capacitance of the process parasitics that isn't a finite number ≥ 0
-        """
-        capacitance = tech.process_parasitics.capacitance
-        values = [
-            *((f"the substrate area capacitance of {c.layer_name}", c.area_capacitance)
-              for c in capacitance.substrates),
-            *((f"the substrate perimeter capacitance of {c.layer_name}", c.perimeter_capacitance)
-              for c in capacitance.substrates),
-            *((f"the overlap capacitance of {c.top_layer_name} over {c.bottom_layer_name}", c.capacitance)
-              for c in capacitance.overlaps),
-            *((f"the sidewall capacitance of {c.layer_name}", c.capacitance)
-              for c in capacitance.sidewalls),
-            *((f"the side overlap capacitance of {c.in_layer_name} to {c.out_layer_name}", c.capacitance)
-              for c in capacitance.sideoverlaps),
-        ]
-        return [f"{what} is {value:g}" for what, value in values
-                if not (math.isfinite(value) and value >= 0)]
 
     @staticmethod
     def process_layer_problems(tech: tech_pb2.Technology) -> List[str]:

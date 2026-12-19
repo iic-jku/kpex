@@ -34,7 +34,7 @@ import klayout.db as kdb
 from kpex.device_models import DeviceModelError, DeviceModels
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.fastcap.output_interpreter import FastCapOutputInterpreter
-from kpex.klayout.netlist_expander import NetlistExpander, remove_devices
+from kpex.klayout.netlist_expander import NetlistExpander, capacitance_matrix_of_nets, remove_devices
 from kpex.klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME
 from kpex.rcx25.exclusion import ConductorPart, ExcludedBlock, Exclusions
 from kpex.log import (
@@ -290,7 +290,7 @@ class WhiteboxTest(unittest.TestCase):
                  for name in ('B', 'D')]
         matrix = CapacitanceMatrix(conductor_names=names, rows=CAP_MATRIX_SUBSTRATE_ON_B.rows)
         # No retained model remains to double count. The existing cut flow still expands the matrix.
-        expanded = NetlistExpander.expand(netlist, 'chip', matrix,
+        expanded = NetlistExpander.expand(netlist, 'chip', capacitance_matrix_of_nets(matrix, 'B', exclusions),
                                            blackbox_devices=True,
                                            device_models=device_models('metal_cap'), substrate_net_name='B',
                                            exclusions=exclusions)
@@ -345,7 +345,8 @@ class WhiteboxTest(unittest.TestCase):
             rows=[[3e-15, -2e-15, -1e-15],
                   [-2e-15, 100.5e-15, -98e-15],
                   [-1e-15, -98e-15, 99.25e-15]])
-        return NetlistExpander.expand(netlist, 'chip', conductor_matrix(matrix), blackbox_devices=True,
+        nets = capacitance_matrix_of_nets(conductor_matrix(matrix), 'B', exclusions)
+        return NetlistExpander.expand(netlist, 'chip', nets, blackbox_devices=True,
                                       device_models=device_models('mim'), substrate_net_name='B',
                                       exclusions=exclusions)
 

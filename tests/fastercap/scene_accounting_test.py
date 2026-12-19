@@ -29,6 +29,7 @@ from unittest.mock import patch
 import pytest
 
 from kpex import pex25d
+from kpex.common.capacitance_transformation import aggregated_capacitance_matrix
 from kpex.common.capacitance_matrix import CapacitanceMatrix
 from kpex.pex25d.accounting import SceneCapacitanceMap
 from kpex.pex25d.electrical import BodyKind
@@ -79,7 +80,7 @@ def test_result_policy_filters_only_selected_parts_and_layer_pairs():
     ground = label('subs', reference=True)
     matrix = graph_matrix(mapping.parts, {(a2, bi): 3, (a2, bo): 2, (a1, bi): 7,
                                           (a2, ground): 11, (bi, ground): 13})
-    result = mapping.matrix_of_bodies(matrix, matrix.conductor_names)
+    result = aggregated_capacitance_matrix(matrix, mapping.netlist_aggregation(matrix.conductor_names))
     # Same-terminal-pair coupling outside the region and same-layer coupling
     # survive. Suppressing an entire net pair would erase both.
     assert mutual(result, 'neta', 'netb') == 9
@@ -97,7 +98,7 @@ def test_empty_policy_aggregation_preserves_unfiltered_common_potential():
     couplings = {(first, second): float(i+j+1) for i, first in enumerate(names)
                  for j, second in enumerate(names) if j > i}
     matrix = graph_matrix(names, couplings)
-    result = mapping.matrix_of_bodies(matrix, names)
+    result = aggregated_capacitance_matrix(matrix, mapping.netlist_aggregation(names))
     # Independent reference: P^T C P, grouping by electrical body.
     for i, first in enumerate(result.conductor_names):
         for j, second in enumerate(result.conductor_names):
@@ -118,6 +119,35 @@ def test_float_name_collision_does_not_inherit_connected_net_exclusion():
     name, part = next((n, p) for n, p in mapping.parts.items() if p.body.kind == BodyKind.FLOATING_BODY)
     assert name != 'neta'
     assert not mapping.leaves_out_reference(part)
+
+
+def test_saved_conductors_name_each_part_and_keep_floating_body_apart_from_net_of_its_name():
+    # A floating body named like a net is another body. Parts of one net differ by region, layer
+    # or being the ground plane, as the capacitance exclusions between them need it.
+    from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
+    scene = accounting_scene()
+    floating = scene.conductors.add(name='neta', net='FLOATING', floating=True)
+    region = floating.regions.add(layer='met1', accounting_part_id='floating-part')
+    box = region.boxes.add()
+    box.lower_left.x, box.lower_left.y = 40000, 0
+    box.upper_right.x, box.upper_right.y = 50000, 10000
+    mapping = SceneCapacitanceMap(scene)
+    conductors = mapping.solver_conductors(sorted(mapping.parts))
+    assert [conductor.conductor_id for conductor in conductors] == sorted(mapping.parts)
+    net, floating_body = ElectricalBody.NET, ElectricalBody.FLOATING_BODY
+    assert sorted((c.body.kind, c.body.name, tuple(c.accounting_regions), c.layer, c.ground_plane)
+                  for c in conductors) == sorted([
+        (net, 'neta', (), '', False), (net, 'neta', ('window',), 'met1', False),
+        (net, 'neta', ('window',), 'met2', False), (net, 'netb', (), '', False),
+        (net, 'netb', ('window',), 'met1', False), (net, 'subs', (), '', True),
+        (floating_body, 'neta', (), '', False),
+    ])
+
+
+def test_saved_conductors_reject_conductor_outside_scene():
+    mapping = SceneCapacitanceMap(accounting_scene())
+    with pytest.raises(ValueError, match="unknown scene conductor 'neta#x9'"):
+        mapping.solver_conductors(['neta', 'neta#x9'])
 
 
 def test_policy_export_uses_shared_geometry_and_writes_explicit_map(tmp_path: Path):
@@ -155,7 +185,7 @@ def test_result_labels_cannot_silently_alias_unknown_charge_groups(duplicate: bo
     labels = list(mapping.parts)
     labels[-1] = labels[0] if duplicate else 'not-in-scene'
     with pytest.raises(ValueError, match='repeats|unknown'):
-        mapping.matrix_of_bodies(CapacitanceMatrix(labels, [[0.] * len(labels) for _ in labels]), labels)
+        mapping.netlist_aggregation(labels)
 
 
 def test_direct_cli_persists_exact_replay_scene_and_keeps_geometry_location(tmp_path: Path):
@@ -208,7 +238,7 @@ def test_substrate_exclusion_keeps_coupling_to_routing_on_reference_net():
     # The reference slab and routing are at the same potential, but only the
     # slab contribution is excluded. A net-pair filter would wrongly drop both.
     matrix = graph_matrix(mapping.parts, {(a, routing): 5., (a, reference): 11.})
-    result = mapping.matrix_of_bodies(matrix, matrix.conductor_names)
+    result = aggregated_capacitance_matrix(matrix, mapping.netlist_aggregation(matrix.conductor_names))
     assert mutual(result, 'neta', 'netb') == 5.
     assert all(sum(row) == pytest.approx(0, abs=1e-14) for row in result.rows)
 
@@ -247,7 +277,7 @@ def test_result_aggregation_accepts_fully_buried_accounting_part_without_panels(
     for name, infinity in (('A', 1.5), (exterior, .5), (reference, 2.5)):
         index = exported.index(name)
         matrix[index][index] += infinity
-    result = mapping.matrix_of_bodies(matrix, exported)
+    result = aggregated_capacitance_matrix(matrix, mapping.netlist_aggregation(exported))
     assert result.conductor_names == ['A', 'REF']
     assert mutual(result, 'A', 'REF') == 12.
     assert [sum(row) for row in result.rows] == pytest.approx([2., 2.5], abs=1e-14)
