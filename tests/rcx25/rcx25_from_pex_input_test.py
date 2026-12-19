@@ -478,13 +478,14 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
 
 # NOTE: the resistance extraction from a saved request, also of the parts of the layout that the LVS database lacks:
 #       device terminals and pins (nfet), wells joined at their taps through the substrate, with a reduced netlist
-#       (varactor), a standard cell (a21o), diagonal wires through an exclusion marker with ports (octagon), and cut
-#       cells, whose labels make the only names of two nets ports (#417). Each compares the extraction result, with
-#       the networks, their nodes and the capacitances at them, not only the netlists written from it
+#       (varactor), a standard cell with the names and port order of its schematic (a21o), diagonal wires through an
+#       exclusion marker with ports (octagon), and cut cells, whose labels make the only names of two nets ports
+#       (#417). Each compares the extraction result, with the networks, their nodes and the capacitances at them,
+#       not only the netlists written from it
 @pytest.mark.parametrize('design,preparation,netlist_options,prepare_only', [
     (NFET, ('--mode', 'R'), (), True),
     (VARACTOR, ('--mode', 'RC'), ('--reduce', 'floating'), False),
-    (A21O, ('--mode', 'RC'), (), False),
+    (A21O, ('--mode', 'RC', '--schematic', A21O_SCHEMATIC), (), False),
     (Design(PDKName.IHP_SG13G2, ('test_patterns', 'exclusion_wire_through_octagon.gds.gz')),
      ('--mode', 'RC', '--exclusion-markers', 'ports'), (), False),
     (Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_x2_wired_in_top.gds.gz')),
