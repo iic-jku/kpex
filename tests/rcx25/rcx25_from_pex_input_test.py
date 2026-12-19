@@ -45,6 +45,7 @@ from kpex.common.pex_result import read_pex_result
 from kpex.kpex_cli import CLI_LOG_NAMES, KpexCLI
 from kpex.netlist.netlist_format import NetlistFormat
 from kpex.pdk_config import PDK
+from kpex.pex25d.diagnostics import ExitCode
 from kpex.rcx25.extraction_results import ExtractionResults
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind, RESULT_FILE_NAME
@@ -72,6 +73,7 @@ pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX',
 
 PLATE = Design(PDKName.SKY130A, ('test_patterns', PLATES))
 DEVICE = Design(PDKName.SKY130A, ('test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire.gds.gz'))
+FLOATING_METAL = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_and_floating_m1_m2.gds.gz'))
 OPTIONS = ('--halo', '10000', '--scale', 'n')
 
 
@@ -479,9 +481,13 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
 # NOTE: the resistance extraction from a saved request, also of the parts of the layout that the LVS database lacks:
 #       device terminals and pins (nfet), wells joined at their taps through the substrate, with a reduced netlist
 #       (varactor), a standard cell with the names and port order of its schematic (a21o), diagonal wires through an
-#       exclusion marker with ports (octagon), and cut cells, whose labels make the only names of two nets ports
-#       (#417). Each compares the extraction result, with the networks, their nodes and the capacitances at them,
-#       not only the netlists written from it
+#       exclusion marker with ports, joined by the model of the block (octagon), cut cells, whose labels make the only
+#       names of two nets ports (#417), labels without pin shapes as the nodes of ports (#405), a wire with a dangling
+#       branch, the same label in two child cells on separate nets, which a top label keeps from being ports, and
+#       floating met1 and met2 that only labels join to the net of a p-tap: a network of pieces joined through the
+#       substrate, whose resistors touch no net, which a live run reports (--check n accepts it in both runs). Each
+#       compares the extraction result, with the networks, their nodes and the capacitances at them, not only the
+#       netlists written from it
 @pytest.mark.parametrize('design,preparation,netlist_options,prepare_only', [
     (NFET, ('--mode', 'R'), (), True),
     (VARACTOR, ('--mode', 'RC'), ('--reduce', 'floating'), False),
@@ -490,6 +496,11 @@ def test_exclusions_of_an_input_are_those_of_its_layout(tmp_path: Path, cell: st
      ('--mode', 'RC', '--exclusion-markers', 'ports'), (), False),
     (Design(PDKName.IHP_SG13G2, ('test_patterns', 'cut_block_x2_wired_in_top.gds.gz')),
      ('--mode', 'R', '--cut', 'block=X'), (), False),
+    (Design(PDKName.IHP_SG13G2, ('test_patterns', 'labels_without_pin_shapes.gds.gz')), ('--mode', 'R'), (), False),
+    (Design(PDKName.SKY130A, ('test_patterns', 'r_wire_and_floating_branch_li1.gds.gz')), ('--mode', 'R'), (),
+     False),
+    (Design(PDKName.IHP_SG13G2, ('test_patterns', 'internal_child_labels.gds.gz')), ('--mode', 'RC'), (), False),
+    (FLOATING_METAL, ('--mode', 'RC'), ('--check', 'n'), False),
 ])
 def test_resistances_of_an_input_are_those_of_its_layout(tmp_path: Path, design: Design,
                                                          preparation: Tuple[str, ...],
@@ -511,6 +522,19 @@ def test_resistances_of_an_input_are_those_of_its_layout(tmp_path: Path, design:
     again_cell = read_pex_result(again.result_path).top_cell_extraction_result
     assert direct_cell.r_result.networks
     assert again_cell == direct_cell
+
+
+def test_replay_reports_the_netlist_problems_of_its_layout(tmp_path: Path):
+    # NOTE: the checks of the RC netlist (#215) find the floating met1 and met2 of a replay, which only labels join to
+    #       the net of the p-tap, as in a live run, rather than leaving their missing contact to the simulation
+    source = tmp_path / 'input.pb'
+    direct = extract(tmp_path / 'direct', FLOATING_METAL, '--layout', FLOATING_METAL.gds_path, '--mode', 'RC',
+                     '--out-pex-input', str(source))
+    again = replay(tmp_path / 'again', source)
+    assert direct.code == ExitCode.DIAGNOSTIC_ERRORS, direct.output
+    assert again.code == ExitCode.DIAGNOSTIC_ERRORS, again.output
+    assert again.cli.rcx25_netlist_problems == direct.cli.rcx25_netlist_problems == [
+        'resistors of the nodes A.$11.met2, A.$5.met1 touch no net']
 
 
 def test_reduction_needs_an_input_of_resistances(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
