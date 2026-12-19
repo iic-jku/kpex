@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:3747 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_capacitance_options_need_3/input.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_capacitance_options_need_3/out --check-device-caps
+ERROR    __kpex__:kpex_cli.py:1427 --from-pex-input /tmp/pytest-of-runner/pytest-0/test_capacitance_options_need_3/input.pb: --check-device-caps needs an input of --mode C, CC or RC, a R extraction has no capacitances
