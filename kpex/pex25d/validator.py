@@ -46,10 +46,8 @@ Three tiers, matching ``kpex.pex25d.Diagnostic.Tier``:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from fractions import Fraction
-from functools import cached_property
-from itertools import groupby
 from typing import *
 
 from .accounting_validation import validate_capacitance_accounting
@@ -57,6 +55,8 @@ from .capability_validation import validate_required_capabilities
 from .diagnostics import (Diagnostic, DiagnosticsReport, Severity, Tier,
                           source_ref)
 from .protobuf import pex25d_dielectric_pb2, pex25d_file_pb2, pex25d_scene_pb2
+from ..common.planar_geometry import (GridPolygon, Ring, grid_ring, polygons_overlap, ring_is_collinear,
+                                      ring_is_simple, ring_strictly_inside, rings_meet)
 
 FLOATING_NET = 'FLOATING'
 
@@ -623,7 +623,7 @@ class Validator:
 
     def check_ring(self, shape: Shape, ring: Any, what: str) -> Optional[Ring]:
         """One ring, or ``None`` once it is too broken for the checks after it."""
-        points: Ring = [(p.x, p.y) for p in ring.points]
+        points = grid_ring(ring)
 
         if len(points) < 3:
             self.geometric('PEX25D-E0301',
@@ -790,9 +790,6 @@ class Validator:
 # Shapes
 # -----------------------------------------------------------------------------
 
-Ring = List[Tuple[int, int]]
-
-
 @dataclass(frozen=True)
 class Shape:
     """A drawn shape with what the geometric tier needs to talk about it."""
@@ -829,272 +826,6 @@ def shapes_of_scene(scene: Any) -> Iterator[Shape]:
 
 
 # -----------------------------------------------------------------------------
-# Integer geometry
-#
-# All of it is exact: coordinates are grid units, every predicate below is a
-# comparison of integer cross and dot products, and the one place a midpoint is
-# needed works in doubled coordinates rather than in floats. A conformance
-# validator that answered "these two conductors overlap" from rounded
-# arithmetic would be worse than none.
-# -----------------------------------------------------------------------------
-
-def cross3(o: Tuple[int, int], a: Tuple[int, int], b: Tuple[int, int]) -> int:
-    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-
-def dot3(o: Tuple[int, int], a: Tuple[int, int], b: Tuple[int, int]) -> int:
-    return (a[0] - o[0]) * (b[0] - o[0]) + (a[1] - o[1]) * (b[1] - o[1])
-
-
-def edges(ring: Ring) -> Iterator[Tuple[Tuple[int, int], Tuple[int, int]]]:
-    for i in range(len(ring)):
-        yield ring[i], ring[(i + 1) % len(ring)]
-
-
-def on_segment(a1: Tuple[int, int], a2: Tuple[int, int],
-               p: Tuple[int, int]) -> bool:
-    """Whether ``p``, already known to be collinear with a1-a2, is on it."""
-    return min(a1[0], a2[0]) <= p[0] <= max(a1[0], a2[0]) and \
-        min(a1[1], a2[1]) <= p[1] <= max(a1[1], a2[1])
-
-
-def segments_meet(a1: Tuple[int, int], a2: Tuple[int, int],
-                  b1: Tuple[int, int], b2: Tuple[int, int]) -> bool:
-    """Any common point at all, touching and collinear overlap included."""
-    d1 = cross3(a1, a2, b1)
-    d2 = cross3(a1, a2, b2)
-    d3 = cross3(b1, b2, a1)
-    d4 = cross3(b1, b2, a2)
-    if d1 != 0 and d2 != 0 and d3 != 0 and d4 != 0:
-        return (d1 > 0) != (d2 > 0) and (d3 > 0) != (d4 > 0)
-    return (d1 == 0 and on_segment(a1, a2, b1)) or \
-        (d2 == 0 and on_segment(a1, a2, b2)) or \
-        (d3 == 0 and on_segment(b1, b2, a1)) or \
-        (d4 == 0 and on_segment(b1, b2, a2))
-
-
-@dataclass(frozen=True, slots=True)
-class _Edge:
-    left: Tuple[int, int]
-    right: Tuple[int, int]
-    ymin: int
-    ymax: int
-    ring: int
-    index: int
-
-
-def _ring_edges(ring: Ring, ring_index: int = 0) -> Iterator[_Edge]:
-    for index, (p, q) in enumerate(edges(ring)):
-        left, right = (p, q) if p[0] <= q[0] else (q, p)
-        yield _Edge(left, right, min(p[1], q[1]), max(p[1], q[1]), ring_index, index)
-
-
-def _candidate_edge_pairs(first: Iterable[_Edge], second: Optional[Iterable[_Edge]] = None
-                          ) -> Iterator[Tuple[_Edge, _Edge]]:
-    """Pairs with touching/overlapping closed XY bounds, within one set or across two."""
-    groups = (first,) if second is None else (first, second)
-    events = sorted(((edge.left[0], side, edge) for side, group in enumerate(groups) for edge in group),
-                    key=lambda event: event[0])
-    active: List[List[_Edge]] = [[], []]
-    for start, side, edge in events:
-        other = side if second is None else 1 - side
-        active[other] = [e for e in active[other] if e.right[0] >= start]
-        for neighbour in active[other]:
-            if edge.ymin <= neighbour.ymax and neighbour.ymin <= edge.ymax:
-                yield edge, neighbour
-        active[side].append(edge)
-
-
-def ring_is_simple(ring: Ring) -> bool:
-    n = len(ring)
-    for i, shared in enumerate(ring):
-        # Consecutive edges may share their endpoint but may not fold back.
-        before, after = ring[i - 1], ring[(i + 1) % n]
-        if cross3(shared, before, after) == 0 and dot3(shared, before, after) > 0:
-            return False
-    for a, b in _candidate_edge_pairs(_ring_edges(ring)):
-        if abs(a.index - b.index) not in (1, n - 1) and segments_meet(a.left, a.right, b.left, b.right):
-            return False
-    return True
-
-
-def ring_is_collinear(ring: Ring) -> bool:
-    origin = ring[0]
-    direction = next((p for p in ring[1:] if p != origin), None)
-    if direction is None:
-        return True
-    return all(cross3(origin, direction, p) == 0 for p in ring)
-
-
-def point_in_ring(x: Any, y: Any, ring: Ring) -> int:
-    """
-    Where a point lies relative to a ring: 1 inside, 0 on it, -1 outside.
-
-    The ring is integer; the point may be a Fraction, and every comparison
-    below stays exact either way.
-    """
-    inside = False
-    for (x1, y1), (x2, y2) in edges(ring):
-        if (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1) == 0 and \
-                min(x1, x2) <= x <= max(x1, x2) and \
-                min(y1, y2) <= y <= max(y1, y2):
-            return 0
-        if (y1 > y) != (y2 > y):
-            # Sign of (crossing_x - x), scaled by (y2 - y1).
-            side = (x1 - x) * (y2 - y1) + (y - y1) * (x2 - x1)
-            if (side > 0) == (y2 > y1):
-                inside = not inside
-    return 1 if inside else -1
-
-
-@dataclass(frozen=True)
-class Polygon:
-    """A resolved polygon: one outer ring and its holes, as integer rings."""
-
-    outer: Ring
-    holes: List[Ring] = field(default_factory=list)
-
-    def rings(self) -> Iterator[Ring]:
-        yield self.outer
-        yield from self.holes
-
-    @cached_property
-    def _sweep_edges(self) -> List[_Edge]:
-        return sorted((edge for i, ring in enumerate(self.rings()) for edge in _ring_edges(ring, i)),
-                      key=lambda e: e.left[0])
-
-
-def point_in_polygon(x: Any, y: Any, polygon: Polygon) -> int:
-    where = point_in_ring(x, y, polygon.outer)
-    if where <= 0:
-        return where
-    for hole in polygon.holes:
-        in_hole = point_in_ring(x, y, hole)
-        if in_hole == 0:
-            return 0
-        if in_hole > 0:
-            return -1
-    return 1
-
-
-def _ring_boundaries_meet(first: Ring, second: Ring) -> bool:
-    return any(segments_meet(a.left, a.right, b.left, b.right)
-               for a, b in _candidate_edge_pairs(_ring_edges(first), _ring_edges(second)))
-
-
-def ring_strictly_inside(inner: Ring, outer: Ring) -> bool:
-    # Starting inside and never meeting the boundary puts the whole continuous
-    # ring strictly inside. Testing vertices alone misses exits from concave hulls.
-    return not inner or (point_in_ring(*inner[0], outer) == 1 and not _ring_boundaries_meet(inner, outer))
-
-
-def rings_meet(first: Ring, second: Ring) -> bool:
-    """Whether two rings touch, cross, or one contains the other."""
-    if _ring_boundaries_meet(first, second):
-        return True
-    return point_in_ring(first[0][0], first[0][1], second) == 1 or \
-        point_in_ring(second[0][0], second[0][1], first) == 1
-
-
-def crossing_x(a1: Tuple[int, int], a2: Tuple[int, int],
-               b1: Tuple[int, int], b2: Tuple[int, int]) -> Optional[Fraction]:
-    """Where two segments meet in a single point, or ``None``."""
-    denominator = (a2[0] - a1[0]) * (b2[1] - b1[1]) - \
-                  (a2[1] - a1[1]) * (b2[0] - b1[0])
-    if denominator == 0:
-        return None  # parallel: collinear overlap ends at a vertex anyway
-    t = Fraction((b1[0] - a1[0]) * (b2[1] - b1[1]) -
-                 (b1[1] - a1[1]) * (b2[0] - b1[0]), denominator)
-    u = Fraction((b1[0] - a1[0]) * (a2[1] - a1[1]) -
-                 (b1[1] - a1[1]) * (a2[0] - a1[0]), denominator)
-    if not (0 <= t <= 1 and 0 <= u <= 1):
-        return None
-    return a1[0] + t * (a2[0] - a1[0])
-
-
-def _interior_intervals(active: List[_Edge], x: Fraction) -> Iterator[Tuple[Fraction, Fraction]]:
-    """Open material intervals along a column that passes through no vertex."""
-    crossings = []
-    for edge in active:
-        (x1, y1), (x2, y2) = edge.left, edge.right
-        height = y1 + (x - x1) * (y2 - y1) / (x2 - x1)
-        crossings.append((height, edge.ring))
-    inside: Set[int] = set()
-    previous = None
-    for height, coincident in groupby(sorted(crossings), key=lambda hit: hit[0]):
-        if inside == {0}:
-            yield previous, height
-        # Ring zero is the hull. A hole subtracts material independently of
-        # its winding; a tangency toggles the same ring twice.
-        for _, ring in coincident:
-            if ring in inside:
-                inside.remove(ring)
-            else:
-                inside.add(ring)
-        previous = height
-
-
-def _intervals_overlap(first: Iterator[Tuple[Fraction, Fraction]],
-                       second: Iterator[Tuple[Fraction, Fraction]]) -> bool:
-    a, b = next(first, None), next(second, None)
-    while a is not None and b is not None:
-        if a[1] <= b[0]:
-            a = next(first, None)
-        elif b[1] <= a[0]:
-            b = next(second, None)
-        else:
-            return True
-    return False
-
-
-def polygons_overlap(first: Polygon, second: Polygon) -> bool:
-    """Whether two filled polygons share positive area, with exact grid arithmetic.
-
-    Edge order stays fixed between successive vertex and crossing x coordinates.
-    In each such open column the two polygons share area exactly when their open
-    material intervals overlap. A shared edge or point alone has no area.
-    """
-    lo = max(min(x for x, _ in first.outer), min(x for x, _ in second.outer))
-    hi = min(max(x for x, _ in first.outer), max(x for x, _ in second.outer))
-    if lo >= hi:
-        return False
-
-    candidates = [[e for e in polygon._sweep_edges if e.left[0] <= hi and e.right[0] >= lo]
-                  for polygon in (first, second)]
-    cuts = {lo, hi}
-    for side_edges in candidates:
-        for edge in side_edges:
-            cuts.update(x for x in (edge.left[0], edge.right[0]) if lo < x < hi)
-    boundaries_meet = False
-    for edge, neighbour in _candidate_edge_pairs(*candidates):
-        if segments_meet(edge.left, edge.right, neighbour.left, neighbour.right):
-            boundaries_meet = True
-            cross = crossing_x(edge.left, edge.right, neighbour.left, neighbour.right)
-            if cross is not None and lo < cross < hi:
-                cuts.add(cross)
-    if not boundaries_meet:
-        # Simple polygons with disjoint boundaries can share area only by
-        # containment. Check the hull against the other polygon's material,
-        # including its holes (a common case for copper in a plane antipad).
-        return (point_in_polygon(*first.outer[0], second) == 1
-                or point_in_polygon(*second.outer[0], first) == 1)
-
-    active: List[List[_Edge]] = [[], []]
-    positions = [0, 0]
-    columns = sorted(cuts)
-    for left, right in zip(columns, columns[1:]):
-        x = Fraction(left + right, 2)
-        for side, side_edges in enumerate(candidates):
-            while positions[side] < len(side_edges) and side_edges[positions[side]].left[0] <= left:
-                active[side].append(side_edges[positions[side]])
-                positions[side] += 1
-            active[side] = [edge for edge in active[side] if edge.right[0] > left]
-        if _intervals_overlap(_interior_intervals(active[0], x), _interior_intervals(active[1], x)):
-            return True
-    return False
-
-
-# -----------------------------------------------------------------------------
 # Overlap sweep
 # -----------------------------------------------------------------------------
 
@@ -1111,7 +842,7 @@ class Item:
     ymax: int
     zlow: int
     zhigh: int
-    polygon: Optional[Polygon] = None  # None for a box: its bounds ARE its area
+    polygon: Optional[GridPolygon] = None  # None for a box: its bounds ARE its area
 
 
 def item_of_box(conductor: Any, layer_name: str, layer: Any, box: Any) -> Item:
@@ -1125,16 +856,15 @@ def item_of_polygon(conductor: Any,
                     layer_name: str,
                     layer: Any,
                     polygon: Any) -> Optional[Item]:
-    outer: Ring = [(p.x, p.y) for p in polygon.outer.points]
-    if len(outer) < 3:
+    grid = GridPolygon.of_message(polygon)
+    if len(grid.outer) < 3:
         return None  # already reported by the wellformedness checks
-    holes = [[(p.x, p.y) for p in hole.points] for hole in polygon.holes]
-    xs = [x for x, _ in outer]
-    ys = [y for _, y in outer]
+    xs = [x for x, _ in grid.outer]
+    ys = [y for _, y in grid.outer]
     return Item(conductor.name, layer_name, conductor,
                 min(xs), min(ys), max(xs), max(ys),
                 layer.zlow, layer.zhigh,
-                Polygon(outer, [hole for hole in holes if len(hole) >= 3]))
+                GridPolygon(grid.outer, tuple(hole for hole in grid.holes if len(hole) >= 3)))
 
 
 def items_overlap(first: Item, second: Item) -> bool:
@@ -1144,11 +874,11 @@ def items_overlap(first: Item, second: Item) -> bool:
     return polygons_overlap(polygon_of(first), polygon_of(second))
 
 
-def polygon_of(item: Item) -> Polygon:
+def polygon_of(item: Item) -> GridPolygon:
     if item.polygon is not None:
         return item.polygon
-    return Polygon([(item.xmin, item.ymin), (item.xmax, item.ymin),
-                    (item.xmax, item.ymax), (item.xmin, item.ymax)])
+    return GridPolygon(((item.xmin, item.ymin), (item.xmax, item.ymin),
+                        (item.xmax, item.ymax), (item.xmin, item.ymax)))
 
 
 # -----------------------------------------------------------------------------

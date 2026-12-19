@@ -37,9 +37,10 @@ import allure
 import klayout.db as kdb
 import pytest
 
-from kpex.common.artifacts import sha256_file
+from kpex.common.artifacts import ProtobufEncoding, sha256_file
 from kpex.common.pex_input import connectivity_sha256, pex_input_technology, read_pex_input
 from kpex.common.pex_result import read_pex_result
+from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.kpex_cli import KpexCLI
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.rcx25._capacitance_inputs import prepare_extraction
@@ -444,3 +445,22 @@ def test_failed_full_rerun_removes_old_result_before_checking_coupling(tmp_path:
                     '--pex-result-format', 'pb')
     assert retry.code == ExitCode.DIAGNOSTIC_ERRORS and 'use --blackbox y' in ' '.join(retry.output.split())
     assert not any(path.exists() for path in previous)
+
+
+@pytest.mark.parametrize('first,second', [('json', 'pb'), ('pb', 'json')])
+def test_failed_export_of_rerun_leaves_no_earlier_result(tmp_path: Path, first: str, second: str):
+    # The export of the connectivity snapshot and geometry is the first step of a live 2.5D run that can fail, and
+    # it precedes the exclusions and field solvers. The rerun writes another encoding, so that a stale file of
+    # either encoding would pass for its result or companions.
+    earlier = extract(tmp_path, NFET, '--mode', 'CC', '--pex-result-format', first)
+    assert earlier.code == 0, earlier.output
+    previous = [Path(f.path) for f in earlier.cli.run_result.files
+                if f.kind in (FileKind.PEX_RESULT, FileKind.CONNECTIVITY_SNAPSHOT, FileKind.EXTRACTION_GEOMETRY)]
+    assert len(previous) == 3 and all(path.exists() for path in previous)
+    with mock.patch.object(KLayoutExtractionContext, 'top_cell_bbox', return_value=kdb.Box()):
+        retry = extract(tmp_path, NFET, '--mode', 'CC', '--pex-result-format', second)
+    assert retry.code != 0 and 'no shapes to extract' in ' '.join(retry.output.split()), retry.output
+    suffix = ProtobufEncoding(first).suffix
+    stems = [str(path)[:-len(suffix)] for path in previous]
+    assert [stem + encoding.suffix for stem in stems for encoding in ProtobufEncoding
+            if Path(stem + encoding.suffix).exists()] == []

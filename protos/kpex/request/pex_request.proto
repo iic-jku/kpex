@@ -60,7 +60,7 @@ message RExtractionLayers {
             KIND_SUBSTRATE = 4;
         }
 
-        kpex.layout.LayerRef layer = 10;
+        kpex.layout.LayerRef layer = 10;   // required
         Kind kind = 20;
         // In Ω per square, finite and ≥ 0. Zero for an ideal conductor, whose shapes join without resistance
         double sheet_resistance_ohm_per_square = 30;
@@ -68,7 +68,8 @@ message RExtractionLayers {
 
     // A contact or via layer, whose cuts join the conductor below them to the one above them
     message Via {
-        kpex.layout.LayerRef layer = 10;
+        kpex.layout.LayerRef layer = 10;               // required
+        // Required, two different conductors of the layers
         kpex.layout.LayerRef bottom_conductor = 20;
         kpex.layout.LayerRef top_conductor = 30;
         // The resistance of a cut times its area, in Ω·µm², finite and ≥ 0. Zero for an ideal connection
@@ -84,8 +85,8 @@ message RExtractionRequest { // for multiple nets
     // nor a via of the resistance extraction (e.g. the contacts over a tap), so the resistance network has no
     // path there (see kpex.r.RNetwork.substrate_joined_node_ids)
     message TapConnection {
-        kpex.layout.LayerRef tap_layer = 10;
-        kpex.layout.LayerRef conductor = 20;   // a conductor of the layers
+        kpex.layout.LayerRef tap_layer = 10;   // required, neither a conductor nor a via, and below 2^24
+        kpex.layout.LayerRef conductor = 20;   // required, a conductor of the layers
     }
 
     reserved 10;

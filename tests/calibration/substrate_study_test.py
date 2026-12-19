@@ -100,7 +100,7 @@ def test_wide_pilot_replays_both_directions_at_order_two():
     stopped.controls.polynomial_order = 2
     assert stopped == probe
 
-    energy, charge = read_palace_matrices(root / 'order-2', 'subs')
+    energy, charge = read_palace_matrices(root / 'order-2')
     assert list(energy.conductor_ids) == list(charge.conductor_ids) == ['subs', 'A']
     # The energy result alone is symmetric. Both enclosing-charge directions
     # are needed to detect swapping the excitation and charge indices.
@@ -319,7 +319,7 @@ def grounded_plates(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _check_native_plate(directory: Path) -> Tuple[float, float, float]:
-    energy, charge = read_palace_matrices(directory, 'subs')
+    energy, charge = read_palace_matrices(directory)
     assert list(energy.conductor_ids) == list(charge.conductor_ids) == ['subs', 'A']
     directed = -charge_rows(charge)
     values = -charge_rows(energy)[0, 1], directed[0, 1], directed[1, 0]

@@ -708,24 +708,40 @@ def test_piece_names_avoid_the_net_names_of_the_circuit():
     assert piece_names(extractor, request) == {f"{name}##" for name in names}
 
 
-def test_tap_connection_joins_conductor_to_substrate():
-    # Two pieces of one net, joined by LVS through the substrate where the conductor touches the tap layer 9
+def two_islands_with_tap(tap_layer_ids: Sequence[Optional[int]]) -> Tuple[RExtractor, RExtractionRequest]:
+    """
+    Two pieces of one net, joined by LVS through the substrate where the conductor 0 touches the tap layer 9,
+    as read from a saved request
+
+    :param tap_layer_ids: of the tap connections to conductor 0, None for one without tap layer
+    """
     left, right = kdb.Box(-10, 0, -6, 2), kdb.Box(6, 0, 10, 2)
     extractor, request = request_for_regions(
         RExtractorTech.ALGORITHM_SQUARE_COUNTING,
         {0: kdb.Region(left) + kdb.Region(right), 9: kdb.Region(kdb.Box(8, 0, 9, 2))},
         [(0, -8, 1, 'A'), (0, 8, 1, 'B')])
+    for tap_layer_id in tap_layer_ids:
+        connection = request.tap_connections.add()
+        connection.conductor.id = 0
+        if tap_layer_id is not None:
+            connection.tap_layer.id = tap_layer_id
+    return extractor, RExtractionRequest.FromString(request.SerializeToString())
 
-    def joined_pins() -> List[str]:
-        network, = extractor.extract(request).networks
-        names = {node.node_id: node.node_name for node in network.nodes}
-        return sorted(names[node_id] for node_id in network.substrate_joined_node_ids)
 
-    assert joined_pins() == []
-    connection = request.tap_connections.add()
-    connection.tap_layer.id = 9
-    connection.conductor.id = 0
-    assert joined_pins() == ['B']
+@pytest.mark.parametrize('tap_layer_ids, joined', [([], []), ([9], ['B'])], ids=['without', 'with'])
+def test_tap_connection_joins_conductor_to_substrate(tap_layer_ids: List[int], joined: List[str]):
+    extractor, request = two_islands_with_tap(tap_layer_ids)
+    network, = extractor.extract(request).networks
+    names = {node.node_id: node.node_name for node in network.nodes}
+    assert sorted(names[node_id] for node_id in network.substrate_joined_node_ids) == joined
+
+
+@pytest.mark.parametrize('tap_layer_id', [None, 0, 3], ids=['absent', 'conductor', 'via'])
+def test_tap_connection_of_conductor_or_via_is_rejected(tap_layer_id: Optional[int]):
+    # NOTE: the conductor as tap layer, explicitly or as an absent one reads, would join both islands
+    extractor, request = two_islands_with_tap([tap_layer_id])
+    with pytest.raises(RExtractionTechError, match=r'^tap connection'):
+        extractor.extract(request)
 
 
 @pytest.mark.parametrize('algorithm', [RExtractorTech.ALGORITHM_SQUARE_COUNTING,

@@ -22,7 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
-"""One shared real FEM refinement study for calibration backend integration tests."""
+"""One shared real FEM refinement study for field-solver backend integration tests."""
 
 from dataclasses import replace
 import json
@@ -33,7 +33,7 @@ from kpex.common.artifacts import read_message, write_message, sha256_file
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.prepare import prepare_calibration
 from kpex.calibration.solve import solve_calibration
-from kpex.plugin_api.v1.calibration import SolveOptions
+from kpex.plugin_api.v1.field_solver import SolveOptions
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
 from kpex_protobuf.kpex.calibration.qualification_pb2 import (

@@ -25,11 +25,11 @@
 """FasterCap numerical flags for generated calibration workflows."""
 
 from typing import List
-from .calibration_backend import controls_message
-from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationSolveOptions
+from .field_solver_backend import controls_message
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunOptions
 
 
-def solve_arguments(options: CalibrationSolveOptions) -> List[str]:
+def solve_arguments(options: SolverRunOptions) -> List[str]:
     controls = controls_message(options.solver_controls)
     arguments = ['--jobs', str(options.jobs), '--threads-per-job', str(options.threads_per_job),
                  '--solver-timeout-seconds', repr(options.solver_timeout_seconds),

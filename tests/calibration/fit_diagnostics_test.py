@@ -35,7 +35,7 @@ from kpex.calibration.fringe_report import _observations as fringe_observations
 from kpex.calibration.sidewall_report import _observations as sidewall_observations
 from kpex.calibration.qualification import QualificationEvaluation, qualify_study
 from kpex.calibration.validation import CalibrationError
-from kpex.fastercap.calibration_backend import controls_message
+from kpex.fastercap.field_solver_backend import controls_message
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, TRAINING

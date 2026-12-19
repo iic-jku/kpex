@@ -606,8 +606,9 @@ numerical qualification or produce fitted coefficients.
 The result's `index_convention` is `EXCITATION_ROWS`: entry `(i, j)` records charge
 on conductor `j` when conductor `i` is excited. Values are converted from the
 micrometre-coordinate solver scale to farads by division by `1e6`, without
-transposition, symmetrization or clipping. The measured matrix selects the signal
-principal submatrix while holding the explicit finite ground conductor at zero.
+transposition, symmetrization or clipping. Calibration derives the measured matrix
+from the native one: the signal principal submatrix, with the explicit finite ground
+conductor held at zero.
 Console panel/link counts remain identified by their original source; the report's
 link count excludes diagonal panel terms counted by the console.
 
@@ -629,6 +630,9 @@ solver before fitting coefficients.
 Before the netlist derives from the matrix, extraction saves it as `<cell>_FasterCap_Result.pb`,
 a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It has:
 - the native matrix, as collected, and its derivation `SURFACE_CHARGE`
+- what each conductor of the matrix is, in its order, a `kpex.result.SolverConductor`: its body, a net or
+  a floating body with its name, and which part of the body it is where capacitance accounting separates
+  parts: its accounting regions, its layer in a region with an exclusion of a layer pair, or the ground plane
 - the solver identity, arguments, return code, duration and `OMP_NUM_THREADS`
 - the physical scene, the files of the solver input (the list file first), the log and the report,
   each with its path relative to the result's directory and the SHA256 of its bytes
@@ -655,6 +659,9 @@ A result larger than the reader accepts in its encoding (see below) fails the ru
 
 The symmetrized matrix is not saved, as it derives from the native one. The scene pins the
 physical input; the layout, LVS database and technology are not recorded yet.
+The conductor map names the bodies as the scene does. A floating body is another body than a net
+of the same name, e.g. `neta` and the floating metal `neta`, whose conductor has a label of its own,
+e.g. `FLOATING:neta`.
 `kpex.common.pex_result.read_pex_result` rejects:
 - a file name without the suffix of an encoding, `.pb` or `.pb.json`
 - a file that is not a valid message of its encoding, or has fields that the schema lacks
@@ -663,6 +670,11 @@ physical input; the layout, LVS database and technology are not recorded yet.
 - a matrix that is not finite, square and in farads, of all conductors of the solver input,
   with one native label each
 - other conductors than the expected ones, listing the missing and unexpected ones
+- a conductor map that lacks a conductor of the matrix, has another, or another order
+- a conductor of an unknown body kind or of a body without name, with an empty or repeated accounting
+  region, or a layer outside accounting regions
+- two conductors that are the same part of a body, as regions are a set, or more than one ground plane,
+  or a ground plane in accounting regions or of a floating body
 - an artifact that is missing, a symlink, outside the result's directory, listed twice or changed
 - a matrix without the log or report it is collected from
 
@@ -1051,6 +1063,47 @@ The extraction rejects a geometry that its reader would reject, and writes none.
 
 ### Analytical capacitance and shielding
 
+The analytical engine divides into geometry operations and models. `KLayout` runs the
+geometry operations on the regions of the conductor layers, in batches of its neighborhood
+visitors, which live for one pass over a layer. The models compute the capacitances from
+the numbers that the operations hand over, and place them on the nodes of the resistor
+networks, without `KLayout`.
+
+| Batch | Geometry operation in `KLayout` | Handed to the models |
+|---|---|---|
+| Overlap patches | Each polygon with the polygons of the layers above it | Area of each patch in DBU², and its polygons |
+| Neighboring edges | Each directed edge with the polygons within the halo, in the frame of the edge | Sidewall: length, and distance at both ends of the nearest edge on the layer. Fringe: width, near and far distances of each visible part of a receiver |
+| Shielding | Polygon subtraction of the polygons between, except full-width rectangular shields | Visible strips and trapezoids of the receivers |
+| Exclusion clipping | Boolean operations of the capacitance geometry with the blocks and the pieces of nets | Kept parts with their areas or edge intervals, and their pieces of nets |
+| Placement on resistor nodes | None | Capacitance geometry and node locations |
+
+#### Overlap patches
+
+Where plates overlap, each one shields the plates below it from those above it, whatever
+its net. For example, three plates 4 µm wide in Y:
+`A` on `metal1` from 0 to 10 µm in X, `S` on `metal2` from 4 to 7 µm and `B` on `metal3`
+from 4 to 14 µm.
+
+```
+x (µm)      0         4         7         10        14
+metal3  B             ├─────────────────────────────┤
+metal2  S             ├─────────┤
+metal1  A   ├─────────────────────────────┤
+```
+
+| Patch | Bottom | Top | X | Area |
+|---|---|---|---|---|
+| `A`–substrate | substrate | `A` | 0–10 µm | 40 µm² |
+| `B`–substrate | substrate | `B` | 10–14 µm | 16 µm² |
+| `S`–`A` | `A` | `S` | 4–7 µm | 12 µm² |
+| `B`–`A` | `A` | `B` | 7–10 µm | 12 µm² |
+| `B`–`S` | `S` | `B` | 4–7 µm | 12 µm² |
+
+Each patch gets the overlap coefficient of its two layers. `A` hides `S` from the substrate
+entirely. `S` hides `A` from `B` between 4 and 7 µm, also if it were on the net of `A` or `B`.
+
+#### Neighboring edges and fringe
+
 `KLayout` finds the neighbors of each directed edge in local coordinates.
 The edge runs along positive X and the distance outwards increases along Y.
 For each edge interval and receiving layer, the visitor sorts full-width rectangular
@@ -1062,6 +1115,16 @@ For example, at 1 nm per database unit, a 4 µm edge sees a receiver from 0 to
 8,001 units. A full-width shield from 1,000 to 3,000 units and an 8 µm halo leave
 two strips. The fringe integral uses their unrounded near and far distances in µm.
 
+```
+y (DBU)
+8001 ┤                        receiver, one unit beyond the halo
+8000 ┤ · · · · · · · · · · ·  halo, where the fringe integral stops
+     │ ░░░░░░░░░░░░░░░░░░░░░  visible strip
+3000 ┤ █████████████████████  full-width shield
+1000 ┤ ░░░░░░░░░░░░░░░░░░░░░  visible strip
+   0 ┼────────────────────→   edge from 0 to 4000 along X, its plate below
+```
+
 | Visible strip along Y | Length along X | Receiver midline for `RC` placement |
 |---|---|---|
 | 0–1 µm | 4 µm | 0.5 µm |
@@ -1070,6 +1133,53 @@ two strips. The fringe integral uses their unrounded near and far distances in �
 Rectangles use the same integral as trapezoids with constant near and far distances.
 The visitor keeps the net identities, applies the 0.0001 fF cutoff per remaining
 polygon and restores the original direction and position for reports and `RC` placement.
+
+#### Data handed to the models
+
+- Coordinates: integers in database units, in layout coordinates. The models compute in µm and fF
+- Orientation: an edge runs with the metal of its plate on its right. The facing segment of
+  a receiver runs in the same direction. Polygons keep their holes, unmerged, with their points
+  in the order of `KLayout`'s operations: hulls clockwise, holes counterclockwise
+- Identity: each polygon carries the name of its net. Pieces of nets at exclusion markers
+  carry names of their own. The substrate carries the net of its well or the substrate net
+- Ownership: the extraction results own the capacitances. The exclusion clipping returns
+  new parts and leaves the geometry it receives unchanged
+- Provenance: a capacitance keeps only the geometry that placement and clipping need, the
+  polygons of a patch or the two segments of an edge capacitance, and only in `RC` mode or
+  with exclusion markers. Reports receive the source polygons, receivers and lateral shields
+  in `KLayout`'s types
+
+#### Numerical conventions
+
+Another geometry implementation has to match these conventions, or show its differences
+on the fixtures and invariant tests:
+
+- The frame of a slanted edge rounds the vertices of its neighbors to the grid, so a
+  reflection or a different decomposition of the neighbors can move their boundaries
+  by half a database unit. The relative change depends on the geometry and grows as
+  the visible area shrinks. On the layouts of the invariant tests, it reached about
+  4·10⁻⁴, while translations and quarter turns kept the capacitances to 10⁻¹⁴ relative
+- The search reaches one database unit beyond the halo. The fringe integral stops at the
+  halo; the sidewall still couples one unit beyond it (#929)
+- The areas of an overlap and its clipped parts are `KLayout`'s integer areas, which
+  drop the half grid units of diagonal polygons
+- The end points of a clipped part of a segment round to the nearest grid point, half
+  a grid step to the even one
+- The Voronoi split of an area by the nodes is computed relative to the center of its
+  bounding box, rounded down to the grid
+- The capacitances of each kind add up separately, in a fixed order, as the merging of
+  small capacitances depends on the rounding of their sums (#500)
+
+#### Requirements for a native geometry implementation
+
+- The batches above, with the same neighborhoods: upwards from each polygon for overlaps,
+  and within the halo plus one database unit on all layers, including the other edges of
+  the same polygon, for edges
+- The net name of each polygon, and the layers in stack order
+- The integrals of the models, rather than formulas of its own
+- One pass over the native geometry per batch. Neither its neighborhoods nor its geometry
+  may outlive the pass, except the geometry kept with the capacitances (#526)
+- Memory bounded by the neighborhood of one polygon or edge, plus the kept capacitances
 
 ### Top-level port order
 
@@ -1161,7 +1271,8 @@ markers against nominal model values from the tech info's device mappings. Devic
 reference are named in warnings. A layout without any supported device is an error.
 `--check-device-caps references.json` instead selects only the file's device/terminal pairs,
 overriding the automatic selection with explicit references and optional ratio bounds. It needs `--2.5D`, `--blackbox y`,
-`--mode CC` or `--mode RC`, and the original `--layout`, or a `--from-pex-input` prepared with them.
+`--mode C`, `CC` or `RC`, and the original `--layout`. With `--from-pex-input`, the saved input must be of a mode with
+capacitances and prepared from `--layout` with `--blackbox y`, which records the recognition markers.
 Adding `--layout` to `--lvsdb` supplies the recognition markers without rerunning LVS. Device abstracts
 in an LVS database can contain only terminal pins, so their bounding boxes do not define the recognition markers.
 
@@ -1428,6 +1539,27 @@ to each call; create another registry to refresh installed metadata.
 exporter. Unexpected exceptions raise `ExporterExecutionError` (CLI exit 4,
 traceback with `--log-level debug`); `ExportError` and `OSError` exit 2.
 
+### Volume meshes
+
+Plugin API `v1` defines no mesh format and no mesh provider. It shares what a 3D
+exporter needs before meshing: `scene_solids`, the solver names of electrical bodies
+(`solver_body_names`, `write_solver_body_map`) and the electrostatic domain
+(`kpex.plugin_api.v1.electrostatic_domain`). Each FEM backend owns its mesh: physical
+groups, element type and order, mesh sizes and refinement. Its solver input keeps the
+length unit, one region per dielectric with its permittivity, one boundary per
+electrical body, the exterior condition and the outward orientation of any charge
+integration surfaces. A saved mapping names the conductor of each terminal.
+
+A backend reuses a mesh only for its own runs, after checking the stored bytes and
+every input that shaped them, including the mesh controls and the mesher and converter
+versions. The `kpex-plugin-gmsh` mesher is also a library: the Elmer and Palace plugins
+build their solver inputs on its `write_mesh`. The KQCircuits plugin meshes through
+KQCircuits.
+
+KPEX adds a mesh contract when a caller needs one: two backends using the same mesh
+of one scene with a measured saving, or a solver accepting meshes from more than one
+mesher.
+
 ## Reading PCB fabrication artwork
 
 `read_artwork` reads a directory or ZIP containing one two- or four-layer rigid
@@ -1557,6 +1689,33 @@ pex25d import design.xyz --from example --supporting process_stack=stack.xyz -o 
 From Python, call `pex25d.import_file(path, 'example', supporting_files=...)`.
 Unexpected importer exceptions, or a result that is not a `PEX25DFile`, raise
 `pex25d.ImporterExecutionError`; the CLI exits 4 for them. `NotImplementedError` exits 3.
+
+## Field-solver backend plugins
+
+A field-solver backend prepares the solver input of a scene and collects the solver's
+capacitance matrices. KPEX runs the solver process itself. Register a zero-argument factory
+returning a `FieldSolverBackend` from `kpex.plugin_api.v1.field_solver`:
+
+```toml
+[project.entry-points."kpex.field_solvers.v1"]
+example = "my_solver.plugin:create_backend"
+```
+
+The backend implements:
+- `prepare_case`: writes the solver input of one case and declares its outputs
+- `execution_arguments`: the command line; KPEX applies the deadline and thread limits
+  and records the execution, its log and the declared outputs
+- `collect_result`: reads the saved outputs without running a solver, and adds one native
+  matrix per capacitance derivation, of exactly the requested conductors in the solver's order
+
+The consumer selects grounded conductors from the native matrix, never the backend.
+Calibration holds its reference conductor at zero. Calibration qualification additionally
+needs the methods of `CalibrationQualification` from `kpex.plugin_api.v1.calibration`.
+
+A backend raises `FieldSolverError` for invalid controls, unsupported input or invalid
+evidence. Other exceptions name the backend and the method that raised them.
+Selectors and discovery work as for exporters; the built-in `fastercap` takes priority
+for its bare name.
 
 ## Debugging Hints for PyCharm
 

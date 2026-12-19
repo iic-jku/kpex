@@ -1946,8 +1946,9 @@ class KpexCLI:
         remove_pex_result(result_stem)
         prepared = _prepare_layout(
             root=Path(args.output_dir_path), cell_name=args.effective_cell_name, deck=deck, scene_path=scene_path,
-            executable=args.fastercap_exe_path, log_path=log_path, report_path=paths.report, num_threads=args.num_threads,
-            tolerance=args.fastercap_tolerance, d_coeff=args.fastercap_d_coeff,
+            conductors=scene_accounting.solver_conductors(deck.conductor_ids),
+            executable=args.fastercap_exe_path, log_path=log_path,
+            report_path=paths.report, num_threads=args.num_threads, tolerance=args.fastercap_tolerance, d_coeff=args.fastercap_d_coeff,
             ooc_condition=args.fastercap_ooc_condition, auto_preconditioner=args.fastercap_auto_preconditioner,
             galerkin_scheme=args.fastercap_galerkin_scheme, jacobi_preconditioner=args.fastercap_jacobi_preconditioner)
         try:
@@ -2460,6 +2461,16 @@ class KpexCLI:
         :return: the path of the extraction geometry of the 2.5D engine, without the suffix of its encoding
         """
         return cls.kpex_2_5d_output_path(args, 'geometry')
+
+    @classmethod
+    def remove_earlier_2_5d_outputs(cls, args: argparse.Namespace):
+        """
+        Removes the result, connectivity snapshot and extraction geometry of an earlier 2.5D run of the layout,
+        before the export of the inputs, the first step that can fail, so that a failed rerun leaves none of them
+        """
+        for stem in (cls.kpex_2_5d_result_stem(args), cls.connectivity_snapshot_stem(args),
+                     cls.extraction_geometry_stem(args)):
+            remove_pex_result(stem)
 
     @staticmethod
     def export_2_5d_inputs(pex_context: KLayoutExtractionContext
@@ -4046,6 +4057,8 @@ class KpexCLI:
         geometry: Optional[ExtractionGeometry] = None
         exclusions: Optional[Exclusions] = None
         if args.run_2_5D or self.excludes_anything(args):
+            if args.run_2_5D:
+                self.remove_earlier_2_5d_outputs(args)
             # NOTE: once, for the exclusions and the 2.5D engine
             snapshot, geometry = self.export_2_5d_inputs(pex_context)
             if self.excludes_anything(args):
@@ -4102,10 +4115,8 @@ class KpexCLI:
 
         if args.pex_input_replay is not None:
             args.pex_input_replay.verify_file()
-        remove_pex_result(self.kpex_2_5d_result_stem(args))
-        if pex_context is not None:
-            remove_pex_result(self.connectivity_snapshot_stem(args))
-            remove_pex_result(self.extraction_geometry_stem(args))
+            remove_pex_result(self.kpex_2_5d_result_stem(args))
+        # NOTE: a live run has removed its earlier outputs before exporting its inputs
 
         self._rcx25_extraction_results = self.run_kpex_2_5d_engine(  # NOTE: store for test case
             args=args,

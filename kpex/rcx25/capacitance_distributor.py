@@ -38,9 +38,8 @@ from dataclasses import dataclass
 import math
 from typing import *
 
-import klayout.db as kdb
-
 from .c.capacitance_integrals import EdgeCapacitanceProfile
+from ..common.planar_geometry import GridArea, GridPoint, GridSegment
 from ..types import LayerName, NetName
 
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
@@ -49,6 +48,9 @@ import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 
 Point = Tuple[float, float]  # in DBU
 Contour = List[Point]
+
+# NOTE: a box around geometry: left, bottom, right, top (in DBU)
+Bounds = Tuple[float, float, float, float]
 
 # the nodes of a capacitance, of its first and second net
 NodePair = Tuple[NetName, NetName]
@@ -107,24 +109,27 @@ class NodeSites:
                     best_site, best_distance = site, distance
         return best_site
 
-    def candidates(self, box: kdb.Box | kdb.DBox) -> List[NodeSite]:
+    def candidates(self, bounds: Bounds, center: Point) -> List[NodeSite]:
         """
         The sites that can be the nearest to a point of the box
+
+        :param bounds: of the box
+        :param center: a point of the box, e.g. its center, where the search starts
         """
         if len(self.sites) == 1:
             return self.sites
 
         # NOTE: each point of the box has a site within the distance of the farthest corner
         #       from the site nearest to the center, so a site farther from the box is never the nearest
-        center = box.center()
-        site = self.nearest(center.x, center.y)
-        radius = math.hypot(max(abs(site.x - box.left), abs(site.x - box.right)),
-                            max(abs(site.y - box.bottom), abs(site.y - box.top)))
+        left, bottom, right, top = bounds
+        site = self.nearest(*center)
+        radius = math.hypot(max(abs(site.x - left), abs(site.x - right)),
+                            max(abs(site.y - bottom), abs(site.y - top)))
         candidates: List[NodeSite] = []
-        for i in range(bisect_left(self.xs, box.left - radius), bisect_right(self.xs, box.right + radius)):
+        for i in range(bisect_left(self.xs, left - radius), bisect_right(self.xs, right + radius)):
             s = self.sites[i]
-            dx = max(box.left - s.x, 0.0, s.x - box.right)
-            dy = max(box.bottom - s.y, 0.0, s.y - box.top)
+            dx = max(left - s.x, 0.0, s.x - right)
+            dy = max(bottom - s.y, 0.0, s.y - top)
             if math.hypot(dx, dy) <= radius:
                 candidates.append(s)
         return candidates
@@ -201,35 +206,37 @@ class Area:
     contours: List[Tuple[Contour, float]]
 
     @classmethod
-    def from_region(cls, region: kdb.Region, origin: kdb.Point) -> Area:
+    def from_grid_area(cls, area: GridArea, origin: GridPoint) -> Area:
+        ox, oy = origin
         contours: List[Tuple[Contour, float]] = []
-        for polygon in region.each():
-            hull = [(p.x - origin.x, p.y - origin.y) for p in polygon.each_point_hull()]
+        for polygon in area:
+            hull = [(x - ox, y - oy) for x, y in polygon.outer]
             contours.append((hull, math.copysign(1.0, signed_area(hull))))
-            for h in range(polygon.holes()):
-                hole = [(p.x - origin.x, p.y - origin.y) for p in polygon.each_point_hole(h)]
+            for ring in polygon.holes:
+                hole = [(x - ox, y - oy) for x, y in ring]
                 contours.append((hole, -math.copysign(1.0, signed_area(hole))))
         return cls(contours)
 
     def area(self) -> float:
         return sum(sign * signed_area(contour) for contour, sign in self.contours)
 
-    def bbox(self, origin: kdb.Point) -> kdb.DBox:
+    def bounds(self, origin: GridPoint) -> Bounds:
         xs = [p[0] for contour, _ in self.contours for p in contour]
         ys = [p[1] for contour, _ in self.contours for p in contour]
-        return kdb.DBox(min(xs) + origin.x, min(ys) + origin.y, max(xs) + origin.x, max(ys) + origin.y)
+        return min(xs) + origin[0], min(ys) + origin[1], max(xs) + origin[0], max(ys) + origin[1]
 
     def parts(self,
               sites: Optional[NodeSites],
               net_name: NetName,
-              origin: kdb.Point) -> Iterator[Tuple[NetName, Area]]:
+              origin: GridPoint) -> Iterator[Tuple[NetName, Area]]:
         """
         The parts of the area by the node of the site nearest to them (the whole area for a net without sites)
         """
         if sites is None:
             yield net_name, self
             return
-        candidates = sites.candidates(self.bbox(origin))
+        left, bottom, right, top = bounds = self.bounds(origin)
+        candidates = sites.candidates(bounds, ((left + right) / 2, (bottom + top) / 2))
         if len(candidates) == 1:
             yield candidates[0].node_name, self
             return
@@ -238,11 +245,11 @@ class Area:
             if part.contours:
                 yield site.node_name, part
 
-    def clipped_to_cell(self, sites: Sequence[NodeSite], index: int, origin: kdb.Point) -> Area:
+    def clipped_to_cell(self, sites: Sequence[NodeSite], index: int, origin: GridPoint) -> Area:
         """
         The part of the area nearer to the site of the index than to the other sites (its Voronoi cell)
         """
-        sx, sy = sites[index].x - origin.x, sites[index].y - origin.y
+        sx, sy = sites[index].x - origin[0], sites[index].y - origin[1]
         contours = self.contours
         bounds: Optional[Tuple[float, float, float, float]] = None
         for j, other in enumerate(sites):
@@ -250,7 +257,7 @@ class Area:
                 break
             if j == index:
                 continue
-            ox, oy = other.x - origin.x, other.y - origin.y
+            ox, oy = other.x - origin[0], other.y - origin[1]
             # NOTE: |x - s|² ≤ |x - o|²  ⇔  (o - s)·x ≤ (|o|² - |s|²) / 2
             nx, ny, c = ox - sx, oy - sy, (ox * ox + oy * oy - sx * sx - sy * sy) / 2.0
             if bounds is None:
@@ -354,29 +361,31 @@ class CapacitanceDistributor:
     def area_fractions(self,
                        net_a: NetName, layer_a: LayerName,
                        net_b: NetName, layer_b: LayerName,
-                       area: Optional[kdb.Region]) -> Dict[NodePair, float]:
+                       area: Optional[GridArea]) -> Dict[NodePair, float]:
         """
         The fractions of a capacitance across an area (e.g. an overlap) by the nodes nearest to its parts
 
         :return: the fraction by node pair, which sum up to 1
         """
-        if area is None or area.is_empty():
+        if not area:
             return self.whole_capacitance(net_a, net_b)
 
-        # NOTE: relative to the center, to keep the coordinates small
-        origin = area.bbox().center()
+        # NOTE: relative to the center of its box, rounded down to the grid, to keep the coordinates small
+        xs = [x for polygon in area for x, _ in polygon.outer]
+        ys = [y for polygon in area for _, y in polygon.outer]
+        origin = (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
         sites_a = self.sites(net_a, layer_a)
         sites_b = self.sites(net_b, layer_b)
 
         fractions: Dict[NodePair, float] = defaultdict(float)
-        for node_a, part_a in Area.from_region(area, origin).parts(sites_a, net_a, origin):
+        for node_a, part_a in Area.from_grid_area(area, origin).parts(sites_a, net_a, origin):
             for node_b, part in part_a.parts(sites_b, net_b, origin):
                 fractions[(node_a, node_b)] += part.area()
         return self._normalized(fractions, net_a, net_b)
 
     def edge_fractions(self,
-                       net_a: NetName, layer_a: LayerName, edge_a: Optional[kdb.Edge],
-                       net_b: NetName, layer_b: LayerName, edge_b: Optional[kdb.Edge],
+                       net_a: NetName, layer_a: LayerName, edge_a: Optional[GridSegment],
+                       net_b: NetName, layer_b: LayerName, edge_b: Optional[GridSegment],
                        profile: Optional[EdgeCapacitanceProfile] = None) -> Dict[NodePair, float]:
         """
         The fractions of a capacitance between two edges (e.g. a sidewall) by the nodes nearest to their parts
@@ -408,11 +417,15 @@ class CapacitanceDistributor:
     def _edge_parts(self,
                     net_name: NetName,
                     layer_name: LayerName,
-                    edge: kdb.Edge) -> List[Tuple[float, float, NetName]]:
+                    edge: GridSegment) -> List[Tuple[float, float, NetName]]:
         sites = self.sites(net_name, layer_name)
         if sites is None:
             return [(0.0, 1.0, net_name)]
-        return edge_parts((edge.p1.x, edge.p1.y), (edge.p2.x, edge.p2.y), sites.candidates(edge.bbox()))
+        left, bottom = min(edge.x1, edge.x2), min(edge.y1, edge.y2)
+        right, top = max(edge.x1, edge.x2), max(edge.y1, edge.y2)
+        # NOTE: the center of the box rounded down to the grid
+        return edge_parts((edge.x1, edge.y1), (edge.x2, edge.y2),
+                          sites.candidates((left, bottom, right, top), ((left + right) // 2, (bottom + top) // 2)))
 
     def _normalized(self, fractions: Dict[NodePair, float], net_a: NetName, net_b: NetName) -> Dict[NodePair, float]:
         total = sum(fractions.values())
