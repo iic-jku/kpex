@@ -1022,7 +1022,7 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 
 Before extracting from a layout or LVS database, the 2.5D engine saves the circuit as
 `<cell>_k25d_pex_connectivity.pb`, or `.pb.json` with `--pex-result-format json`, a
-`kpex.connectivity.ExtractionConnectivity` with `schema_version` 1, listed as `connectivity_snapshot`.
+`kpex.connectivity.ExtractionConnectivity` with `schema_version` 2, listed as `connectivity_snapshot`.
 It is the LVS netlist as prepared for the extraction: nets named uniquely, after labels and the
 schematic, and the pins of the port labels. Its netlists derive from it, also with `--from-result`.
 It has, independent of KLayout's objects:
