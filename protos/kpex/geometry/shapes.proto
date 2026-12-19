@@ -48,6 +48,22 @@ message Polygon {
     string net = 10; // property
 }
 
+// A line of a width along its points, ending flush at its first and last point (KLayout Path without extensions)
+message Path {
+    repeated Point points = 1;
+    int64 width = 2;
+
+    string net = 10; // property
+}
+
+// A straight line from its first to its second point, with a direction (KLayout Edge)
+message Edge {
+    Point p1 = 1;
+    Point p2 = 2;
+
+    string net = 10; // property
+}
+
 message Shape {
     enum Kind {
         SHAPE_KIND_UNSPECIFIED = 0;

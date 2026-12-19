@@ -80,6 +80,30 @@ def check_field_solver_devices(circuit: kdb.Circuit,
             'Exclusion markers alone do not establish intrinsic device ownership')
 
 
+def capacitance_matrix_of_nets(cap_matrix: CapacitanceMatrix,
+                               substrate_net_name: str,
+                               exclusions: Optional[Exclusions] = None,
+                               scene_accounting: Optional[SceneCapacitanceMap] = None) -> CapacitanceMatrix:
+    """
+    :param cap_matrix: symmetric, in farads, of the conductors of the solver input by name
+                       (e.g. net names, or the names of SceneCapacitanceMap)
+    :param substrate_net_name: the conductor of the substrate (see FasterCapInputBuilder)
+    :param exclusions: what a model has the parasitics of, whose conductors the matrix has per block
+    :param scene_accounting: of the scene of the solver input, which names its conductors
+    :return: the matrix of the nets of the netlist, by name, without what is left out
+    """
+    signal_names = list(cap_matrix.conductor_names)
+    if scene_accounting is not None:
+        from ..common.capacitance_transformation import aggregated_capacitance_matrix
+        net_name = (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
+            if exclusions is not None else None
+        return aggregated_capacitance_matrix(cap_matrix,
+                                             scene_accounting.netlist_aggregation(signal_names, net_name))
+    if exclusions is not None:
+        return exclusions.capacitance_matrix_of_nets(cap_matrix, signal_names, substrate_net_name)
+    return cap_matrix
+
+
 class NetlistExpander:
     @staticmethod
     def expand(extracted_netlist: kdb.Netlist,
@@ -88,15 +112,13 @@ class NetlistExpander:
                blackbox_devices: bool,
                device_models: DeviceModels,
                substrate_net_name: str,
-               exclusions: Optional[Exclusions] = None,
-               scene_accounting: Optional[SceneCapacitanceMap] = None) -> kdb.Netlist:
+               exclusions: Optional[Exclusions] = None) -> kdb.Netlist:
         """
-        :param cap_matrix: symmetric, in farads, of the conductors of the solver input by name
-                           (e.g. net names, or the names of SceneCapacitanceMap)
+        :param cap_matrix: symmetric, in farads, of the nets of the netlist by name (see capacitance_matrix_of_nets)
         :param device_models: the device models of the tech info, whose metal capacitors white-box mode removes
         :param substrate_net_name: the conductor of the substrate (see FasterCapInputBuilder),
                                    created if the netlist has no such net, and a port if it has no pin
-        :param exclusions: what a model has the parasitics of, whose conductors the matrix has per block
+        :param exclusions: what a model has the parasitics of, whose devices the netlist leaves out
         """
         check_field_solver_devices(extracted_netlist.circuit_by_name(top_cell_name), device_models,
                                    blackbox_devices, exclusions)
@@ -131,15 +153,6 @@ class NetlistExpander:
         name2net: Dict[str, kdb.Net] = {n.expanded_name(): n for n in top_circuit.each_net()}
 
         signal_names = list(cap_matrix.conductor_names)
-
-        if scene_accounting is not None:
-            net_name = (lambda name: exclusions.net_of_capacitance(name, substrate_net_name)) \
-                if exclusions is not None else None
-            cap_matrix = scene_accounting.matrix_of_bodies(cap_matrix, signal_names, net_name)
-            signal_names = cap_matrix.conductor_names
-        elif exclusions is not None:
-            cap_matrix = exclusions.capacitance_matrix_of_nets(cap_matrix, signal_names, substrate_net_name)
-            signal_names = cap_matrix.conductor_names
 
         # NOTE: the substrate conductor is the substrate net, or a net of its own (e.g. a metal test pattern),
         #       and the substrate net is a port, also if the LVS netlist has it without pin
