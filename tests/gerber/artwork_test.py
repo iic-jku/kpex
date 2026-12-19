@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 import zipfile
 
 import klayout.db as kdb
@@ -34,6 +34,7 @@ import pytest
 
 from kpex.gerber import FileMapping, GerberError, read_artwork
 from kpex.gerber.commands import normalized_artwork
+from kpex.gerber.connectivity import reconstruct_nets
 from tests.common.cli_runner import run_python_script
 from tests.gerber.fixtures import board, box, image, rectangle, upstream_fixture, write_job
 
@@ -195,7 +196,7 @@ def test_command_diagnostics(tmp_path: Path, change: str, expected: str):
 
 
 @pytest.mark.parametrize('problem, message', [
-    ('count', 'four copper'), ('duplicates', 'duplicate Copper'), ('profile', 'Missing board profile'),
+    ('count', 'two, four or six copper'), ('duplicates', 'duplicate Copper'), ('profile', 'Missing board profile'),
     ('open', 'open or branching'), ('face', 'order/face'), ('coordinates', 'SameCoordinates conflicts'),
     ('polarity', 'conflicting file polarity'), ('function', 'conflicting FileFunction'),
     ('missing-file', 'missing member'), ('jobs', 'Multiple fabrication jobs'),
@@ -229,6 +230,57 @@ def test_inventory_diagnostics(tmp_path: Path, problem: str, message: str):
         data.update({'one.gbrjob': '{}', 'two.gbrjob': '{}'})
     with pytest.raises(GerberError, match=message):
         read_artwork(write_job(tmp_path, data))
+
+
+def six_layer_board() -> Dict[str, str]:
+    pad = 'D10*\nX2000000Y3000000D03*'
+    data = board(image('Copper,L1,Top', pad), bottom=image('Copper,L6,Bot', pad))
+    data['bottom.gbl'] = data.pop('bottom.gbr').replace('%TF.FileFunction,Copper,L6,Bot*%', '')
+    data['inner1.g1'] = image('Copper,L2,Inr', pad).replace('%TF.FileFunction,Copper,L2,Inr*%', '')
+    data['inner2.g2'] = image('Copper,L3,Inr', pad).replace('%TF.FileFunction,Copper,L3,Inr*%', '')
+    data['board-In3.Cu.gbr'] = image('Copper,L4,Inr', pad).replace('%TF.FileFunction,Copper,L4,Inr*%', '')
+    data['board_in4_cu.gbr'] = image('Copper,L5,Inr', pad).replace('%TF.FileFunction,Copper,L5,Inr*%', '')
+    data['pth.drl'] = image('Plated,1,6,PTH', 'D10*\nX2000000Y3000000D03*', definitions='%ADD10C,0.4*%')
+    data['board.gbrjob'] = json.dumps({'GeneralSpecs': {'LayerNumber': 6}, 'FilesAttributes': []})
+    return data
+
+
+@pytest.mark.parametrize(('scenario', 'message'), [
+    ('six', None),
+    ('five_with_job', r'invalid Gerber job: expected two, four or six copper layers, got 5'),
+    ('five_without_job', r'Expected two, four or six copper layers, found 5 \(job None\)'),
+    ('four_bad_order', 'invalid copper order/face'),
+])
+def test_six_layer_fabrication_job(tmp_path: Path, scenario: str, message: Optional[str]):
+    if scenario == 'four_bad_order':
+        pad = 'D10*\nX2000000Y3000000D03*'
+        data = board(image('Copper,L1,Top', pad), bottom=image('Copper,L4,Bot', pad))
+        data['inner1.gbr'] = image('Copper,L2,Inr', pad)
+        data['inner4.gbr'] = image('Copper,L5,Inr', pad)
+    else:
+        data = six_layer_board()
+        if scenario in ('five_with_job', 'five_without_job'):
+            del data['board_in4_cu.gbr']
+        if scenario == 'five_with_job':
+            data['board.gbrjob'] = json.dumps({'GeneralSpecs': {'LayerNumber': 5}, 'FilesAttributes': []})
+            data['pth.drl'] = image('Plated,1,5,PTH', 'D10*\nX2000000Y3000000D03*',
+                                    definitions='%ADD10C,0.4*%')
+        elif scenario == 'five_without_job':
+            del data['board.gbrjob']
+
+    if message is not None:
+        with pytest.raises(GerberError, match=message):
+            read_artwork(write_job(tmp_path, data))
+        return
+
+    result = read_artwork(write_job(tmp_path, data))
+    assert set(result.copper) == {1, 2, 3, 4, 5, 6}
+    expected_pad = box(1, 2, 3, 4)
+    for layer in range(1, 7):
+        assert (result.copper[layer] ^ expected_pad).is_empty()
+    net = reconstruct_nets(result, plating_um=25)
+    assert len(net.components) == 1
+    assert set(net.components[0].copper) == {1, 2, 3, 4, 5, 6}
 
 
 def test_overlapping_repeats_composite_complete_blocks_in_order(tmp_path: Path):

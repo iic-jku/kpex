@@ -1557,7 +1557,7 @@ mesher.
 
 ## Reading PCB fabrication artwork
 
-`read_artwork` reads a directory or ZIP containing one two- or four-layer rigid
+`read_artwork` reads a directory or ZIP containing one two-, four- or six-layer rigid
 board. Copper, mask and profile regions share a top-view coordinate system.
 The import limit is 4,096 members and 128 MiB of uncompressed data. The
 step-and-repeat limit is 1,000,000 expanded block commands per image.
