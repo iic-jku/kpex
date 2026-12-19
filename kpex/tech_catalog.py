@@ -480,6 +480,13 @@ class TechnologyCatalogContents:
     shared: Technology
     datasets: Dict[Tuple[TechnologyDatasetFile.Kind, str], TechnologyDataset]
 
+    def scenario(self, scenario_id: str) -> TechnologyScenario:
+        scenarios = {scenario.id: scenario for scenario in self.catalog.scenarios}
+        if scenario_id not in scenarios:
+            raise TechDefError(f"Unknown scenario '{scenario_id}' in {self.path}; "
+                               f"valid scenarios: {', '.join(sorted(scenarios))}")
+        return scenarios[scenario_id]
+
 
 def read_technology_catalog(catalog_path: Path) -> TechnologyCatalogContents:
     """Read every dataset, and resolve every scenario as selecting it would."""

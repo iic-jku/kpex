@@ -23,17 +23,20 @@
 #
 
 """
-Import the default capacitance rows of a `MAGIC` extraction style into a candidate technology catalog.
+Exchange the default capacitance rows of a `MAGIC` extraction style with technology catalogs.
 
 `MAGIC` states each coefficient for a list of layout types on a plane. The rules of a technology map
-these type lists to KPEX layers and name the statements that are deliberately not imported. The
-candidate is a copy of a validated catalog with re-imported nominal, low and high capacitance
-datasets: review it with `kpex technology diff`. The source catalog stays unchanged.
+these type lists to KPEX layers and name the statements that are deliberately not exchanged.
+
+The import writes a candidate: a copy of a validated catalog with re-imported nominal, low and high
+capacitance datasets. Review it with `kpex technology diff`. The source catalog stays unchanged.
+The export writes a copy of the extraction section with a new style, a variant of the rules' style
+with the capacitance rows of a catalog scenario.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import enum
 import hashlib
 import math
@@ -45,9 +48,11 @@ from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tupl
 
 from kpex.common.artifacts import serialize_message, validate_output_directory
 from kpex.tech_catalog import read_catalog_component, read_technology_catalog
-from kpex.tech_diff import compare_messages
+from kpex.tech_diff import change_text, compare_messages
+from kpex.tech_tables import row_key
+from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import (
-    TechnologyCatalog, TechnologyDataset, TechnologyDatasetFile, TechnologyProvenance,
+    CapacitanceDataset, TechnologyCatalog, TechnologyDataset, TechnologyDatasetFile, TechnologyProvenance,
 )
 from scripts.gen_tech_pb.corner_data import build_corner_capacitance, extraction_table_source, table_units
 
@@ -111,6 +116,23 @@ class _Keyword(enum.Enum):
         """The type and plane fields that identify a statement, before its values."""
         return 2 if self is _Keyword.SIDEWALL else field_count - 1
 
+    @property
+    def table(self) -> Tuple[str, Tuple[str, ...]]:
+        """The KPEX table of the statement's rows, and their value fields in the statement's order."""
+        match self:
+            case _Keyword.AREA:
+                return 'substrates', ('area_capacitance',)
+            case _Keyword.PERIMETER:
+                return 'substrates', ('perimeter_capacitance',)
+            case _Keyword.OVERLAP:
+                return 'overlaps', ('capacitance',)
+            case _Keyword.SIDEOVERLAP:
+                return 'sideoverlaps', ('capacitance',)
+            case _Keyword.SIDEWALL:
+                return 'sidewalls', ('capacitance', 'offset')
+            case _:
+                raise NotImplementedError(f'The table of {self} is not implemented')
+
 
 # Statements of the extraction section that don't set R/C table coefficients.
 _IGNORED_KEYWORDS: FrozenSet[str] = frozenset({
@@ -123,6 +145,7 @@ _UNSUPPORTED_KEYWORDS: FrozenSet[str] = frozenset({'areacap', 'overlap', 'perimc
 _MICRON_UNITS: Mapping[str, str] = MappingProxyType(
     {'area': 'aF/um2', 'edge': 'aF/um', 'numerator': 'aF', 'length': 'um'})
 _NOMINAL_VARIANT: str = ''  # The style's `()` variant.
+_STYLE_NAME: re.Pattern = re.compile(r'[A-Za-z][A-Za-z0-9_]*')
 
 
 @dataclass(frozen=True)
@@ -131,27 +154,43 @@ class _Statement:
     keyword: str
     fields: Tuple[str, ...]
     variants: Optional[FrozenSet[str]]  # None for all variants
+    source: str  # The physical lines, with their continuation characters
 
     def text(self) -> str:
         return ' '.join((self.keyword, *self.fields))
 
 
-def _logical_lines(text: str) -> List[Tuple[int, List[str]]]:
+@dataclass(frozen=True)
+class _Section:
+    """One style of the extraction section, and where the section ends."""
+    styles: Tuple[str, ...]
+    variants: FrozenSet[str]
+    statements: Tuple[_Statement, ...]
+    end_line: int
+
+
+@dataclass(frozen=True)
+class _LogicalLine:
+    line: int
+    tokens: Tuple[str, ...]
+    source: str
+
+
+def _logical_lines(text: str) -> List[_LogicalLine]:
     """Lines joined at a trailing backslash, by the number of their first line, without comment lines."""
-    lines: List[Tuple[int, List[str]]] = []
+    lines: List[_LogicalLine] = []
     pending: List[str] = []
     start = 0
     for number, line in enumerate(text.splitlines(), 1):
         if not pending:
             start = number
-        stripped = line.rstrip()
-        if stripped.endswith('\\'):
-            pending.append(stripped[:-1])
+        pending.append(line)
+        if line.rstrip().endswith('\\'):
             continue
-        tokens = ' '.join((*pending, line)).split()
-        pending = []
+        tokens = ' '.join(item.rstrip().removesuffix('\\') for item in pending).split()
         if tokens and not tokens[0].startswith('#'):
-            lines.append((start, tokens))
+            lines.append(_LogicalLine(start, tuple(tokens), '\n'.join(pending)))
+        pending = []
     if pending:
         raise MagicExtractionError(f'Line {start} continues past the end of the file')
     return lines
@@ -170,19 +209,22 @@ def _variant_names(tokens: Sequence[str], line: int) -> Optional[FrozenSet[str]]
     return frozenset(names)
 
 
-def _style_statements(path: Path, text: str, style: str) -> Tuple[FrozenSet[str], List[_Statement]]:
+def _style_section(path: Path, text: str, style: str) -> _Section:
     in_section = False
     styles: List[str] = []
     declared: Optional[FrozenSet[str]] = None
     statements: List[_Statement] = []
     selected = False
     gate: Optional[FrozenSet[str]] = None
-    for line, tokens in _logical_lines(text):
+    end_line: Optional[int] = None
+    for logical in _logical_lines(text):
+        line, tokens = logical.line, list(logical.tokens)
         keyword = tokens[0]
         if not in_section:
             in_section = tokens == ['extract']
             continue
         if tokens == ['end']:
+            end_line = line
             break
         if keyword == 'style':
             if len(tokens) < 2 or (len(tokens) > 2 and tokens[2] != 'variants') or len(tokens) == 3:
@@ -205,13 +247,15 @@ def _style_statements(path: Path, text: str, style: str) -> Tuple[FrozenSet[str]
             if unknown:
                 raise MagicExtractionError(f"Variants {unknown} (line {line}) are not declared by style '{style}'")
             continue
-        statements.append(_Statement(line, keyword, tuple(tokens[1:]), gate))
+        statements.append(_Statement(line, keyword, tuple(tokens[1:]), gate, logical.source))
     if not in_section:
         raise MagicExtractionError(f'{path} has no extract section')
     if declared is None:
         raise MagicExtractionError(f"{path} has no extraction style '{style}'; "
                                    f"its styles: {', '.join(styles) or 'none'}")
-    return declared, statements
+    if end_line is None:
+        raise MagicExtractionError(f'The extract section of {path} has no end')
+    return _Section(tuple(styles), declared, tuple(statements), end_line)
 
 
 def _number(text: str, statement: _Statement) -> float:
@@ -256,7 +300,8 @@ class _Tables:
             raise MagicExtractionError(f'Lines {values[layer][1]} and {line} both define the {what} of {layer}')
         values[layer] = (value, line)
 
-    def statement(self, statement: _Statement):
+    def identity(self, statement: _Statement) -> Tuple[_Keyword, Tuple[str, ...]]:
+        """The keyword of a statement, and its keyword with the type and plane fields, after checking its form."""
         keyword = _Keyword(statement.keyword)
         fields = statement.fields
         if len(fields) not in keyword.field_counts:
@@ -264,15 +309,20 @@ class _Tables:
             raise MagicExtractionError(f'Unexpected fields (line {statement.line}): {keyword.value} takes '
                                        f'{counts} fields, got {len(fields)} in: {statement.text()}')
         identity = (keyword.value, *fields[:keyword.identity_length(len(fields))])
+        if identity not in self.omissions and keyword in (_Keyword.AREA, _Keyword.PERIMETER) and len(fields) != 3:
+            raise MagicExtractionError(f'Unsupported shielded {keyword.value} (line {statement.line}): '
+                                       f'KPEX substrate rows have no shielding types, in: {statement.text()}')
+        return keyword, identity
+
+    def statement(self, statement: _Statement):
+        keyword, identity = self.identity(statement)
         if identity in self.omissions:
             self.omitted.append(identity)
             return
-        values = [_number(text, statement) for text in fields[keyword.identity_length(len(fields)):]]
+        fields = statement.fields
+        values = [_number(text, statement) for text in fields[len(identity) - 1:]]
         match keyword:
             case _Keyword.AREA | _Keyword.PERIMETER:
-                if len(fields) != 3:
-                    raise MagicExtractionError(f'Unsupported shielded {keyword.value} (line {statement.line}): '
-                                               f'KPEX substrate rows have no shielding types, in: {statement.text()}')
                 target, what = ((self.areas, 'area capacitance') if keyword is _Keyword.AREA
                                 else (self.perimeters, 'perimeter capacitance'))
                 for layer in self.names(fields[0], fields[1], statement.line):
@@ -290,10 +340,13 @@ class _Tables:
             case _:
                 raise NotImplementedError(f'Importing {keyword} is not implemented')
 
-    def result(self) -> Dict[str, List[List[Any]]]:
+    def check_mapped(self):
         if self.unmapped:
             raise MagicExtractionError('No KPEX layers for these type lists: ' + ', '.join(
                 f'{key.types} on {key.plane} (line {line})' for key, line in self.unmapped.items()))
+
+    def result(self) -> Dict[str, List[List[Any]]]:
+        self.check_mapped()
         for layer, (_, line) in self.perimeters.items():
             if layer not in self.areas:
                 raise MagicExtractionError(f'Line {line} gives the perimeter capacitance of {layer} '
@@ -307,19 +360,21 @@ class _Tables:
                 for table, rows in self.rows.items()}
 
 
+def _variant_statements(section: _Section, style: str, variant: str) -> List[_Statement]:
+    if variant not in section.variants:
+        raise MagicExtractionError(f"Style '{style}' has no variant ({variant}); its variants: "
+                                   + ', '.join(f'({name})' for name in sorted(section.variants)))
+    return [statement for statement in section.statements
+            if statement.variants is None or variant in statement.variants]
+
+
 def import_variant(path: Path, text: str, rules: MagicExtractionRules,
                    variant: str) -> Tuple[float, Dict[str, List[List[Any]]], List[Tuple[str, ...]]]:
     """The side halo, base tables and omitted statements of one variant of the rules' style."""
-    declared, statements = _style_statements(path, text, rules.style)
-    if variant not in declared:
-        raise MagicExtractionError(f"Style '{rules.style}' has no variant ({variant}); its variants: "
-                                   + ', '.join(f'({name})' for name in sorted(declared)))
     tables = _Tables(rules)
     units: Optional[str] = None
     side_halo: Optional[float] = None
-    for statement in statements:
-        if statement.variants is not None and variant not in statement.variants:
-            continue
+    for statement in _variant_statements(_style_section(path, text, rules.style), rules.style, variant):
         if statement.keyword == 'units':
             units = ' '.join(statement.fields)
         elif statement.keyword == 'sidehalo':
@@ -373,6 +428,150 @@ def import_corner_tables(path: Path, document: Dict[str, Any],
     if unused:
         raise MagicExtractionError(f'Omission rules match no statement: {unused}')
     return result
+
+
+def check_style_name(name: str):
+    if _STYLE_NAME.fullmatch(name) is None:
+        raise MagicExtractionError(f'Invalid style name {name!r}: expected a letter, then letters, digits or _')
+
+
+def _number_text(value: float) -> str:
+    return repr(float(value))
+
+
+def _variant_corner(document: Dict[str, Any], variant: str) -> str:
+    """The corner whose tables a variant gives: nominal for `()`, else the corner that names it a source variant."""
+    if variant == _NOMINAL_VARIANT:
+        return 'nominal'
+    corners = [corner for corner, variants in document['source_variants'].items() if variant in variants]
+    if len(corners) != 1:
+        sources = sorted({name for variants in document['source_variants'].values() for name in variants})
+        raise MagicExtractionError(f'Variant ({variant}) is the source of no corner table; the nominal variant () '
+                                   f'and the source variants: {", ".join(f"({name})" for name in sources)}')
+    return corners[0]
+
+
+class _StyleExport:
+    """
+    The statements of a new style with the values of a capacitance table. A statement sets all its rows
+    together, also the rows of the layers that the diffusion projection of the corner tables puts in
+    place of the projected layer.
+    """
+
+    def __init__(self, rules: MagicExtractionRules, capacitance: CapacitanceInfo, projection: Sequence[Any]):
+        self.names = _Tables(rules)
+        self.projected, self.extracted = projection[0], tuple(projection[1])
+        self.rows = {table: {row_key(row): row for row in getattr(capacitance, table)}
+                     for table in ('substrates', 'overlaps', 'sidewalls', 'sideoverlaps')}
+        self.missing: List[str] = []
+
+    def layers(self, types: str, plane: str, line: int) -> List[str]:
+        return [name for layer in self.names.names(types, plane, line)
+                for name in (self.extracted if layer == self.projected else (layer,))]
+
+    def statement(self, statement: _Statement) -> List[str]:
+        keyword, identity = self.names.identity(statement)
+        omission = self.names.omissions.get(identity)
+        if omission is not None:
+            return [f'# Copied, not in the KPEX tables: {omission.reason}', statement.source]
+        fields = statement.fields
+        first = self.layers(fields[0], fields[1], statement.line)
+        if keyword in (_Keyword.OVERLAP, _Keyword.SIDEOVERLAP):
+            second = self.layers(fields[2], fields[3], statement.line)
+            keys = [(upper, lower) for upper in first for lower in second]
+        else:
+            keys = [(layer,) for layer in first]
+        table, value_fields = keyword.table
+        values = {}
+        for key in keys:
+            row = self.rows[table].get(key)
+            if row is None:
+                self.missing.append(f'{table} row {key} (line {statement.line}: {statement.text()})')
+            else:
+                values[key] = tuple(getattr(row, name) for name in value_fields)
+        if len(set(values.values())) > 1:
+            raise MagicExtractionError(f'Line {statement.line} sets the {table} rows {list(values)} together, '
+                                       f'but the table has different values: {list(values.values())}')
+        if not values:
+            return []
+        value = next(iter(values.values()))
+        if keyword is _Keyword.SIDEWALL and len(fields) == 3 and value[1] == 0:
+            value = value[:1]  # Keep the form of a statement without an offset.
+        return [' ' + ' '.join((*identity, *map(_number_text, value)))]
+
+
+def export_style(path: Path, text: str, rules: MagicExtractionRules, document: Dict[str, Any], variant: str,
+                 capacitance: CapacitanceDataset, style_name: str, comments: Sequence[str]) -> str:
+    """
+    The extraction section with a new style before its end: the statements of one variant of the rules'
+    style, with the side halo and the default capacitance rows of the dataset. Importing the new style
+    with the projections of the variant's corner must give the dataset's table: rows that the style
+    cannot express are rejected.
+    """
+    section = _style_section(path, text, rules.style)
+    check_style_name(style_name)
+    if style_name in section.styles:
+        raise MagicExtractionError(f"{path} already has a style '{style_name}'")
+    corner = _variant_corner(document, variant)
+    export = _StyleExport(rules, capacitance.capacitance, document['capacitance'][corner]['diffusion_projection'])
+    lines = [*(f'# {comment}' for comment in comments), f' style {style_name}']
+    for statement in _variant_statements(section, rules.style, variant):
+        if statement.keyword == 'sidehalo':
+            lines.append(f' sidehalo {_number_text(capacitance.side_halo)}')
+        elif statement.keyword in _UNSUPPORTED_KEYWORDS:
+            raise MagicExtractionError(f'Unsupported statement (line {statement.line}): KPEX tables have no '
+                                       f'coefficients for explicit shielding types, in: {statement.text()}')
+        elif statement.keyword in (keyword.value for keyword in _Keyword):
+            lines.extend(export.statement(statement))
+        elif statement.keyword == 'units' or statement.keyword in _IGNORED_KEYWORDS:
+            lines.append(statement.source)
+        else:
+            raise MagicExtractionError(f"Unknown statement '{statement.keyword}' (line {statement.line})")
+    export.names.check_mapped()
+    if export.missing:
+        raise MagicExtractionError('The table has no ' + '; no '.join(export.missing))
+    source_lines = text.splitlines()
+    position = section.end_line - 1
+    result = '\n'.join((*source_lines[:position], *lines, *source_lines[position:])) + '\n'
+    side_halo, base, _ = import_variant(path, result, replace(rules, style=style_name), _NOMINAL_VARIANT)
+    expressed = build_corner_capacitance({**document['capacitance'][corner], 'base': base})
+    differences = compare_messages(capacitance.capacitance, expressed)
+    if differences:
+        raise MagicExtractionError(
+            f'Style {style_name} cannot express the table: importing it with the projections of the {corner} '
+            'corner tables would change it:\n'
+            + '\n'.join(change_text(change, CapacitanceInfo.DESCRIPTOR) for change in differences))
+    if side_halo != capacitance.side_halo:
+        raise NotImplementedError(f'Exporting side halo {capacitance.side_halo} gave {side_halo}')
+    return result
+
+
+def write_extraction_style(extract_path: Path, catalog_path: Path, scenario_id: str, document: Dict[str, Any],
+                           rules: MagicExtractionRules, variant: str, style_name: str, output: Path) -> Path:
+    """
+    Write a copy of the extraction section with a new style, the rules' style and variant with the
+    capacitance rows of a scenario. Returns the written path.
+    """
+    if output.exists():
+        raise MagicExtractionError(f'{output} already exists')
+    contents = read_technology_catalog(catalog_path)
+    if contents.catalog.technology_id != document['technology_id']:
+        raise MagicExtractionError(f"{catalog_path} is a catalog of '{contents.catalog.technology_id}', "
+                                   f"not of '{document['technology_id']}'")
+    scenario = contents.scenario(scenario_id)
+    if not scenario.capacitance:
+        raise MagicExtractionError(f"Scenario '{scenario_id}' of {catalog_path} has no capacitance dataset")
+    dataset = contents.datasets[(TechnologyDatasetFile.CAPACITANCE, scenario.capacitance)]
+    source = extract_path.read_bytes()
+    comments = (
+        f'Variant ({variant}) of style {rules.style} with the capacitance rows of scenario {scenario_id}',
+        f'of {contents.path.name}, SHA256 {contents.sha256}, written by scripts.gen_tech_pb.export_magic_extraction',
+    )
+    text = export_style(extract_path, source.decode('utf-8'), rules, document, variant, dataset.capacitance,
+                        style_name, comments)
+    with output.open('x', encoding='utf-8', newline='\n') as stream:
+        stream.write(text)
+    return output
 
 
 def _candidate_dataset(dataset: TechnologyDataset, side_halo: float, tables: Dict[str, Any],
