@@ -30,7 +30,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 import stat
-from typing import Any, Optional, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Set, TYPE_CHECKING
 
 from .common.artifacts import ArtifactError, sha256_file
 from .common.connectivity_snapshot import snapshot_top_circuit
@@ -42,6 +42,8 @@ from .rcx25.pex_mode import PEXMode
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
     from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult
+    from .tech_info import TechInfo
+    from .types import GDSPair, LVSLayerName
 
 
 class PreparationOption(argparse.Action):
@@ -153,6 +155,8 @@ class PEXInputReplay:
         selected, _ = extracted_lvs_layer_names(nonempty, tech, settings.blackbox_devices)
         if not selected:
             raise ArtifactError('No extracted layers found')
+        if self.message.HasField('r_extraction_request'):
+            self._check_r_extraction_request(tech, selected)
 
         args.tech_info = tech
         args.pdk = pdk
@@ -166,6 +170,81 @@ class PEXInputReplay:
         args.dielectric_filter = args.tech_info.dielectric_filter
         if args.coupling_policy is None:
             args.coupling_policy = CouplingPolicy.GROUNDED if mode == PEXMode.C else CouplingPolicy.COUPLED
+
+    def _check_r_extraction_request(self, tech: TechInfo, names_by_gds_pair: Dict[GDSPair, List[LVSLayerName]]):
+        """
+        Compare the saved request to the one a preparation from the layout gives
+        (see prepare_r_extraction_request): the conductors and vias of the extracted layers, with the resistances of
+        the technology, its tap connections to them, and a request for each net with shapes on them or a device
+        terminal. A net with neither, e.g. with shapes only on layers that the technology doesn't name, has none.
+
+        :param names_by_gds_pair: the extracted layers with shapes (see extracted_lvs_layer_names)
+        """
+        from .rcx25.r._materials import RExtractionTechError, resistance_materials
+        from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
+        import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
+
+        request = self.message.r_extraction_request
+        problem = 'The resistance extraction request differs from the one of the saved layers and technology'
+        id_by_gds_pair: Dict[GDSPair, int] = {}
+        for entry in (*request.layers.conductors, *request.layers.vias):
+            info = tech.computed_layer_info_by_name.get(entry.layer.lvs_layer_name, None)
+            if info is None:
+                raise ArtifactError(f"{problem}: the technology has no layer {entry.layer.lvs_layer_name}")
+            id_by_gds_pair[(info.layer_info.drw_gds_pair.layer, info.layer_info.drw_gds_pair.datatype)] = \
+                entry.layer.id
+
+        def layer_id(layer: int, datatype: int) -> int:
+            identifier = id_by_gds_pair.get((layer, datatype), None)
+            if identifier is None:
+                raise ArtifactError(f"{problem}: it lacks the conductor or via on GDS pair {(layer, datatype)}")
+            return identifier
+
+        try:
+            materials = resistance_materials(tech, ((gds_pair, name) for gds_pair, names in names_by_gds_pair.items()
+                                                    for name in names))
+            if materials.unmodeled_layers:
+                raise ArtifactError(f"{problem}: the technology can't model the layers "
+                                    f"{', '.join(materials.unmodeled_layers)}")
+            expected = RExtractionLayers()
+            materials.populate(expected, layer_id)
+        except RExtractionTechError as exc:
+            raise ArtifactError(f"{problem}: {exc}") from exc
+        differing = sorted({f"{entry.layer.canonical_layer_name} (LVS {entry.layer.lvs_layer_name})"
+                            for entries, others in ((request.layers.conductors, expected.conductors),
+                                                    (expected.conductors, request.layers.conductors),
+                                                    (request.layers.vias, expected.vias),
+                                                    (expected.vias, request.layers.vias))
+                            for entry in entries if not any(entry == other for other in others)})
+        if differing:
+            raise ArtifactError(f"{problem}, in the resistances of {', '.join(differing)}")
+
+        conductors = {entry.layer.id: entry.layer for entry in request.layers.conductors}
+        tap_connections = {(connection.tap_lvs_layer_name, id_by_gds_pair[gds_pair])
+                           for connection in tech.tech.substrate.tap_connections
+                           for gds_pair in (tech.gds_pair(connection.conductor_layer_name),)
+                           if gds_pair in id_by_gds_pair}
+        for connection in request.tap_connections:
+            if (connection.tap_layer.lvs_layer_name, connection.conductor.id) not in tap_connections or \
+                    connection.conductor != conductors.get(connection.conductor.id, None):
+                raise ArtifactError(f"{problem}, in its tap connection of {connection.tap_layer.lvs_layer_name} "
+                                    f"to {connection.conductor.canonical_layer_name}")
+
+        top_circuit = snapshot_top_circuit(self.message.connectivity)
+        net_names = {net.id: net.name for net in top_circuit.nets}
+        region_layers = {name for names in names_by_gds_pair.values() for name in names
+                         if tech.computed_layer_info_by_name[name].kind != tech_pb2.ComputedLayerInfo.Kind.KIND_PIN}
+        expected_nets: Set[str] = {net_names[shapes.net_id]
+                                   for layer in self.message.extraction_geometry.layers
+                                   if layer.lvs_layer_name in region_layers
+                                   for shapes in layer.net_shapes if shapes.polygons}
+        # NOTE: an unconnected terminal refers to net 0, which is none
+        expected_nets.update(net_names[net_id] for device in top_circuit.devices for net_id in device.terminal_net_ids
+                             if net_id != 0)
+        missing = expected_nets - {net.net_name for net in request.net_extraction_requests}
+        if missing:
+            raise ArtifactError(f"{problem}: it lacks the nets {', '.join(sorted(missing))}, "
+                                f"which have shapes on the extracted layers or device terminals")
 
     def verify_result(self, result: PEXResult):
         """Compare a result to the file the caller supplied, never to its recorded path."""

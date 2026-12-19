@@ -49,6 +49,8 @@ from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind, RESULT_FILE_NAME
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
+from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
 from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult
 from tests.common.cli_runner import run_cli
 from tests.common.numeric_assertions import approx
@@ -486,6 +488,106 @@ def test_capacitance_options_need_an_input_of_capacitances(tmp_path: Path, prepa
     if reason is None:
         assert run.code == 0, run.output
         assert run.written()
+    else:
+        assert_rejected(run, reason)
+
+
+def rewritten_input(tmp_path: Path, source: bytes, change: Callable[[PEXInput], None]) -> Path:
+    """
+    :return: the input with the change, sealed as a separate producer could
+    """
+    message = PEXInput.FromString(source)
+    change(message)
+    seal(message)
+    return write_pex_input(tmp_path / 'changed.pb', message)
+
+
+def without_net(name: str) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        requests = message.r_extraction_request.net_extraction_requests
+        index = next(index for index, request in enumerate(requests) if request.net_name == name)
+        del requests[index]
+    return change
+
+
+# NOTE: a preparation from the layout requests each net with shapes on the extracted layers or a device terminal,
+#       which the replay extracts and the netlist has, so a request without one would leave it out silently: the
+#       gate with its shapes, the bulk on the substrate without any, and all nets. The unchanged input is the
+#       control, and a net without either (varactor in test_resistances_of_an_input_are_those_of_its_layout) has none
+@pytest.mark.parametrize('change,reason', [
+    (None, None),
+    (without_net('G'), 'it lacks the nets G,'),
+    (without_net('sky130_gnd'), 'it lacks the nets sky130_gnd,'),
+    (lambda m: m.r_extraction_request.ClearField('net_extraction_requests'), 'it lacks the nets D, G, S, sky130_gnd,'),
+])
+def test_request_has_each_net_with_shapes_or_device_terminals(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                              change: Optional[Callable[[PEXInput], None]],
+                                                              reason: Optional[str]):
+    source = prepared_inputs(NFET, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        assert run.code == 0, run.output
+        networks = read_pex_result(run.result_path).top_cell_extraction_result.r_result.networks
+        assert {'D', 'G', 'S'} <= {network.net_name for network in networks}
+    else:
+        assert_rejected(run, reason)
+
+
+# NOTE: an unconnected device terminal refers to no net, ID 0, so the request needs none for it
+def test_request_needs_no_net_for_an_unconnected_terminal(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
+    design = Design(PDKName.SKY130A, ('test_patterns', 'cap_var_lvt_without_ptap_ring.gds.gz'))
+    source = tmp_path / 'input.pb'
+    source.write_bytes(prepared_inputs(design, ('--mode', 'R')))
+    devices = snapshot_top_circuit(read_pex_input(source).connectivity).devices
+    assert any(net_id == 0 for device in devices for net_id in device.terminal_net_ids)
+    run = replay(tmp_path / 'out', source)
+    assert run.code == 0, run.output
+
+
+def conductor(message: PEXInput, name: str) -> RExtractionLayers.Conductor:
+    return next(entry for entry in message.r_extraction_request.layers.conductors
+                if entry.layer.canonical_layer_name == name)
+
+
+def via(message: PEXInput, name: str) -> RExtractionLayers.Via:
+    return next(entry for entry in message.r_extraction_request.layers.vias if entry.layer.lvs_layer_name == name)
+
+
+def swap_ends(entry: RExtractionLayers.Via):
+    bottom, top = entry.bottom_conductor.id, entry.top_conductor.id
+    entry.bottom_conductor.id, entry.top_conductor.id = top, bottom
+
+
+def tie_tap_to(name: str) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        message.r_extraction_request.tap_connections[0].conductor.CopyFrom(conductor(message, name).layer)
+    return change
+
+
+# NOTE: the request has the resistances of the conductors and vias that the technology gives the extracted layers,
+#       so it must not contradict it: in a sheet resistance, also of a conductor of zero (an ideal endpoint, nsdm),
+#       its kind, a via resistance or the conductors a via joins, or a tap connection to another conductor than that
+#       of the technology. The unchanged input is the control
+@pytest.mark.parametrize('change,reason', [
+    (None, None),
+    (lambda m: setattr(conductor(m, 'li1'), 'sheet_resistance_ohm_per_square', 25.6),
+     'resistances of li1 (LVS li_con)'),
+    (lambda m: setattr(conductor(m, 'nsdm'), 'sheet_resistance_ohm_per_square', 1e-3),
+     'resistances of nsdm (LVS nsd)'),
+    (lambda m: setattr(conductor(m, 'poly'), 'kind', conductor(m, 'nsdm').kind),
+     'resistances of poly (LVS poly_con)'),
+    (lambda m: setattr(via(m, 'licon_poly_con'), 'resistance_ohm_um2', 2 * via(m, 'licon_poly_con').resistance_ohm_um2),
+     'resistances of licon1 (LVS licon_poly_con)'),
+    (lambda m: swap_ends(via(m, 'licon_nsd_con')), 'resistances of licon1 (LVS licon_nsd_con)'),
+    (tie_tap_to('poly'), 'in its tap connection of licon_ptap_con to poly'),
+])
+def test_request_has_the_resistances_of_the_technology(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                       change: Optional[Callable[[PEXInput], None]],
+                                                       reason: Optional[str]):
+    source = prepared_inputs(NFET, ('--mode', 'R'))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        assert run.code == 0, run.output
     else:
         assert_rejected(run, reason)
 
