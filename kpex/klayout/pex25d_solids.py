@@ -53,6 +53,7 @@ from ..plugin_api.v1.pex25d_scene_solids import (
 )
 from ..plugin_api.v1.pex25d_scene_tools import GroundGeometryError
 from .pex25d_ground import check_native_ground_coordinate, insert_polygons, region_of, retained_ground_region
+from .planar_geometry import region_covered, regions_overlap
 
 
 def scene_solids(scene: Any, *, field_margin_um: float) -> SceneSolids:
@@ -360,7 +361,9 @@ class _Occupancy:
     A cross-section is exact where neither the solid's own claim nor any
     earlier claim it touches has an edge off the grid axes: the boolean then
     only creates grid points. Elsewhere, the prism keeps its claim and the
-    earlier prisms touching it, so that a mesher can form the interface exactly.
+    earlier prisms touching it, so that a mesher can form the interface exactly,
+    and whether the solid occupies anything, or two conductors overlap, is
+    decided on the claims as they are rather than on their rounded boolean.
     """
 
     def __init__(self, scene: Any, solids: Tuple[SceneSolid, ...], zlow: int, zhigh: int):
@@ -391,10 +394,11 @@ class _Occupancy:
             off_axes = not claim.non_rectilinear().is_empty()
             exact = not off_axes and claimed_off_axes.interacting(claim).is_empty()
             region = claim - claimed
+            occupies = not region.is_empty() if exact else not region_covered(claim, claimed)
             claimed += claim
             if off_axes:
                 claimed_off_axes += claim
-            if region.is_empty():
+            if not occupies:
                 continue
             runs = self.runs[index]
             run = runs[-1] if runs else None
@@ -412,7 +416,7 @@ class _Occupancy:
     def check_short(self, body: ElectricalBody, claim: kdb.Region, conductors: Dict[ElectricalBody, kdb.Region],
                     z0: int, z1: int):
         for other, region in conductors.items():
-            if other != body and not (region & claim).is_empty():
+            if other != body and regions_overlap(region, claim):
                 raise ExportError(f"Conductors '{self.names[other]}' and '{self.names[body]}' overlap "
                                   f"from z {z0} to {z1} (grid units)")
         conductors.setdefault(body, kdb.Region()).insert(claim)

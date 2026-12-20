@@ -135,11 +135,12 @@ class OccupiedPrism:
 
     ``region`` is the occupied cross-section on the scene grid. Where its
     boundary would cross an edge of an earlier solid between grid points, the
-    grid rounds it. The occupied volume is then exactly ``footprint`` extruded
-    from ``zlow`` to ``zhigh``, minus the occupied volumes of ``preceding``:
-    the prisms of earlier solids that claim part of it. The exact cross-section
-    can then vary with z by less than a grid unit. Everywhere else,
-    ``footprint`` is ``region`` and ``preceding`` is empty.
+    grid rounds it, possibly to nothing for a sliver narrower than a grid unit.
+    The occupied volume is then exactly ``footprint`` extruded from ``zlow`` to
+    ``zhigh``, minus the occupied volumes of ``preceding``: the prisms of
+    earlier solids that claim part of it. The exact cross-section can then vary
+    with z by less than a grid unit. Everywhere else, ``footprint`` is
+    ``region`` and ``preceding`` is empty.
 
     Prisms compare by identity, so that ``preceding`` can refer to them.
     """

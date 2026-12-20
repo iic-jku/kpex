@@ -39,7 +39,7 @@ import pytest
 import unittest
 
 from kpex.common.planar_geometry import (
-    GridPolygon, GridSegment, polygons_overlap, ring_is_collinear, ring_is_simple,
+    GridPolygon, GridSegment, polygon_covered, polygons_overlap, ring_is_collinear, ring_is_simple,
     ring_strictly_inside, rings_meet,
 )
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
@@ -186,6 +186,46 @@ class PlanarGeometryTest(unittest.TestCase):
         for first, second in pairs:
             with self.subTest(first=first.outer, second=second.outer):
                 assert polygons_overlap(first, second) == polygons_overlap(second, first)
+
+    # ------------------------------------------------------------- coverage
+
+    def test_covers_that_overlap_or_abut_cover_without_a_gap(self):
+        box = GridPolygon(square(0, 0, 8))
+        assert polygon_covered(box, [box])
+        assert polygon_covered(box, [GridPolygon([(0, 0), (5, 0), (5, 8), (0, 8)]),
+                                     GridPolygon([(3, 0), (8, 0), (8, 8), (3, 8)])])
+        # Abutting along a sloped edge leaves a gap of zero width
+        assert polygon_covered(box, [GridPolygon([(0, 0), (8, 0), (0, 8)]),
+                                     GridPolygon([(8, 0), (8, 8), (0, 8)])])
+
+    def test_a_gap_or_mere_contact_leaves_area_uncovered(self):
+        box = GridPolygon(square(0, 0, 8))
+        assert not polygon_covered(box, [])
+        assert not polygon_covered(box, [GridPolygon([(0, 0), (4, 0), (4, 8), (0, 8)]),
+                                         GridPolygon([(5, 0), (8, 0), (8, 8), (5, 8)])])
+        assert not polygon_covered(box, [GridPolygon(square(8, 0, 8)), GridPolygon(square(8, 8, 8))])
+
+    def test_a_gap_that_closes_where_covers_cross_between_vertices(self):
+        # The covers' edges cross at x = 2.5, with no vertex in between: a gap
+        # left of it, an overlap right of it. The middle of x = 0…10 sees only the overlap.
+        below = GridPolygon([(0, 0), (10, 0), (10, 6), (0, 4)])
+        above = GridPolygon([(0, 5), (10, 3), (10, 10), (0, 10)])
+        assert not polygon_covered(GridPolygon(square(0, 0, 10)), [below, above])
+        assert polygon_covered(GridPolygon([(3, 0), (10, 0), (10, 10), (3, 10)]), [below, above])
+
+    def test_a_sliver_narrower_than_a_grid_unit(self):
+        # The cover's sloped edge passes the box's upper right corner (429, 6) at y = 5.999:
+        # a positive area that no grid polygon can hold. At x = 428, it passes above.
+        cover = GridPolygon([(0, 0), (3000, 0), (0, 7)])
+        assert not polygon_covered(GridPolygon([(0, 0), (429, 0), (429, 6), (0, 6)]), [cover])
+        assert polygon_covered(GridPolygon([(0, 0), (428, 0), (428, 6), (0, 6)]), [cover])
+
+    def test_holes_are_neither_material_nor_cover(self):
+        donut = GridPolygon(square(0, 0, 8), [square(2, 2, 4)])
+        assert polygon_covered(donut, [donut])
+        assert polygon_covered(donut, [GridPolygon(square(0, 0, 8))])
+        assert not polygon_covered(GridPolygon(square(3, 3, 2)), [donut])
+        assert not polygon_covered(GridPolygon(square(0, 0, 8)), [donut])
 
 
 def polygon_message(outer, *holes) -> Polygon2D:

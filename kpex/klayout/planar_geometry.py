@@ -32,7 +32,7 @@ from typing import List
 
 import klayout.db as kdb
 
-from ..common.planar_geometry import GridArea, GridPolygon, GridSegment, Ring
+from ..common.planar_geometry import GridArea, GridPolygon, GridSegment, Ring, polygon_covered, polygons_overlap
 from .extraction_geometry import exact_polygon
 
 
@@ -69,3 +69,35 @@ def klayout_region(area: GridArea) -> kdb.Region:
     for polygon in area:
         region.insert(klayout_polygon(polygon))
     return region
+
+
+# NOTE: KLayout's booleans round where edges cross between grid points, so their result
+#       can lose an overlap or a gap narrower than a grid unit, or leave one that is none.
+#       These decide on the polygons as they are.
+
+def regions_overlap(first: kdb.Region, second: kdb.Region) -> bool:
+    """
+    :return: whether a polygon of one region shares positive area with one of the other
+    """
+    others = [(polygon.bbox(), polygon) for polygon in second.each()]
+    for polygon in first.each():
+        box = polygon.bbox()
+        nearby = [other for other_box, other in others if other_box.overlaps(box)]
+        if nearby:
+            exact = grid_polygon(polygon)
+            if any(polygons_overlap(exact, grid_polygon(other)) for other in nearby):
+                return True
+    return False
+
+
+def region_covered(region: kdb.Region, covers: kdb.Region) -> bool:
+    """
+    :return: whether the polygons of the covers, which may overlap one another, leave no positive area of the region
+    """
+    others = [(polygon.bbox(), polygon) for polygon in covers.each()]
+    for polygon in region.each():
+        box = polygon.bbox()
+        nearby = [grid_polygon(other) for other_box, other in others if other_box.overlaps(box)]
+        if not polygon_covered(grid_polygon(polygon), nearby):
+            return False
+    return True

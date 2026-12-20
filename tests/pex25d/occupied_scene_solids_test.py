@@ -224,6 +224,39 @@ def test_overlapping_conductors_of_different_bodies_are_rejected():
         occupied_scene_solids(scene, field_margin_um=8.0)
 
 
+# Without an electrical reference, nothing else rejects conductors that touch: only an
+# overlap with area shorts them. The sloped edge of SIG falls 0.0023 µm per µm to its tip at x = 300 µm.
+SLOPED_NETS = '''PEX25D 1.0-rc1
+UNITS LENGTH um GRID 0.1
+GROUND_PLANE subs Z_OFFSETS -1 0
+METAL copper Z_OFFSETS 2 3
+DIELECTRIC_BACKGROUND air PERMITTIVITY 1
+CONDUCTOR A SIG
+POLYGON CONDUCTOR A LAYER copper OUTER 0 0 300 0 0 0.7
+CONDUCTOR B REF
+'''
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("PEX25D", "Plugin API")
+@pytest.mark.parametrize('ref, overlap', [
+    ('BOX CONDUCTOR B LAYER copper LL 270 0 UR 320 0.7', True),   # 0.7 grid units high: rounds up
+    ('BOX CONDUCTOR B LAYER copper LL 280 0 UR 320 0.7', True),   # 0.47 grid units: rounds away
+    ('BOX CONDUCTOR B LAYER copper LL 300 0 UR 320 0.7', False),  # the tip only
+    ('BOX CONDUCTOR B LAYER copper LL 300.1 0 UR 320 0.7', False),
+    ('POLYGON CONDUCTOR B LAYER copper OUTER 0 0.7 300 0 300 0.7', False),  # along the sloped edge
+])
+def test_conductors_of_different_bodies_overlap_by_area_even_below_the_grid(ref: str, overlap: bool):
+    scene = resolve(SLOPED_NETS + ref + '\n')
+    if overlap:
+        with pytest.raises(ExportError, match="Conductors 'SIG' and 'REF' overlap from z 20 to 30"):
+            occupied_scene_solids(scene, field_margin_um=1.0)
+    else:
+        sig, ref_solid = [s for s in occupied_scene_solids(scene, field_margin_um=1.0).solids
+                          if s.solid.kind is SolidKind.CONDUCTOR]
+        assert len(sig.prisms) == len(ref_solid.prisms) == 1
+
+
 @allure.parent_suite("Unit Tests")
 @allure.tag("PEX25D", "Plugin API")
 @pytest.mark.parametrize('left', [1000, 999])
@@ -256,3 +289,36 @@ def test_interface_between_grid_points_keeps_its_exact_operands():
     (beside,) = [p for p in background.prisms if (p.zlow, p.zhigh) == (20, 30)]
     assert set(map(id, beside.preceding)) == {id(trace_prism), id(core_prism)}
     assert (beside.footprint ^ kdb.Region(occupied.field)).is_empty()
+
+
+def sloped_trace_in_slab(width: str, height: str) -> str:
+    """The trace stretched to 300 µm, its sloped edge falling 7/3000 from y = 0.7 µm, in a slab of this size"""
+    return (SLOPED_TRACE_IN_SLAB.replace('OUTER 0 0 3 0 0 0.7', 'OUTER 0 0 300 0 0 0.7')
+            .replace('OUTER 0 0 1 0 1 1 0 1', f'OUTER 0 0 {width} 0 {width} {height} 0 {height}'))
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("PEX25D", "Plugin API")
+@pytest.mark.parametrize('width, height, wedge, on_grid', [
+    ('20', '0.7', True, False),     # 0.47 µm² above the trace, up to 0.47 grid units high
+    ('30', '0.7', True, True),      # 1.05 µm², up to 0.7 grid units high
+    ('20', '0.6', False, False),    # the trace covers the slab
+    ('42.8', '0.6', False, False),  # the sloped edge passes 0.0013 grid units above the corner
+    ('42.9', '0.6', True, False),   # and 0.001 grid units below it
+])
+def test_slab_occupies_what_the_trace_leaves_even_below_the_grid(width: str, height: str, wedge: bool,
+                                                                  on_grid: bool):
+    # The slab's footprint ends across the trace's sloped edge. Rounding the rest
+    # of the slab to the grid can lose a wedge, which then must not go to the background.
+    scene = resolve(sloped_trace_in_slab(width, height))
+    trace, core, background = occupied_scene_solids(scene, field_margin_um=0).solids
+    if not wedge:
+        assert core.prisms == ()
+        return
+    (prism,) = core.prisms
+    assert (prism.zlow, prism.zhigh) == (20, 30)
+    slab = kdb.Box(0, 0, round(float(width) * 10), round(float(height) * 10))
+    assert (prism.footprint ^ kdb.Region(slab)).is_empty()
+    assert prism.preceding == trace.prisms
+    assert prism.region.is_empty() != on_grid
+    assert any(prism in beside.preceding for beside in background.prisms)

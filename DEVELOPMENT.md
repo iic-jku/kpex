@@ -1924,7 +1924,8 @@ adds the background. Its prisms are disjoint and fill the field over the physica
 which encloses every solid and the domain box. Without a domain, the field margin lies
 above the highest solid. Where an interface crosses between grid points, a prism also
 keeps its own footprint and the earlier prisms it touches, so that a mesher with exact
-booleans forms the interface without rounding it to the grid.
+booleans forms the interface without rounding it to the grid. Its grid cross-section
+can then be empty, for a sliver narrower than a grid unit.
 
 Each FEM backend owns its mesh: physical
 groups, element type and order, mesh sizes and refinement. Its solver input keeps the
