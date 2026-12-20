@@ -1,0 +1,15 @@
+SUBPROCESS __kpex__:kpex_cli.py:4287 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replay_byte_limit_include0\input.pb.json' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replay_byte_limit_include0\out'
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replay_byte_limit_include0\out\input__overlap_plates_100um_x_100um_li1_m1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2609 Sidewall halo: 10000 µm (--from-pex-input)
+INFO     __kpex__:extractor.py:673 Peak memory (resident set size) after the capacitance extraction: 605.5 MiB
+INFO     __kpex__:kpex_cli.py:3747 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replay_byte_limit_include0\out\input__overlap_plates_100um_x_100um_li1_m1\overlap_plates_100um_x_100um_li1_m1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3858 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3858 C1;LOWER;sky130_gnd;382.938;
+SUBPROCESS __kpex__:kpex_cli.py:3858 C2;LOWER;UPPER;301.287;
+SUBPROCESS __kpex__:kpex_cli.py:3858 C3;UPPER;sky130_gnd;206.03;
+SUBPROCESS __kpex__:kpex_cli.py:3861 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replay_byte_limit_include0\out\input__overlap_plates_100um_x_100um_li1_m1\overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3887 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_replay_byte_limit_include0\out\input__overlap_plates_100um_x_100um_li1_m1\overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3920 Peak memory (resident set size) after the netlist: 605.5 MiB
+INFO     __kpex__:kpex_cli.py:4404 Peak memory (resident set size) after the run: 605.5 MiB
