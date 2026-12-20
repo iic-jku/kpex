@@ -32,12 +32,13 @@ rectangles across its wires at its reflex vertices instead (see _cuts). Each rec
 squares as KLayout does for each of its convex pieces: the center of the box of each port,
 projected on one axis, is joined to the next one by the squares between them.
 
-Between two joins, the current crosses the strip that separates them, and it flows at least as
-easily as through the strip that directly joins them. In a rectangle without contacts, the axis keeps
-the squares between its joins within these bounds, rather than taking the longer side as KLayout does.
-A rectangle with contacts takes the other axis only where the longer side misses these bounds, and the
-other axis misses fewer squares without shorting contacts (see _runs_along_y). A rectangle without
-contacts that joins only one other carries no current, so its join is left out.
+Between two joins, the current crosses each cross-section of the polygon that separates them, and it
+flows at least as easily as through the strip that directly joins them. In a rectangle without
+contacts, the axis keeps the squares between its joins within these bounds, rather than taking the
+longer side as KLayout does. A rectangle with contacts takes the other axis only where the longer
+side misses these bounds, and the other axis misses fewer squares without shorting contacts (see
+_runs_along_y). A rectangle without contacts that joins only one other carries no current, so its
+join is left out.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -447,28 +448,75 @@ def _overlap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
     return max(min(first[1], second[1]) - max(first[0], second[0]), 0)
 
 
-def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[int, int]],
-                      along_size: int, across_size: int, joins: int) -> Fraction:
+@dataclass(frozen=True)
+class _CrossSections:
+    """
+    The cross-sections of a polygon along x and y, from its outer boundary to its outer boundary
+
+    Each piece of the horizontal decomposition reaches the boundary on its left and right. That of the polygon
+    with its holes filled reaches the outer boundary, and the pieces of the polygon within it make up the
+    cross-section, without its holes. The vertical cross-sections come from the polygon rotated by 90°.
+    """
+    horizontal: Tuple[kdb.Shapes, kdb.Shapes]  # of the filled polygon and of the polygon
+    vertical: Tuple[kdb.Shapes, kdb.Shapes]
+
+    @classmethod
+    def of(cls, polygon: kdb.Polygon) -> '_CrossSections':
+        def trees(shape: kdb.Polygon) -> Tuple[kdb.Shapes, kdb.Shapes]:
+            filled = kdb.Polygon(list(shape.each_point_hull()))
+            return tuple(_indexed(piece.bbox() for piece in part.decompose_trapezoids(kdb.Polygon.TD_simple))
+                         for part in (filled, shape))
+        return cls(trees(polygon), trees(polygon.transformed(kdb.Trans.R90)))
+
+    def squares(self, box: kdb.Box, first: Tuple[int, int], second: Tuple[int, int], vertical: bool) -> Fraction:
+        """
+        The squares of the cross-sections through a rectangle between two extents across them: the distance
+        between the cross-sections over their length
+
+        :param vertical: whether the cross-sections run along y, at the x of the extents
+        """
+        low, high = (first[1], second[0]) if first[1] <= second[0] else (second[1], first[0])
+        if low >= high:
+            return Fraction(0)
+        # Rotating by 90° turns a vertical line at x, from bottom to top, into a horizontal one at y = x
+        filled, tree = self.vertical if vertical else self.horizontal
+        start, end = (-box.top, -box.bottom) if vertical else (box.left, box.right)
+        outer = [shape.box for shape in filled.each_overlapping(kdb.Box(start, low, end, high))]
+        squares = Fraction(0)
+        for section in outer:
+            bottom, top = max(section.bottom, low), min(section.top, high)
+            pieces = [shape.box for shape in tree.each_overlapping(kdb.Box(section.left, bottom, section.right, top))]
+            heights = sorted({bottom, top} | {y for piece in pieces for y in (piece.bottom, piece.top)
+                                              if bottom < y < top})
+            for lower, upper in zip(heights, heights[1:]):
+                length = sum(piece.width() for piece in pieces if piece.bottom <= lower and piece.top >= upper)
+                squares += Fraction(upper - lower, length)
+        return squares
+
+
+def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[int, int]], across_size: int,
+                      joins: int, separating: Callable[[Tuple[int, int], Tuple[int, int]], Fraction]) -> Fraction:
     """
     The most squares by which projecting the ports of a rectangle on one axis misses the bounds between a join
     and another port
 
     The projection counts the distance of their centers along the axis over the width across it. The current
-    between two ports crosses the strip between them along the axis, so it counts at least its length (across
-    the axis) over its width (along it). And it counts at most the length over the width of the strip that
-    directly joins the parts of them that face each other.
+    between two ports crosses each cross-section of the polygon along the axis between them, from outer
+    boundary to outer boundary, which can continue through a join beyond the rectangle. So it counts at least
+    the distance between the cross-sections over their length. And it counts at most the length over the width
+    of the strip that directly joins the parts of them that face each other.
 
     :param along: the extents of the ports along the axis, the joins first
     :param across: their extents across it
-    :param along_size: the extent of the rectangle along the axis
-    :param across_size: its extent across it
+    :param across_size: the extent of the rectangle across the axis
     :param joins: how many of the ports are joins
+    :param separating: the squares of the cross-sections along the axis between two extents across it
     """
     error = Fraction(0)
     for i in range(min(joins, len(along))):
         for j in range(i + 1, len(along)):
             squares = Fraction(abs(along[i][0] + along[i][1] - along[j][0] - along[j][1]), 2 * across_size)
-            error = max(error, Fraction(_gap(across[i], across[j]), along_size) - squares)
+            error = max(error, separating(across[i], across[j]) - squares)
             for gap, overlap in ((_gap(along[i], along[j]), _overlap(across[i], across[j])),
                                  (_gap(across[i], across[j]), _overlap(along[i], along[j]))):
                 if overlap:
@@ -502,7 +550,7 @@ def _shorts(box: kdb.Box, contacts: Sequence[kdb.Box], along_y: bool) -> bool:
     return any(len(across) > 1 for across in positions.values())
 
 
-def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]]) -> bool:
+def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections: _CrossSections) -> bool:
     """
     Whether the current in a rectangle runs along y
 
@@ -520,6 +568,7 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]]) -> bool:
     its whole box, has no bounds.
 
     :param ports: with their locations
+    :param sections: of the polygon
     """
     longer_y = box.width() < box.height()
     joins = [location for port, location in ports if port[0] == _INTERNAL]
@@ -530,8 +579,10 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]]) -> bool:
         xs = [(location.left, location.right) for location in located]
         ys = [(location.bottom, location.top) for location in located]
         if along_y:
-            return _projection_error(ys, xs, box.height(), box.width(), len(joins))
-        return _projection_error(xs, ys, box.width(), box.height(), len(joins))
+            return _projection_error(ys, xs, box.width(), len(joins),
+                                     lambda first, second: sections.squares(box, first, second, True))
+        return _projection_error(xs, ys, box.height(), len(joins),
+                                 lambda first, second: sections.squares(box, first, second, False))
 
     contacts = [location for port, location in ports if port[0] != _INTERNAL]
     if contacts:
@@ -637,10 +688,11 @@ def _polygon_network(polygon: kdb.Polygon,
             del locations[port]
             ends.append(other)
 
+    sections = _CrossSections.of(polygon)
     links = []
     for box, ports in zip(boxes, ports_of_box):
         located = [(port, locations[port]) for port in ports]
-        links.extend(_chain(box, _runs_along_y(box, located), located))
+        links.extend(_chain(box, _runs_along_y(box, located, sections), located))
 
     # Join each internal node to the ports it shorts, like RNetwork::simplify, but keeping the locations
     parent: Dict[_Port, _Port] = {}

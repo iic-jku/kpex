@@ -1501,10 +1501,11 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
   through the junction. At a crossing, the wire that continues farther on the other side runs through
 - The rectangles do not depend on the orientation, except at a crossing of wires of equal widths and
   lengths
-- Between two joins of a rectangle, the current crosses the strip that separates them, and it flows at
-  least as easily as through the strip that directly joins them. A rectangle without contacts counts
-  along the axis that keeps the squares between its joins within these bounds, e.g. between the sides
-  of a piece of a wire wider than long between notches in either side, or of a pad between two wires
+- Between two joins of a rectangle, the current crosses each cross-section of the conductor that
+  separates them, which can continue through a join beyond the rectangle, and it flows at least as
+  easily as through the strip that directly joins them. A rectangle without contacts counts along the
+  axis that keeps the squares between its joins within these bounds, e.g. between the sides of a piece
+  of a wire wider than long between notches in either side, or of a pad between two wires
 - A rectangle with contacts counts along its longer side, or x for a square, as in KLayout, unless that
   misses the bounds between two of its joins, as at a pad with a contact beside a narrower wire. It then
   takes the other axis if that misses fewer squares between its joins and contacts, without putting two

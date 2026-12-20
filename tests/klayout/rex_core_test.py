@@ -815,6 +815,30 @@ def test_square_counting_counts_a_pad_with_a_contact_between_its_joins(
         pytest.approx(expected, rel=1e-12)
 
 
+@pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
+@pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['along x', 'along y'])
+@pytest.mark.parametrize('notch, crossing, contact', [
+    ((967, 1067), (1067, 1068), (1067, 30)), ((909, 1009), (908, 909), (908, 1)),
+], ids=['before the notch', 'after the notch'])
+def test_square_counting_counts_a_narrow_wire_crossing_beside_a_notch(
+        notch: Tuple[int, int], crossing: Tuple[int, int], contact: Tuple[int, int], trans: kdb.Trans,
+        via_ends: bool):
+    # A wire 1 nm wide crosses a 150 nm wide one at the end of a notch 60 nm deep. Where they cross, a rectangle
+    # 1 nm wide joins the wide wire on either side, 30 nm apart along the narrow wire, and holds a contact on its
+    # edge, which carries no current. Between the contact and a join, the narrow strip seems to need 30 squares,
+    # but the current can flow around it through the wide wire. Along the narrow wire, the rectangle counts these
+    # 30 squares between its joins. The crossing adds copper, which can only lower the resistance, and at most
+    # as much as the cross-sections it widens.
+    notched = kdb.Region(kdb.Box(0, 0, 4000, 150)) - kdb.Region(kdb.Box(notch[0], 0, notch[1], 60))
+    crossed = notched + kdb.Region([kdb.Box(crossing[0], -280, crossing[1], 0),
+                                    kdb.Box(crossing[0], 150, crossing[1], 290)])
+    pins = [trans * kdb.Point(*point) for point in ((75, 75), (3925, 75), contact)]
+    squares = wire_squares(notched.transformed(trans), pins, via_ends=via_ends)
+    assert squares == pytest.approx((3850 - 100) / 150 + 100 / 90, rel=1e-12, abs=2e-6)
+    bound = (3850 - 100 - 1) / 150 + 100 / 90 + 1 / 570
+    assert bound <= wire_squares(crossed.transformed(trans), pins, via_ends=via_ends) <= squares
+
+
 BUS = [(0, 0, 5000, 150), (500, 150, 650, 1150), (4500, 150, 4650, 1150)]
 
 
