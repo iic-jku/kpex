@@ -38,6 +38,7 @@ import allure
 import klayout.db as kdb
 import pytest
 
+from kpex.klayout.rex_core import KLayoutResistanceSolver
 from kpex.rcx25.r.r_extractor import RExtractor
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
@@ -153,6 +154,29 @@ def test_strips_and_cut_in_series():
                          layers=resistance_layers([1.0, 1.0], [(0, 1, 1.0)]))
     assert 8 + 1 + 8 < resistance(request, 'A', 'B', TESSELATION) < math.inf
     assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(9 + 1 + 9, rel=1e-9)
+
+
+@pytest.mark.parametrize('kind', [RExtractionLayers.Conductor.KIND_WIRE, RExtractionLayers.Conductor.KIND_WELL,
+                                  RExtractionLayers.Conductor.KIND_SUBSTRATE], ids=['wire', 'well', 'substrate'])
+def test_strip_at_45_degrees_with_the_default_options(kind: int):
+    # NOTE: a strip 150 nm wide and 10 µm long, along x and at 45°, between pins 9.85 µm apart along it. Square
+    #       counting along x halves the strip at 45°, as its length in x shrinks and its width grows by √2. By
+    #       default, each net and layer of a wire, a well or the substrate takes tessellation for sloping edges
+    #       (#889, #992), and square counting otherwise, which counts the squares between the pins along x exactly.
+    #       The default mesh, between point pins and edges snapped to the grid, gives 0.24 % less at 45°. Implants
+    #       have no sheet resistance
+    layers = resistance_layers([1.0])
+    layers.conductors[0].kind = kind
+    resistances = []
+    for dx, dy in ((10 * UM, 0), (7071, 7071)):
+        strip_polygon = kdb.Path([kdb.Point(0, 0), kdb.Point(dx, dy)], 150).polygon()
+        pins = [(0, round(dx * t), round(dy * t), label) for t, label in ((0.0075, 'A'), (0.9925, 'B'))]
+        request = request_of({0: kdb.Region(strip_polygon)}, pins=pins, layers=layers)
+        network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+        resistances.append(network_resistance(network, 'A', 'B'))
+    along_x, sloping = resistances
+    assert along_x == pytest.approx(9850 / 150, rel=1e-9)
+    assert sloping == pytest.approx(along_x, rel=0.005)
 
 
 def test_pins_at_the_ends_of_a_strip():

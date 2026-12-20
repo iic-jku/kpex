@@ -1541,9 +1541,10 @@ The KLayout solver translates the layers and its numerical settings to KLayout's
 Branches that KLayout returns with an infinite resistance, as they carry no current, are left out,
 while their nodes remain.
 
-By default, `R` and `RC` choose the wire algorithm separately for each net and conductor layer.
-They use tessellation for sloping edges. Separate islands of that net on the layer share
-the choice. An explicit `wire_algorithm` overrides it.
+By default, `R` and `RC` choose the algorithm separately for each net and conductor layer, of wires,
+wells and the substrate alike. They use tessellation for sloping edges, where square counting along an
+axis halves a strip at 45° (#889, #992). Separate islands of that net on the layer share the choice. An
+explicit `wire_algorithm` or `substrate_algorithm` overrides it.
 
 Square counting takes the current in each convex part of a conductor as parallel to its long axis.
 It replaces each terminal and each cut by the center of its bounding box and counts the squares
@@ -1619,7 +1620,8 @@ one 4096th of the layer's metal area on that net.
 
 `KLayoutResistanceOptions` holds the settings, which the request leaves out:
 
-- `substrate_algorithm`: square counting (default) or tessellation, for wells, implants and the substrate
+- `substrate_algorithm`: square counting or tessellation for all wells, implants and the substrate, or by
+  default the choice per net and layer
 - `wire_algorithm`: square counting or tessellation for all wires, or by default the choice per net and
   layer
 - `delaunay_b`: the minimum ratio of the shortest edge of a triangle to its circumradius, 0.5 by default

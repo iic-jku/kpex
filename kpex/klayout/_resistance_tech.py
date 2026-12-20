@@ -39,8 +39,8 @@ class KLayoutResistanceOptions:
     """
     The settings of KLayout's resistance extraction (klayout.pex)
 
-    :param substrate_algorithm: how KLayout divides the wells, implants and substrate into resistors.
-                                Square counting by default (https://github.com/KLayout/klayout/issues/2100)
+    :param substrate_algorithm: square counting or tessellation for every well, implant and substrate layer of
+                                every net, rather than the choice by the geometry of each
     :param wire_algorithm: square counting or tessellation for every wire layer of every net,
                            rather than the choice by the geometry of each
     :param delaunay_b: of the triangulation, the minimum ratio of the shortest edge of a triangle to its circumradius
@@ -48,7 +48,7 @@ class KLayoutResistanceOptions:
     :param via_merge_distance: the maximum distance of the via cuts that KLayout merges, in µm
     :param skip_simplify: keep KLayout from simplifying the network
     """
-    substrate_algorithm: RExtractorTech.Algorithm = RExtractorTech.ALGORITHM_SQUARE_COUNTING
+    substrate_algorithm: Optional[RExtractorTech.Algorithm] = None
     wire_algorithm: Optional[RExtractorTech.Algorithm] = None
     delaunay_b: float = 0.5
     delaunay_amax: float = 0.0  # µm²
@@ -59,7 +59,7 @@ class KLayoutResistanceOptions:
         # Unknown enum numbers would silently select the native default algorithm.
         algorithms = (RExtractorTech.ALGORITHM_SQUARE_COUNTING, RExtractorTech.ALGORITHM_TESSELATION)
         for name, value in (('substrate_algorithm', self.substrate_algorithm), ('wire_algorithm', self.wire_algorithm)):
-            if name == 'wire_algorithm' and value is None:
+            if value is None:
                 continue
             if type(value) is not int or value not in algorithms:
                 choices = ', '.join(RExtractorTech.Algorithm.Name(option) for option in algorithms)
@@ -88,7 +88,7 @@ class KLayoutResistanceOptions:
             entry = tech.conductors.add()
             entry.layer.CopyFrom(conductor.layer)
             entry.resistance = conductor.sheet_resistance_ohm_per_square
-            # The default wire algorithm depends on each net's geometry.
+            # The default algorithm depends on each net's geometry.
             if algorithm is not None:
                 entry.algorithm = algorithm
             entry.triangulation_min_b = self.delaunay_b
