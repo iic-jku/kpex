@@ -464,6 +464,7 @@ def test_identical_extractions_save_the_same_result(tmp_path: Path, plain_extrac
 # NOTE: KLayout's square counting orders the parts of a polygon by their addresses, which the hash seed of the process
 #       and the length of the output directory change. That changed the last bit of a resistance of these designs
 #       between such extractions (#951)
+@pytest.mark.slow
 @pytest.mark.parametrize('design,arguments', [
     (NMOS_DIODE, ('--mode', 'RC', '--layout', NMOS_DIODE.gds_path, '--exclusion-markers', 'ports')),
     (SCHOTTKY, ('--mode', 'RC')),
