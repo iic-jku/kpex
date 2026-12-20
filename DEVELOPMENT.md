@@ -1502,6 +1502,9 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
 - Square counting also ignores how current spreads at other junctions. It counts 0.13 squares too few
   at a step from one to two widths, and 0.15 too many straight through a T junction, so bends get no
   correction of their own
+- Centers off the grid stay exact, such as of a cut one database unit wide at the end of a wire, or of a
+  comb finger of odd width at the spine. KLayout rounds them by half a unit, in a direction that depends
+  on the orientation of the polygon
 - KLayout still extracts the vias. The network does not depend on memory addresses, unlike
   KLayout's square counting (#951)
 

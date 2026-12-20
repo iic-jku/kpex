@@ -709,6 +709,18 @@ def test_square_counting_separates_contacts_across_a_wire_at_a_cut(offset: int, 
     assert wire_squares(metal, pins) > 0
 
 
+@pytest.mark.parametrize('trans', [kdb.Trans(rotation, mirror, 0, 0)
+                                   for mirror in (False, True) for rotation in range(4)],
+                         ids=lambda trans: str(trans).split()[0])
+def test_square_counting_locates_a_terminal_at_its_center_in_every_orientation(trans: kdb.Trans):
+    # A cut of a wire, e.g. at an exclusion marker or a cut cell, is a terminal one database unit wide
+    # at its end. Its center lies half a unit within the wire: off the grid, where rounding moved it by
+    # half a unit either way, depending on whether the wire runs along x or y and in which direction.
+    metal = kdb.Region(kdb.Box(0, 0, 1000, 150)).transformed(trans)
+    cut = kdb.Polygon(kdb.Box(999, 0, 1000, 150)).transformed(trans)
+    assert wire_squares(metal, [trans * kdb.Point(100, 75)], [cut]) == pytest.approx(899.5 / 150, rel=1e-12)
+
+
 @pytest.mark.parametrize('width', [149, 151])
 def test_square_counting_divides_a_bend_at_a_tap(width: int):
     # A divider: a tap at the center of the corner square splits the bend in two. The parts add up

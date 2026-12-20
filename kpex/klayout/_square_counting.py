@@ -244,16 +244,20 @@ def _chain(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]]) -> Iterator[Tup
     The squares between the ports of a rectangle, as KLayout counts them for a convex piece
     (``SquareCountingRExtractor::do_extract``)
 
+    Unlike KLayout, it takes the exact center of the box of each port. Rounded to the database unit, the
+    center of e.g. a cut one unit wide at the end of a wire moves by half a unit, in a direction that
+    depends on the orientation of the polygon.
+
     :param ports: in order, with their locations
     """
     # A tall piece is turned by 90° to lie flat
     tall = box.width() < box.height()
     if tall:
         low, high, width = -box.top, -box.bottom, box.width()
-        located = [(-location.center().y, port) for port, location in ports]
+        located = [(-(location.bottom + location.top) / 2, port) for port, location in ports]
     else:
         low, high, width = box.left, box.right, box.height()
-        located = [(location.center().x, port) for port, location in ports]
+        located = [((location.left + location.right) / 2, port) for port, location in ports]
     located.sort(key=lambda item: item[0])  # stable, like KLayout's multimap
     for (c, a), (cc, b) in zip(located, located[1:]):
         # KLayout integrates only from a port within the piece, up to its far end

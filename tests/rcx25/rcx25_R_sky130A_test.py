@@ -378,8 +378,9 @@ def test_vias_within_mom_cap_l1m1m2m3m4():
     resistors = [element for element in circuit.elements if element.kind == 'R']
     assert all(isinstance(r.value, float) and math.isfinite(r.value) for r in resistors)
     # Square counting connects the terminal at the center of its box. On the 335 nm wide top bar of the
-    # comb, that is 2.47 µm from the spine, whose via is 12 nm from the bar: 7.41 squares at 125 mΩ/sq
-    assert any(r.value == pytest.approx(0.92618724559) for r in resistors if 'C0.P0.met2' in r.nodes)
+    # comb, that is 2.47 µm from the 330 nm wide spine, whose via is 12.5 nm from the center line of the bar:
+    # 7.41 squares at 125 mΩ/sq
+    assert any(r.value == pytest.approx(0.92637663953) for r in resistors if 'C0.P0.met2' in r.nodes)
 
 
 @allure.parent_suite(parent_suite)
