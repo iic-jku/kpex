@@ -934,6 +934,26 @@ def test_saved_result_that_this_run_would_not_collect_is_rejected(install: Calla
 
 
 @allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File", "Netlist")
+@pytest.mark.parametrize('netlist_format', ['spice', 'vacask', 'dspf'])
+def test_collection_writes_spice_netlists(install: Callable[[str], None], tmp_path: Path, netlist_format: str):
+    # The netlist options of a collection may differ from those of the extraction, but the engine writes SPICE only
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    netlist = tmp_path / 'copy.cir'
+    install('collect-only')
+    code, output, _ = extract(tmp_path / 'other', '--field-solver', 'layout-fixture', '--from-result', str(saved),
+                              '--netlist-format', netlist_format, '--out-netlist', str(netlist))
+    if netlist_format == 'spice':
+        assert code == 0, output
+        text = netlist.read_text(encoding='utf-8')
+        assert '.SUBCKT' in text and '.ENDS' in text, text
+    else:
+        assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+        assert f'Only the 2.5D engine writes {netlist_format} netlists' in ' '.join(output.split()), output
+        assert not netlist.exists()
+
+
+@allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver", "Result File")
 @pytest.mark.parametrize('location', ['run-directory', 'moved'])
 @pytest.mark.parametrize('target, code', [
