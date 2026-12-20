@@ -22,8 +22,9 @@
 # --------------------------------------------------------------------------------
 
 """
-Write and read an extraction geometry as an indexed file (see protos/kpex/layout/indexed_extraction_geometry.proto),
-from which a reader takes the shapes of some nets, layers or an area without reading the others.
+Write and read an extraction geometry as an indexed file (see protos/kpex/layout/indexed_extraction_geometry.proto
+and kpex.common.indexed_file), from which a reader takes the shapes of some nets, layers or an area without reading
+the others.
 
 The reader checks the header and the index against their contract and the connectivity snapshot when it opens
 the file, and each chunk when it reads it, without KLayout. Values are never repaired.
@@ -33,20 +34,15 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-import hashlib
-import os
 from pathlib import Path
-import struct
-import threading
 from typing import BinaryIO, Dict, Final, FrozenSet, Iterable, Iterator, List, NamedTuple, Optional, Sequence, \
-    Set, Tuple, TypeVar, TYPE_CHECKING
+    Set, Tuple, TYPE_CHECKING
 
-from google.protobuf.message import DecodeError, Message
-
-from ..util.protobuf_fields import unknown_field_count
-from .artifacts import ArtifactError, is_sha256_digest, write_file_artifact
+from ..util.protobuf_fields import unknown_field_count, varint_size
+from .artifacts import ArtifactError, write_file_artifact
 from .connectivity_snapshot import snapshot_top_circuit
 from .extraction_geometry import check_polygons, validate_extraction_geometry
+from .indexed_file import IndexedFileKind, IndexedFileReader, IndexedFileWriter, RecordReference
 from .planar_geometry import GridBox
 
 if TYPE_CHECKING:
@@ -54,28 +50,17 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Box2D, Polygon2D
     from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
     from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import (
-        ExtractionGeometryChunk, ExtractionGeometryIndex,
+        ExtractionGeometryChunk, ExtractionGeometryChunkIndexEntry,
     )
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 
-INDEXED_EXTRACTION_GEOMETRY_SUFFIX: Final[str] = '.pbi'
-INDEXED_EXTRACTION_GEOMETRY_SIGNATURE: Final[bytes] = b'\x89KGEO\r\n\x1a'
-INDEXED_EXTRACTION_GEOMETRY_FORMAT_VERSION: Final[int] = 1
-# The longest message of a record: protobuf serializes none longer
-MAX_RECORD_MESSAGE_BYTES: Final[int] = 2 ** 31 - 1
-# The size that the writer aims at for a chunk and a part of the index
+# The size that the writer aims at for a chunk
 DEFAULT_CHUNK_BYTES: Final[int] = 64 << 10
-DEFAULT_INDEX_PART_BYTES: Final[int] = 1 << 20
 
-_PREAMBLE: Final[struct.Struct] = struct.Struct('<8sI')
-_HEADER_OFFSET: Final[int] = _PREAMBLE.size
-# Of the length of a record whose message is at most MAX_RECORD_MESSAGE_BYTES long
-_MAX_PREFIX_BYTES: Final[int] = 5
 # Of the order of the units of a chunk along a Z-order curve: coordinates relative to the layout bounds, clipped
 _MORTON_COORDINATE_MAX: Final[int] = 2 ** 32 - 1
 
 Terminal = Tuple[int, int]  # device ID, terminal index
-MessageType = TypeVar('MessageType', bound=Message)
 
 
 @dataclass(frozen=True)
@@ -143,30 +128,17 @@ class IndexedExtractionGeometryWriter:
     (see write_indexed_extraction_geometry)
     """
 
-    def __init__(self, stream: BinaryIO, *, index_part_bytes: int = DEFAULT_INDEX_PART_BYTES):
+    def __init__(self, stream: BinaryIO):
         """
-        :param stream: at the start of a new file, where it writes the preamble; the offsets of the records
-                       are its positions, so that records can be placed further on by seeking
-        :param index_part_bytes: the size of a part of the index that the writer aims at
+        :param stream: at the start of a new file (see IndexedFileWriter)
         """
-        if stream.tell() != 0:
-            raise ValueError(f'the stream is at {stream.tell()}, not at the start of the file')
-        self._stream = stream
-        self._index_part_bytes = index_part_bytes
-        self._digest = hashlib.sha256()
-        self._entries: List[ExtractionGeometryIndex.Chunk] = []
-        self._header_written = False
-        self._closed = False
-        stream.write(_PREAMBLE.pack(INDEXED_EXTRACTION_GEOMETRY_SIGNATURE, INDEXED_EXTRACTION_GEOMETRY_FORMAT_VERSION))
+        self._file = IndexedFileWriter(stream, _kind())
 
     def write_header(self, header: ExtractionGeometry):
         """
         :param header: an extraction geometry without net shapes and terminal regions
         """
-        if self._header_written:
-            raise ValueError('the header is written already')
-        self._digest.update(self._write_record(header.SerializeToString(deterministic=True), 'the header')[1])
-        self._header_written = True
+        self._file.write_header(header)
 
     def write_chunk(self, chunk: ExtractionGeometryChunk):
         self._write_chunk(chunk, _bounds_of_chunk(chunk))
@@ -175,65 +147,23 @@ class IndexedExtractionGeometryWriter:
         """
         :param bounds: of the points of its polygons
         """
-        if not self._header_written or self._closed:
-            raise ValueError('chunks follow the header, before closing')
-        from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import ExtractionGeometryIndex
-        data = chunk.SerializeToString(deterministic=True)
-        offset, _ = self._write_record(data, f'a chunk of layer {chunk.layer_id}')
-        entry = ExtractionGeometryIndex.Chunk(offset=offset, length=len(data), sha256=hashlib.sha256(data).hexdigest(),
-                                              layer_id=chunk.layer_id,
-                                              net_ids=[net_shapes.net_id for net_shapes in chunk.net_shapes])
+        from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import ExtractionGeometryChunkIndexEntry
+        entry = ExtractionGeometryChunkIndexEntry(layer_id=chunk.layer_id,
+                                                  net_ids=[net_shapes.net_id for net_shapes in chunk.net_shapes])
         for region in chunk.terminal_regions:
             entry.terminals.add(device_id=region.device_id, terminal_index=region.terminal_index)
         if bounds is not None:
             _set_box(entry.bounds, bounds)
-        self._entries.append(entry)
+        self._file.write_record(chunk, entry)
 
     def close(self):
         """Write the index and the trailer"""
-        if not self._header_written or self._closed:
-            raise ValueError('the writer closes once, after the header')
-        from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import (
-            ExtractionGeometryIndex, ExtractionGeometryTrailer,
-        )
-        index_offset = self._stream.tell()
-        part = ExtractionGeometryIndex()
-        part_bytes = 0
-        for entry in self._entries:
-            entry_bytes = _field_bytes(entry.ByteSize())
-            if part.chunks and part_bytes + entry_bytes > self._index_part_bytes:
-                self._write_index_part(part)
-                part, part_bytes = ExtractionGeometryIndex(), 0
-            part.chunks.append(entry)
-            part_bytes += entry_bytes
-        if part.chunks:
-            self._write_index_part(part)
-        trailer = ExtractionGeometryTrailer(index_offset=index_offset, index_length=self._stream.tell() - index_offset,
-                                            sha256=self._digest.hexdigest())
-        self._stream.write(trailer.SerializeToString(deterministic=True) + INDEXED_EXTRACTION_GEOMETRY_SIGNATURE)
-        self._closed = True
-
-    def _write_index_part(self, part: ExtractionGeometryIndex):
-        self._digest.update(self._write_record(part.SerializeToString(deterministic=True), 'a part of the index')[1])
-
-    def _write_record(self, data: bytes, what: str) -> Tuple[int, bytes]:
-        """
-        :return: the offset of the message, and the record
-        """
-        if len(data) > MAX_RECORD_MESSAGE_BYTES:
-            raise ArtifactError(f'{what} has {len(data)} bytes, more than the {MAX_RECORD_MESSAGE_BYTES} '
-                                f'of a protobuf message')
-        record = _varint(len(data)) + data
-        offset = self._stream.tell() + len(record) - len(data)
-        self._stream.write(record)
-        return offset, record
+        self._file.close()
 
 
 @dataclass(frozen=True)
 class _ChunkEntry:
-    offset: int
-    length: int
-    sha256: str
+    record: RecordReference[ExtractionGeometryChunkIndexEntry]
     layer_id: int
     bounds: Optional[GridBox]
     net_ids: Tuple[int, ...]
@@ -251,8 +181,8 @@ class IndexedExtractionGeometryReader:
         :param snapshot: the connectivity snapshot whose IDs the geometry refers to, valid
                          (see validate_connectivity_snapshot)
         :param snapshot_sha256: the digest of the bytes of the snapshot, which the geometry must name
-        :raise ArtifactError: for a file that is unreadable, or whose header or index violate their contract
-                              or don't fit the snapshot
+        :raise ArtifactError: for a file that is unreadable, of another kind, or whose header or index violate
+                              their contract or don't fit the snapshot
         """
         self.path = path
         top_circuit = snapshot_top_circuit(snapshot)
@@ -260,12 +190,10 @@ class IndexedExtractionGeometryReader:
         # NOTE: copies, which the caller's changes of the snapshot leave as checked
         self._terminal_net_ids: Dict[int, Tuple[int, ...]] = {device.id: tuple(device.terminal_net_ids)
                                                               for device in top_circuit.devices}
+        self._file = IndexedFileReader(path, _kind())
         try:
-            self._file = _RandomAccessFile(path)
-        except OSError as exc:
-            raise ArtifactError(f"Cannot read indexed extraction geometry '{path}': {exc}") from exc
-        try:
-            self.header, self._entries = self._read_header_and_index(snapshot, snapshot_sha256)
+            self.header = self._file.header
+            self._entries = self._checked_entries(snapshot, snapshot_sha256)
         except BaseException:
             self._file.close()
             raise
@@ -417,151 +345,74 @@ class IndexedExtractionGeometryReader:
         device_id, terminal_index = terminal
         return self._terminal_net_ids[device_id][terminal_index]
 
-    def _error(self, problem: str) -> ArtifactError:
-        return ArtifactError(f"Invalid indexed extraction geometry '{self.path}': {problem}")
-
-    def _read_header_and_index(self, snapshot: ExtractionConnectivity,
-                               snapshot_sha256: str) -> Tuple[ExtractionGeometry, List[_ChunkEntry]]:
-        from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
-        from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import (
-            ExtractionGeometryIndex, ExtractionGeometryTrailer,
-        )
-        size = self._file.size
-        if size < _PREAMBLE.size:
-            raise self._error(f'it has {size} bytes, fewer than the {_PREAMBLE.size} of its preamble')
-        signature, version = _PREAMBLE.unpack(self._read(0, _PREAMBLE.size, 'the preamble'))
-        if signature != INDEXED_EXTRACTION_GEOMETRY_SIGNATURE:
-            raise self._error(f'its preamble has the signature {signature!r}, '
-                              f'not {INDEXED_EXTRACTION_GEOMETRY_SIGNATURE!r}')
-        if version != INDEXED_EXTRACTION_GEOMETRY_FORMAT_VERSION:
-            raise self._error(f'its preamble has the unsupported format version {version}, '
-                              f'supported: {INDEXED_EXTRACTION_GEOMETRY_FORMAT_VERSION}')
-        trailer_bytes = _trailer_bytes()
-        end_bytes = trailer_bytes + len(INDEXED_EXTRACTION_GEOMETRY_SIGNATURE)
-        if size < _PREAMBLE.size + end_bytes:
-            raise self._error(f'it has {size} bytes, fewer than the {_PREAMBLE.size + end_bytes} '
-                              f'of its preamble, trailer and closing signature')
-        trailer_offset = size - end_bytes
-        end = self._read(trailer_offset, end_bytes, 'the trailer')
-        if end[trailer_bytes:] != INDEXED_EXTRACTION_GEOMETRY_SIGNATURE:
-            raise self._error(f'it ends with {end[trailer_bytes:]!r}, not with the signature '
-                              f'{INDEXED_EXTRACTION_GEOMETRY_SIGNATURE!r}: it is truncated or no indexed geometry')
-        trailer = self._parse(ExtractionGeometryTrailer(), end[:trailer_bytes], 'the trailer')
-        for field in trailer.DESCRIPTOR.fields:
-            if not trailer.HasField(field.name):
-                raise self._error(f'its trailer lacks {field.name}')
-        if not is_sha256_digest(trailer.sha256):
-            raise self._error(f"its trailer has no SHA256 digest: '{trailer.sha256}'")
-        index_offset = trailer.index_offset
-        if index_offset + trailer.index_length != trailer_offset:
-            raise self._error(f'its trailer locates the index at {index_offset}, {trailer.index_length} bytes long, '
-                              f'which does not end at the trailer at {trailer_offset}')
-
-        header_offset, header_record = self._read_record(_HEADER_OFFSET, index_offset, 'the header')
-        computed = hashlib.sha256(header_record)
-        # The messages of the parts of the index by their offset, parsed once their digest is checked
-        parts: List[Tuple[int, bytes]] = []
-        position = index_offset
-        while position < trailer_offset:
-            message_offset, record = self._read_record(position, trailer_offset, 'a part of the index')
-            computed.update(record)
-            parts.append((position, record[message_offset - position:]))
-            position += len(record)
-        if computed.hexdigest() != trailer.sha256:
-            raise self._error('its header or index differs from the digest of its trailer')
-
-        header = self._parse(ExtractionGeometry(), header_record[header_offset - _HEADER_OFFSET:], 'the header')
-        entries_messages: List[ExtractionGeometryIndex.Chunk] = []
-        for position, message in parts:
-            entries_messages.extend(self._parse(ExtractionGeometryIndex(), message,
-                                                f'the part of the index at {position}').chunks)
-        data_start = _HEADER_OFFSET + len(header_record)
+    def _checked_entries(self, snapshot: ExtractionConnectivity, snapshot_sha256: str) -> List[_ChunkEntry]:
+        header = self.header
         if any(layer.net_shapes for layer in header.layers) or header.terminal_regions:
-            raise self._error('its header has shapes, which are in its chunks only')
+            raise self._file.error('its header has shapes, which are in its chunks only')
         try:
             validate_extraction_geometry(header, snapshot, snapshot_sha256)
         except ValueError as exc:
-            raise self._error(f'its header: {exc}') from exc
-        return header, self._checked_entries(header, entries_messages, data_start, index_offset)
-
-    def _checked_entries(self, header: ExtractionGeometry, messages: Iterable[ExtractionGeometryIndex.Chunk],
-                         data_start: int, data_end: int) -> List[_ChunkEntry]:
+            raise self._file.error(f'its header: {exc}') from exc
         layer_ids = {layer.id for layer in header.layers}
         entries: List[_ChunkEntry] = []
         terminals_seen: Dict[Tuple[int, int, int], int] = {}
-        end = data_start
-        for message in messages:
-            what = f'the chunk at {message.offset}'
-            if not 0 < message.length <= MAX_RECORD_MESSAGE_BYTES:
-                raise self._error(f'{what} has the length {message.length}, not within 1 to '
-                                  f'{MAX_RECORD_MESSAGE_BYTES} bytes')
-            record_start = message.offset - _varint_size(message.length)
-            if record_start < end or message.offset + message.length > data_end:
-                raise self._error(f'{what}, {message.length} bytes long, is not after the previous record '
-                                  f'(ending at {end}) and before the index (at {data_end})')
-            end = message.offset + message.length
-            if not is_sha256_digest(message.sha256):
-                raise self._error(f"the digest of {what} is no SHA256 digest: '{message.sha256}'")
-            if message.layer_id not in layer_ids:
-                raise self._error(f'{what} is on layer {message.layer_id}, which the header lacks')
-            if not message.net_ids and not message.terminals:
-                raise self._error(f'{what} has neither net shapes nor terminal regions')
-            if len(set(message.net_ids)) != len(message.net_ids):
-                raise self._error(f'{what} has the shapes of a net more than once')
-            for net_id in message.net_ids:
+        for record in self._file.records:
+            what = f'the chunk at {record.offset}'
+            entry = record.index_entry
+            if entry.layer_id not in layer_ids:
+                raise self._file.error(f'{what} is on layer {entry.layer_id}, which the header lacks')
+            if not entry.net_ids and not entry.terminals:
+                raise self._file.error(f'{what} has neither net shapes nor terminal regions')
+            if len(set(entry.net_ids)) != len(entry.net_ids):
+                raise self._file.error(f'{what} has the shapes of a net more than once')
+            for net_id in entry.net_ids:
                 if net_id not in self._net_ids:
-                    raise self._error(f'{what} has shapes of net {net_id}, which the top circuit of the snapshot lacks')
-            for terminal in message.terminals:
+                    raise self._file.error(f'{what} has shapes of net {net_id}, '
+                                           f'which the top circuit of the snapshot lacks')
+            for terminal in entry.terminals:
                 self._check_terminal(terminal.device_id, terminal.terminal_index, what)
-                key = (terminal.device_id, terminal.terminal_index, message.layer_id)
+                key = (terminal.device_id, terminal.terminal_index, entry.layer_id)
                 if key in terminals_seen:
-                    raise self._error(f'the region of terminal {terminal.terminal_index} '
-                                      f'of device {terminal.device_id} '
-                                      f'on layer {message.layer_id} is in the chunks at {terminals_seen[key]} '
-                                      f'and {message.offset}')
-                terminals_seen[key] = message.offset
+                    raise self._file.error(f'the region of terminal {terminal.terminal_index} '
+                                           f'of device {terminal.device_id} '
+                                           f'on layer {entry.layer_id} is in the chunks at {terminals_seen[key]} '
+                                           f'and {record.offset}')
+                terminals_seen[key] = record.offset
             bounds = None
-            if message.HasField('bounds'):
-                bounds = _grid_box(message.bounds)
+            if entry.HasField('bounds'):
+                bounds = _grid_box(entry.bounds)
                 if bounds.lower_left[0] > bounds.upper_right[0] or bounds.lower_left[1] > bounds.upper_right[1]:
-                    raise self._error(f'the bounds of {what} are inverted: {bounds}')
-            entries.append(_ChunkEntry(offset=message.offset, length=message.length, sha256=message.sha256,
-                                       layer_id=message.layer_id, bounds=bounds, net_ids=tuple(message.net_ids),
-                                       terminals=tuple((t.device_id, t.terminal_index) for t in message.terminals)))
+                    raise self._file.error(f'the bounds of {what} are inverted: {bounds}')
+            entries.append(_ChunkEntry(record=record, layer_id=entry.layer_id, bounds=bounds,
+                                       net_ids=tuple(entry.net_ids),
+                                       terminals=tuple((t.device_id, t.terminal_index) for t in entry.terminals)))
         return entries
 
     def _check_terminal(self, device_id: int, terminal_index: int, what: str):
         terminal_nets = self._terminal_net_ids.get(device_id)
         if terminal_nets is None:
-            raise self._error(f'{what} has a region of device {device_id}, which the top circuit of the snapshot lacks')
+            raise self._file.error(f'{what} has a region of device {device_id}, '
+                                   f'which the top circuit of the snapshot lacks')
         if terminal_index >= len(terminal_nets):
-            raise self._error(f'{what} has a region of terminal {terminal_index} of device {device_id}, '
-                              f'which has {len(terminal_nets)} terminals')
+            raise self._file.error(f'{what} has a region of terminal {terminal_index} of device {device_id}, '
+                                   f'which has {len(terminal_nets)} terminals')
         if terminal_nets[terminal_index] == 0:
-            raise self._error(f'{what} has a region of terminal {terminal_index} of device {device_id}, '
-                              f'which is unconnected')
+            raise self._file.error(f'{what} has a region of terminal {terminal_index} of device {device_id}, '
+                                   f'which is unconnected')
 
     def _read_chunk(self, entry: _ChunkEntry) -> ExtractionGeometryChunk:
-        from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import ExtractionGeometryChunk
-        what = f'the chunk at {entry.offset}'
-        prefix = _varint(entry.length)
-        record = self._read(entry.offset - len(prefix), len(prefix) + entry.length, what)
-        if record[:len(prefix)] != prefix:
-            raise self._error(f'{what} is not preceded by its length {entry.length}')
-        data = record[len(prefix):]
-        if hashlib.sha256(data).hexdigest() != entry.sha256:
-            raise self._error(f'{what} differs from its digest')
-        chunk = self._parse(ExtractionGeometryChunk(), data, what)
+        what = f'the chunk at {entry.record.offset}'
+        chunk = self._file.read_record(entry.record)
         if chunk.layer_id != entry.layer_id:
-            raise self._error(f'{what} is on layer {chunk.layer_id}, its index entry on {entry.layer_id}')
+            raise self._file.error(f'{what} is on layer {chunk.layer_id}, its index entry on {entry.layer_id}')
         net_ids = tuple(shapes.net_id for shapes in chunk.net_shapes)
         if net_ids != entry.net_ids:
-            raise self._error(f'{what} has the shapes of nets {list(net_ids)}, '
-                              f'its index entry of {list(entry.net_ids)}')
+            raise self._file.error(f'{what} has the shapes of nets {list(net_ids)}, '
+                                   f'its index entry of {list(entry.net_ids)}')
         terminals = tuple((region.device_id, region.terminal_index) for region in chunk.terminal_regions)
         if terminals != entry.terminals:
-            raise self._error(f'{what} has the regions of terminals {list(terminals)}, '
-                              f'its index entry of {list(entry.terminals)}')
+            raise self._file.error(f'{what} has the regions of terminals {list(terminals)}, '
+                                   f'its index entry of {list(entry.terminals)}')
         try:
             for shapes in chunk.net_shapes:
                 check_polygons(shapes.polygons, f'net {shapes.net_id} on layer {chunk.layer_id}')
@@ -572,77 +423,11 @@ class IndexedExtractionGeometryReader:
                                      f'not on that of its chunk, {chunk.layer_id}')
                 check_polygons(region.polygons, f'{where} on layer {region.layer_id}')
         except ValueError as exc:
-            raise self._error(f'{what}: {exc}') from exc
+            raise self._file.error(f'{what}: {exc}') from exc
         bounds = _bounds_of_chunk(chunk)
         if bounds != entry.bounds:
-            raise self._error(f'{what} has the bounds {bounds}, its index entry {entry.bounds}')
+            raise self._file.error(f'{what} has the bounds {bounds}, its index entry {entry.bounds}')
         return chunk
-
-    def _read_record(self, offset: int, end: int, what: str) -> Tuple[int, bytes]:
-        """
-        :param end: of the bytes in which the record must lie
-        :return: the offset of its message, and the record
-        """
-        if offset >= end:
-            raise self._error(f'{what} at {offset} lies beyond the end of its part of the file at {end}')
-        prefix = self._read(offset, min(_MAX_PREFIX_BYTES, end - offset), what)
-        length, prefix_length = _decode_varint(prefix)
-        if prefix_length == 0 or prefix[:prefix_length] != _varint(length):
-            raise self._error(f'{what} at {offset} does not start with its length')
-        if length > MAX_RECORD_MESSAGE_BYTES or offset + prefix_length + length > end:
-            raise self._error(f'{what} at {offset} has the length {length}, which exceeds '
-                              f'{min(MAX_RECORD_MESSAGE_BYTES, end - offset - prefix_length)} bytes')
-        return offset + prefix_length, prefix[:prefix_length] + self._read(offset + prefix_length, length, what)
-
-    def _read(self, offset: int, length: int, what: str) -> bytes:
-        try:
-            data = self._file.read(offset, length)
-        except OSError as exc:
-            raise ArtifactError(f"Cannot read indexed extraction geometry '{self.path}': {exc}") from exc
-        if len(data) != length:
-            raise self._error(f'it is truncated: {what} at {offset} has {len(data)} of {length} bytes')
-        return data
-
-    def _parse(self, message: MessageType, data: bytes, what: str) -> MessageType:
-        try:
-            message.ParseFromString(data)
-        except (DecodeError, RecursionError) as exc:
-            raise self._error(f'{what} cannot be parsed: {exc}') from exc
-        unknown = unknown_field_count(message)
-        if unknown:
-            raise self._error(f'{what} has {unknown} fields unknown to {message.DESCRIPTOR.full_name}')
-        return message
-
-
-class _RandomAccessFile:
-    """Reads of a file at offsets that don't depend on each other"""
-
-    def __init__(self, path: Path):
-        self._stream = path.open('rb')
-        self.size = os.fstat(self._stream.fileno()).st_size
-        # NOTE: without os.pread (Windows), a read seeks, so reads take turns
-        self._lock = None if hasattr(os, 'pread') else threading.Lock()
-
-    def read(self, offset: int, length: int) -> bytes:
-        """
-        :return: the bytes, fewer at the end of the file
-        """
-        if self._lock is None:
-            parts = []
-            while length > 0:
-                part = os.pread(self._stream.fileno(), length, offset)
-                if not part:
-                    break
-                parts.append(part)
-                offset += len(part)
-                length -= len(part)
-            return b''.join(parts)
-        with self._lock:
-            self._stream.seek(offset)
-            return self._stream.read(length)
-
-    def close(self):
-        self._stream.close()
 
 
 def _header_of(geometry: ExtractionGeometry) -> ExtractionGeometry:
@@ -662,12 +447,13 @@ def _header_of(geometry: ExtractionGeometry) -> ExtractionGeometry:
     return header
 
 
-def _trailer_bytes() -> int:
-    """
-    :return: the size of the trailer, the same in every file, as its fields have fixed sizes and are always present
-    """
-    from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import ExtractionGeometryTrailer
-    return ExtractionGeometryTrailer(index_offset=0, index_length=0, sha256='0' * 64).ByteSize()
+def _kind() -> IndexedFileKind[ExtractionGeometry, ExtractionGeometryChunk, ExtractionGeometryChunkIndexEntry]:
+    from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
+    from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import (
+        ExtractionGeometryChunk, ExtractionGeometryChunkIndexEntry,
+    )
+    return IndexedFileKind(name='extraction geometry', header_type=ExtractionGeometry,
+                           record_type=ExtractionGeometryChunk, index_entry_type=ExtractionGeometryChunkIndexEntry)
 
 
 class _Unit(NamedTuple):
@@ -730,7 +516,7 @@ class _ChunkBuilder:
         self.bounds: Optional[GridBox] = None  # of the points of its polygons
         self.empty = True
         # Of the fields but the net shapes being filled
-        self._closed_bytes = 1 + _varint_size(self._layer_id)
+        self._closed_bytes = 1 + varint_size(self._layer_id)
         self._open_net_id: Optional[int] = None
         self._open_bytes = 0  # of the message of the net shapes being filled
 
@@ -795,39 +581,14 @@ class _ChunkBuilder:
 
 
 def _net_id_bytes(net_id: int) -> int:
-    return 1 + _varint_size(net_id) if net_id else 0
+    return 1 + varint_size(net_id) if net_id else 0
 
 
 def _field_bytes(length: int) -> int:
     """
     :return: the encoded size of a length-delimited field of a number below 16 whose content has the length
     """
-    return 1 + _varint_size(length) + length
-
-
-def _varint(value: int) -> bytes:
-    encoded = bytearray()
-    while value > 0x7F:
-        encoded.append((value & 0x7F) | 0x80)
-        value >>= 7
-    encoded.append(value)
-    return bytes(encoded)
-
-
-def _varint_size(value: int) -> int:
-    return max(1, (value.bit_length() + 6) // 7)
-
-
-def _decode_varint(data: bytes) -> Tuple[int, int]:
-    """
-    :return: the value of the varint at the start of the data, and its length, 0 if the data have none
-    """
-    value = 0
-    for position, byte in enumerate(data):
-        value |= (byte & 0x7F) << (7 * position)
-        if not byte & 0x80:
-            return value, position + 1
-    return 0, 0
+    return 1 + varint_size(length) + length
 
 
 def _bounds_of_polygon(polygon: Polygon2D) -> Optional[GridBox]:
