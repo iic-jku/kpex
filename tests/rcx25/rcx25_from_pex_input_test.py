@@ -693,6 +693,27 @@ def shift(entry: LayerRegion):
         point.x += 1
 
 
+def at_layout_bounds(entry: LayerRegion, message: PEXInput, side: str, offset: int, polygon: bool):
+    """
+    Replace the shapes of the region with one rectangle, a box or a polygon, of their height and 100 grid units wide,
+    on the side ('left' or 'right') of the layout bounds of the saved geometry, beyond them by the offset
+    """
+    bounds = message.extraction_geometry.layout_bounds
+    shapes = ShapesConverter(dbu=message.r_extraction_request.database_unit_um).klayout_region(entry.region).bbox()
+    left = bounds.lower_left.x - offset if side == 'left' else bounds.upper_right.x + offset - 100
+    right = left + 100
+    entry.region.ClearField('shapes')
+    shape = entry.region.shapes.add()
+    if polygon:
+        shape.kind = Shape.SHAPE_KIND_POLYGON
+        for x, y in ((left, shapes.bottom), (left, shapes.top), (right, shapes.top), (right, shapes.bottom)):
+            shape.polygon.hull_points.add(x=x, y=y)
+    else:
+        shape.kind = Shape.SHAPE_KIND_BOX
+        shape.box.lower_left.x, shape.box.lower_left.y = left, shapes.bottom
+        shape.box.upper_right.x, shape.box.upper_right.y = right, shapes.top
+
+
 def alone_on(net_name: str, lvs_layer_name: str, conductor_name: str) -> Callable[[PEXInput], None]:
     """
     :return: a change that puts the shapes of the net on the LVS layer on the ID of the conductor, without those of the
@@ -714,8 +735,9 @@ def alone_on(net_name: str, lvs_layer_name: str, conductor_name: str) -> Callabl
 #       layer ID of their GDS pair, so it must neither leave out the shapes of the gate, all or but its name, nor put
 #       them on the ID of another layer (poly, of the gate too, whose own shapes leave it), on another layer, or by
 #       a grid unit elsewhere. All but its name leaves out the gate terminal too, which the replay finds first, as it
-#       needs no shapes. An ID of no layer of the request, or a second region of a layer, is no valid request
-#       (see check_request). The unchanged input is the control
+#       needs no shapes. Neither may they reach beyond the layout bounds, like the terminals
+#       (see test_request_has_no_terminal_beyond_the_layout_bounds). An ID of no layer of the request, or a second
+#       region of a layer, is no valid request (see check_request). The unchanged input is the control
 @pytest.mark.parametrize('change,reason', [
     (None, None),
     (lambda m: next(request for request in m.r_extraction_request.net_extraction_requests
@@ -730,6 +752,10 @@ def alone_on(net_name: str, lvs_layer_name: str, conductor_name: str) -> Callabl
      'it has the shapes of net G on LVS layer li_con on met1 rather than li1'),
     (gate_shapes(lambda entry, m: shift(entry)),
      'it has the shapes of net G on LVS layer li_con that differ from those of the saved geometry'),
+    (gate_shapes(lambda entry, m: at_layout_bounds(entry, m, 'right', 1, True)),
+     'it has the shapes of net G on LVS layer li_con outside the layout bounds of the saved geometry'),
+    (gate_shapes(lambda entry, m: at_layout_bounds(entry, m, 'left', 2 ** 32, False)),
+     'it has the shapes of net G on LVS layer li_con outside the layout bounds of the saved geometry'),
 ])
 def test_request_has_the_shapes_of_the_saved_geometry(tmp_path: Path, prepared_inputs: Callable[..., bytes],
                                                       change: Optional[Callable[[PEXInput], None]],
@@ -933,19 +959,19 @@ def unconnected_terminal(message: PEXInput):
 # NOTE: the request has the device terminals of the top circuit, with the regions that the shapes of the terminals in
 #       the saved geometry give, as a preparation puts them (see device_terminal_regions), in each copy, those of the
 #       nets, which the extraction takes, and those of the devices (#975). An input that another producer changed and
-#       sealed again would extract the nfet without its gate resistor, where it moves the gate on poly by 100000 or
-#       leaves the terminal out, or a different result, where it moves it by a grid unit or puts it on another layer
-#       (li1). A replay rejects it, naming the device, the terminal and what differs, in either mode, also where the
-#       change is in the copy of the net alone. Neither may it repeat a terminal, add one of an unknown device, or of
-#       an unknown terminal, or one the top circuit leaves unconnected, or name or connect a terminal otherwise. The
-#       unchanged input is the control
+#       sealed again would extract the nfet without its gate resistor, where it moves the gate on poly by 100000,
+#       beyond the layout bounds, or leaves the terminal out, or a different result, where it moves it by a grid unit
+#       or puts it on another layer (li1). A replay rejects it, naming the device, the terminal and what differs, in
+#       either mode, also where the change is in the copy of the net alone. Neither may it repeat a terminal, add one
+#       of an unknown device, or of an unknown terminal, or one the top circuit leaves unconnected, or name or connect
+#       a terminal otherwise. The unchanged input is the control
 @pytest.mark.parametrize('mode', ['R', 'RC'])
 @pytest.mark.parametrize('design,change,reason', [
     (NFET, None, None),
     (NFET, move_terminal('G', 1),
      'the terminal G of device $1 has a region on poly that differs from the saved geometry'),
     (NFET, move_terminal('G', 100000),
-     'the terminal G of device $1 has a region on poly that differs from the saved geometry'),
+     'the terminal G of device $1 has a region on poly outside the layout bounds of the saved geometry'),
     (NFET, move_terminal('G', 1, of_devices=False),
      'the terminal G of device $1 among the device terminals of net G has a region on poly that differs from the '
      'saved geometry'),
@@ -1031,6 +1057,37 @@ def test_request_may_split_the_regions_of_device_terminals(tmp_path: Path, prepa
                                                    split_terminal('G')))
     assert run.code == 0, run.output
     assert run.written()
+
+
+def terminal_at_layout_bounds(name: str, side: str, offset: int, polygon: bool) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        for terminal in terminal_copies(message, name):
+            for entry in terminal.region_by_layer:
+                at_layout_bounds(entry, message, side, offset, polygon)
+    return change
+
+
+# NOTE: a preparation has no shapes beyond the layout bounds, around which the input keeps the geometry operations
+#       within the coordinates of KLayout (#959). Beyond them, its booleans can hang or fail, and from 2³¹ on, it
+#       can't represent a coordinate, which protobuf can. So a replay rejects a terminal a grid unit beyond the bounds
+#       on either side, as a box or a polygon, in either mode, also 2³² beyond them, rather than failing in KLayout.
+#       On the bounds, it compares the region with the saved geometry, from which it differs
+@pytest.mark.parametrize('mode', ['R', 'RC'])
+@pytest.mark.parametrize('polygon', [False, True], ids=['box', 'polygon'])
+@pytest.mark.parametrize('side,offset,reason', [
+    ('left', 0, 'the terminal G of device $1 has a region on poly that differs from the saved geometry'),
+    ('left', 1, 'the terminal G of device $1 has a region on poly outside the layout bounds of the saved geometry'),
+    ('left', 2 ** 32, 'the terminal G of device $1 has a region on poly outside the layout bounds'),
+    ('right', 0, 'the terminal G of device $1 has a region on poly that differs from the saved geometry'),
+    ('right', 1, 'the terminal G of device $1 has a region on poly outside the layout bounds of the saved geometry'),
+    ('right', 2 ** 32, 'the terminal G of device $1 has a region on poly outside the layout bounds'),
+])
+def test_request_has_no_terminal_beyond_the_layout_bounds(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                          mode: str, polygon: bool, side: str, offset: int,
+                                                          reason: str):
+    change = terminal_at_layout_bounds('G', side, offset, polygon)
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, prepared_inputs(NFET, ('--mode', mode)), change))
+    assert_rejected(run, reason)
 
 
 PTAP = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz'))

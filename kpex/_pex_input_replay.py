@@ -123,14 +123,28 @@ class _DeviceTerminal:
     copies: List[Tuple[Device.Terminal, str]] = field(default_factory=list)
 
 
-def _klayout_region(converter: ShapesConverter, region: Region, problem: str) -> kdb.Region:
+def _klayout_region(converter: ShapesConverter, region: Region, bounds: kdb.Box, what: str) -> kdb.Region:
     """
-    :param problem: the message for shapes of no known kind
+    :param bounds: the layout bounds of the saved geometry, around which the input keeps the geometry operations within
+                   the coordinates of KLayout (see check_side_halo), and beyond which a preparation has no shapes
+    :param what: the words that name the region in a message, e.g. 'it has the shapes of net A on LVS layer li_con'
+    :raise ArtifactError: for shapes of no known kind, or a point beyond the bounds
     """
     from kpex_protobuf.kpex.geometry.shapes_pb2 import Shape
 
-    if any(shape.kind not in (Shape.Kind.SHAPE_KIND_BOX, Shape.Kind.SHAPE_KIND_POLYGON) for shape in region.shapes):
-        raise ArtifactError(problem)
+    for shape in region.shapes:
+        match shape.kind:
+            case Shape.Kind.SHAPE_KIND_BOX:
+                points = [shape.box.lower_left, shape.box.upper_right]
+            case Shape.Kind.SHAPE_KIND_POLYGON:
+                points = list(shape.polygon.hull_points)
+            case _:
+                raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} of no known kind")
+        for point in points:
+            if not (bounds.left <= point.x <= bounds.right and bounds.bottom <= point.y <= bounds.top):
+                raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} outside the layout bounds of the saved geometry, "
+                                    f"({bounds.left}, {bounds.bottom}) to ({bounds.right}, {bounds.top}): "
+                                    f"the point ({point.x}, {point.y})")
     return converter.klayout_region(region)
 
 
@@ -554,6 +568,7 @@ class PEXInputReplay:
             return key if isinstance(key, str) else tech.canonical_layer_name_by_gds_pair[key]
 
         converter = ShapesConverter(dbu=self.message.r_extraction_request.database_unit_um)
+        bounds = geometry.layout_bounds
         for terminal in terminals:
             gds_pairs_and_regions, _ = device_terminal_regions(
                 terminal_shapes=geometry.terminal_shapes(terminal.device_id, terminal.terminal_index),
@@ -571,8 +586,7 @@ class PEXInputReplay:
                 for entry in copy.region_by_layer:
                     key = layer_ids.gds_pair(entry.layer.id) or entry.layer.canonical_layer_name
                     regions.setdefault(key, kdb.Region()).insert(_klayout_region(
-                        converter, entry.region, f"{_REQUEST_PROBLEM}: {what} has a region on "
-                                                 f"{entry.layer.canonical_layer_name} of shapes of no known kind"))
+                        converter, entry.region, bounds, f"{what} has a region on {entry.layer.canonical_layer_name}"))
                 problems: List[str] = []
                 for key in sorted({*expected, *regions}, key=layer_name):
                     region, saved = regions.get(key, kdb.Region()), expected.get(key, kdb.Region())
@@ -609,6 +623,7 @@ class PEXInputReplay:
         unrequested = {(net_name, gds_pair) for gds_pair, shapes_by_net in shapes_by_net_by_gds_pair.items()
                        for net_name, shapes in shapes_by_net.items() if not shapes.is_empty()}
         converter = ShapesConverter(dbu=request.database_unit_um)
+        bounds = geometry.layout_bounds
         for net_request in request.net_extraction_requests:
             for entry in net_request.region_by_layer:
                 name = entry.layer.lvs_layer_name
@@ -629,7 +644,7 @@ class PEXInputReplay:
                                         f"{entry.layer.canonical_layer_name or '?'} rather than {canonical_layer_name}")
                 layer_ids.identify(gds_pair, entry.layer.id, what)
                 # NOTE: only the area counts, as the saved geometry splits the shapes into simple polygons
-                shapes = _klayout_region(converter, entry.region, f"{_REQUEST_PROBLEM}: it has {what} of no known kind")
+                shapes = _klayout_region(converter, entry.region, bounds, f"it has {what}")
                 expected = shapes_by_net_by_gds_pair[gds_pair][net_request.net_name]
                 if not (shapes ^ expected).is_empty():
                     raise ArtifactError(f"{_REQUEST_PROBLEM}: it has {what} that differ from those of the "
