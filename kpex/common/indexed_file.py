@@ -42,7 +42,7 @@ from typing import BinaryIO, Final, Generic, List, Tuple, Type, TypeVar, TYPE_CH
 
 from google.protobuf.message import DecodeError, Message
 
-from ..util.protobuf_fields import unknown_field_count, varint_size
+from ..util.protobuf_fields import discard_unknown_fields, has_unknown_fields, unknown_field_count, varint_size
 from .artifacts import ArtifactError, is_sha256_digest
 
 if TYPE_CHECKING:
@@ -161,10 +161,9 @@ class IndexedFileWriter(Generic[HeaderType, RecordType, IndexEntryType]):
         """
         if not isinstance(message, expected):
             raise TypeError(f'{what} is a {message.DESCRIPTOR.full_name}, not a {expected.DESCRIPTOR.full_name}')
-        unknown = unknown_field_count(message)
-        if unknown:
-            raise ArtifactError(f'{what} has {unknown} fields unknown to {message.DESCRIPTOR.full_name}, '
-                                f'which the reader would reject')
+        if has_unknown_fields(message):
+            raise ArtifactError(f'{what} has {unknown_field_count(message)} fields unknown to '
+                                f'{message.DESCRIPTOR.full_name}, which the reader would reject')
 
     def _write_record(self, data: bytes, what: str) -> Tuple[int, bytes]:
         """
@@ -365,9 +364,10 @@ class IndexedFileReader(Generic[HeaderType, RecordType, IndexEntryType]):
             message.ParseFromString(data)
         except (DecodeError, RecursionError) as exc:
             raise self.error(f'{what} cannot be parsed: {exc}') from exc
-        unknown = unknown_field_count(message)
-        if unknown:
-            raise self.error(f'{what} has {unknown} fields unknown to {message.DESCRIPTOR.full_name}')
+        if discard_unknown_fields(message):
+            message.ParseFromString(data)
+            raise self.error(f'{what} has {unknown_field_count(message)} fields unknown to '
+                             f'{message.DESCRIPTOR.full_name}')
         return message
 
 

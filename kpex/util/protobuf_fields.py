@@ -36,6 +36,9 @@ def unknown_field_count(message: Message) -> int:
     """
     The fields of the message and of the messages within it that their schema doesn't know.
     Binary protobuf keeps them on parsing, where protobuf JSON rejects them.
+
+    NOTE: it visits each message in Python, so that a large message takes long: tell whether there are any with
+          discard_unknown_fields or has_unknown_fields first
     """
     from google.protobuf import unknown_fields
     count = len(unknown_fields.UnknownFieldSet(message))
@@ -51,6 +54,28 @@ def unknown_field_count(message: Message) -> int:
         for submessage in submessages:
             count += unknown_field_count(submessage)
     return count
+
+
+def discard_unknown_fields(message: Message) -> bool:
+    """
+    Discards the fields of the message and of the messages within it that their schema doesn't know (see
+    unknown_field_count), in the time protobuf takes to encode the message
+
+    :return: whether there were any, as they are encoded with the message: discarding one shortens it
+    """
+    size = message.ByteSize()
+    message.DiscardUnknownFields()
+    return message.ByteSize() != size
+
+
+def has_unknown_fields(message: Message) -> bool:
+    """
+    :return: whether the message or a message within it has fields that their schema doesn't know, as
+             discard_unknown_fields tells of a copy, which leaves the message as it is
+    """
+    copy = type(message)()
+    copy.CopyFrom(message)
+    return discard_unknown_fields(copy)
 
 
 def varint_size(value: int) -> int:
