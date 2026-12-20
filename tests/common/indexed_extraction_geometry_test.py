@@ -33,6 +33,8 @@ import subprocess
 import sys
 from typing import Callable, Dict, Iterable, List, Set, Tuple
 
+from google.protobuf.message import Message
+
 import allure
 from google.protobuf import text_format
 import pytest
@@ -55,7 +57,8 @@ from tests.common.cli_runner import run_cli_process
 from tests.common.connectivity_snapshot_test import REPO_DIR, snapshot as base_snapshot
 from tests.common.extraction_geometry_test import polygon, ring
 from tests.common.indexed_geometry import (
-    END_BYTES, IndexedGeometryFile, PREAMBLE, SIGNATURE, TRAILER_BYTES, box_of, canonical, selected, terminal_net_ids, touch, varint,
+    END_BYTES, IndexedGeometryFile, PREAMBLE, SIGNATURE, TRAILER_BYTES, box_of, canonical, selected, terminal_net_ids,
+    touch, varint,
 )
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -418,6 +421,30 @@ def test_invalid_geometry_is_not_written(tmp_path: Path):
     with pytest.raises(ArtifactError, match='Invalid extraction geometry .*refer to net 7, which the top circuit'):
         write(path, changed)
     assert list(tmp_path.iterdir()) == []
+
+
+# NOTE: messages that the header and the chunks rebuild, which would lose the field, and messages that the chunks
+#       copy, the deepest one included, whose field the reader would reject
+UNKNOWN_FIELD_IN: Dict[str, Callable[[ExtractionGeometry], Message]] = {
+    'geometry': lambda geometry: geometry,
+    'layer': lambda geometry: geometry.layers[1],
+    'net shapes': lambda geometry: geometry.layers[1].net_shapes[0],
+    'point of a hole': lambda geometry: geometry.layers[1].net_shapes[0].polygons[0].holes[0].points[0],
+    'terminal region': lambda geometry: geometry.terminal_regions[0],
+}
+
+
+@pytest.mark.parametrize('message', UNKNOWN_FIELD_IN)
+def test_geometry_with_unknown_fields_does_not_replace_the_earlier_file(tmp_path: Path, message: str):
+    path = write(tmp_path / 'geometry.pbi', shapes())
+    before = path.read_bytes()
+    changed = shapes()
+    UNKNOWN_FIELD_IN[message](changed).MergeFromString(unknown_field(b''))
+    with pytest.raises(ArtifactError, match='Invalid extraction geometry .*: it has 1 fields unknown to '
+                                            'kpex.layout.ExtractionGeometry'):
+        write(path, changed)
+    assert path.read_bytes() == before
+    assert sorted(tmp_path.iterdir()) == [path]
 
 
 @pytest.mark.parametrize('chunk_bytes', [0, -1])

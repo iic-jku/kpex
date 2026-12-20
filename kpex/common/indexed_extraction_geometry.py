@@ -105,11 +105,16 @@ def write_indexed_extraction_geometry(path: Path,
     :param chunk_bytes: the size of a chunk's message that the writer aims at: a polygon or a terminal region
                         that doesn't fit gets a chunk of its own
     :return: the reference to the file, for its result, with the digest of the bytes written
-    :raise ArtifactError: for a geometry that validate_extraction_geometry rejects, which is not written,
-                          or a file that cannot be written
+    :raise ArtifactError: for a geometry with fields unknown to its schema, which the reader would reject or the
+                          header and chunks would lose, or that validate_extraction_geometry rejects,
+                          which is not written, or a file that cannot be written
     """
     if chunk_bytes <= 0:
         raise ValueError(f'the chunk size is not positive: {chunk_bytes} bytes')
+    unknown = unknown_field_count(geometry)
+    if unknown:
+        raise ArtifactError(f"Invalid extraction geometry for '{path}': it has {unknown} fields unknown to "
+                            f"{geometry.DESCRIPTOR.full_name}")
     try:
         validate_extraction_geometry(geometry, snapshot, snapshot_sha256)
     except ValueError as exc:
