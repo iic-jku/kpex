@@ -79,7 +79,7 @@ from .common.pex_result import (
 )
 from .common.path_validation import (
     FileValidationResult, check_file_spelling, create_directory, create_file_directory, created_directories, lies_in,
-    output_alias_problems, same_file, validate_files, write_destination
+    output_alias_problems, resolved_path, same_file, validate_files, write_destination
 )
 from .env import EnvVar, Env
 from ._pex_input_replay import PEXInputReplay, PreparationOption
@@ -3062,7 +3062,7 @@ class KpexCLI:
                 with contextlib.suppress(FileNotFoundError):
                     path.resolve(strict=True)
                 return (bool(cls.out_result_problems(args, [path]))
-                        or any(same_file(destination, parent) for parent in path.resolve().parents))
+                        or any(same_file(destination, parent) for parent in resolved_path(path).parents))
 
             for path in cls._earlier_run_entries(out_dir):
                 if (path.is_symlink() or path.is_junction()) and linked_to_result(path):
@@ -3077,7 +3077,7 @@ class KpexCLI:
                     return True
                 if cache.is_symlink() or cache.is_junction():
                     return True
-                if cache.resolve().exists() and not cache.is_dir():
+                if resolved_path(cache).exists() and not cache.is_dir():
                     # Creating a missing component before '..' could expose the entry
                     # that made validation fail. Do not create it via --out-result.
                     return True
@@ -3312,7 +3312,7 @@ class KpexCLI:
     def required_directories(files: Sequence[Tuple[str, Path]]) -> List[Tuple[str, Path]]:
         """A metadata file must not take the place of a directory needed by a later writer."""
         directories = {path.parent for _, path in files}
-        directories.update(path.resolve().parent for _, path in files if path.is_symlink())
+        directories.update(resolved_path(path).parent for _, path in files if path.is_symlink())
         if os.name != 'nt':
             # POSIX must also traverse the directories left again by '..', even when they don't exist
             # yet and makedirs will create them. Windows removes these components before the lookup.
@@ -3321,7 +3321,7 @@ class KpexCLI:
         # Resolve before walking up so that a link followed by '..' goes where the writer does.
         required: Set[Path] = set()
         for directory in directories:
-            resolved = directory.resolve()
+            resolved = resolved_path(directory)
             required.add(resolved)
             required.update(resolved.parents)
         return [(f'the directory {path}', path) for path in sorted(required)]
