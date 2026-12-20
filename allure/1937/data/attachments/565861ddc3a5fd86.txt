@@ -1,0 +1,4 @@
+SUBPROCESS __kpex__:kpex_cli.py:4287 kpex extract --pdk sky130A --magic --layout /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_conversion_requires1/input.oas --magicrc /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_conversion_requires1/magicrc --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_conversion_requires1/out --cell missing
+INFO     __kpex__:kpex_cli.py:1582 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1610 Could not find cell missing in layout /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_conversion_requires1/input.oas
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_conversion_requires1/out/input__missing/kpex_result.json

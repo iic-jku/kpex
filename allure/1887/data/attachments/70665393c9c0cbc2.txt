@@ -1,5 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4061 kpex extract --pdk sky130A --magic --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_missing_netlist_directory1' --out-netlist 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_missing_netlist_directory1\missing\nested\net.spice' --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\nfet_li1.gds.gz' --magicrc 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_missing_netlist_directory1\magicrc' --magic-mode CC
-INFO     __kpex__:kpex_cli.py:1549 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1587 No explicit top cell specified, using top cell 'nfet_li1'
-ERROR    __kpex__:kpex_cli.py:1862 --out-netlist C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_missing_netlist_directory1\missing\nested\net.spice: choose a file in an existing directory
-INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_missing_netlist_directory1\nfet_li1__nfet_li1\kpex_result.json
