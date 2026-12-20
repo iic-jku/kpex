@@ -743,6 +743,31 @@ def test_schematic_names_reach_the_extracted_netlist(mode: str, hierarchical: bo
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic")
+@pytest.mark.parametrize('instances, reason', [
+    (['X S G D sky130_gnd sky130_fd_pr__nfet_01v8 L=0.15 W=0.65'],
+     'the schematic instance has no name after its SPICE designator'),
+    (['Xa S G D sky130_gnd sky130_fd_pr__nfet_01v8 L=0.15 W=0.325',
+      'Xb S G D sky130_gnd sky130_fd_pr__nfet_01v8 L=0.15 W=0.325'],
+     'indistinguishable parallel schematic instances: Xa, Xb'),
+], ids=['nameless instance', 'parallel instances'])
+@pytest.mark.parametrize('prepare_only', [False, True], ids=['netlist', 'prepared input'])
+def test_retained_schematic_device_names_are_reported(instances: List[str], reason: str, prepare_only: bool,
+                                                      tmp_path: Path):
+    # Both schematics match the layout's only device, but name it ambiguously, so its netlist keeps the layout
+    # name (#934). A prepared input has no netlist, and its replay doesn't compare the schematic again.
+    schematic_path = tmp_path / 'schematic.spice'
+    schematic_path.write_text('.subckt nfet_li1 S G D\n' + ''.join(f'{instance}\n' for instance in instances) +
+                              '.ends\n', encoding='utf-8')
+    args = ['--prepare-only'] if prepare_only else []
+    code, output = rc_run_from_lvsdb(NFET_GDS_PATH, tmp_path, *args, '--schematic', str(schematic_path))
+    assert code == 0, output
+    message = f'Schematic device names retained from layout: {reason}'
+    assert message in output, output
+    assert run_result(tmp_path / 'nfet_li1__nfet_li1')['warnings'].count(message) == 1, output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic")
 @pytest.mark.parametrize('gds_args', [[], ['--layout', NFET_IN_SUBCELL_GDS_PATH]], ids=['lvsdb', 'lvsdb and gds'])
 def test_device_class_of_the_schematic_missing_in_the_layout_fails_the_rc_run(gds_args: List[str], tmp_path):
     # NOTE: e.g. a device the PEX-LVS doesn't recognize, which the extraction then misses (#345),

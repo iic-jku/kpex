@@ -80,17 +80,17 @@ def rename(netlist: kdb.Netlist, schematic: str) -> Tuple[kdb.Netlist, List[str]
     """
     exported = netlist.dup()
     try:
-        names = match_schematic_names(netlist, SpiceReader().parse(schematic), MODELS, 'TOP')
+        names, warnings = match_schematic_names(netlist, SpiceReader().parse(schematic), MODELS, 'TOP')
     except SchematicNameError as exc:
         return exported, [str(exc)]
-    return exported, use_schematic_device_names(netlist, exported, names, MODELS, 'TOP')
+    return exported, warnings + use_schematic_device_names(netlist, exported, names, MODELS, 'TOP')
 
 
 def net_names(netlist: kdb.Netlist, schematic: str) -> Dict[str, str]:
     """
     :return: the schematic names of the nets, by their layout names
     """
-    names = match_schematic_names(netlist, SpiceReader().parse(schematic), MODELS, 'TOP').net_names
+    names = match_schematic_names(netlist, SpiceReader().parse(schematic), MODELS, 'TOP')[0].net_names
     return {net.name: names[net.cluster_id] for net in netlist.circuit_by_name('TOP').each_net()
             if net.cluster_id in names}
 
@@ -198,7 +198,7 @@ Xbias a b rppd w=1u l=2u
         exported = netlist.dup()
         circuit = exported.circuit_by_name('TOP')
         circuit.remove_device(list(circuit.each_device())[0])
-        self.assertEqual([], use_schematic_device_names(netlist, exported, match_schematic_names(netlist, source, MODELS, 'TOP'),
+        self.assertEqual([], use_schematic_device_names(netlist, exported, match_schematic_names(netlist, source, MODELS, 'TOP')[0],
                                                                 MODELS, 'TOP'))
         self.assertEqual(['tail_1'], names(exported))
 
@@ -210,7 +210,7 @@ Xbias a b rppd w=1u l=2u
         exported.add(parasitic_class)
         capacitor = exported.circuit_by_name('TOP').create_device(parasitic_class, 'ext_1')
         self.assertEqual(list(netlist.circuit_by_name('TOP').each_device())[0].id(), capacitor.id())
-        self.assertEqual([], use_schematic_device_names(netlist, exported, match_schematic_names(netlist, source, MODELS, 'TOP'),
+        self.assertEqual([], use_schematic_device_names(netlist, exported, match_schematic_names(netlist, source, MODELS, 'TOP')[0],
                                                                 MODELS, 'TOP'))
         self.assertEqual(['ext_1'], names(exported))
 
