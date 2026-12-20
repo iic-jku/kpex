@@ -1,0 +1,69 @@
+──────────────────────────── Command line arguments ────────────────────────────
+main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb                     
+/home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/exclusion_vi
+a_across.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D
+--halo 10000 --scale n --layout                                                 
+/home/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/exclusion_
+via_across.gds.gz --exclusion-markers ports                                     
+───────────────────────────────── Input Layout ─────────────────────────────────
+[05:47:32] INFO     No explicit top cell specified, using top   kpex_cli.py:1576
+                    cell 'exclusion_via_across'                                 
+[05:47:32] INFO     LVSDB input file passed, bypassing LVS      kpex_cli.py:1590
+──────────────────────────────── Tool versions ─────────────────────────────────
+Tool                   Found    Required                                        
+Recommended                                                                     
+KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13 
+──────────────────────────────── Prepare LVSDB ─────────────────────────────────
+[05:47:32] INFO     Wrote result file to:                      run_result.py:247
+                    /home/runner/work/kpex/kpex/output_ihp-sg1                  
+                    3g2/exclusion_via_across__exclusion_via_ac                  
+                    ross/kpex_result.json                                       
+[05:47:32] INFO     Peak memory (resident set size) after       kpex_cli.py:4308
+                    preparing the LVSDB: 884.7 MiB                              
+─────────────────────── Non-empty layers in LVS database ───────────────────────
+[05:47:32] INFO     (29, 0) -> (via2_drw)                       kpex_cli.py:4327
+[05:47:32] INFO     (46, 0) -> (pwell pwell_sub)                kpex_cli.py:4327
+[05:47:32] INFO     (10, 0) -> (metal2_n_mom)                   kpex_cli.py:4327
+[05:47:32] INFO     (30, 0) -> (metal3_n_mom)                   kpex_cli.py:4327
+[05:47:32] INFO     (10, 2) -> (metal2_pin_con)                 kpex_cli.py:4327
+[05:47:32] INFO     (30, 2) -> (metal3_pin_con)                 kpex_cli.py:4327
+[05:47:32] WARNING  These nets are partly within exclusion      extractor.py:288
+                    markers, so the extraction leaves out their                 
+                    parasitics there, for the model of what the                 
+                    markers stand for (a wire across a marker                   
+                    loses them too):                                            
+                      - A,B: Metal2, Metal3                                     
+───────────────────────────── kpex/2.5D PEX Engine ─────────────────────────────
+[05:47:32] INFO     LVSDB: found 1pins                r_extraction_request.py:92
+[05:47:32] INFO     Wrote connectivity snapshot to:             kpex_cli.py:2731
+                    /home/runner/work/kpex/kpex/output_ihp-sg13                 
+                    g2/exclusion_via_across__exclusion_via_acro                 
+                    ss/exclusion_via_across_k25d_pex_connectivi                 
+                    ty.pb                                                       
+[05:47:32] INFO     Wrote extraction geometry to:               kpex_cli.py:2741
+                    /home/runner/work/kpex/kpex/output_ihp-sg13                 
+                    g2/exclusion_via_across__exclusion_via_acro                 
+                    ss/exclusion_via_across_k25d_pex_geometry.p                 
+                    b                                                           
+[05:47:32] INFO     Peak memory (resident set size) after the   extractor.py:604
+                    resistance extraction: 884.7 MiB                            
+[05:47:32] INFO     Wrote 2.5D extraction result to:            kpex_cli.py:3507
+                    /home/runner/work/kpex/kpex/output_ihp-sg13                 
+                    g2/exclusion_via_across__exclusion_via_acro                 
+                    ss/exclusion_via_across_k25d_pex_result.pb                  
+─────────────────── kpex/2.5D extracted netlist (CSV format) ───────────────────
+Device;Net1;Net2;Capacitance [fF];Resistance [Ω]                                
+R1;A;A,B;;0.001                                                                 
+R2;A;A_B__m0_0;;0.418                                                           
+R3;A_B__m0_0;B;;2.031                                                           
+──────────────────────────── Extracted netlist CSV ─────────────────────────────
+/home/runner/work/kpex/kpex/output_ihp-sg13g2/exclusion_via_across__exclusion_vi
+a_across/exclusion_via_across_k25d_pex_netlist.csv                              
+────────────────── kpex/2.5D extracted netlist (SPICE format) ──────────────────
+Wrote expanded netlist to:                                                      
+/home/runner/work/kpex/kpex/output_ihp-sg13g2/exclusion_via_across__exclusion_vi
+a_across/exclusion_via_across_k25d_pex_netlist.spice                            
+[05:47:32] INFO     Peak memory (resident set size) after the   kpex_cli.py:3680
+                    netlist: 884.7 MiB                                          
+[05:47:32] INFO     Peak memory (resident set size) after the   kpex_cli.py:4138
+                    run: 884.7 MiB                                              

@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3713 kpex pex25d --pdk sky130A --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_preserves_earlier_0 --out-file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_preserves_earlier_0/nfet_li1__nfet_li1/file.pex25d.pb --out-scene /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_preserves_earlier_0/nfet_li1__nfet_li1/scene.pex25d.scene.pb --layout /Users/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --cache-lvs n
-INFO     __kpex__:kpex_cli.py:1484 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1522 No explicit top cell specified, using top cell 'nfet_li1'
-INFO     __kpex__:run_result.py:246 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_preserves_earlier_0/nfet_li1__nfet_li1/kpex_result.json
-ERROR    __kpex__:kpex_cli.py:3776 Unsafe output file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_preserves_earlier_0/nfet_li1__nfet_li1/nfet_li1_lvs.log, expected an unlinked regular file
-INFO     __kpex__:kpex_cli.py:3793 Peak memory (resident set size) after the run: 584.1 MiB

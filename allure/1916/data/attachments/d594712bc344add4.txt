@@ -1,0 +1,141 @@
+──────────────────────────── Command line arguments ────────────────────────────
+main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb                     
+/Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/cut_coil_be
+side_marker.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_ihp-sg13g2   
+--2.5D --halo 10000 --scale n --layout                                          
+/Users/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/cut_coil_
+beside_marker.gds.gz --exclusion-markers ignore --cut coil=xind --cut-keep-net  
+VDD                                                                             
+───────────────────────────────── Input Layout ─────────────────────────────────
+[05:45:33] INFO     No explicit top cell specified, using top   kpex_cli.py:1576
+                    cell 'cut_coil_beside_marker'                               
+[05:45:33] INFO     LVSDB input file passed, bypassing LVS      kpex_cli.py:1590
+──────────────────────────────── Tool versions ─────────────────────────────────
+Tool                   Found    Required                                        
+Recommended                                                                     
+KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13 
+──────────────────────────────── Prepare LVSDB ─────────────────────────────────
+[05:45:33] INFO     Wrote result file to:                      run_result.py:247
+                    /Users/runner/work/kpex/kpex/output_ihp-sg                  
+                    13g2/cut_coil_beside_marker__cut_coil_besi                  
+                    de_marker/kpex_result.json                                  
+[05:45:33] INFO     Peak memory (resident set size) after       kpex_cli.py:4308
+                    preparing the LVSDB: 1.0 GiB                                
+─────────────────────── Non-empty layers in LVS database ───────────────────────
+[05:45:33] INFO     (46, 0) -> (pwell pwell_sub)                kpex_cli.py:4327
+[05:45:33] INFO     (126, 0) -> (topmetal1_con)                 kpex_cli.py:4327
+[05:45:33] INFO     (134, 0) -> (topmetal2_con)                 kpex_cli.py:4327
+[05:45:33] INFO     (133, 0) -> (topvia2_drw)                   kpex_cli.py:4327
+[05:45:33] INFO     (134, 2) -> (topmetal2_pin_con)             kpex_cli.py:4327
+[05:45:33] INFO     (126, 2) -> (topmetal1_pin_con)             kpex_cli.py:4327
+[05:45:33] INFO     (67, 0) -> (metal5_n_cap)                   kpex_cli.py:4327
+[05:45:33] INFO     (67, 2) -> (metal5_pin_con)                 kpex_cli.py:4327
+───────────────────────────── kpex/2.5D PEX Engine ─────────────────────────────
+[05:45:33] INFO     LVSDB: found 3pins                r_extraction_request.py:92
+[05:45:33] INFO     Wrote connectivity snapshot to:             kpex_cli.py:2731
+                    /Users/runner/work/kpex/kpex/output_ihp-sg1                 
+                    3g2/cut_coil_beside_marker__cut_coil_beside                 
+                    _marker/cut_coil_beside_marker_k25d_pex_con                 
+                    nectivity.pb                                                
+[05:45:33] INFO     Wrote extraction geometry to:               kpex_cli.py:2741
+                    /Users/runner/work/kpex/kpex/output_ihp-sg1                 
+                    3g2/cut_coil_beside_marker__cut_coil_beside                 
+                    _marker/cut_coil_beside_marker_k25d_pex_geo                 
+                    metry.pb                                                    
+[05:45:33] INFO     Peak memory (resident set size) after the   extractor.py:604
+                    resistance extraction: 1.0 GiB                              
+[05:45:33] INFO     Wrote 2.5D extraction result to:            kpex_cli.py:3507
+                    /Users/runner/work/kpex/kpex/output_ihp-sg1                 
+                    3g2/cut_coil_beside_marker__cut_coil_beside                 
+                    _marker/cut_coil_beside_marker_k25d_pex_res                 
+                    ult.pb                                                      
+─────────────────── kpex/2.5D extracted netlist (CSV format) ───────────────────
+Device;Net1;Net2;Capacitance [fF];Resistance [Ω]                                
+R1;OSCN;OSCN,OSCP,VCT;;0.001                                                    
+R2;OSCN;xind__LB;;0.035                                                         
+R3;OSCP;xind__LA;;0.035                                                         
+R4;VCT;xind__CT;;0.085                                                          
+──────────────────────────── Extracted netlist CSV ─────────────────────────────
+/Users/runner/work/kpex/kpex/output_ihp-sg13g2/cut_coil_beside_marker__cut_coil_
+beside_marker/cut_coil_beside_marker_k25d_pex_netlist.csv                       
+────────────────── kpex/2.5D extracted netlist (SPICE format) ──────────────────
+Wrote expanded netlist to:                                                      
+/Users/runner/work/kpex/kpex/output_ihp-sg13g2/cut_coil_beside_marker__cut_coil_
+beside_marker/cut_coil_beside_marker_k25d_pex_netlist.spice                     
+[05:45:33] INFO     Peak memory (resident set size) after the   kpex_cli.py:3680
+                    netlist: 1.0 GiB                                            
+[05:45:33] INFO     Peak memory (resident set size) after the   kpex_cli.py:4138
+                    run: 1.0 GiB                                                
+──────────────────────────── Command line arguments ────────────────────────────
+main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb                     
+/Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/cut_coil_be
+side_marker.lvsdb.gz --out-dir /Users/runner/work/kpex/kpex/output_ihp-sg13g2   
+--2.5D --halo 10000 --scale n --layout                                          
+/Users/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/cut_coil_
+beside_marker.gds.gz --exclusion-markers tie --cut coil=xind --cut-keep-net VDD 
+───────────────────────────────── Input Layout ─────────────────────────────────
+[05:45:33] INFO     No explicit top cell specified, using top   kpex_cli.py:1576
+                    cell 'cut_coil_beside_marker'                               
+[05:45:33] INFO     LVSDB input file passed, bypassing LVS      kpex_cli.py:1590
+──────────────────────────────── Tool versions ─────────────────────────────────
+Tool                   Found    Required                                        
+Recommended                                                                     
+KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13 
+──────────────────────────────── Prepare LVSDB ─────────────────────────────────
+[05:45:33] INFO     Wrote result file to:                      run_result.py:247
+                    /Users/runner/work/kpex/kpex/output_ihp-sg                  
+                    13g2/cut_coil_beside_marker__cut_coil_besi                  
+                    de_marker/kpex_result.json                                  
+[05:45:33] INFO     Peak memory (resident set size) after       kpex_cli.py:4308
+                    preparing the LVSDB: 1.0 GiB                                
+─────────────────────── Non-empty layers in LVS database ───────────────────────
+[05:45:33] INFO     (46, 0) -> (pwell pwell_sub)                kpex_cli.py:4327
+[05:45:33] INFO     (126, 0) -> (topmetal1_con)                 kpex_cli.py:4327
+[05:45:33] INFO     (134, 0) -> (topmetal2_con)                 kpex_cli.py:4327
+[05:45:33] INFO     (133, 0) -> (topvia2_drw)                   kpex_cli.py:4327
+[05:45:33] INFO     (134, 2) -> (topmetal2_pin_con)             kpex_cli.py:4327
+[05:45:33] INFO     (126, 2) -> (topmetal1_pin_con)             kpex_cli.py:4327
+[05:45:33] INFO     (67, 0) -> (metal5_n_cap)                   kpex_cli.py:4327
+[05:45:33] INFO     (67, 2) -> (metal5_pin_con)                 kpex_cli.py:4327
+[05:45:33] WARNING  These nets are partly within exclusion      extractor.py:288
+                    markers, so the extraction leaves out their                 
+                    parasitics there, for the model of what the                 
+                    markers stand for (a wire across a marker                   
+                    loses them too):                                            
+                      - OSCN,OSCP,VCT: TopMetal2                                
+───────────────────────────── kpex/2.5D PEX Engine ─────────────────────────────
+[05:45:33] INFO     LVSDB: found 3pins                r_extraction_request.py:92
+[05:45:33] INFO     Wrote connectivity snapshot to:             kpex_cli.py:2731
+                    /Users/runner/work/kpex/kpex/output_ihp-sg1                 
+                    3g2/cut_coil_beside_marker__cut_coil_beside                 
+                    _marker/cut_coil_beside_marker_k25d_pex_con                 
+                    nectivity.pb                                                
+[05:45:33] INFO     Wrote extraction geometry to:               kpex_cli.py:2741
+                    /Users/runner/work/kpex/kpex/output_ihp-sg1                 
+                    3g2/cut_coil_beside_marker__cut_coil_beside                 
+                    _marker/cut_coil_beside_marker_k25d_pex_geo                 
+                    metry.pb                                                    
+[05:45:33] INFO     Peak memory (resident set size) after the   extractor.py:604
+                    resistance extraction: 1.0 GiB                              
+[05:45:33] INFO     Wrote 2.5D extraction result to:            kpex_cli.py:3507
+                    /Users/runner/work/kpex/kpex/output_ihp-sg1                 
+                    3g2/cut_coil_beside_marker__cut_coil_beside                 
+                    _marker/cut_coil_beside_marker_k25d_pex_res                 
+                    ult.pb                                                      
+─────────────────── kpex/2.5D extracted netlist (CSV format) ───────────────────
+Device;Net1;Net2;Capacitance [fF];Resistance [Ω]                                
+R1;OSCN;OSCN,OSCP,VCT;;0.001                                                    
+R2;OSCN;xind__LB;;0.035                                                         
+R3;OSCP;xind__LA;;0.016                                                         
+R4;VCT;xind__CT;;0.085                                                          
+──────────────────────────── Extracted netlist CSV ─────────────────────────────
+/Users/runner/work/kpex/kpex/output_ihp-sg13g2/cut_coil_beside_marker__cut_coil_
+beside_marker/cut_coil_beside_marker_k25d_pex_netlist.csv                       
+────────────────── kpex/2.5D extracted netlist (SPICE format) ──────────────────
+Wrote expanded netlist to:                                                      
+/Users/runner/work/kpex/kpex/output_ihp-sg13g2/cut_coil_beside_marker__cut_coil_
+beside_marker/cut_coil_beside_marker_k25d_pex_netlist.spice                     
+[05:45:33] INFO     Peak memory (resident set size) after the   kpex_cli.py:3680
+                    netlist: 1.0 GiB                                            
+[05:45:33] INFO     Peak memory (resident set size) after the   kpex_cli.py:4138
+                    run: 1.0 GiB                                                
