@@ -1208,6 +1208,9 @@ that wrote the database, if KPEX ran it (see the saved result above). Reading th
 - A supplied file SHA256 covers the exact bytes parsed, including JSON whitespace
 - Recorded LVS inputs need the LVS database and the layout of their run, and the SHA256 of their
   deck's script among those of the deck
+- The side halo must be finite and > 0, and keep the edge search and the substrate around the
+  layout bounds within `KLayout`'s coordinates and the largest extent of its boolean operations,
+  2³¹ − 1 database units (#959)
 
 The checks detect changed data and inconsistent inputs. They do not authenticate the producer.
 The binary digests use the project's protobuf implementation. Deterministic serialization does

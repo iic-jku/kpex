@@ -96,6 +96,14 @@ def read_extraction_geometry(path: Path,
     return geometry
 
 
+def layout_bounds(geometry: ExtractionGeometry) -> Tuple[int, int, int, int]:
+    """
+    :return: the bounds of the layout (in database units): left, bottom, right and top
+    """
+    bounds = geometry.layout_bounds
+    return bounds.lower_left.x, bounds.lower_left.y, bounds.upper_right.x, bounds.upper_right.y
+
+
 def validate_extraction_geometry(geometry: ExtractionGeometry,
                                  snapshot: ExtractionConnectivity,
                                  snapshot_sha256: str):

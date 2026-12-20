@@ -27,16 +27,17 @@
 from __future__ import annotations
 
 from copy import deepcopy
-import math
 from typing import Optional, TYPE_CHECKING
 
 from ..common.artifacts import ArtifactError
+from ..common.extraction_geometry import layout_bounds
 from ..klayout.extraction_geometry import ExtractionGeometryRegions
 from ..tech_identity import message_sha256
 from ..tech_info import TechInfo
 from .extraction_result import mode_setting
 from .extractor import RCX25Extractor
 from .pex_mode import PEXMode
+from .side_halo import check_side_halo
 
 if TYPE_CHECKING:
     from .c.device_capacitance_checks import DeviceCapacitanceChecks
@@ -49,10 +50,12 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
 
-def _with_side_halo(selected: TechInfo, side_halo_um: float) -> TechInfo:
+def _with_side_halo(selected: TechInfo, side_halo_um: float, geometry: ExtractionGeometry) -> TechInfo:
     """Apply the effective halo to a separate payload, leaving the catalog identity reproducible."""
-    if not math.isfinite(side_halo_um) or side_halo_um <= 0:
-        raise ArtifactError(f"Side halo must be finite and > 0 µm, got {side_halo_um}")
+    try:
+        check_side_halo(side_halo_um, geometry.database_unit_um, layout_bounds(geometry))
+    except ValueError as exc:
+        raise ArtifactError(str(exc)) from exc
     # A cached table can still refer to trial coefficients after the payload has been restored.
     effective = deepcopy(selected.tech)
     effective.process_parasitics.side_halo = side_halo_um
@@ -79,7 +82,7 @@ def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeo
     if digest != recorded.resolved_technology_sha256:
         raise ArtifactError(f"Extraction inputs require technology {recorded.technology_id} "
                             f"(SHA256 {recorded.resolved_technology_sha256}), resolved data has SHA256 {digest}")
-    regions = ExtractionGeometryRegions(geometry, snapshot, _with_side_halo(selected, settings.side_halo_um))
+    regions = ExtractionGeometryRegions(geometry, snapshot, _with_side_halo(selected, settings.side_halo_um, geometry))
     if regions.blackbox_devices != settings.blackbox_devices:
         raise ArtifactError("Extraction geometry and settings disagree on device modeling")
     mode = next((mode for mode in PEXMode if mode_setting(mode) == settings.mode), None)
