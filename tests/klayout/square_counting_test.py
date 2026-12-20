@@ -42,9 +42,9 @@ def polygon_of(boxes: Boxes) -> kdb.Polygon:
 
 # Each shape is 150 nm wide wires, by the boxes it is made of, and the rectangles expected
 SHAPES = {
-    # A bend: equal cuts across either arm, the horizontal one is kept
+    # A bend: the cuts across either arm are equally short, and both cut off the corner square
     'bend': ([(0, 0, 2000, 150), (1850, 0, 2000, 2000)],
-             [(0, 0, 2000, 150), (1850, 150, 2000, 2000)]),
+             [(0, 0, 1850, 150), (1850, 0, 2000, 150), (1850, 150, 2000, 2000)]),
     # The cut between the two corners of the stem closes it off and keeps the bar straight,
     # even where the stem is wider than the bar, so that the cut along the bar would be shorter
     'tee': ([(0, 0, 4000, 150), (1925, 0, 2075, 2000)],
@@ -54,7 +54,8 @@ SHAPES = {
     'cross': ([(0, 0, 4000, 150), (1925, -1850, 2075, 2000)],
               [(0, 0, 4000, 150), (1925, -1850, 2075, 0), (1925, 150, 2075, 2000)]),
     'comb': ([(0, 0, 4000, 150), (0, 0, 150, 1000), (1000, 0, 1150, 1000), (3850, 0, 4000, 1000)],
-             [(0, 0, 4000, 150), (0, 150, 150, 1000), (1000, 150, 1150, 1000), (3850, 150, 4000, 1000)]),
+             [(0, 0, 150, 150), (0, 150, 150, 1000), (150, 0, 3850, 150), (1000, 150, 1150, 1000),
+              (3850, 0, 4000, 150), (3850, 150, 4000, 1000)]),
     'H': ([(0, 0, 150, 2000), (1850, 0, 2000, 2000), (0, 925, 2000, 1075)],
           [(0, 0, 150, 2000), (150, 925, 1850, 1075), (1850, 0, 2000, 2000)]),
     # A wider part of a wire: the cuts run across the wire, not along it to the other corner
@@ -69,11 +70,14 @@ SHAPES = {
     'bump': ([(0, 0, 2000, 300), (1000, 300, 1200, 301)],
              [(0, 0, 2000, 300), (1000, 300, 1200, 301)]),
     'stairs': ([(0, 0, 1000, 150), (850, 0, 1000, 1000), (850, 850, 2000, 1000), (1850, 850, 2000, 2000)],
-               [(0, 0, 1000, 150), (850, 150, 1000, 850), (850, 850, 2000, 1000), (1850, 1000, 2000, 2000)]),
+               [(0, 0, 850, 150), (850, 0, 1000, 150), (850, 150, 1000, 850), (850, 850, 1000, 1000),
+                (1000, 850, 1850, 1000), (1850, 850, 2000, 1000), (1850, 1000, 2000, 2000)]),
     'spiral': ([(0, 0, 3000, 150), (2850, 0, 3000, 3000), (0, 2850, 3000, 3000), (0, 500, 150, 3000),
                 (0, 500, 2400, 650), (2250, 500, 2400, 2400), (600, 2250, 2400, 2400)],
-               [(0, 0, 3000, 150), (0, 500, 2400, 650), (0, 650, 150, 2850), (0, 2850, 3000, 3000),
-                (600, 2250, 2400, 2400), (2250, 650, 2400, 2250), (2850, 150, 3000, 2850)]),
+               [(0, 0, 2850, 150), (0, 500, 150, 650), (0, 650, 150, 2850), (0, 2850, 150, 3000),
+                (150, 500, 2250, 650), (150, 2850, 2850, 3000), (600, 2250, 2250, 2400), (2250, 500, 2400, 650),
+                (2250, 650, 2400, 2250), (2250, 2250, 2400, 2400), (2850, 0, 3000, 150), (2850, 150, 3000, 2850),
+                (2850, 2850, 3000, 3000)]),
 }
 
 
@@ -86,25 +90,30 @@ def test_rectangles_cut_across_wires(shape: str):
 def test_rectangles_of_a_ring_end_at_its_hole():
     ring, = (kdb.Region(kdb.Box(0, 0, 1000, 1000)) - kdb.Region(kdb.Box(150, 150, 850, 850))).each()
     assert [(b.left, b.bottom, b.right, b.top) for b in rectangles(ring)] == [
-        (0, 0, 1000, 150), (0, 150, 150, 850), (0, 850, 1000, 1000), (850, 150, 1000, 850)]
+        (0, 0, 150, 150), (0, 150, 150, 850), (0, 850, 150, 1000), (150, 0, 850, 150), (150, 850, 850, 1000),
+        (850, 0, 1000, 150), (850, 150, 1000, 850), (850, 850, 1000, 1000)]
 
 
 @pytest.mark.parametrize('shape', SHAPES)
 @pytest.mark.parametrize('rotation', range(4))
 @pytest.mark.parametrize('mirror', [False, True])
 def test_rectangles_partition_the_polygon(shape: str, rotation: int, mirror: bool):
-    # Turning the shape turns the cuts, except where equal cuts prefer the horizontal one
-    polygon = polygon_of(SHAPES[shape][0]).transformed(kdb.Trans(rotation, mirror, 0, 0))
+    # Turning the shape turns the cuts. Only a crossing of wires of equal widths and lengths, unlike the
+    # one here, would keep the horizontal cut in every orientation.
+    trans = kdb.Trans(rotation, mirror, 0, 0)
+    polygon = polygon_of(SHAPES[shape][0]).transformed(trans)
     pieces = rectangles(polygon)
     assert sum(piece.area() for piece in pieces) == polygon.area()
     assert (kdb.Region(pieces) ^ kdb.Region(polygon)).is_empty()
-    assert len(pieces) == len(SHAPES[shape][1])
+    assert sorted((b.left, b.bottom, b.right, b.top) for b in (piece.transformed(trans.inverted())
+                                                               for piece in pieces)) == SHAPES[shape][1]
 
 
 def test_shared_edges_join_rectangles_along_their_cut():
     pieces = rectangles(polygon_of(SHAPES['comb'][0]))
     # Rectangles that only meet at a corner share no edge
     assert [(i, j, (e.left, e.bottom, e.right, e.top)) for i, j, e in shared_edges(pieces)] == [
-        (0, 1, (0, 150, 150, 150)), (0, 2, (1000, 150, 1150, 150)), (0, 3, (3850, 150, 4000, 150))]
+        (0, 1, (0, 150, 150, 150)), (0, 2, (150, 0, 150, 150)), (2, 3, (1000, 150, 1150, 150)),
+        (2, 4, (3850, 0, 3850, 150)), (4, 5, (3850, 150, 4000, 150))]
     corner = [kdb.Box(0, 0, 100, 100), kdb.Box(100, 100, 200, 200)]
     assert shared_edges(corner) == []

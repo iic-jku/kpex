@@ -28,10 +28,16 @@ Square counting of rectilinear conductors on rectangles cut across their wires
 KLayout's square counting (``pexSquareCountingRExtractor.cc``) decomposes each polygon into convex
 pieces through a triangulation. At a right-angle bend that cuts the corner square diagonally, and
 its two halves count 2 ln 2 ≈ 1.39 squares (#927). Here, a rectilinear polygon is cut into
-rectangles at its reflex vertices instead. Each rectangle then counts squares as KLayout does for
-each of its convex pieces: the center of the box of each port, projected on the longer side, is
-joined to the next one by the squares between them. A rectangle without contacts, joined to others
-only on two opposite sides that face each other, projects on the axis between them instead.
+rectangles across its wires at its reflex vertices instead (see _cuts). Each rectangle then counts
+squares as KLayout does for each of its convex pieces: the center of the box of each port,
+projected on one axis, is joined to the next one by the squares between them.
+
+Between two joins, the current crosses the strip that separates them, and it flows at least as
+easily as through the strip that directly joins them. In a rectangle without contacts, the axis keeps
+the squares between its joins within these bounds, rather than taking the longer side as KLayout does.
+A rectangle with contacts takes the other axis only where the longer side misses these bounds, and the
+other axis misses fewer squares without shorting contacts (see _runs_along_y). A rectangle without
+contacts that joins only one other carries no current, so its join is left out.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -40,8 +46,11 @@ counting, the rectangles also ignore how current spreads at other junctions, for
 squares at a step from one to two widths, so no correction is applied to bends alone.
 """
 
+import heapq
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
+from fractions import Fraction
 from itertools import count
 from typing import Callable, Dict, Iterable, Iterator, List, Sequence, Set, Tuple
 
@@ -90,80 +99,268 @@ def _reflex_vertices(polygon: kdb.Polygon) -> List[_ReflexVertex]:
     return vertices
 
 
-def _horizontal_ends(polygon: kdb.Polygon, rays: Sequence[Tuple[kdb.Point, int]]) -> List[int]:
+@dataclass(frozen=True)
+class _Bands:
+    """The pieces of the horizontal decomposition of a polygon, by their bottom and their top"""
+    bottoms: Dict[int, List[kdb.Box]]
+    tops: Dict[int, List[kdb.Box]]
+
+    @classmethod
+    def of(cls, polygon: kdb.Polygon) -> '_Bands':
+        bottoms: Dict[int, List[kdb.Box]] = defaultdict(list)
+        tops: Dict[int, List[kdb.Box]] = defaultdict(list)
+        for piece in polygon.decompose_trapezoids(kdb.Polygon.TD_simple):
+            box = piece.bbox()
+            bottoms[box.bottom].append(box)
+            tops[box.top].append(box)
+        return cls(bottoms, tops)
+
+
+def _horizontal_ends(bands: _Bands, rays: Sequence[Tuple[kdb.Point, int]]) -> List[int]:
     """
     :param rays: by the reflex vertex they start from and their x direction, each into the interior
     :return: the x of the first point of the boundary on each ray
     """
     # Every piece of the horizontal decomposition reaches the boundary on its left and right.
     # A ray along a cut or edge at y ends where the piece below or above it ends first.
-    tops: Dict[int, List[kdb.Box]] = defaultdict(list)
-    bottoms: Dict[int, List[kdb.Box]] = defaultdict(list)
-    for piece in polygon.decompose_trapezoids(kdb.Polygon.TD_simple):
-        box = piece.bbox()
-        tops[box.top].append(box)
-        bottoms[box.bottom].append(box)
     ends = []
     for start, direction in rays:
         x = start.x
+        along = bands.tops.get(start.y, []) + bands.bottoms.get(start.y, [])
         if direction > 0:
-            candidates = [box.right for box in tops[start.y] + bottoms[start.y] if box.left <= x < box.right]
+            candidates = [box.right for box in along if box.left <= x < box.right]
         else:
-            candidates = [box.left for box in tops[start.y] + bottoms[start.y] if box.left < x <= box.right]
+            candidates = [box.left for box in along if box.left < x <= box.right]
         if not candidates:
-            raise RuntimeError(f"No interior along y = {start.y} from {start} in direction {direction} "
-                               f"of polygon {polygon}")
+            raise RuntimeError(f"No interior along y = {start.y} from {start} in direction {direction}")
         ends.append(min(candidates) if direction > 0 else max(candidates))
     return ends
 
 
-def _cuts(polygon: kdb.Polygon) -> Set[Tuple[Tuple[int, int], Tuple[int, int]]]:
+def _reach(bands: _Bands, doubled_x: int, y: int, direction: int) -> int:
     """
-    One cut at each reflex vertex, which makes all pieces rectangles, by their end points
+    How far the interior extends along a vertical line from a horizontal line of the decomposition
 
-    A cut to another reflex vertex that caps a branch, i.e. where the edges of both vertices continue
-    on the same side, separates the branch from the wire it joins. That keeps the junction square
-    in the path along the wire, rather than shorting its two sides in the branch. Otherwise, the
-    shorter cut crosses the wire rather than splitting it lengthwise. Equal cuts keep the
-    horizontal one, which makes the result independent of the order of the vertices.
+    :param doubled_x: twice the x of the line, which lies between its pieces
+    :param direction: +1 upwards, -1 downwards
+    """
+    end = y
+    while True:
+        following = (bands.bottoms if direction > 0 else bands.tops).get(end, ())
+        piece = next((box for box in following if 2 * box.left < doubled_x < 2 * box.right), None)
+        if piece is None:
+            return abs(end - y)
+        end = piece.top if direction > 0 else piece.bottom
+
+
+_Segment = Tuple[Tuple[int, int], Tuple[int, int]]
+
+
+@dataclass
+class _Ray:
+    """A cut from a reflex vertex along one of its edges into the interior, up to where it ends"""
+    vertex: int  # its index
+    vertical: bool
+    start: Tuple[int, int]
+    end: Tuple[int, int]
+
+    def length(self) -> int:
+        return abs(self.end[0] - self.start[0]) + abs(self.end[1] - self.start[1])
+
+    def segment(self) -> _Segment:
+        return min(self.start, self.end), max(self.start, self.end)
+
+
+def _cuts(polygon: kdb.Polygon) -> Set[_Segment]:
+    """
+    Cuts that make all pieces rectangles, at least one at each reflex vertex, by their end points
+
+    A cut to another reflex vertex caps a branch where the edges of both vertices continue on the same
+    side, and the branch reaches at least as far beyond it as the cut is long. It separates the branch
+    from the wire it joins. That keeps the junction square in the path along the wire, rather than
+    shorting its two sides in the branch. These cuts come first. Where a vertex caps two branches, it
+    takes the shorter cut, or the one that is also the shorter one of the other vertex. Of two equal
+    ones, at a crossing, it caps the wire that reaches less far beyond the junction on its other side,
+    such as a stem with a stub opposite. Only at a crossing of wires of equal widths and lengths, the
+    horizontal one remains. A shallower branch, such as the side of a notch or a bump, is no branch:
+    it widens the wire it joins.
+
+    At every other vertex, the shorter cut crosses its wire rather than splitting it lengthwise. A cut
+    ends at the boundary or at a cut made before it, and shorter cuts come first: e.g. a cut from a notch
+    in the side of a bend ends at the cut across the corner, rather than splitting the other arm
+    lengthwise, and one from a notch across a wire ends where a branch on its other side is capped.
+    A cut across a wire and a shallower branch beyond it ranks by its length up to the branch. Equally
+    short cuts come together, and a vertex with two equally short cuts gets both, such as the inner
+    corner of a bend of equally wide wires, which cuts off its corner square. Apart from such crossings,
+    the cuts thus depend on the shape only, not on its orientation or the order of its vertices.
     """
     vertices = _reflex_vertices(polygon)
-    by_point = {(v.point.x, v.point.y): v for v in vertices}
-    horizontal_ends = _horizontal_ends(polygon, [(v.point, -v.horizontal) for v in vertices])
+    by_point = {(v.point.x, v.point.y): index for index, v in enumerate(vertices)}
+    bands = _Bands.of(polygon)
+    horizontal_ends = _horizontal_ends(bands, [(v.point, -v.horizontal) for v in vertices])
     # Rotating by 90° turns a vertical ray (x, y, dy) into the horizontal ray (-y, x, -dy)
-    rotated = polygon.transformed(kdb.Trans.R90)
+    rotated = _Bands.of(polygon.transformed(kdb.Trans.R90))
     vertical_ends = [-x for x in _horizontal_ends(rotated, [(kdb.Point(-v.point.y, v.point.x), v.vertical)
                                                             for v in vertices])]
-    cuts = set()
-    for vertex, x, y in zip(vertices, horizontal_ends, vertical_ends):
+    # Both rays of each vertex, first the horizontal one, up to the boundary
+    rays = []
+    for index, (vertex, x, y) in enumerate(zip(vertices, horizontal_ends, vertical_ends)):
         start = (vertex.point.x, vertex.point.y)
-        options = []
-        for orientation, end in ((0, (x, vertex.point.y)), (1, (vertex.point.x, y))):
-            other = by_point.get(end)
-            caps_branch = other is not None and (other.vertical == vertex.vertical if orientation == 0
-                                                 else other.horizontal == vertex.horizontal)
-            length = abs(end[0] - start[0]) + abs(end[1] - start[1])
-            options.append((not caps_branch, length, orientation, end))
-        *_, end = min(options)
-        cuts.add((min(start, end), max(start, end)))
+        rays.append(_Ray(index, False, start, (x, vertex.point.y)))
+        rays.append(_Ray(index, True, start, (vertex.point.x, y)))
+
+    def depth(ray: _Ray) -> int:
+        """How far the branch beyond a cut between two vertices reaches from its middle"""
+        vertex = vertices[ray.vertex]
+        if ray.vertical:
+            # The branch lies on the side of the horizontal edges: up in the rotated polygon if to the right
+            return _reach(rotated, -ray.start[1] - ray.end[1], ray.start[0], vertex.horizontal)
+        return _reach(bands, ray.start[0] + ray.end[0], ray.start[1], vertex.vertical)
+
+    capping: Dict[int, List[_Ray]] = defaultdict(list)
+    shallow: List[Tuple[_Segment, int]] = []
+    for ray in rays:
+        other = by_point.get(ray.end)
+        if other is not None and (vertices[other].horizontal == vertices[ray.vertex].horizontal if ray.vertical
+                                  else vertices[other].vertical == vertices[ray.vertex].vertical):
+            reach = depth(ray)
+            if reach >= ray.length():
+                capping[ray.vertex].append(ray)
+            else:
+                shallow.append((ray.segment(), reach))
+    shortest_cap = {index: min(ray.length() for ray in options) for index, options in capping.items()}
+    cuts = set()
+    resolved: Set[int] = set()
+
+    def beyond(ray: _Ray, other: _Ray) -> int:
+        """How far the shape reaches beyond a junction between two cuts of a vertex, opposite the branch of one"""
+        vertex = vertices[ray.vertex]
+        if ray.vertical:
+            side = vertex.horizontal
+            return _reach(rotated, -ray.start[1] - ray.end[1], ray.start[0] - side * other.length(), -side)
+        side = vertex.vertical
+        return _reach(bands, ray.start[0] + ray.end[0], ray.start[1] - side * other.length(), -side)
+
+    for index, options in capping.items():
+        options = [ray for ray in options if ray.length() == shortest_cap[index]]
+        options = [ray for ray in options if shortest_cap[by_point[ray.end]] == ray.length()] or options
+        if len(options) == 2:
+            # A crossing: the wire that reaches farther beyond it on the other side runs straight through
+            first, second = options
+            reaches = (beyond(first, second), beyond(second, first))
+            if reaches[0] != reaches[1]:
+                options = [first if reaches[0] < reaches[1] else second]
+        ray = min(options, key=lambda option: option.vertical)
+        cuts.add(ray.segment())
+        resolved.update((index, by_point[ray.end]))
+
+    # The rays of the other vertices, by the line they lie on, to end them at the cuts made before them
+    on_line: Dict[Tuple[bool, int], List[int]] = defaultdict(list)
+    queue: List[Tuple[int, int]] = []
+    for number, ray in enumerate(rays):
+        if ray.vertex not in resolved:
+            on_line[ray.vertical, ray.start[0] if ray.vertical else ray.start[1]].append(number)
+    lines = {vertical: sorted(at for along, at in on_line if along == vertical) for vertical in (False, True)}
+
+    def across(segment: _Segment) -> Iterator[Tuple[int, Tuple[int, int]]]:
+        """The rays that cross the segment beyond their start, and where they cross it"""
+        (x1, y1), (x2, y2) = segment
+        vertical = x1 == x2
+        at, low, high = (x1, y1, y2) if vertical else (y1, x1, x2)
+        lines_across = lines[not vertical]
+        for line in lines_across[bisect_left(lines_across, low):bisect_right(lines_across, high)]:
+            for number in on_line[not vertical, line]:
+                ray = rays[number]
+                start, end = (ray.start[0], ray.end[0]) if vertical else (ray.start[1], ray.end[1])
+                if min(start, end) < at < max(start, end):
+                    yield number, (at, line) if vertical else (line, at)
+
+    # A cut across a wire and a shallower branch that widens it, up to the branch
+    soft: Dict[int, int] = {}
+    for segment, reach in shallow:
+        for number, point in across(segment):
+            ray = rays[number]
+            distance = abs(point[0] - ray.start[0]) + abs(point[1] - ray.start[1])
+            if ray.length() - distance <= reach:
+                soft[number] = min(soft.get(number, distance), distance)
+
+    def length(number: int) -> int:
+        return min(rays[number].length(), soft.get(number, rays[number].length()))
+
+    for number, ray in enumerate(rays):
+        if ray.vertex not in resolved:
+            heapq.heappush(queue, (length(number), number))
+
+    def pending(number: int) -> bool:
+        return rays[number].vertex not in resolved
+
+    def end_at(segment: _Segment):
+        """End each ray where it first meets the segment of a cut"""
+        (x1, y1), (x2, y2) = segment
+        vertical = x1 == x2
+        at, low, high = (x1, y1, y2) if vertical else (y1, x1, x2)
+        for number, point in across(segment):
+            if pending(number):
+                rays[number].end = point
+                heapq.heappush(queue, (length(number), number))
+        # Along the cut, up to its nearer end
+        for number in on_line.get((vertical, at), ()):
+            ray = rays[number]
+            start, end = (ray.start[1], ray.end[1]) if vertical else (ray.start[0], ray.end[0])
+            near = low if start < low else high
+            if pending(number) and min(start, end) < near < max(start, end):
+                ray.end = (at, near) if vertical else (near, at)
+                heapq.heappush(queue, (length(number), number))
+
+    for segment in sorted(cuts):
+        end_at(segment)
+    while queue:
+        # All shortest rays at once, as their order depends on the orientation
+        shortest = queue[0][0]
+        batch = []
+        while queue and queue[0][0] == shortest:
+            _, number = heapq.heappop(queue)
+            if pending(number) and length(number) == shortest:
+                batch.append(rays[number])
+        segments = [ray.segment() for ray in batch]
+        cuts.update(segments)
+        # A cut that ends at a reflex vertex runs along one of its edges
+        resolved.update(ray.vertex for ray in batch)
+        resolved.update(by_point[point] for segment in segments for point in segment if point in by_point)
+        for segment in segments:
+            end_at(segment)
     return cuts
+
+
+def _merged(intervals: Iterable[Tuple[int, int]]) -> List[Tuple[int, int]]:
+    """The union of closed intervals, as disjoint intervals"""
+    merged: List[Tuple[int, int]] = []
+    for low, high in sorted(intervals):
+        if merged and low <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], high))
+        else:
+            merged.append((low, high))
+    return merged
 
 
 def rectangles(polygon: kdb.Polygon) -> List[kdb.Box]:
     """
     :param polygon: rectilinear
-    :return: the pieces of the polygon after one cut at each reflex vertex (see _cuts), in a fixed order
+    :return: the pieces of the polygon between the cuts (see _cuts), in a fixed order
     """
     if polygon.is_box():
         return [polygon.bbox()]
     cuts = _cuts(polygon)
-    horizontal_cuts: Dict[int, List[Tuple[int, int]]] = defaultdict(list)
-    vertical_cuts: List[Tuple[int, int, int]] = []
+    horizontal: Dict[int, List[Tuple[int, int]]] = defaultdict(list)
+    vertical: Dict[int, List[Tuple[int, int]]] = defaultdict(list)
     for (x1, y1), (x2, y2) in cuts:
         if y1 == y2:
-            horizontal_cuts[y1].append((x1, x2))
+            horizontal[y1].append((x1, x2))
         else:
-            vertical_cuts.append((x1, y1, y2))
+            vertical[x1].append((y1, y2))
+    # Cuts along one line can meet end to end
+    horizontal_cuts = {y: _merged(spans) for y, spans in horizontal.items()}
+    vertical_cuts = [(x, y1, y2) for x, spans in vertical.items() for y1, y2 in _merged(spans)]
     # The horizontal decomposition has all horizontal cuts and more. Its pieces span the
     # height of every vertical cut they meet. Split them there, then join the pieces across
     # each of the other lines, which is possible where every reflex vertex has a cut.
@@ -240,37 +437,121 @@ _Port = Tuple[int, int]  # (kind, index)
 _INTERNAL, _POINT, _POLYGON = 0, 1, 2
 
 
+def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
+    """The distance between two extents, 0 if they overlap or touch"""
+    return max(second[0] - first[1], first[0] - second[1], 0)
+
+
+def _overlap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
+    """The length that two extents share"""
+    return max(min(first[1], second[1]) - max(first[0], second[0]), 0)
+
+
+def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[int, int]],
+                      along_size: int, across_size: int, joins: int) -> Fraction:
+    """
+    The most squares by which projecting the ports of a rectangle on one axis misses the bounds between a join
+    and another port
+
+    The projection counts the distance of their centers along the axis over the width across it. The current
+    between two ports crosses the strip between them along the axis, so it counts at least its length (across
+    the axis) over its width (along it). And it counts at most the length over the width of the strip that
+    directly joins the parts of them that face each other.
+
+    :param along: the extents of the ports along the axis, the joins first
+    :param across: their extents across it
+    :param along_size: the extent of the rectangle along the axis
+    :param across_size: its extent across it
+    :param joins: how many of the ports are joins
+    """
+    error = Fraction(0)
+    for i in range(min(joins, len(along))):
+        for j in range(i + 1, len(along)):
+            squares = Fraction(abs(along[i][0] + along[i][1] - along[j][0] - along[j][1]), 2 * across_size)
+            error = max(error, Fraction(_gap(across[i], across[j]), along_size) - squares)
+            for gap, overlap in ((_gap(along[i], along[j]), _overlap(across[i], across[j])),
+                                 (_gap(across[i], across[j]), _overlap(along[i], along[j]))):
+                if overlap:
+                    error = max(error, squares - Fraction(gap, overlap))
+    return error
+
+
+def _separation(extents: Sequence[Tuple[int, int]]) -> int:
+    """The largest distance between two of the extents"""
+    return max(0, max(low for low, _ in extents) - min(high for _, high in extents))
+
+
+def _spread(extents: Sequence[Tuple[int, int]]) -> int:
+    """The largest distance between the centers of two of the extents, doubled"""
+    centers = [low + high for low, high in extents]
+    return max(centers) - min(centers)
+
+
+def _center(box: kdb.Box, location: kdb.Box, on_y: bool) -> int:
+    """The doubled coordinate of the center of a location on an axis, within a rectangle"""
+    low, high = (box.bottom, box.top) if on_y else (box.left, box.right)
+    center = location.bottom + location.top if on_y else location.left + location.right
+    return min(max(center, 2 * low), 2 * high)
+
+
+def _shorts(box: kdb.Box, contacts: Sequence[kdb.Box], along_y: bool) -> bool:
+    """Whether running along an axis of a rectangle puts two contacts on one cross-section that the other keeps apart"""
+    positions: Dict[int, Set[int]] = defaultdict(set)
+    for location in contacts:
+        positions[_center(box, location, along_y)].add(_center(box, location, not along_y))
+    return any(len(across) > 1 for across in positions.values())
+
+
 def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]]) -> bool:
     """
     Whether the current in a rectangle runs along y
 
-    KLayout takes the longer side of a convex piece. A rectangle without contacts that is joined to others
-    only on two opposite sides, with joins that face each other, carries the current between those sides
-    instead, also where it is wider than long: e.g. a piece of a wire between notches in either side, or a
-    pad between two wires. Its longer side would put the joins on one cross-section. A rectangle with
-    contacts keeps its longer side, where contacts on one cross-section stay shorted (#922).
+    KLayout takes the longer side of a convex piece, or x for a square. That can put joins on one cross-section
+    that a strip of the rectangle separates, such as at the ends of a piece of a wire wider than long between
+    notches in either side, or of a pad between two wires. A rectangle without contacts instead takes the axis
+    that keeps the squares between any two of its joins within their bounds (see _projection_error), or
+    misses them by fewer squares. Else, it takes the axis on which a strip separates two joins by more squares,
+    then the longer side, and for a square the axis on which the centers of its joins lie farther apart.
+
+    A rectangle with contacts keeps the longer side unless that misses the bounds between two of its joins, as
+    at a pad that holds a contact beside a narrower wire. It then takes the other axis if that misses fewer
+    squares between its joins, and between them and its point contacts, without putting two contacts on one
+    cross-section. Contacts on one cross-section stay shorted (#922). A polygon port, located at the center of
+    its whole box, has no bounds.
 
     :param ports: with their locations
     """
-    tall = box.width() < box.height()
-    if any(port[0] != _INTERNAL for port, _ in ports):
-        return tall
-    # The extents of the joins along each side
-    sides: Dict[str, List[Tuple[int, int]]] = defaultdict(list)
-    for _, edge in ports:
-        if edge.width() == 0:
-            sides['left' if edge.left == box.left else 'right'].append((edge.bottom, edge.top))
-        else:
-            sides['bottom' if edge.bottom == box.bottom else 'top'].append((edge.left, edge.right))
+    longer_y = box.width() < box.height()
+    joins = [location for port, location in ports if port[0] == _INTERNAL]
+    if len(joins) < 2:
+        return longer_y
 
-    def facing(side: str, opposite: str) -> bool:
-        return set(sides) == {side, opposite} and any(max(low, other_low) < min(high, other_high)
-                                                       for low, high in sides[side]
-                                                       for other_low, other_high in sides[opposite])
+    def error(located: Sequence[kdb.Box], along_y: bool) -> Fraction:
+        xs = [(location.left, location.right) for location in located]
+        ys = [(location.bottom, location.top) for location in located]
+        if along_y:
+            return _projection_error(ys, xs, box.height(), box.width(), len(joins))
+        return _projection_error(xs, ys, box.width(), box.height(), len(joins))
 
-    if facing('left', 'right'):
-        return False
-    return facing('bottom', 'top') or tall
+    contacts = [location for port, location in ports if port[0] != _INTERNAL]
+    if contacts:
+        located = joins + [location for port, location in ports if port[0] == _POINT]
+        if error(joins, longer_y) and error(located, not longer_y) < error(located, longer_y) \
+                and not _shorts(box, contacts, not longer_y):
+            return not longer_y
+        return longer_y
+    error_x, error_y = error(joins, False), error(joins, True)
+    if error_x != error_y:
+        return error_y < error_x
+    xs = [(location.left, location.right) for location in joins]
+    ys = [(location.bottom, location.top) for location in joins]
+    apart_x = _separation(xs) * box.width()
+    apart_y = _separation(ys) * box.height()
+    if apart_x != apart_y:
+        return apart_y > apart_x
+    if box.width() == box.height():
+        return _spread(ys) > _spread(xs)
+    return longer_y
 
 
 def _chain(box: kdb.Box, along_y: bool,
@@ -339,6 +620,22 @@ def _polygon_network(polygon: kdb.Polygon,
                 # KLayout locates a polygon port at the center of its whole box
                 locations[port] = terminal.bbox()
                 ports_of_box[box_index].append(port)
+
+    # A rectangle without contacts that joins only one other carries no current. Its join would only
+    # turn the rectangle it joins, so it is left out, and so on along a branch without contacts.
+    def dead_end(index: int) -> bool:
+        return len(ports_of_box[index]) == 1 and ports_of_box[index][0][0] == _INTERNAL
+
+    ends = [index for index in range(len(boxes)) if dead_end(index)]
+    while ends:
+        index = ends.pop()
+        if dead_end(index):
+            port = ports_of_box[index].pop()
+            i, j, _ = edges[port[1]]
+            other = j if i == index else i
+            ports_of_box[other].remove(port)
+            del locations[port]
+            ends.append(other)
 
     links = []
     for box, ports in zip(boxes, ports_of_box):

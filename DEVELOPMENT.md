@@ -1493,14 +1493,25 @@ KLayout's convex parts come from a triangulation, which divides the corner squar
 diagonally into two parts of 2 ln 2 ≈ 1.39 squares together (#927). On a conductor without sloping
 edges, KPEX divides the polygons into rectangles instead and counts their squares in the same way:
 
-- From each reflex corner, a boundary between rectangles runs across the wire to the nearest edge
-- A boundary between two reflex corners that closes off a branch, such as at a T junction or a comb
-  finger, takes precedence, so that the wire runs straight through the junction
-- A rectangle without contacts, joined to others only on two opposite sides where they face each other,
-  counts the squares between those sides, also where it is wider than long, e.g. a piece of a wire
-  between notches in either side, or a pad between two wires
-- A rectangle with contacts counts along its longer side, as in KLayout. Where it is shorter than wide,
-  such as the end of a wire beyond a notch, its contacts and joins can lie on one cross-section (#922)
+- From each reflex corner, a boundary between rectangles runs across the wire to the nearest edge or
+  boundary. Shorter boundaries come first, and a corner with two equally short ones gets both, such as
+  the inner corner of a bend of equal widths, which separates the corner square
+- A boundary between two reflex corners that closes off a branch at least as deep as the boundary is
+  long, such as at a T junction or a comb finger, takes precedence, so that the wire runs straight
+  through the junction. At a crossing, the wire that continues farther on the other side runs through
+- The rectangles do not depend on the orientation, except at a crossing of wires of equal widths and
+  lengths
+- Between two joins of a rectangle, the current crosses the strip that separates them, and it flows at
+  least as easily as through the strip that directly joins them. A rectangle without contacts counts
+  along the axis that keeps the squares between its joins within these bounds, e.g. between the sides
+  of a piece of a wire wider than long between notches in either side, or of a pad between two wires
+- A rectangle with contacts counts along its longer side, or x for a square, as in KLayout, unless that
+  misses the bounds between two of its joins, as at a pad with a contact beside a narrower wire. It then
+  takes the other axis if that misses fewer squares between its joins and contacts, without putting two
+  contacts on one cross-section. Elsewhere, its contacts can lie on one cross-section, with each other
+  or with a join, such as at the end of a wire beyond a notch (#922)
+- A rectangle without contacts that joins only one other carries no current, nor does a branch of them.
+  It does not change the axis of the rectangle it joins
 - A right-angle bend counts half of its corner square. In two-dimensional current flow, the corner
   square of a bend between strips of equal width counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen,
   Analysis and design of polygonal resistors by conformal mapping, ZAMP 35, 1984)
