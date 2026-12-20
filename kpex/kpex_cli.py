@@ -1643,10 +1643,12 @@ class KpexCLI:
                 top_cell_name: Optional[str] = None
                 # NOTE: a field-solver result is collected again from the scene of the LVS database
                 if getattr(args, 'from_result_path', None) is None or args.run_field_solver:
-                    lvsdb = kdb.LayoutVsSchematic()
-                    lvsdb.read(args.lvsdb_path)
-                    top_cell_name = lvsdb.internal_top_cell().name
-                    input_frame = (lvsdb.internal_layout().dbu, lvsdb.internal_top_cell())
+                    # NOTE: also for the extraction (see create_lvsdb): KLayout's reader retains memory
+                    #       with each read (#950)
+                    args.lvsdb = kdb.LayoutVsSchematic()
+                    args.lvsdb.read(args.lvsdb_path)
+                    top_cell_name = args.lvsdb.internal_top_cell().name
+                    input_frame = (args.lvsdb.internal_layout().dbu, args.lvsdb.internal_top_cell())
                 elif args.saved_result is not None:
                     # NOTE: not read, as the connectivity snapshot of the result replaces it,
                     #       which was extracted from it, as saved_result_problems compared its SHA256
@@ -4104,7 +4106,7 @@ class KpexCLI:
 
         match args.input_mode:
             case InputMode.LVSDB:
-                lvsdb.read(args.lvsdb_path)
+                lvsdb = args.lvsdb  # NOTE: as validate_args read it
             case InputMode.LAYOUT:
                 lvs_log_path = os.path.join(args.output_dir_path, f"{args.effective_cell_name}_lvs.log")
                 lvsdb_path = self.run_lvs_database_path(args)
