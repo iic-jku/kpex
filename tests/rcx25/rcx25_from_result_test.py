@@ -54,6 +54,9 @@ import pytest
 from kpex.common.artifacts import ProtobufEncoding, serialize_message, sha256_file
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot, write_connectivity_snapshot
 from kpex.common.extraction_geometry import read_extraction_geometry, write_extraction_geometry
+from kpex.common.indexed_extraction_geometry import (
+    INDEXED_EXTRACTION_GEOMETRY_SUFFIX, IndexedExtractionGeometryReader, write_indexed_extraction_geometry,
+)
 from kpex.common.pex_result import read_pex_result
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.rex_core import extract_resistor_network
@@ -313,30 +316,35 @@ def test_extraction_rejects_technology_swapped_after_preparation(tmp_path: Path,
     assert not any(f.kind == FileKind.PEX_RESULT for f in run.cli.run_result.files), run.output
 
 
-def test_extraction_geometry_replaced_after_writing_is_not_published(tmp_path: Path):
+@pytest.mark.parametrize('result_format,writer,name', [
+    ('pb', write_indexed_extraction_geometry, 'nfet_li1_k25d_pex_geometry.pbi'),
+    ('json', write_extraction_geometry, 'nfet_li1_k25d_pex_geometry.pb.json'),
+], ids=['indexed', 'json'])
+def test_extraction_geometry_replaced_after_writing_is_not_published(
+        tmp_path: Path, result_format: str, writer: Callable[..., ArtifactReference], name: str):
     # NOTE: the capacitances derive from the geometry as written: its result must not record the digest of
     #       a valid geometry that replaced it
     def replace_after_writing(path: Path, root: Path, geometry: ExtractionGeometry, snapshot: ExtractionConnectivity,
                               snapshot_sha256: str) -> ArtifactReference:
-        reference = write_extraction_geometry(path, root, geometry, snapshot, snapshot_sha256)
+        reference = writer(path, root, geometry, snapshot, snapshot_sha256)
         changed = ExtractionGeometry()
         changed.CopyFrom(geometry)
         changed.layout_bounds.upper_right.x += 1
-        write_extraction_geometry(path, root, changed, snapshot, snapshot_sha256)
+        writer(path, root, changed, snapshot, snapshot_sha256)
         return reference
 
-    with mock.patch('kpex.kpex_cli.write_extraction_geometry', replace_after_writing):
-        run = extract(tmp_path, NFET, '--mode', 'RC')
+    with mock.patch(f'kpex.kpex_cli.{writer.__name__}', replace_after_writing):
+        run = extract(tmp_path, NFET, '--mode', 'RC', '--pex-result-format', result_format)
     assert run.code == ExitCode.DIAGNOSTIC_ERRORS, run.output
     assert not run.written(), run.output
     assert not any(f.kind == FileKind.PEX_RESULT for f in run.cli.run_result.files), run.output
-    assert "nfet_li1_k25d_pex_geometry.pb' has changed (SHA256 mismatch)" in ' '.join(run.output.split())
+    assert f"{name}' has changed (SHA256 mismatch)" in ' '.join(run.output.split())
 
 
 def test_changed_extraction_geometry_writes_no_netlist(tmp_path: Path, nfet_result: Path):
     # NOTE: the replay doesn't read the geometry, but a result is only used with the artifacts it refers to
     copy = saved_copy(tmp_path, nfet_result, lambda result: None)
-    geometry = copy.parent / 'nfet_li1_k25d_pex_geometry.pb'
+    geometry = copy.parent / 'nfet_li1_k25d_pex_geometry.pbi'
     geometry.write_bytes(geometry.read_bytes() + b'\0')
     assert f"{geometry.name}' has changed (SHA256 mismatch)" in rejected(tmp_path, copy, '--mode', 'RC')
 
@@ -346,7 +354,7 @@ def test_result_without_extraction_geometry_writes_the_same_netlists(tmp_path: P
     # NOTE: the netlists derive from the snapshot and the result alone
     copy = saved_copy(tmp_path, plain_extraction(NFET, '--mode', 'RC').result_path,
                       lambda result: result.inputs.ClearField('extraction_geometry'))
-    (copy.parent / 'nfet_li1_k25d_pex_geometry.pb').unlink()
+    (copy.parent / 'nfet_li1_k25d_pex_geometry.pbi').unlink()
     assert_same_netlists(plain_extraction(NFET, '--mode', 'RC'),
                          extract_again(tmp_path / 'again', NFET, copy, '--mode', 'RC'))
 
@@ -356,9 +364,14 @@ def assert_geometry_of_its_snapshot(result_path: Path):
     inputs = read_pex_result(result_path).inputs
     snapshot = read_connectivity_snapshot(result_path.parent / inputs.connectivity_snapshot.path,
                                           sha256=inputs.connectivity_snapshot.sha256)
-    geometry = read_extraction_geometry(result_path.parent / inputs.extraction_geometry.path,
-                                        sha256=inputs.extraction_geometry.sha256, snapshot=snapshot,
-                                        snapshot_sha256=inputs.connectivity_snapshot.sha256)
+    path = result_path.parent / inputs.extraction_geometry.path
+    if path.name.endswith(INDEXED_EXTRACTION_GEOMETRY_SUFFIX):
+        assert sha256_file(path) == inputs.extraction_geometry.sha256
+        with IndexedExtractionGeometryReader(path, snapshot, inputs.connectivity_snapshot.sha256) as reader:
+            geometry = reader.read()
+    else:
+        geometry = read_extraction_geometry(path, sha256=inputs.extraction_geometry.sha256, snapshot=snapshot,
+                                            snapshot_sha256=inputs.connectivity_snapshot.sha256)
     assert geometry.layers
 
 
@@ -561,6 +574,7 @@ def test_result_as_json_writes_the_same_netlists(tmp_path: Path, plain_extractio
     inputs = read_pex_result(direct.result_path).inputs
     assert inputs.connectivity_snapshot.path == 'nfet_li1_k25d_pex_connectivity.pb.json'
     assert inputs.extraction_geometry.path == 'nfet_li1_k25d_pex_geometry.pb.json'
+    assert read_pex_result(plain.result_path).inputs.extraction_geometry.path == 'nfet_li1_k25d_pex_geometry.pbi'
     assert_geometry_of_its_snapshot(direct.result_path)
     assert_geometry_of_its_snapshot(plain.result_path)
     again = extract_again(tmp_path / 'again', NFET, direct.result_path, '--mode', 'RC')
@@ -1247,7 +1261,7 @@ def result_of_its_lvs(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #       them, which its replacement would keep, as the netlist doesn't, but the checks don't tell how a file is
 #       written. A file beside the artifacts, which is none, is written
 @pytest.mark.parametrize('artifact_name', ['nfet_li1.lvsdb.gz', 'nfet_li1_k25d_pex_connectivity.pb',
-                                           'nfet_li1_k25d_pex_geometry.pb'])
+                                           'nfet_li1_k25d_pex_geometry.pbi'])
 @pytest.mark.parametrize('option,alias,code', [
     ('--out-netlist', 'same-path', 1),
     ('--out-netlist', 'hard-link', 1),
@@ -1324,11 +1338,13 @@ def test_retry_preserves_result_when_output_aliases_it(tmp_path: Path, option: s
 # NOTE: an input in the run directory, which its name gives, at the path of a result or artifact of the run: one in
 #       the encoding of the run, which it would overwrite, or in the other, which a rerun removes (see
 #       remove_pex_result), so that a run failing after either would lose the input
-@pytest.mark.parametrize('suffix', ['.pb', '.pb.json'], ids=['written', 'removed'])
-@pytest.mark.parametrize('kind,description', [('result', 'the 2.5D extraction result'),
-                                              ('connectivity', 'the connectivity snapshot'),
-                                              ('geometry', 'the extraction geometry')])
-def test_input_at_a_path_of_the_results_of_the_run_is_kept(tmp_path: Path, kind: str, description: str, suffix: str):
+@pytest.mark.parametrize('written', [True, False], ids=['written', 'removed'])
+@pytest.mark.parametrize('kind,description,binary_suffix', [('result', 'the 2.5D extraction result', '.pb'),
+                                                            ('connectivity', 'the connectivity snapshot', '.pb'),
+                                                            ('geometry', 'the extraction geometry', '.pbi')])
+def test_input_at_a_path_of_the_results_of_the_run_is_kept(tmp_path: Path, kind: str, description: str,
+                                                           binary_suffix: str, written: bool):
+    suffix = binary_suffix if written else '.pb.json'
     stem = f'nfet_li1_k25d_pex_{kind}'
     lvs_database = tmp_path / f'{stem}__nfet_li1' / f'{stem}{suffix}'
     lvs_database.parent.mkdir()

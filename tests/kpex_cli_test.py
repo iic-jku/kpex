@@ -894,7 +894,7 @@ def test_result_file_names_the_outputs_and_ports_of_the_run(mode: str, tmp_path)
             for written in result['files']] == [
         ('log', None, 'kpex_plain.log'), ('log', None, 'kpex.log'),
         ('connectivity_snapshot', 'KPEX/2.5D', 'nfet_li1_k25d_pex_connectivity.pb'),
-        ('extraction_geometry', 'KPEX/2.5D', 'nfet_li1_k25d_pex_geometry.pb'),
+        ('extraction_geometry', 'KPEX/2.5D', 'nfet_li1_k25d_pex_geometry.pbi'),
         ('report', 'KPEX/2.5D', 'nfet_li1_k25d_pex_report.rdb.gz'),
         ('pex_result', 'KPEX/2.5D', 'nfet_li1_k25d_pex_result.pb'),
         ('netlist_csv', 'KPEX/2.5D', 'nfet_li1_k25d_pex_netlist.csv'),
@@ -930,9 +930,9 @@ def test_2_5d_rerun_leaves_no_result_of_the_earlier_run(tmp_path: Path, earlier:
     suffix = "pb" if rerun == "pb" else "pb.json"
     expected = [] if fail else [f'nfet_li1_k25d_pex_result.{suffix}']
     assert [path.name for path in run_dir.glob('nfet_li1_k25d_pex_result.pb*')] == expected
-    # NOTE: the rerun saves its own before it extracts
-    assert [path.name for path in run_dir.glob('nfet_li1_k25d_pex_geometry.pb*')] == \
-        [f'nfet_li1_k25d_pex_geometry.{suffix}']
+    # NOTE: the rerun saves its own before it extracts, indexed for a binary result
+    assert [path.name for path in run_dir.glob('nfet_li1_k25d_pex_geometry.*')] == \
+        [f'nfet_li1_k25d_pex_geometry.{"pbi" if rerun == "pb" else "pb.json"}']
 
 
 @allure.parent_suite("Unit Tests")
@@ -1804,7 +1804,7 @@ def test_out_result_below_log_is_rejected_and_retry_succeeds(tmp_path: Path, nam
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Result File")
 @pytest.mark.parametrize('name', ['kpex.log', RESULT_FILE_NAME, 'nfet_li1_k25d_pex_result.pb',
-                                  'nfet_li1_k25d_pex_connectivity.pb', 'nfet_li1_k25d_pex_geometry.pb',
+                                  'nfet_li1_k25d_pex_connectivity.pb', 'nfet_li1_k25d_pex_geometry.pbi',
                                   'nfet_li1_k25d_pex_geometry.pb.json', 'nfet_li1_k25d_pex_netlist.spice',
                                   'nfet_li1_k25d_pex_netlist_reduced.options.inc', 'nfet_li1_l2n_internal.oas'])
 def test_out_result_cannot_create_directories_at_run_files(tmp_path: Path, name: str):
@@ -1875,7 +1875,7 @@ def test_out_result_directory_in_linked_run_directory(tmp_path: Path, target_exi
     if target_exists:
         linked.mkdir()
     (out_dir / 'nfet_li1__nfet_li1').symlink_to(linked, target_is_directory=True)
-    geometry = linked / 'nfet_li1_k25d_pex_geometry.pb'
+    geometry = linked / 'nfet_li1_k25d_pex_geometry.pbi'
     code, output = rc_run_from_lvsdb(NFET_GDS_PATH, out_dir, '--out-result', str(geometry / 'nested' / 'run.json'))
     assert code == 1, output
     assert linked.exists() == target_exists

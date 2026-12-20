@@ -178,7 +178,9 @@ message ExtractionInputProvenance {
     // the circuit whose nets and devices the result refers to (see kpex.connectivity.ExtractionConnectivity)
     ArtifactReference connectivity_snapshot = 60;
     // Of a result of the 2.5D engine, written by the extraction run, relative to the result's directory:
-    // the shapes of the nets and device terminals of that circuit (see kpex.layout.ExtractionGeometry)
+    // the shapes of the nets and device terminals of that circuit (see kpex.layout.ExtractionGeometry),
+    // for a binary result an indexed extraction geometry (.pbi, see indexed_extraction_geometry.proto),
+    // which has no size limit, for a JSON result the message in protobuf JSON (.pb.json)
     ArtifactReference extraction_geometry = 70;
 
     // For extraction from --from-pex-input, instead of layout, schematic,

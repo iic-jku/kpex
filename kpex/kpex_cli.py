@@ -74,6 +74,7 @@ from .common.connectivity_snapshot import (
     read_connectivity_snapshot, snapshot_labels_by_net_name, snapshot_top_circuit, write_connectivity_snapshot,
 )
 from .common.extraction_geometry import write_extraction_geometry
+from .common.indexed_extraction_geometry import INDEXED_EXTRACTION_GEOMETRY_SUFFIX, write_indexed_extraction_geometry
 from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
 from .common.pex_result import (
     extraction_input_provenance, read_pex_result, remove_pex_result, result_artifacts, stale_result_problems,
@@ -2715,11 +2716,20 @@ class KpexCLI:
         return cls.kpex_2_5d_output_path(args, 'connectivity')
 
     @classmethod
-    def extraction_geometry_stem(cls, args: argparse.Namespace) -> str:
+    def extraction_geometry_path(cls, args: argparse.Namespace, encoding: ProtobufEncoding) -> Path:
         """
-        :return: the path of the extraction geometry of the 2.5D engine, without the suffix of its encoding
+        :param encoding: of the result that refers to the geometry
+        :return: the path of the extraction geometry of the 2.5D engine: an indexed extraction geometry
+                 for a binary result, which has no size limit, and one message for a JSON result
         """
-        return cls.kpex_2_5d_output_path(args, 'geometry')
+        stem = cls.kpex_2_5d_output_path(args, 'geometry')
+        match encoding:
+            case ProtobufEncoding.BINARY:
+                return Path(stem + INDEXED_EXTRACTION_GEOMETRY_SUFFIX)
+            case ProtobufEncoding.JSON:
+                return Path(stem + encoding.suffix)
+            case _:
+                raise NotImplementedError(f"Extraction geometry of a result in protobuf encoding {encoding!r}")
 
     @classmethod
     def remove_earlier_2_5d_outputs(cls, args: argparse.Namespace):
@@ -2727,9 +2737,10 @@ class KpexCLI:
         Removes the result, connectivity snapshot and extraction geometry of an earlier 2.5D run of the layout,
         before the export of the inputs, the first step that can fail, so that a failed rerun leaves none of them
         """
-        for stem in (cls.kpex_2_5d_result_stem(args), cls.connectivity_snapshot_stem(args),
-                     cls.extraction_geometry_stem(args)):
+        for stem in (cls.kpex_2_5d_result_stem(args), cls.connectivity_snapshot_stem(args)):
             remove_pex_result(stem)
+        for encoding in ProtobufEncoding:
+            cls.extraction_geometry_path(args, encoding).unlink(missing_ok=True)
 
     @staticmethod
     def export_2_5d_inputs(pex_context: KLayoutExtractionContext
@@ -2822,8 +2833,17 @@ class KpexCLI:
     def save_extraction_geometry(self, args: argparse.Namespace, geometry: ExtractionGeometry,
                                  snapshot: ExtractionConnectivity, snapshot_sha256: str):
         """Write the geometry bound to the exact bytes of the result's connectivity."""
-        path = Path(self.extraction_geometry_stem(args) + args.pex_result_format.suffix)
-        reference = write_extraction_geometry(path, self.run_directory(args), geometry, snapshot, snapshot_sha256)
+        path = self.extraction_geometry_path(args, args.pex_result_format)
+        match args.pex_result_format:
+            case ProtobufEncoding.BINARY:
+                reference = write_indexed_extraction_geometry(path, self.run_directory(args), geometry, snapshot,
+                                                              snapshot_sha256)
+            case ProtobufEncoding.JSON:
+                reference = write_extraction_geometry(path, self.run_directory(args), geometry, snapshot,
+                                                      snapshot_sha256)
+            case _:
+                raise NotImplementedError(f"Extraction geometry of a result in protobuf encoding "
+                                          f"{args.pex_result_format!r}")
         info(f"Wrote extraction geometry to: {path}")
         self.run_result.add_file(FileKind.EXTRACTION_GEOMETRY, str(path), engine=ExtractionEngine.K25D)
         args.extraction_inputs.extraction_geometry.CopyFrom(reference)
@@ -3238,10 +3258,11 @@ class KpexCLI:
             yield cls.field_solver_run_directory(args, engine)
         yield from cls.extraction_layout_paths(args)
         for stem in (*(cls.field_solver_result_stem(args, engine) for engine in BACKEND_ENGINES),
-                     cls.kpex_2_5d_result_stem(args), cls.connectivity_snapshot_stem(args),
-                     cls.extraction_geometry_stem(args)):
+                     cls.kpex_2_5d_result_stem(args), cls.connectivity_snapshot_stem(args)):
             for encoding in ProtobufEncoding:
                 yield Path(stem + encoding.suffix)
+        for encoding in ProtobufEncoding:
+            yield cls.extraction_geometry_path(args, encoding)
         for name in ('input.pb', 'report.rdb.gz', 'netlist.csv'):
             yield Path(cls.kpex_2_5d_output_path(args, name))
         spice = cls.kpex_2_5d_output_path(args, 'netlist.spice')
@@ -3396,19 +3417,19 @@ class KpexCLI:
                      result_dir / artifact.path) for artifact in result_artifacts(saved)]
         # A rerun removes both encodings. A rejected rerun must preserve either one for replay.
         stems = []
+        geometries = []
         if args.run_2_5D:
             stems.append(('the 2.5D extraction result', cls.kpex_2_5d_result_stem(args)))
             if args.input_mode != InputMode.PEX_INPUT:
-                stems += [('the connectivity snapshot', cls.connectivity_snapshot_stem(args)),
-                          ('the extraction geometry', cls.extraction_geometry_stem(args))]
+                stems.append(('the connectivity snapshot', cls.connectivity_snapshot_stem(args)))
+                geometries = [cls.extraction_geometry_path(args, encoding) for encoding in ProtobufEncoding]
         if args.run_fastercap:
             stems.append(('the FasterCap result', cls.field_solver_result_stem(args, ExtractionEngine.FASTERCAP)))
         if args.run_field_solver:
             stems.append(('the field-solver result', cls.field_solver_result_stem(args, ExtractionEngine.FIELD_SOLVER)))
-        files = []
-        if stems:
-            files = [(f'{description} {stem + encoding.suffix} of the run', Path(stem + encoding.suffix))
-                     for description, stem in stems for encoding in ProtobufEncoding]
+        files = [(f'{description} {stem + encoding.suffix} of the run', Path(stem + encoding.suffix))
+                 for description, stem in stems for encoding in ProtobufEncoding]
+        files += [(f'the extraction geometry {path} of the run', path) for path in geometries]
         if needs_lvs:
             path = cls.run_lvs_database_path(args)
             files.append((f'the LVS database {path} of the run', Path(path)))

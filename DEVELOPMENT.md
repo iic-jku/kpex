@@ -1222,9 +1222,11 @@ not guarantee identical bytes across protobuf implementations or schema changes.
 
 ### Extraction geometry
 
-After the snapshot, the 2.5D engine saves the shapes of its circuit as `<cell>_k25d_pex_geometry.pb`,
-or `.pb.json`, a `kpex.layout.ExtractionGeometry` with `schema_version` 1, listed as
-`extraction_geometry`. It names the SHA256 of the snapshot, whose IDs it refers to.
+After the snapshot, the 2.5D engine saves the shapes of its circuit, a `kpex.layout.ExtractionGeometry`
+with `schema_version` 1, listed as `extraction_geometry`. With `--pex-result-format pb`, it is the indexed
+extraction geometry `<cell>_k25d_pex_geometry.pbi` (see below), which has no size limit. With `pb.json`,
+it is the message in protobuf JSON, `<cell>_k25d_pex_geometry.pb.json`. It names the SHA256 of the snapshot,
+whose IDs it refers to.
 The capacitance engine takes the validated geometry, its connectivity snapshot and the resolved technology.
 The snapshot identifies the cell, substrate net and terminal pairs whose coupling belongs to a capacitor
 model. Computing capacitances from these inputs still needs KLayout regions and the report writer.
@@ -1293,7 +1295,7 @@ serialized protobuf messages: a header, chunks and an index, framed as
 `protos/kpex/layout/indexed_extraction_geometry.proto` describes. Each message stays below the 2 GiB
 limit of protobuf, the file has no limit. A reader (`kpex.common.indexed_extraction_geometry`, without
 KLayout) takes the shapes of some nets, LVS layers or an area without reading the chunks that the index
-rules out.
+rules out. A 2.5D run with a binary result saves its extraction geometry in this form.
 
 - The header is the `ExtractionGeometry` without its shapes: its metadata, and the IDs and names of its layers
 - A chunk has shapes of one layer: polygons of some nets, and whole terminal regions. The polygons of a net
