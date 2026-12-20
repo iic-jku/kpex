@@ -1451,7 +1451,10 @@ def test_engine_output_link_cannot_destroy_an_earlier_result(tmp_path: Path, eng
 @pytest.mark.parametrize('option, relative, code, problem', [
     # A netlist through a link in a loop, which the writer can't follow: the link itself, or a directory on its way
     pytest.param('--out-netlist', 'loop.spice', 1, 'Unsafe output file {path}', id='netlist-link'),
-    pytest.param('--out-netlist', 'loop/copy.spice', 1, 'Cannot check output file {path}', id='netlist-below-link'),
+    # NOTE: Windows reports a file below a link loop as missing, POSIX the loop
+    pytest.param('--out-netlist', 'loop/copy.spice',
+                 *((2, '--out-netlist {path}: choose a file in an existing directory') if os.name == 'nt' else
+                   (1, 'Cannot check output file {path}')), id='netlist-below-link'),
     # The result replaces the link, as one to another file, but can't be written below it
     pytest.param('--out-result', 'loop.json', None, None, id='result-link'),
     pytest.param('--out-result', 'loop/run.json', 2, "--out-result {quoted}: can't write the result file there",
@@ -1463,7 +1466,7 @@ def test_output_through_link_loop_is_checked_before_extraction(tmp_path: Path, o
     # directories that the outputs need failed instead of reporting them (#982)
     loop, *below = relative.split('/')
     loop = tmp_path / loop
-    # NOTE: a link that is used as a directory is one, as Windows distinguishes links to files and directories
+    # NOTE: a link that is used as a directory is one to a directory, as Windows distinguishes them
     loop.symlink_to(loop.name, target_is_directory=bool(below))
     path = tmp_path / relative
     if code is None:
