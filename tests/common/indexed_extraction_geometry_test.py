@@ -312,6 +312,19 @@ def test_empty_selections_read_no_chunk(small_chunks: Path, monkeypatch: pytest.
     assert log.chunks_read(file.entries) == set()
 
 
+def test_reads_keep_the_snapshot_that_the_reader_checked(small_chunks: Path):
+    # NOTE: the reader opened the file with the snapshot: the caller's later changes of it must not change
+    #       to which net a terminal region belongs
+    opened = snapshot()
+    selection = GeometrySelection(net_ids=frozenset({G}), layer_ids=frozenset({POLY}))
+    with IndexedExtractionGeometryReader(small_chunks, opened, SNAPSHOT_SHA256) as reader:
+        before = reader.read(selection)
+        opened.circuits[0].devices[0].terminal_net_ids[1] = D
+        after = reader.read(selection)
+    assert [(region.device_id, region.terminal_index) for region in before.terminal_regions] == [(1, 1)]
+    assert after == before
+
+
 def test_terminal_region_is_read_whole_with_both_contacts(small_chunks: Path):
     # The window touches only the second piece of the bulk region of M1, far from its first
     window = GridBox((-505, -505), (-495, -495))

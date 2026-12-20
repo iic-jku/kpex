@@ -257,8 +257,9 @@ class IndexedExtractionGeometryReader:
         self.path = path
         top_circuit = snapshot_top_circuit(snapshot)
         self._net_ids: FrozenSet[int] = frozenset(net.id for net in top_circuit.nets)
-        self._terminal_net_ids: Dict[int, Sequence[int]] = {device.id: device.terminal_net_ids
-                                                             for device in top_circuit.devices}
+        # NOTE: copies, which the caller's changes of the snapshot leave as checked
+        self._terminal_net_ids: Dict[int, Tuple[int, ...]] = {device.id: tuple(device.terminal_net_ids)
+                                                              for device in top_circuit.devices}
         try:
             self._file = _RandomAccessFile(path)
         except OSError as exc:
