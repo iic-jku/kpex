@@ -111,6 +111,20 @@ def clear_substrate(changed: ExtractionConnectivity):
     changed.ClearField('substrate_net_id')
 
 
+def number_otherwise(changed: ExtractionConnectivity):
+    """
+    Two devices and two subcircuit instances in TOP, whose IDs have gaps and descend
+    """
+    circuit = top(changed)
+    circuit.devices.add().CopyFrom(device(changed))
+    circuit.devices[1].ClearField('name')
+    circuit.subcircuit_instances.add().CopyFrom(circuit.subcircuit_instances[0])
+    circuit.subcircuit_instances[1].ClearField('name')
+    for objects, ids in ((circuit.devices, (9, 4)), (circuit.subcircuit_instances, (5, 2))):
+        for message, object_id in zip(objects, ids, strict=True):
+            message.id = object_id
+
+
 def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     port_count = len(changed.circuits[child - 1].ports)
     changed.circuits[parent - 1].subcircuit_instances.add(id=9, name='I9', circuit_id=child,
@@ -153,6 +167,11 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     (lambda s: setattr(top(s).ports[0], 'net_id', 5), "port 'S' of circuit 'TOP' refers to net 5, which the"),
     (lambda s: setattr(top(s).ports[1], 'id', 1), "a port of circuit 'TOP' has the ID 1 of another"),
     (lambda s: setattr(device(s), 'id', 0), "a device of circuit 'TOP' has ID 0, IDs are positive"),
+    (lambda s: top(s).devices.add().CopyFrom(device(s)), "a device of circuit 'TOP' has the ID 1 of another"),
+    (lambda s: setattr(top(s).subcircuit_instances[0], 'id', 0),
+     "a subcircuit instance of circuit 'TOP' has ID 0, IDs are positive"),
+    (lambda s: top(s).subcircuit_instances.add().CopyFrom(top(s).subcircuit_instances[0]),
+     "a subcircuit instance of circuit 'TOP' has the ID 1 of another"),
     (lambda s: setattr(device(s), 'device_class_id', 2),
      "device 1 of circuit 'TOP' refers to device class 2, which the snapshot lacks"),
     (lambda s: device(s).terminal_net_ids.pop(),
@@ -226,11 +245,12 @@ def test_unset_or_later_schema_version_is_not_to_be_regenerated(tmp_path: Path, 
     lambda s: instantiate(s, 1, 2),
     # schematic ports in an order of their own, of another spelling, and ports the layout lacks
     lambda s: s.schematic_port_names.extend(['d', 'G', 'S', 'VDD']),
-    # the largest IDs
+    # the largest IDs, and IDs of another numbering than KLayout's
     lambda s: (setattr(device(s), 'id', 2 ** 64 - 1), setattr(s.circuits[1], 'id', 2 ** 64 - 1),
                setattr(top(s).subcircuit_instances[0], 'circuit_id', 2 ** 64 - 1)),
+    number_otherwise,
 ], ids=['terminal', 'port', 'subcircuit-port', 'added-terminal', 'new-substrate', 'case-in-other-circuit',
-        'labels', 'instantiated-twice', 'schematic-ports', 'largest-ids'])
+        'labels', 'instantiated-twice', 'schematic-ports', 'largest-ids', 'other-numbering'])
 def test_valid_snapshot_is_accepted(tmp_path: Path, change: Callable[[ExtractionConnectivity], None]):
     changed = snapshot()
     change(changed)
