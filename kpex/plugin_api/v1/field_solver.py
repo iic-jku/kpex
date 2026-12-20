@@ -91,6 +91,10 @@ class FieldSolverBackend(Protocol):
         all conductors of the case, in the solver's order, and the declared bytes it is
         read from. Leave measured matrices to the host. Mark evidence that is missing or
         inconsistent as INVALID_RESULT with diagnostics, never as a repaired or inferred result.
+
+        Read only case, checkpoint and the files they name, as collection can run in another
+        process. Collecting a saved layout result again, the case has the inputs, primary first,
+        and declares the outputs that the execution captured, each as required.
         """
         ...
 

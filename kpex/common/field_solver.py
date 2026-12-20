@@ -67,4 +67,15 @@ class SolveOptions:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
                 raise FieldSolverError(f'{name} must be an integer from 1 to {maximum}')
-        validate_control(self.solver_timeout_seconds, 'solver_timeout_seconds', 0, threading.TIMEOUT_MAX)
+        # NOTE: also a recorded control, which a run on another platform may have waited longer for than this one
+        #       can, e.g. a saved result that is collected again (see check_local_wait)
+        validate_control(self.solver_timeout_seconds, 'solver_timeout_seconds', 0)
+
+    def check_local_wait(self):
+        """
+        Before a run that waits for its solver on this platform
+
+        :raise FieldSolverError: if the timeout is longer than this platform can wait for
+        """
+        if self.solver_timeout_seconds > threading.TIMEOUT_MAX:
+            raise FieldSolverError(f'solver_timeout_seconds must be at most {threading.TIMEOUT_MAX:g} on this platform')

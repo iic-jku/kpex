@@ -31,7 +31,9 @@ import math
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
+import threading
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 from unittest import mock
 
@@ -43,8 +45,9 @@ import klayout.db as kdb
 
 from kpex import pex25d
 from kpex.common.artifacts import sha256_file
-from kpex.common.field_solver import SolveOptions
-from kpex.common.pex_result import read_pex_result
+from kpex.common.field_solver import FieldSolverError, SolveOptions
+from kpex.common.pex_result import read_pex_result, write_pex_result
+from kpex.field_solver_extraction import saved_layout_run
 from kpex.kpex_cli import CLI_LOG_NAMES, KpexCLI
 from kpex.pex25d.accounting import SceneCapacitanceMap
 from kpex.pex25d.diagnostics import ExitCode
@@ -54,6 +57,7 @@ from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import (
     CapacitanceDerivation as Derivation, CapacitanceTransformation as Transformation,
     ElectrostaticBoundaryConditions as Boundary, MaxwellCapacitanceMatrix,
 )
+from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
 from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole as Role, SolverIdentity
 from kpex_protobuf.kpex.result.solver_run_pb2 import (
@@ -61,7 +65,7 @@ from kpex_protobuf.kpex.result.solver_run_pb2 import (
 )
 from tests.common.cli_runner import run_cli, run_result
 from tests.common.csv_comparison import assert_csv_matches_expected
-from tests.common.lvsdb_fixtures import lvsdb_fixture_path
+from tests.common.lvsdb_fixtures import klayout_exe_path, lvsdb_fixture_path
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.plugin_entry_points import EntryPoint
@@ -92,7 +96,11 @@ def rows(conductors: Sequence[str], specification: Dict[Any, float]) -> List[Lis
 
 
 class LayoutBackend:
-    """Its solver, the Python interpreter, writes the specified matrices of the scene's conductors."""
+    """Its solver, the Python interpreter, writes the specified matrices of the scene's conductors.
+
+    Mode collect-only: as installed where only its saved results are collected again, which fails
+    when anything identifies its executable, prepares or runs a case.
+    """
 
     def __init__(self, mode: str):
         self.mode = mode
@@ -119,6 +127,7 @@ class LayoutBackend:
                             solver_timeout_seconds=options.solver_timeout_seconds)
 
     def solver_identity(self, executable: str) -> SolverIdentity:
+        assert self.mode != 'collect-only', 'must not identify the executable'
         path = Path(executable).resolve()
         if self.mode == 'launcher':
             # A launcher, a disposable file, of the interpreter that it identifies, as a wrapper script would,
@@ -135,6 +144,7 @@ class LayoutBackend:
 
     def prepare_case(self, scene: Any, directory: Path, options: SolveOptions,
                      solver: SolverIdentity, case: SolverRunCase) -> Tuple[List[Path], Path]:
+        assert self.mode != 'collect-only', 'must not prepare a case'
         directory.mkdir()
         # In the order of the solver, which need not be that of the scene
         conductors = sorted(SceneCapacitanceMap(scene).parts, reverse=True)
@@ -153,6 +163,7 @@ class LayoutBackend:
 
     def execution_arguments(self, case: SolverRunCase, solver: SolverIdentity, root: Path,
                             options: SolveOptions) -> Tuple[str, ...]:
+        assert self.mode != 'collect-only', 'must not run the solver'
         return solver.executable_path, str(root / case.primary_input_path)
 
     def collect_result(self, case: SolverRunCase, checkpoint: SolverRunCheckpoint, root: Path,
@@ -179,7 +190,9 @@ class LayoutBackend:
             # After collection, so that the evidence no longer matches the matrix
             with open(root / report.path, 'a', encoding='utf-8') as file:
                 file.write('\n')
-        record.primary_derivation = Derivation.FIELD_ENERGY
+        # A collection that has changed since the result was saved, e.g. of a newer version of the backend
+        record.primary_derivation = Derivation.SURFACE_CHARGE if self.mode == 'other-collection' \
+            else Derivation.FIELD_ENERGY
         record.status = SolverRunCaseResult.COLLECTED
 
 
@@ -196,12 +209,20 @@ def install(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
     return installed
 
 
+def extract_arguments(out_dir: Path, *options: str) -> List[str]:
+    return ['extract', '--pdk', sky130a.name, '--lvsdb', lvsdb_fixture_path(sky130a.name, PLATE_GDS),
+            '--out-dir', str(out_dir), '--diel', 'none', '--threads', '2', *options]
+
+
 def extract(out_dir: Path, *options: str) -> Tuple[int, str, KpexCLI]:
     cli = KpexCLI()
-    code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', sky130a.name,
-                                      '--lvsdb', lvsdb_fixture_path(sky130a.name, PLATE_GDS),
-                                      '--out-dir', str(out_dir), '--diel', 'none', '--threads', '2', *options])
+    code, output = run_cli(cli.main, ['kpex', *extract_arguments(out_dir, *options)])
     return code, output, cli
+
+
+def files_below(directory: Path) -> Dict[str, bytes]:
+    return {path.relative_to(directory).as_posix(): path.read_bytes()
+            for path in sorted(directory.rglob('*')) if path.is_file()}
 
 
 @allure.parent_suite("Unit Tests")
@@ -645,7 +666,13 @@ def test_input_that_moved_into_the_run_directory_since_validation_is_kept(instal
     (('--field-solver', 'layout-fixture', '--field-solver-exe', '/nonexistent/solver'), 1, '/nonexistent/solver'),
     (('--field-solver', 'layout-fixture', '--field-solver-options', 'OPTIONS'), 1, 'unknown_control'),
     (('--field-solver', 'layout-fixture', '--2.5D', '--from-result', 'RESULT'), ExitCode.USAGE,
-     'not with --field-solver'),
+     '--from-result writes the netlists of one saved result'),
+    # The result records the executable and the controls of its collection
+    (('--field-solver', 'layout-fixture', '--from-result', 'RESULT', '--field-solver-exe', '/nonexistent/solver'),
+     ExitCode.USAGE, 'that the result records, not with --field-solver-exe'),
+    (('--field-solver', 'layout-fixture', '--from-result', 'RESULT', '--field-solver-options', 'OPTIONS'),
+     ExitCode.USAGE, 'that the result records, not with --field-solver-options'),
+    (('--field-solver', 'layout-fixture', '--from-result', 'RESULT'), 1, 'unsupported schema version 0'),
     # Without a backend, its executable and its controls would be ignored, even if invalid
     (('--2.5D', '--mode', 'CC', '--field-solver-exe', '/nonexistent/solver'), ExitCode.USAGE,
      '--field-solver-exe configures the backend of --field-solver, which is not given'),
@@ -672,6 +699,21 @@ def test_field_solver_arguments_fail_before_reading_the_lvs_database(install: Ca
 
 
 @allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+def test_collection_of_a_saved_result_needs_its_lvs_database(install: Callable[[str], None], tmp_path: Path):
+    # With --layout, the run would run LVS, and build the scene from another LVS database than that of the result
+    install('success')
+    result = tmp_path / 'result.pb.json'
+    result.write_text('{}', encoding='utf-8')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', sky130a.name, '--layout', str(PLATE_GDS),
+                                            '--out-dir', str(tmp_path / 'out'), '--field-solver', 'layout-fixture',
+                                            '--from-result', str(result)])
+    assert code == ExitCode.USAGE, output
+    assert '--from-result with --field-solver needs --lvsdb' in ' '.join(output.split()), output
+    assert not (tmp_path / 'out').exists()
+
+
+@allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver")
 def test_analytical_run_without_backend_options_extracts(tmp_path: Path):
     # The control of the cases without --field-solver of
@@ -679,6 +721,493 @@ def test_analytical_run_without_backend_options_extracts(tmp_path: Path):
     code, output, cli = extract(tmp_path, '--2.5D', '--mode', 'CC')
     assert code == 0, output
     assert run_result(Path(cli.run_result.run_dir))['engines'] == ['KPEX/2.5D']
+
+
+# -------------------------------------------------------------------------------------------------------------------
+# --from-result: the saved result is collected again from the evidence that it records, without the solver
+
+
+def saved_layout_result(install: Callable[[str], None], out_dir: Path) -> Tuple[Path, Path]:
+    """
+    :return: the saved result of a run of the backend, and the netlist CSV file of that run
+    """
+    install('success')
+    code, output, cli = extract(out_dir, '--field-solver', 'layout-fixture')
+    assert code == 0, output
+    saved, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
+    csv_path, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+    return saved, csv_path
+
+
+def extract_in_new_process(directory: Path, paths: Sequence[Path], out_dir: Path, *options: str,
+                           **environment: str) -> subprocess.CompletedProcess:
+    """
+    :param directory: the working directory of the process
+    :param paths: of the modules and distributions that it finds, before kpex and these tests
+    :param environment: variables that it has in addition
+    """
+    root = Path(__file__).resolve().parents[1]
+    environment = {**os.environ, **environment, 'PYTHONPATH': os.pathsep.join(
+        [*(str(path) for path in paths), str(root), *filter(None, [os.environ.get('PYTHONPATH')])])}
+    return subprocess.run([sys.executable, '-m', 'kpex', *extract_arguments(out_dir, *options)],
+                          env=environment, cwd=directory, capture_output=True, encoding='utf-8', errors='replace')
+
+
+def moved_with_its_run(saved: Path, directory: Path) -> Path:
+    """
+    :return: the result, moved with its run directory into the directory, which is created
+    """
+    directory.mkdir()
+    shutil.move(saved.parent / 'FieldSolver_Run', directory / 'FieldSolver_Run')
+    return Path(shutil.move(saved, directory / saved.name))
+
+
+def evidence_of(saved: Path) -> Dict[str, bytes]:
+    """The result and every file of its run, which a collection must neither remove nor write"""
+    return {saved.name: saved.read_bytes(),
+            **{f'FieldSolver_Run/{name}': content
+               for name, content in files_below(saved.parent / 'FieldSolver_Run').items()}}
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('location', ['run-directory', 'moved'])
+def test_saved_result_is_collected_again_without_running_the_solver(install: Callable[[str], None],
+                                                                     tmp_path: Path, location: str):
+    # The backend collects the native matrix again from the saved outputs, and the run writes the netlists
+    # from it, without identifying, preparing or running anything. In its run directory, where the netlists
+    # of the result are, and moved, with its run, to another directory, into another --out-dir.
+    saved, csv_path = saved_layout_result(install, tmp_path / 'out')
+    expected = csv_path.read_text(encoding='utf-8')
+    out = tmp_path / 'out'
+    if location == 'moved':
+        saved = moved_with_its_run(saved, tmp_path / 'elsewhere')
+        out = tmp_path / 'other'
+    else:
+        csv_path.unlink()
+    evidence = evidence_of(saved)
+
+    install('collect-only')
+    code, output, cli = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert code == 0, output
+    assert evidence_of(saved) == evidence
+    written, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+    assert written.read_text(encoding='utf-8') == expected
+    assert not [item for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
+    assert cli.run_result.inputs['pex_result'] == str(saved)
+    result = run_result(Path(cli.run_result.run_dir))
+    assert (result['stage'], result['exit_code'], result['engines']) == ('done', 0, ['KPEX/FieldSolver'])
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File", "LVS")
+def test_saved_result_of_a_layout_is_collected_again_from_its_lvs_database(install: Callable[[str], None],
+                                                                            tmp_path: Path):
+    # The run of the result ran LVS, and its LVS database next to the result is the one to give with --lvsdb
+    if klayout_exe_path() is None:
+        pytest.skip('LVS needs the KLayout executable')
+    install('success')
+    cli = KpexCLI()
+    code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', sky130a.name, '--layout', str(PLATE_GDS),
+                                      '--out-dir', str(tmp_path / 'out'), '--diel', 'none', '--threads', '2',
+                                      '--field-solver', 'layout-fixture'])
+    assert code == 0, output
+    saved, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
+    csv_path, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+    expected = csv_path.read_text(encoding='utf-8')
+    database = saved.parent / read_pex_result(saved).inputs.lvs_database_artifact.path
+    evidence = {**evidence_of(saved), database.name: database.read_bytes()}
+    install('collect-only')
+    cli = KpexCLI()
+    code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', sky130a.name, '--lvsdb', str(database),
+                                      '--out-dir', str(tmp_path / 'other'), '--diel', 'none', '--threads', '2',
+                                      '--field-solver', 'layout-fixture', '--from-result', str(saved)])
+    assert code == 0, output
+    assert {**evidence_of(saved), database.name: database.read_bytes()} == evidence
+    written, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+    assert written.read_text(encoding='utf-8') == expected
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Plugin")
+def test_saved_result_is_collected_in_a_new_process_through_the_entry_point(install: Callable[[str], None],
+                                                                           tmp_path: Path):
+    # The new process has only the saved files, and the backend that a distribution registers by its metadata,
+    # under the name that the result records. That backend fails if anything but its collection runs.
+    saved, csv_path = saved_layout_result(install, tmp_path / 'out')
+    evidence = evidence_of(saved)
+    plugin = tmp_path / 'plugin'
+    distribution = plugin / 'example_plugin-1.dist-info'
+    distribution.mkdir(parents=True)
+    (distribution / 'METADATA').write_text('Metadata-Version: 2.1\nName: example-plugin\nVersion: 1\n',
+                                           encoding='utf-8')
+    (distribution / 'entry_points.txt').write_text(
+        f'[{FIELD_SOLVER_ENTRY_POINT_GROUP}]\nlayout-fixture = kpex_collect_only_fixture:create_backend\n',
+        encoding='utf-8')
+    (plugin / 'kpex_collect_only_fixture.py').write_text(
+        'from tests.field_solver_extraction_test import LayoutBackend\n\n\n'
+        'def create_backend():\n    return LayoutBackend("collect-only")\n', encoding='utf-8')
+    process = extract_in_new_process(tmp_path, [plugin], tmp_path / 'new', '--field-solver', 'layout-fixture',
+                                     '--from-result', str(saved))
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert evidence_of(saved) == evidence
+    written, = (tmp_path / 'new').glob(f'*/{csv_path.name}')
+    assert written.read_text(encoding='utf-8') == csv_path.read_text(encoding='utf-8')
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('artifact', ['FieldSolver_Run/cases/layout/report.json',
+                                      'FieldSolver_Run/cases/layout/solver.log',
+                                      'FieldSolver_Run/cases/layout/inputs/matrices.json',
+                                      'FieldSolver_Run/layout.pex25d.scene.pb'])
+def test_saved_result_with_changed_evidence_is_rejected(install: Callable[[str], None], tmp_path: Path,
+                                                        artifact: str):
+    # One byte more in the solver output, its log, its input or the scene that it was prepared from:
+    # the native matrix would no longer derive from the evidence that the result records
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    with open(saved.parent / artifact, 'ab') as file:
+        file.write(b'\n')
+    evidence = evidence_of(saved)
+    install('collect-only')
+    code, output, _ = extract(tmp_path / 'again', '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    assert f"Artifact '{artifact}' has changed (SHA256 mismatch)" in ' '.join(output.split()), output
+    assert evidence_of(saved) == evidence
+    assert not list((tmp_path / 'again').rglob('*.csv'))
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('change, message', [
+    # Of the evidence: what the backend collects from it now
+    ('other-collection', 'example-plugin:layout-fixture collects another result from the evidence of the saved '
+                         'one, which differs in derivation, native_matrix, netlist_matrix'),
+    # Of the run: the scene, from which the run maps the conductors to the nets of its netlist, and its inputs
+    ('other-scene', 'The physical scene of this run differs from that of the result'),
+    ('other-lvs-database', 'the result was extracted from another LVS database'),
+    ('other-technology', 'the result was extracted with the technology'),
+    # Of the result: another backend, the engine KPEX/FasterCap, the 2.5D engine
+    ('other-backend', 'the result is of the backend example-plugin:layout-fixture, not of kpex:fastercap'),
+    ('fastercap-engine', 'records no controls of a field-solver backend, it is one of the engine KPEX/FasterCap'),
+    ('analytical-engine', 'the result is of the 2.5D engine, not of a field solver'),
+    ('as-analytical', 'the result is of a field solver, not of the 2.5D engine, '
+                      'collect it with --field-solver example-plugin:layout-fixture'),
+])
+def test_saved_result_that_this_run_would_not_collect_is_rejected(install: Callable[[str], None],
+                                                                   tmp_path: Path, change: str, message: str):
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    options = ['--field-solver', 'layout-fixture']
+    if change == 'other-collection':
+        install('other-collection')
+    else:
+        install('collect-only')
+    if change == 'other-scene':
+        # The same nets, with dielectrics
+        options += ['--diel', 'all']
+    elif change == 'other-lvs-database':
+        lvsdb = tmp_path / 'copy' / Path(lvsdb_fixture_path(sky130a.name, PLATE_GDS)).name
+        lvsdb.parent.mkdir()
+        lvsdb.write_bytes(Path(lvsdb_fixture_path(sky130a.name, PLATE_GDS)).read_bytes() + b'\n')
+        options += ['--lvsdb', str(lvsdb)]
+    elif change in ('other-technology', 'fastercap-engine'):
+        result = read_pex_result(saved)
+        if change == 'other-technology':
+            result.inputs.technology.resolved_technology_sha256 = '0' * 64
+        else:
+            result.top_cell_extraction_result.c_result.field_solver_result.ClearField('options')
+        write_pex_result(saved, result)
+    elif change == 'other-backend':
+        options = ['--field-solver', 'fastercap']
+    elif change == 'analytical-engine':
+        code, output, cli = extract(tmp_path / 'analytical', '--2.5D', '--mode', 'CC')
+        assert code == 0, output
+        saved, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
+    elif change == 'as-analytical':
+        options = ['--2.5D', '--mode', 'CC']
+    evidence = evidence_of(saved) if change != 'analytical-engine' else saved.read_bytes()
+    code, output, _ = extract(tmp_path / 'again', *options, '--from-result', str(saved))
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    assert message in ' '.join(output.split()), output
+    assert (evidence_of(saved) if change != 'analytical-engine' else saved.read_bytes()) == evidence
+    assert not list((tmp_path / 'again').rglob('*.csv'))
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File", "Netlist")
+@pytest.mark.parametrize('netlist_format', ['spice', 'vacask', 'dspf'])
+def test_collection_writes_spice_netlists(install: Callable[[str], None], tmp_path: Path, netlist_format: str):
+    # The netlist options of a collection may differ from those of the extraction, but the engine writes SPICE only
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    netlist = tmp_path / 'copy.cir'
+    install('collect-only')
+    code, output, _ = extract(tmp_path / 'other', '--field-solver', 'layout-fixture', '--from-result', str(saved),
+                              '--netlist-format', netlist_format, '--out-netlist', str(netlist))
+    if netlist_format == 'spice':
+        assert code == 0, output
+        text = netlist.read_text(encoding='utf-8')
+        assert '.SUBCKT' in text and '.ENDS' in text, text
+    else:
+        assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+        assert f'Only the 2.5D engine writes {netlist_format} netlists' in ' '.join(output.split()), output
+        assert not netlist.exists()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('location', ['run-directory', 'moved'])
+@pytest.mark.parametrize('target, code', [
+    # Controls: an output outside the saved run, and one onto an artifact that the result refers to
+    ('outside', ExitCode.OK),
+    ('report', ExitCode.DIAGNOSTIC_ERRORS),
+    # A file of the saved run that the result does not refer to: its checkpoint, which the run metadata
+    # would overwrite before the arguments are validated, and a new file in the saved run
+    ('checkpoint-netlist', ExitCode.DIAGNOSTIC_ERRORS),
+    ('checkpoint-out-result', ExitCode.USAGE),
+    ('new-netlist', ExitCode.DIAGNOSTIC_ERRORS),
+    # The logs, the run metadata, the run directory and the netlists, before --out-dir is created
+    ('out-dir', ExitCode.USAGE),
+    ('new-out-dir', ExitCode.USAGE),
+])
+def test_collection_leaves_the_saved_run_unchanged(install: Callable[[str], None], tmp_path: Path,
+                                                   location: str, target: str, code: int):
+    # The run reads the solver outputs of the result, wherever they are, as it collects them. Its files are evidence,
+    # also those that the result does not refer to, and the collection writes none of them, nor new ones among them
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    out = tmp_path / 'out'
+    if location == 'moved':
+        saved = moved_with_its_run(saved, tmp_path / 'elsewhere')
+        out = tmp_path / 'other'
+    run = saved.parent / 'FieldSolver_Run'
+    checkpoint = run / 'cases' / 'layout' / 'checkpoint.pb.json'
+    assert checkpoint.is_file()
+    evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    options = {'outside': ['--out-netlist', str(tmp_path / 'copy.cir')],
+               'report': ['--out-netlist', str(run / 'cases' / 'layout' / 'report.json')],
+               'checkpoint-netlist': ['--out-netlist', str(checkpoint)],
+               'checkpoint-out-result': ['--out-result', str(checkpoint)],
+               'new-netlist': ['--out-netlist', str(run / 'new.cir')],
+               'out-dir': [],
+               'new-out-dir': []}[target]
+    out = {'out-dir': run, 'new-out-dir': run / 'new'}.get(target, out)
+    install('collect-only')
+    exit_code, output, _ = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved), *options)
+    assert exit_code == code, output
+    assert evidence_of(saved) == evidence
+    assert sorted(run.rglob('*')) == entries
+    message = ' '.join(output.split())
+    if code != ExitCode.OK:
+        assert f'lies in the run directory {run} of --from-result {saved}' in message, output
+    if target == 'report':
+        assert (f'would overwrite the artifact FieldSolver_Run/cases/layout/report.json '
+                f'of --from-result {saved}') in message, output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('location', ['run-directory', 'moved'])
+@pytest.mark.parametrize('link, code', [
+    # Control: a run directory that links to another directory, which the run writes into
+    ('unrelated', ExitCode.OK),
+    # The run directory, which the run derives from --out-dir, links to the saved run or into it
+    ('saved-run', ExitCode.DIAGNOSTIC_ERRORS),
+    ('saved-case', ExitCode.DIAGNOSTIC_ERRORS),
+    # --out-dir links to the saved run, in which the run would create its run directory
+    ('out-dir', ExitCode.USAGE),
+])
+def test_run_directory_never_lies_in_the_saved_run(install: Callable[[str], None], tmp_path: Path,
+                                                    location: str, link: str, code: int):
+    # The run directory is only known once the run has read the LVS database, after it created --out-dir and
+    # opened its logs, which it moves into the run directory, also when it fails
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    run_id = saved.parent.name
+    if location == 'moved':
+        saved = moved_with_its_run(saved, tmp_path / 'elsewhere')
+    run = saved.parent / 'FieldSolver_Run'
+    unrelated = tmp_path / 'unrelated'
+    unrelated.mkdir()
+    out = tmp_path / 'linked'
+    if link == 'out-dir':
+        out.symlink_to(run, target_is_directory=True)
+    else:
+        out.mkdir()
+        target = {'unrelated': unrelated, 'saved-run': run, 'saved-case': run / 'cases' / 'layout'}[link]
+        (out / run_id).symlink_to(target, target_is_directory=True)
+    evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    install('collect-only')
+    exit_code, output, cli = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert exit_code == code, output
+    assert evidence_of(saved) == evidence
+    assert sorted(run.rglob('*')) == entries
+    if code == ExitCode.OK:
+        written, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+        assert written.resolve().parent == unrelated.resolve()
+    else:
+        assert f'lies in the run directory {run} of --from-result {saved}' in ' '.join(output.split()), output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('entry', ['file', 'dangling-link', 'link-loop'])
+def test_run_directory_that_is_no_directory_fails_the_collection(install: Callable[[str], None], tmp_path: Path,
+                                                                 entry: str):
+    # The run checks whether the run directory lies in the saved run before it creates it, also a link in a loop,
+    # which Path.resolve can't resolve up to Python 3.12 (#982). A file and a link to nothing are the controls
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    run = saved.parent / 'FieldSolver_Run'
+    out = tmp_path / 'other'
+    out.mkdir()
+    directory = out / saved.parent.name
+    if entry == 'file':
+        directory.touch()
+    elif entry == 'dangling-link':
+        directory.symlink_to(tmp_path / 'missing', target_is_directory=True)
+    else:
+        directory.symlink_to(directory.name, target_is_directory=True)
+    evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    install('collect-only')
+    code, output, _ = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    assert f"Can't create the run directory {Path(os.path.realpath(out)) / directory.name}" in ' '.join(
+        output.split()), output
+    assert evidence_of(saved) == evidence
+    assert sorted(run.rglob('*')) == entries
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('location', ['run-directory', 'moved'])
+@pytest.mark.parametrize('existing', [False, True], ids=['new', 'existing'])
+def test_out_dir_creates_no_directory_in_the_saved_run_on_its_way(install: Callable[[str], None], tmp_path: Path,
+                                                                    location: str, existing: bool):
+    # --out-dir leaves the saved run again with '..': on its way, POSIX creates a missing directory there, unlike
+    # Windows, which drops its name, and neither creates one that exists (#811)
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    if location == 'moved':
+        saved = moved_with_its_run(saved, tmp_path / 'elsewhere')
+    run = saved.parent / 'FieldSolver_Run'
+    if existing:
+        (run / 'access').mkdir()
+    evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    # NOTE: the spelling below a copy of the existing directories, as Windows also creates a name before '..' where
+    #       its parent is missing
+    probe = tmp_path / 'probe' / 'FieldSolver_Run'
+    probe.mkdir(parents=True)
+    os.makedirs(probe / 'access' / '..' / '..' / 'independent')
+    created_on_the_way = (probe / 'access').is_dir()
+    out = run / 'access' / '..' / '..' / 'independent'
+    install('collect-only')
+    exit_code, output, _ = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert evidence_of(saved) == evidence
+    assert sorted(run.rglob('*')) == entries
+    if existing or not created_on_the_way:
+        assert exit_code == 0, output
+        assert (saved.parent / 'independent').is_dir()
+    else:
+        assert exit_code == ExitCode.USAGE, output
+        assert (f'{os.path.realpath(run / "access")}, which --out-dir {out} creates on the way, lies in the run '
+                f'directory {run} of --from-result {saved}') in ' '.join(output.split()), output
+        assert not (saved.parent / 'independent').exists()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('local_limit', [2.0, 1.0, 0.5])
+def test_saved_result_is_collected_where_the_longest_wait_differs(install: Callable[[str], None], tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch,
+                                                                    local_limit: float):
+    # A layout extraction waits for its solver without deadline, and its result records the longest wait of
+    # its platform, e.g. 9223372036 s on Linux, where Windows waits at most 4294967 s. The collection waits for none,
+    # where the platform can wait longer, as long, or shorter
+    saved, csv_path = saved_layout_result(install, tmp_path / 'out')
+    timeout = read_pex_result(saved).top_cell_extraction_result.c_result.field_solver_result.options \
+        .solver_timeout_seconds
+    assert timeout == threading.TIMEOUT_MAX
+    install('collect-only')
+    monkeypatch.setattr(threading, 'TIMEOUT_MAX', timeout * local_limit)
+    code, output, cli = extract(tmp_path / 'other', '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert code == 0, output
+    written, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+    assert written.read_text(encoding='utf-8') == csv_path.read_text(encoding='utf-8')
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Field Solver")
+@pytest.mark.parametrize('timeout, recorded, new_run', [
+    # Up to the longest wait of this platform, a run may wait for its solver
+    (500.0, True, True),
+    (1000.0, True, True),
+    # Beyond it, the timeout of a run on another platform is still a valid record of it
+    (math.nextafter(1000.0, math.inf), True, False),
+    (1e12, True, False),
+    # A timeout that no run has
+    (0.0, False, False),
+    (-1.0, False, False),
+    (math.inf, False, False),
+    (math.nan, False, False),
+])
+def test_solver_timeout_is_limited_by_the_longest_wait_only_for_a_new_run(monkeypatch: pytest.MonkeyPatch,
+                                                                         timeout: float, recorded: bool,
+                                                                         new_run: bool):
+    monkeypatch.setattr(threading, 'TIMEOUT_MAX', 1000.0)
+    if not recorded:
+        with pytest.raises(FieldSolverError, match='solver_timeout_seconds must be finite, greater than 0'):
+            SolveOptions(solver_timeout_seconds=timeout)
+        return
+    options = SolveOptions(solver_timeout_seconds=timeout)
+    if new_run:
+        options.check_local_wait()
+    else:
+        with pytest.raises(FieldSolverError, match='solver_timeout_seconds must be at most 1000 on this platform'):
+            options.check_local_wait()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Field Solver", "Result File")
+@pytest.mark.parametrize('log, inputs, message', [
+    ('run/cases/layout/solver.log', ['run/cases/layout/inputs/solve.py', 'run/cases/layout/inputs/a.json'], None),
+    # A run directory below another one
+    ('a/b/cases/layout/solver.log', ['a/b/cases/layout/inputs/solve.py'], None),
+    # Without a run directory, or a log of its own
+    ('cases/layout/solver.log', ['cases/layout/inputs/solve.py'], 'is not that of the case of a layout extraction'),
+    ('run/cases/layout/solver.log.1', ['run/cases/layout/inputs/solve.py'],
+     'is not that of the case of a layout extraction'),
+    ('run/cases/other/solver.log', ['run/cases/other/inputs/solve.py'],
+     'is not that of the case of a layout extraction'),
+    # An input of another run directory, or of one whose name begins like that of the log's
+    ('run/cases/layout/solver.log', ['other/cases/layout/inputs/solve.py'], 'is not in its run directory run'),
+    ('run/cases/layout/solver.log', ['run2/cases/layout/inputs/solve.py'], 'is not in its run directory run'),
+])
+def test_case_of_a_saved_result_is_that_of_its_run(tmp_path: Path, log: str, inputs: List[str], message: str):
+    # As the backend collected it: its paths relative to the run directory, the primary input first,
+    # and each captured output declared as required
+    saved = PEXResult()
+    capacitance = saved.top_cell_extraction_result.c_result.field_solver_result
+    capacitance.log.path, capacitance.log.sha256 = log, '1' * 64
+    for path in inputs:
+        capacitance.inputs.add(path=path, sha256='2' * 64)
+    prefix = log.rsplit('/cases/', 1)[0]
+    capacitance.outputs.add(artifact=dict(path=f'{prefix}/cases/layout/report.json', sha256='3' * 64),
+                            role=Role.NUMERICAL_REPORT)
+    capacitance.execution.return_code = 0
+    capacitance.native_matrix.conductor_ids.extend(['sky130_gnd', 'PLATE'])
+    if message is not None:
+        with pytest.raises(FieldSolverError, match=message):
+            saved_layout_run(saved, tmp_path)
+        return
+    case, checkpoint, root = saved_layout_run(saved, tmp_path)
+    assert root == tmp_path / prefix
+    assert (case.case_id, case.log_path, case.checkpoint_path) == ('layout', 'cases/layout/solver.log',
+                                                                  'cases/layout/checkpoint.pb.json')
+    stripped = [path.removeprefix(f'{prefix}/') for path in inputs]
+    assert [item.path for item in case.inputs] == stripped and case.primary_input_path == stripped[0]
+    assert [(item.path, item.role, item.required) for item in case.outputs] == [
+        ('cases/layout/report.json', Role.NUMERICAL_REPORT, True)]
+    assert list(case.conductor_ids) == ['sky130_gnd', 'PLATE']
+    assert (checkpoint.case_id, checkpoint.log.path, checkpoint.execution) == (
+        'layout', 'cases/layout/solver.log', capacitance.execution)
+    assert [(item.artifact.path, item.artifact.sha256) for item in checkpoint.outputs] == [
+        ('cases/layout/report.json', '3' * 64)]
 
 
 @allure.parent_suite("Unit Tests")
@@ -694,6 +1223,41 @@ def test_fastercap_backend_selects_the_executable_of_the_fastercap_engine(monkey
     assert str(selected) in ' '.join(output.split()), output
 
 
+def coarse_fastercap_controls(directory: Path) -> Path:
+    """
+    :return: a file of the controls of the FasterCap backend: those of --fastercap --tolerance 0.2 --delaunay-amax 400,
+             where --delaunay-b 0.5 is 2·sin(minimum angle)
+    """
+    from kpex.util.number_range import DELAUNAY_B_DEFAULT
+    controls = directory / 'controls.json'
+    controls.write_text(json.dumps({'automaticTolerance': 0.2, 'interactionRatio': 0.5, 'meshMaxAreaUm2': 400,
+                                    'meshMinAngleDeg': math.degrees(math.asin(DELAUNAY_B_DEFAULT / 2))}),
+                        encoding='utf-8')
+    return controls
+
+
+@allure.parent_suite("kpex/FasterCap Extraction Tests")
+@allure.tag("CLI", "Field Solver", "FasterCap")
+@pytest.mark.slow
+@pytest.mark.fastercap
+def test_fastercap_backend_result_is_collected_again_in_a_new_process(tmp_path: Path):
+    # A real solve, whose result a new process collects again from the numerical report or log of FasterCap,
+    # where no FasterCap executable is found, with the same netlist
+    code, output, cli = extract(tmp_path / 'out', '--field-solver', 'fastercap',
+                                '--field-solver-options', str(coarse_fastercap_controls(tmp_path)))
+    assert code == 0, output
+    saved, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
+    csv_path, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+    evidence = evidence_of(saved)
+    process = extract_in_new_process(tmp_path, [], tmp_path / 'new', '--field-solver', 'fastercap',
+                                     '--from-result', str(saved),
+                                     KPEX_FASTERCAP_EXE=str(tmp_path / 'absent' / 'FasterCap'))
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert evidence_of(saved) == evidence
+    written, = (tmp_path / 'new').glob(f'*/{csv_path.name}')
+    assert written.read_text(encoding='utf-8') == csv_path.read_text(encoding='utf-8')
+
+
 @allure.parent_suite("kpex/FasterCap Extraction Tests")
 @allure.tag("CLI", "Field Solver", "FasterCap")
 @pytest.mark.slow
@@ -704,11 +1268,7 @@ def test_fastercap_backend_reproduces_the_fastercap_engine(tmp_path: Path):
     # bit for bit. FasterCap results depend on the platform, so this compares two runs on
     # this one instead of a stored matrix. Both use the same coarse controls, as accuracy is not
     # compared: --delaunay-b 0.5 is 2·sin(minimum angle).
-    from kpex.util.number_range import DELAUNAY_B_DEFAULT
-    controls = tmp_path / 'controls.json'
-    controls.write_text(json.dumps({'automaticTolerance': 0.2, 'interactionRatio': 0.5, 'meshMaxAreaUm2': 400,
-                                    'meshMinAngleDeg': math.degrees(math.asin(DELAUNAY_B_DEFAULT / 2))}),
-                        encoding='utf-8')
+    controls = coarse_fastercap_controls(tmp_path)
     matrices = []
     for name, options in (('engine', ('--fastercap', '--ooc', '0', '--tolerance', '0.2',
                                        '--delaunay-amax', '400')),
@@ -750,3 +1310,13 @@ def test_palace_backend_extracts_layout_with_its_meshing_and_collection(tmp_path
     csv_path, = [item.path for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
     assert_csv_matches_expected(csv_path, f"""Device;Net1;Net2;Capacitance [fF]
 Cext_0_1;sky130_gnd;PLATE;{round(coupling_ff, 2)}""")
+
+    # A new process collects the result again from the outputs of Palace, with the controls that the result
+    # records, where neither Palace nor its mesh generator are on PATH
+    evidence = evidence_of(saved)
+    process = extract_in_new_process(tmp_path, [], tmp_path / 'new', '--field-solver', 'palace',
+                                     '--from-result', str(saved), PATH=os.path.dirname(sys.executable))
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert evidence_of(saved) == evidence
+    written, = (tmp_path / 'new').glob(f'*/{Path(csv_path).name}')
+    assert written.read_text(encoding='utf-8') == Path(csv_path).read_text(encoding='utf-8')
