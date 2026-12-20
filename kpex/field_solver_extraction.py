@@ -124,21 +124,30 @@ def prepare_layout_case(selection: FieldSolverSelection, scene: PEX25DScene, roo
                         scene_accounting: SceneCapacitanceMap) -> SolverRunCase:
     """Write the solver input of the scene below root.
 
-    :param scene_accounting: of the scene, whose parts the netlist maps to nets: the conductors of the case
-                             must be these, apart from those that the backend declares without surface
-    :raise FieldSolverError: if the backend cannot prepare the scene, names other conductors, leaves out
-                             a part without declaring it, or declares the reference or every part of a
-                             body without surface
+    :param scene_accounting: of the scene, whose parts the netlist maps to nets (see check_case_conductors)
+    :raise FieldSolverError: if the backend cannot prepare the scene, or its conductors are not those of the scene
     """
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase
     from .common.field_solver_run import prepare_run_case
-    from .log import info
 
     case = SolverRunCase(case_id=LAYOUT_CASE_ID, log_path=LAYOUT_CASE_LOG_PATH,
                          checkpoint_path=LAYOUT_CASE_CHECKPOINT_PATH)
     (root / 'cases' / LAYOUT_CASE_ID).mkdir(parents=True)
     prepare_run_case(selection.backend, scene, root, case, selection.options, selection.solver)
-    solver = selection.solver.name
+    check_case_conductors(selection.solver.name, case, scene_accounting)
+    return case
+
+
+def check_case_conductors(solver: str, case: SolverRunCase, scene_accounting: SceneCapacitanceMap):
+    """Check that the conductors of a case of the layout are the parts of its scene, which the netlist maps to nets,
+    apart from those that the backend declared without surface, and log those.
+
+    :param solver: the name of the backend's solver, for the messages
+    :raise FieldSolverError: if the case names other conductors, leaves out a part without declaring it,
+                             or declares the reference or every part of a body without surface
+    """
+    from .log import info
+
     parts, prepared = scene_accounting.parts, set(case.conductor_ids)
     without_surface = set(case.conductor_ids_without_surface)
     for names, kind in ((prepared, 'prepared conductors'), (without_surface, 'declared conductors without surface')):
@@ -157,7 +166,6 @@ def prepare_layout_case(selection: FieldSolverSelection, scene: PEX25DScene, roo
         raise FieldSolverError(f"{solver} declared conductors without surface that always have surface: {impossible}")
     if without_surface:
         info(f"{solver} declared the conductors {sorted(without_surface)} without surface, so without charge")
-    return case
 
 
 def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCase, checkpoint: SolverRunCheckpoint,
@@ -275,7 +283,9 @@ def saved_layout_run(saved: PEXResult, result_directory: Path) -> Tuple[SolverRu
     """The case and checkpoint of the run of a saved result, as the backend collected them.
 
     The case declares the outputs that the execution captured, each as required: an output that the backend
-    declared, but the solver did not write, is not recorded. The primary input is the first.
+    declared, but the solver did not write, is not recorded. The primary input is the first. Its conductors are
+    those of the native matrix, and those that the backend declared without surface; neither is checked against
+    the scene here, which needs none.
 
     :param saved: as read_pex_result read it, which checked that its artifacts are below result_directory
     :param result_directory: that the paths of the result's artifacts are relative to
@@ -305,6 +315,7 @@ def saved_layout_run(saved: PEXResult, result_directory: Path) -> Tuple[SolverRu
     case.inputs.extend(in_run(item) for item in capacitance.inputs)
     case.primary_input_path = case.inputs[0].path
     case.conductor_ids.extend(capacitance.native_matrix.conductor_ids)
+    case.conductor_ids_without_surface.extend(capacitance.conductor_ids_without_surface)
     checkpoint = SolverRunCheckpoint(schema_version=1, case_id=LAYOUT_CASE_ID)
     checkpoint.execution.CopyFrom(capacitance.execution)
     checkpoint.log.CopyFrom(in_run(capacitance.log))
@@ -328,7 +339,8 @@ def collect_saved_layout_result(selection: FieldSolverSelection, saved: PEXResul
     :param net_name: of the net of the netlist of a body, if not its name
     :param extraction_inputs: of this run, which the returned result records
     :return: the result that this run collects, whose field-solver capacitance result is the saved one, exactly
-    :raise FieldSolverError: if the scene differs, the result cannot be collected, or the collection differs
+    :raise FieldSolverError: if the scene differs, the conductors of the saved run are not those of the scene
+                             (see check_case_conductors), the result cannot be collected, or the collection differs
     """
     from . import pex25d
 
@@ -341,6 +353,7 @@ def collect_saved_layout_result(selection: FieldSolverSelection, saved: PEXResul
     if saved_scene != scene:
         raise FieldSolverError(f'The physical scene of this run differs from that of the result, {scene_path}')
     case, checkpoint, root = saved_layout_run(saved, result_directory)
+    check_case_conductors(selection.solver.name, case, scene_accounting)
     result = layout_extraction_result(selection, case, checkpoint, root, saved.top_cell_extraction_result.cell_name,
                                       result_directory, scene_path, scene_accounting, net_name, extraction_inputs)
     collected = result.top_cell_extraction_result.c_result.field_solver_result

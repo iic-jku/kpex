@@ -2016,7 +2016,9 @@ Before the LVS database is read, the run checks:
 `--field-solver-exe` and `--field-solver-options` are refused, as the result records the executable
 and the controls. `--lvsdb` is required: the run builds the scene from it, and runs no LVS.
 The run then builds the physical scene from its inputs, and requires it to be the scene of the result.
-The backend collects the case of the result again, and the run requires the collected field-solver
+It checks the conductors of the saved run against that scene as a run checks those of its case: the axes
+of the native matrix and the parts that the backend declared without surface. The backend collects the
+case of the result again, and the run requires the collected field-solver
 result to be the saved one: the native matrix, its derivation and sources, the conductor map, the netlist
 matrix and the controls. A collection that differs, e.g. of a newer version of the backend, fails the run.
 The run neither removes nor writes the result or a file of its run directory, also one that the result does

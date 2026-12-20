@@ -1258,7 +1258,7 @@ def test_solver_timeout_is_limited_by_the_longest_wait_only_for_a_new_run(monkey
 ])
 def test_case_of_a_saved_result_is_that_of_its_run(tmp_path: Path, log: str, inputs: List[str], message: str):
     # As the backend collected it: its paths relative to the run directory, the primary input first,
-    # and each captured output declared as required
+    # each captured output declared as required, and the conductors declared without surface
     saved = PEXResult()
     capacitance = saved.top_cell_extraction_result.c_result.field_solver_result
     capacitance.log.path, capacitance.log.sha256 = log, '1' * 64
@@ -1269,6 +1269,7 @@ def test_case_of_a_saved_result_is_that_of_its_run(tmp_path: Path, log: str, inp
                             role=Role.NUMERICAL_REPORT)
     capacitance.execution.return_code = 0
     capacitance.native_matrix.conductor_ids.extend(['sky130_gnd', 'PLATE'])
+    capacitance.conductor_ids_without_surface.append('PLATE#x0')
     if message is not None:
         with pytest.raises(FieldSolverError, match=message):
             saved_layout_run(saved, tmp_path)
@@ -1282,10 +1283,70 @@ def test_case_of_a_saved_result_is_that_of_its_run(tmp_path: Path, log: str, inp
     assert [(item.path, item.role, item.required) for item in case.outputs] == [
         ('cases/layout/report.json', Role.NUMERICAL_REPORT, True)]
     assert list(case.conductor_ids) == ['sky130_gnd', 'PLATE']
+    assert list(case.conductor_ids_without_surface) == ['PLATE#x0']
     assert (checkpoint.case_id, checkpoint.log.path, checkpoint.execution) == (
         'layout', 'cases/layout/solver.log', capacitance.execution)
     assert [(item.artifact.path, item.artifact.sha256) for item in checkpoint.outputs] == [
         ('cases/layout/report.json', '3' * 64)]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Field Solver", "FasterCap", "Result File")
+# A run collected again checks the conductors of the saved run against the scene of this run, as the run did:
+# a saved declaration that was lost or changed would drop the capacitances of the buried A#x0 from the netlist,
+# or name a part that is not in the scene. A reference declared without surface, which also has an axis of the
+# matrix, is rejected by the reader. The saved run is otherwise intact, so the declaration alone decides.
+@pytest.mark.parametrize('change, message', [
+    ('kept', None),
+    ('lost', "fastercap did not prepare the conductors of the scene ['A#x0']"),
+    ('renamed', "fastercap declared conductors without surface that are not in the scene: ['A#x9']"),
+    ('reference', "the conductors without surface ['REF#substrate'] are conductors of the native matrix"),
+])
+def test_saved_run_is_collected_again_with_its_parts_declared_without_surface(tmp_path: Path, change: str,
+                                                                              message: Optional[str]):
+    from kpex.common.artifacts import ArtifactError
+    from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter
+    from kpex.field_solver_extraction import collect_saved_layout_result
+    from tests.common.saved_fastercap_result import (
+        fastercap_console, fastercap_extraction_inputs, fastercap_layout_result, fastercap_report,
+        fastercap_selection, run_fastercap_layout,
+    )
+    scene = buried_accounting_part_scene()
+    accounting = SceneCapacitanceMap(scene)
+    deck = FasterCapSceneExporter().export_deck(scene, output_dir_path=str(tmp_path / 'deck'))
+    labels = [f'g{index + 1}_{name}' for index, name in enumerate(deck.conductor_ids)]
+    rows = [[3e-9 if i == j else -1e-9 for j in range(len(labels))] for i in range(len(labels))]
+    directory = tmp_path / 'result'
+    run = run_fastercap_layout(directory, scene, accounting, fastercap_console(labels, rows),
+                               fastercap_report(labels, rows))
+    result = fastercap_layout_result(run, directory, accounting, scene)
+    declared = result.top_cell_extraction_result.c_result.field_solver_result.conductor_ids_without_surface
+    assert list(declared) == ['A#x0']
+    if change == 'lost':
+        del declared[:]
+    elif change == 'renamed':
+        declared[0] = 'A#x9'
+    elif change == 'reference':
+        declared.append('REF#substrate')
+    path = directory / 'cell_FasterCap_Result.pb'
+    write_pex_result(path, result)
+    if change == 'reference':
+        with pytest.raises(ArtifactError, match=re.escape(message)):
+            read_pex_result(path)
+        return
+    saved = read_pex_result(path)
+
+    def collect() -> PEXResult:
+        return collect_saved_layout_result(fastercap_selection(), saved, directory, scene, accounting, None,
+                                           fastercap_extraction_inputs(directory))
+
+    if message is not None:
+        with pytest.raises(FieldSolverError, match=re.escape(message)):
+            collect()
+        return
+    collected = collect().top_cell_extraction_result.c_result.field_solver_result
+    assert collected == saved.top_cell_extraction_result.c_result.field_solver_result
+    assert list(collected.conductor_ids_without_surface) == ['A#x0']
 
 
 @allure.parent_suite("Unit Tests")
