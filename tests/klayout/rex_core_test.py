@@ -875,6 +875,43 @@ def test_square_counting_does_not_depend_on_the_orientation(boxes: List[Tuple[in
     assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
 
 
+def test_square_counting_finds_cross_sections_once_per_rectangle():
+    # A rail with a contacted finger every 500 nm stays one rectangle, with a join to each finger. Its
+    # cross-sections bound the squares between every pair of joins, so finding them for each pair again
+    # grows with the cube of the fingers. Found once per rectangle and axis, the boxes the queries visit
+    # grow in proportion to the fingers, while the outer fingers stay apart by their squares and the rail's.
+    from kpex.klayout import _square_counting
+    indexed = _square_counting._indexed
+    visited: List[kdb.Shape] = []
+
+    class CountingTree:
+        """A box tree that records the boxes its queries return"""
+
+        def __init__(self, boxes: Sequence[kdb.Box]):
+            self.tree = indexed(boxes)
+
+        def each_overlapping(self, box: kdb.Box) -> List[kdb.Shape]:
+            shapes = list(self.tree.each_overlapping(box))
+            visited.extend(shapes)
+            return shapes
+
+        def each_touching(self, box: kdb.Box) -> List[kdb.Shape]:
+            shapes = list(self.tree.each_touching(box))
+            visited.extend(shapes)
+            return shapes
+
+    counts = {}
+    with mock.patch.object(_square_counting, '_indexed', CountingTree):
+        for fingers in (8, 16, 32):
+            xs = [500 * finger for finger in range(1, fingers + 1)]
+            metal = kdb.Region([kdb.Box(0, 0, xs[-1] + 500, 150)] + [kdb.Box(x - 75, 150, x + 75, 1150) for x in xs])
+            pins = [kdb.Point(xs[0], 1075), kdb.Point(xs[-1], 1075)] + [kdb.Point(x, 1075) for x in xs[1:-1]]
+            visited.clear()
+            assert wire_squares(metal, pins) == pytest.approx(2 * 925 / 150 + (xs[-1] - xs[0]) / 150, rel=1e-12)
+            counts[fingers] = len(visited)
+    assert counts[16] <= 2 * counts[8] and counts[32] <= 2 * counts[16], counts
+
+
 @pytest.mark.parametrize('width', [149, 151])
 def test_square_counting_divides_a_bend_at_a_tap(width: int):
     # A divider: a tap at the center of the corner square splits the bend in two. The parts add up

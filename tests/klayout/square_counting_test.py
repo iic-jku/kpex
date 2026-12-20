@@ -21,7 +21,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # --------------------------------------------------------------------------------
 #
-from typing import List, Tuple
+import sys
+from types import FrameType
+from typing import Callable, Dict, List, Tuple
 
 import allure
 import klayout.db as kdb
@@ -117,3 +119,39 @@ def test_shared_edges_join_rectangles_along_their_cut():
         (2, 4, (3850, 0, 3850, 150)), (4, 5, (3850, 150, 4000, 150))]
     corner = [kdb.Box(0, 0, 100, 100), kdb.Box(100, 100, 200, 200)]
     assert shared_edges(corner) == []
+
+
+def calls(function: Callable[[], object]) -> int:
+    """The calls of Python and builtin functions made while calling a function"""
+    counted = [0]
+
+    def profile(frame: FrameType, event: str, arg: object):
+        if event in ('call', 'c_call'):
+            counted[0] += 1
+
+    previous = sys.getprofile()
+    sys.setprofile(profile)
+    try:
+        function()
+    finally:
+        sys.setprofile(previous)
+    return counted[0]
+
+
+def test_rectangles_and_their_edges_take_work_in_proportion_to_the_bumps_of_a_wire():
+    # A wire with a shallow bump above every 500 nm, cut off along its base, and a wider one below, whose
+    # sides cut across the wire. Each cut and rectangle only meets its neighbors, so the work grows in
+    # proportion to the bumps. Checking every ray, cut or rectangle along a line for each of them grows
+    # with the square of the bumps, which made the rails of a routed design take several times longer.
+    work: Dict[int, Tuple[int, int]] = {}
+    for bumps in (32, 64):
+        wire = kdb.Region(kdb.Box(0, 0, 500 * (bumps + 1), 150))
+        wire += kdb.Region([kdb.Box(500 * bump - 50, 150, 500 * bump + 50, 200) for bump in range(1, bumps + 1)])
+        wire += kdb.Region([kdb.Box(500 * bump + 100, -50, 500 * bump + 400, 0) for bump in range(1, bumps + 1)])
+        polygon, = wire.merged().each()
+        pieces = rectangles(polygon)
+        # The wire between the bumps below, the wire widened by each of them, and the bumps above
+        assert len(pieces) == 3 * bumps + 1
+        assert (kdb.Region(pieces) ^ kdb.Region(polygon)).is_empty()
+        work[bumps] = (calls(lambda: rectangles(polygon)), calls(lambda: shared_edges(pieces)))
+    assert all(more <= 2.5 * fewer for fewer, more in zip(work[32], work[64])), work

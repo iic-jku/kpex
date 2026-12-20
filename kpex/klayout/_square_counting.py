@@ -53,7 +53,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import count
-from typing import Callable, Dict, Iterable, Iterator, List, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
@@ -255,23 +255,28 @@ def _cuts(polygon: kdb.Polygon) -> Set[_Segment]:
         cuts.add(ray.segment())
         resolved.update((index, by_point[ray.end]))
 
-    # The rays of the other vertices, by the line they lie on, to end them at the cuts made before them
-    on_line: Dict[Tuple[bool, int], List[int]] = defaultdict(list)
-    queue: List[Tuple[int, int]] = []
+    # The rays of the other vertices, to end them at the cuts made before them. A ray only gets shorter, so
+    # the extent it starts with finds those that a cut can meet.
+    extents = kdb.Shapes()
     for number, ray in enumerate(rays):
         if ray.vertex not in resolved:
-            on_line[ray.vertical, ray.start[0] if ray.vertical else ray.start[1]].append(number)
-    lines = {vertical: sorted(at for along, at in on_line if along == vertical) for vertical in (False, True)}
+            extents.insert(kdb.Box(kdb.Point(*ray.start), kdb.Point(*ray.end)), number)
+    queue: List[Tuple[int, int]] = []
+
+    def meeting(segment: _Segment) -> List[int]:
+        """The rays that a segment can meet, by number"""
+        return [shape.prop_id for shape in extents.each_touching(kdb.Box(kdb.Point(*segment[0]),
+                                                                          kdb.Point(*segment[1])))]
 
     def across(segment: _Segment) -> Iterator[Tuple[int, Tuple[int, int]]]:
         """The rays that cross the segment beyond their start, and where they cross it"""
         (x1, y1), (x2, y2) = segment
         vertical = x1 == x2
-        at, low, high = (x1, y1, y2) if vertical else (y1, x1, x2)
-        lines_across = lines[not vertical]
-        for line in lines_across[bisect_left(lines_across, low):bisect_right(lines_across, high)]:
-            for number in on_line[not vertical, line]:
-                ray = rays[number]
+        at = x1 if vertical else y1
+        for number in meeting(segment):
+            ray = rays[number]
+            if ray.vertical != vertical:
+                line = ray.start[1] if vertical else ray.start[0]
                 start, end = (ray.start[0], ray.end[0]) if vertical else (ray.start[1], ray.end[1])
                 if min(start, end) < at < max(start, end):
                     yield number, (at, line) if vertical else (line, at)
@@ -305,8 +310,10 @@ def _cuts(polygon: kdb.Polygon) -> Set[_Segment]:
                 rays[number].end = point
                 heapq.heappush(queue, (length(number), number))
         # Along the cut, up to its nearer end
-        for number in on_line.get((vertical, at), ()):
+        for number in meeting(segment):
             ray = rays[number]
+            if ray.vertical != vertical or (ray.start[0] if vertical else ray.start[1]) != at:
+                continue
             start, end = (ray.start[1], ray.end[1]) if vertical else (ray.start[0], ray.end[0])
             near = low if start < low else high
             if pending(number) and min(start, end) < near < max(start, end):
@@ -361,15 +368,16 @@ def rectangles(polygon: kdb.Polygon) -> List[kdb.Box]:
             vertical[x1].append((y1, y2))
     # Cuts along one line can meet end to end
     horizontal_cuts = {y: _merged(spans) for y, spans in horizontal.items()}
-    vertical_cuts = [(x, y1, y2) for x, spans in vertical.items() for y1, y2 in _merged(spans)]
+    vertical_cuts = sorted((x, y1, y2) for x, spans in vertical.items() for y1, y2 in _merged(spans))
+    vertical_xs = [x for x, _, _ in vertical_cuts]
     # The horizontal decomposition has all horizontal cuts and more. Its pieces span the
     # height of every vertical cut they meet. Split them there, then join the pieces across
     # each of the other lines, which is possible where every reflex vertex has a cut.
     pieces = []
     for piece in polygon.decompose_trapezoids(kdb.Polygon.TD_simple):
         box = piece.bbox()
-        splits = sorted({x for x, y1, y2 in vertical_cuts
-                         if box.left < x < box.right and y1 <= box.bottom and box.top <= y2})
+        within = vertical_cuts[bisect_right(vertical_xs, box.left):bisect_left(vertical_xs, box.right)]
+        splits = sorted({x for x, y1, y2 in within if y1 <= box.bottom and box.top <= y2})
         for left, right in zip([box.left] + splits, splits + [box.right]):
             pieces.append(kdb.Box(left, box.bottom, right, box.top))
 
@@ -380,17 +388,21 @@ def rectangles(polygon: kdb.Polygon) -> List[kdb.Box]:
             index = parent[index]
         return index
 
-    below: Dict[int, List[int]] = defaultdict(list)
-    for index, box in enumerate(pieces):
-        below[box.top].append(index)
-    for j, box in enumerate(pieces):
-        for i in below.get(box.bottom, ()):
-            left, right = max(pieces[i].left, box.left), min(pieces[i].right, box.right)
-            if left < right and not any(x1 <= left and right <= x2 for x1, x2 in horizontal_cuts.get(box.bottom, ())):
-                if (pieces[i].left, pieces[i].right) != (box.left, box.right):
-                    raise RuntimeError(f"Square counting cuts polygon {polygon} into a non-rectangular piece "
-                                       f"at {pieces[i]} and {box}")
-                parent[root(j)] = root(i)
+    cut_starts = {y: [x1 for x1, _ in spans] for y, spans in horizontal_cuts.items()}
+
+    def cut(y: int, left: int, right: int) -> bool:
+        """Whether a horizontal cut covers the part of a line between two ends"""
+        if y not in cut_starts:
+            return False
+        index = bisect_right(cut_starts[y], left) - 1
+        return index >= 0 and horizontal_cuts[y][index][1] >= right
+
+    for i, j, y, left, right in _abutting(pieces, False):
+        if not cut(y, left, right):
+            if (pieces[i].left, pieces[i].right) != (pieces[j].left, pieces[j].right):
+                raise RuntimeError(f"Square counting cuts polygon {polygon} into a non-rectangular piece "
+                                   f"at {pieces[i]} and {pieces[j]}")
+            parent[root(j)] = root(i)
     faces: Dict[int, kdb.Box] = {}
     for index, box in enumerate(pieces):
         key = root(index)
@@ -402,22 +414,41 @@ def shared_edges(boxes: Sequence[kdb.Box]) -> List[Tuple[int, int, kdb.Box]]:
     """
     :return: each pair of boxes, by index, with a common edge of nonzero length, and that edge
     """
-    shared = []
-    right_sides: Dict[int, List[int]] = defaultdict(list)
-    top_sides: Dict[int, List[int]] = defaultdict(list)
-    for index, box in enumerate(boxes):
-        right_sides[box.right].append(index)
-        top_sides[box.top].append(index)
-    for j, box in enumerate(boxes):
-        for i in right_sides.get(box.left, ()):
-            bottom, top = max(boxes[i].bottom, box.bottom), min(boxes[i].top, box.top)
-            if bottom < top:
-                shared.append((i, j, kdb.Box(box.left, bottom, box.left, top)))
-        for i in top_sides.get(box.bottom, ()):
-            left, right = max(boxes[i].left, box.left), min(boxes[i].right, box.right)
-            if left < right:
-                shared.append((i, j, kdb.Box(left, box.bottom, right, box.bottom)))
+    shared = [(i, j, kdb.Box(x, bottom, x, top)) for i, j, x, bottom, top in _abutting(boxes, True)]
+    shared.extend((i, j, kdb.Box(left, y, right, y)) for i, j, y, left, right in _abutting(boxes, False))
     return sorted(shared, key=lambda s: (s[0], s[1]))
+
+
+def _abutting(boxes: Sequence[kdb.Box], vertical: bool) -> List[Tuple[int, int, int, int, int]]:
+    """
+    :param boxes: that do not overlap
+    :param vertical: for vertical edges instead of horizontal ones
+    :return: each pair of boxes, by index, with a common horizontal edge of nonzero length, the lower one first,
+             the y of that edge and its ends; with vertical, those with a common vertical edge, the left one first
+    """
+    def extent(box: kdb.Box) -> Tuple[int, int]:
+        return (box.bottom, box.top) if vertical else (box.left, box.right)
+
+    # The boxes that end at a line lie side by side along it
+    ending: Dict[int, List[int]] = defaultdict(list)
+    for index, box in enumerate(boxes):
+        ending[box.right if vertical else box.top].append(index)
+    starts: Dict[int, List[int]] = {}
+    ends: Dict[int, List[int]] = {}
+    for line, indexes in ending.items():
+        indexes.sort(key=lambda index: extent(boxes[index]))
+        starts[line] = [extent(boxes[index])[0] for index in indexes]
+        ends[line] = [extent(boxes[index])[1] for index in indexes]
+    pairs = []
+    for j, box in enumerate(boxes):
+        line = box.left if vertical else box.bottom
+        if line not in ending:
+            continue
+        low, high = extent(box)
+        for position in range(bisect_right(ends[line], low), bisect_left(starts[line], high)):
+            i = ending[line][position]
+            pairs.append((i, j, line, max(starts[line][position], low), min(ends[line][position], high)))
+    return pairs
 
 
 def _indexed(boxes: Iterable[kdb.Box]) -> kdb.Shapes:
@@ -448,54 +479,75 @@ def _overlap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
     return max(min(first[1], second[1]) - max(first[0], second[0]), 0)
 
 
-@dataclass(frozen=True)
 class _CrossSections:
     """
     The cross-sections of a polygon along x and y, from its outer boundary to its outer boundary
 
     Each piece of the horizontal decomposition reaches the boundary on its left and right. That of the polygon
     with its holes filled reaches the outer boundary, and the pieces of the polygon within it make up the
-    cross-section, without its holes. The vertical cross-sections come from the polygon rotated by 90°.
+    cross-section, without its holes. The vertical cross-sections come from the polygon rotated by 90°. Those
+    of each direction are found when a rectangle first needs them.
     """
-    horizontal: Tuple[kdb.Shapes, kdb.Shapes]  # of the filled polygon and of the polygon
-    vertical: Tuple[kdb.Shapes, kdb.Shapes]
 
-    @classmethod
-    def of(cls, polygon: kdb.Polygon) -> '_CrossSections':
-        def trees(shape: kdb.Polygon) -> Tuple[kdb.Shapes, kdb.Shapes]:
+    def __init__(self, polygon: kdb.Polygon):
+        self.polygon = polygon
+        # By direction, vertical or not: of the filled polygon and of the polygon
+        self.trees: Dict[bool, Tuple[kdb.Shapes, kdb.Shapes]] = {}
+
+    def _trees(self, vertical: bool) -> Tuple[kdb.Shapes, kdb.Shapes]:
+        if vertical not in self.trees:
+            shape = self.polygon.transformed(kdb.Trans.R90) if vertical else self.polygon
             filled = kdb.Polygon(list(shape.each_point_hull()))
-            return tuple(_indexed(piece.bbox() for piece in part.decompose_trapezoids(kdb.Polygon.TD_simple))
-                         for part in (filled, shape))
-        return cls(trees(polygon), trees(polygon.transformed(kdb.Trans.R90)))
+            self.trees[vertical] = tuple(
+                _indexed(piece.bbox() for piece in part.decompose_trapezoids(kdb.Polygon.TD_simple))
+                for part in (filled, shape))
+        return self.trees[vertical]
 
-    def squares(self, box: kdb.Box, first: Tuple[int, int], second: Tuple[int, int], vertical: bool) -> Fraction:
+    def profile(self, box: kdb.Box, vertical: bool) -> '_Profile':
         """
-        The squares of the cross-sections through a rectangle between two extents across them: the distance
-        between the cross-sections over their length
+        The squares of the cross-sections through a rectangle, from its side up to each height across them
 
-        :param vertical: whether the cross-sections run along y, at the x of the extents
+        :param vertical: whether the cross-sections run along y, at the x of the heights
         """
-        low, high = (first[1], second[0]) if first[1] <= second[0] else (second[1], first[0])
-        if low >= high:
-            return Fraction(0)
         # Rotating by 90° turns a vertical line at x, from bottom to top, into a horizontal one at y = x
-        filled, tree = self.vertical if vertical else self.horizontal
-        start, end = (-box.top, -box.bottom) if vertical else (box.left, box.right)
-        outer = [shape.box for shape in filled.each_overlapping(kdb.Box(start, low, end, high))]
-        squares = Fraction(0)
-        for section in outer:
+        filled, tree = self._trees(vertical)
+        start, end, low, high = ((-box.top, -box.bottom, box.left, box.right) if vertical
+                                 else (box.left, box.right, box.bottom, box.top))
+        lengths: List[Tuple[int, int, int]] = []
+        for shape in filled.each_overlapping(kdb.Box(start, low, end, high)):
+            section = shape.box
             bottom, top = max(section.bottom, low), min(section.top, high)
             pieces = [shape.box for shape in tree.each_overlapping(kdb.Box(section.left, bottom, section.right, top))]
             heights = sorted({bottom, top} | {y for piece in pieces for y in (piece.bottom, piece.top)
                                               if bottom < y < top})
             for lower, upper in zip(heights, heights[1:]):
                 length = sum(piece.width() for piece in pieces if piece.bottom <= lower and piece.top >= upper)
-                squares += Fraction(upper - lower, length)
-        return squares
+                lengths.append((lower, upper, length))
+        heights = [low]
+        squares = [Fraction(0)]
+        for lower, upper, length in sorted(lengths):
+            heights.append(upper)
+            squares.append(squares[-1] + Fraction(upper - lower, length))
+        return _Profile(heights, squares)
 
 
-def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[int, int]], across_size: int,
-                      joins: int, separating: Callable[[Tuple[int, int], Tuple[int, int]], Fraction]) -> Fraction:
+@dataclass(frozen=True)
+class _Profile:
+    """The squares of the cross-sections through a rectangle up to each of a series of heights"""
+    heights: List[int]
+    squares: List[Fraction]
+
+    def at(self, height: int) -> Fraction:
+        """The squares up to a height, which grow at a constant rate between those of the series"""
+        index = min(max(bisect_right(self.heights, height) - 1, 0), len(self.heights) - 2)
+        lower, upper = self.heights[index], self.heights[index + 1]
+        rate = (self.squares[index + 1] - self.squares[index]) / (upper - lower)
+        return self.squares[index] + rate * (height - lower)
+
+
+def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[int, int]], along_size: int,
+                      across_size: int, joins: int, separating: Callable[[int, int], Fraction],
+                      limit: Optional[Fraction] = None) -> Fraction:
     """
     The most squares by which projecting the ports of a rectangle on one axis misses the bounds between a join
     and another port
@@ -508,19 +560,27 @@ def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[i
 
     :param along: the extents of the ports along the axis, the joins first
     :param across: their extents across it
+    :param along_size: the extent of the rectangle along the axis
     :param across_size: the extent of the rectangle across the axis
     :param joins: how many of the ports are joins
-    :param separating: the squares of the cross-sections along the axis between two extents across it
+    :param separating: the squares of the cross-sections along the axis between two heights across it
+    :param limit: once the error exceeds it, the error found so far, which then exceeds it too
     """
     error = Fraction(0)
     for i in range(min(joins, len(along))):
         for j in range(i + 1, len(along)):
-            squares = Fraction(abs(along[i][0] + along[i][1] - along[j][0] - along[j][1]), 2 * across_size)
-            error = max(error, separating(across[i], across[j]) - squares)
+            if limit is not None and error > limit:
+                return error
+            doubled = abs(along[i][0] + along[i][1] - along[j][0] - along[j][1])  # twice the distance of the centers
+            low, high = (across[i][1], across[j][0]) if across[i][1] <= across[j][0] else (across[j][1], across[i][0])
+            # Within the rectangle, a cross-section is at least as long as the rectangle along the axis. Only
+            # where that leaves room for more squares than the projection counts is the bound worth finding.
+            if low < high and (high - low) * 2 * across_size > doubled * along_size:
+                error = max(error, separating(low, high) - Fraction(doubled, 2 * across_size))
             for gap, overlap in ((_gap(along[i], along[j]), _overlap(across[i], across[j])),
                                  (_gap(across[i], across[j]), _overlap(along[i], along[j]))):
-                if overlap:
-                    error = max(error, squares - Fraction(gap, overlap))
+                if overlap and doubled * overlap > 2 * across_size * gap:
+                    error = max(error, Fraction(doubled, 2 * across_size) - Fraction(gap, overlap))
     return error
 
 
@@ -575,23 +635,33 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
     if len(joins) < 2:
         return longer_y
 
-    def error(located: Sequence[kdb.Box], along_y: bool) -> Fraction:
+    # The cross-sections along each axis, once per rectangle
+    profiles: Dict[bool, _Profile] = {}
+
+    def separating(vertical: bool) -> Callable[[int, int], Fraction]:
+        def squares(low: int, high: int) -> Fraction:
+            if vertical not in profiles:
+                profiles[vertical] = sections.profile(box, vertical)
+            return profiles[vertical].at(high) - profiles[vertical].at(low)
+        return squares
+
+    def error(located: Sequence[kdb.Box], along_y: bool, limit: Optional[Fraction] = None) -> Fraction:
         xs = [(location.left, location.right) for location in located]
         ys = [(location.bottom, location.top) for location in located]
         if along_y:
-            return _projection_error(ys, xs, box.width(), len(joins),
-                                     lambda first, second: sections.squares(box, first, second, True))
-        return _projection_error(xs, ys, box.height(), len(joins),
-                                 lambda first, second: sections.squares(box, first, second, False))
+            return _projection_error(ys, xs, box.height(), box.width(), len(joins), separating(True), limit)
+        return _projection_error(xs, ys, box.width(), box.height(), len(joins), separating(False), limit)
 
     contacts = [location for port, location in ports if port[0] != _INTERNAL]
     if contacts:
         located = joins + [location for port, location in ports if port[0] == _POINT]
-        if error(joins, longer_y) and error(located, not longer_y) < error(located, longer_y) \
-                and not _shorts(box, contacts, not longer_y):
-            return not longer_y
+        if error(joins, longer_y, Fraction(0)) and not _shorts(box, contacts, not longer_y):
+            turned = error(located, not longer_y)
+            if turned < error(located, longer_y, turned):
+                return not longer_y
         return longer_y
-    error_x, error_y = error(joins, False), error(joins, True)
+    error_x = error(joins, False)
+    error_y = error(joins, True, error_x)
     if error_x != error_y:
         return error_y < error_x
     xs = [(location.left, location.right) for location in joins]
@@ -688,7 +758,7 @@ def _polygon_network(polygon: kdb.Polygon,
             del locations[port]
             ends.append(other)
 
-    sections = _CrossSections.of(polygon)
+    sections = _CrossSections(polygon)
     links = []
     for box, ports in zip(boxes, ports_of_box):
         located = [(port, locations[port]) for port in ports]
