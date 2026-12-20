@@ -1,0 +1,61 @@
+SUBPROCESS __kpex__:kpex_cli.py:4309 kpex extract --pdk ihp-sg13g2 --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/sg13g2_a21o_1/sg13g2_a21o_1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/plain4 --mode C
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/plain4/sg13g2_a21o_1__sg13g2_a21o_1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4596 Peak memory (resident set size) after preparing the LVSDB: 964.2 MiB
+INFO     __kpex__:kpex_cli.py:4615 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:4615 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4615 (5, 0) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4615 (7, 0) -> (nsd_fet)
+INFO     __kpex__:kpex_cli.py:4615 (14, 0) -> (psd_fet)
+INFO     __kpex__:kpex_cli.py:4615 (65, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:4615 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:4615 (6, 4403) -> (cont_poly_con)
+INFO     __kpex__:kpex_cli.py:4615 (6, 4401) -> (cont_nsd_con)
+INFO     __kpex__:kpex_cli.py:4615 (6, 4402) -> (cont_psd_con)
+INFO     __kpex__:kpex_cli.py:4615 (6, 4404) -> (cont_ntap_con)
+INFO     __kpex__:kpex_cli.py:4615 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:4615 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4615 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:2829 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/plain4/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2848 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/plain4/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2611 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:extractor.py:673 Peak memory (resident set size) after the capacitance extraction: 964.2 MiB
+INFO     __kpex__:kpex_cli.py:3769 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/plain4/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_result.pb
+INFO     __kpex__:kpex_cli.py:3856 Capacitance output policy: grounded, reference: VSS
+WARNING  __kpex__:kpex_cli.py:3858 Grounded capacitance output removes inter-net transfer admittance after exact floating-capacitance elimination. It preserves diagonal capacitance at retained nodes, not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance checks still describe the coupled extraction
+SUBPROCESS __kpex__:kpex_cli.py:3880 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3880 C1;$4;VSS;0.959;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C2;$7;VSS;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C3;$9;VSS;0.484;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C4;A1;VSS;0.483;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C5;A2;VSS;0.53;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C6;B1;VSS;0.467;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C7;VDD;VSS;0.961;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C8;VSS;X;0.452;
+SUBPROCESS __kpex__:kpex_cli.py:3883 /tmp/pytest-of-runner/pytest-0/plain4/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3909 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/plain4/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3942 Peak memory (resident set size) after the netlist: 964.3 MiB
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 964.3 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4309 kpex extract --pdk ihp-sg13g2 --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/sg13g2_a21o_1/sg13g2_a21o_1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_netlists_written_again_ar8/again --mode C --from-result /tmp/pytest-of-runner/pytest-0/plain4/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_result.pb
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:kpex_cli.py:3790 Reading the connectivity snapshot of the saved result, without the LVS database: /tmp/pytest-of-runner/pytest-0/plain4/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_connectivity.pb
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_netlists_written_again_ar8/again/sg13g2_a21o_1__sg13g2_a21o_1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3856 Capacitance output policy: grounded, reference: VSS
+WARNING  __kpex__:kpex_cli.py:3858 Grounded capacitance output removes inter-net transfer admittance after exact floating-capacitance elimination. It preserves diagonal capacitance at retained nodes, not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance checks still describe the coupled extraction
+SUBPROCESS __kpex__:kpex_cli.py:3880 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3880 C1;$4;VSS;0.959;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C2;$7;VSS;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C3;$9;VSS;0.484;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C4;A1;VSS;0.483;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C5;A2;VSS;0.53;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C6;B1;VSS;0.467;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C7;VDD;VSS;0.961;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C8;VSS;X;0.452;
+SUBPROCESS __kpex__:kpex_cli.py:3883 /tmp/pytest-of-runner/pytest-0/test_netlists_written_again_ar8/again/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3909 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_netlists_written_again_ar8/again/sg13g2_a21o_1__sg13g2_a21o_1/sg13g2_a21o_1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3942 Peak memory (resident set size) after the netlist: 964.4 MiB
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 964.4 MiB
