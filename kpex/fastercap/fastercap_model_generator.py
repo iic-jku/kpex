@@ -61,6 +61,7 @@
 from __future__ import annotations
 
 import base64
+import bisect
 from collections import defaultdict
 import hashlib
 import os
@@ -548,55 +549,101 @@ class FasterCapModelGenerator:
 
         self.zz = z
 
-        all_cond = kdb.Region()
-        for nn in self.net_names:
-            mk = f"+{nn}"
-            if mk in self.state:
-                all_cond += self.state[mk]
-        all_cond = all_cond.edges()
+        names = [f"+{nn}" for nn in self.net_names] + [f"-{mn}" for mn in self.materials]
+        pieces = self._boundary_pieces({mk: self.state[mk] for mk in names if mk in self.state})
 
         for i, mni in enumerate(self.materials):
-            linside = self.state.get(f"-{mni}", None)
-            if linside:
-                linside = linside.edges()
-                linside -= all_cond  # handled with the conductor
-                for o, mno in enumerate(self.materials):
-                    if i != o:
-                        loutside = self.state.get(f"-{mno}", None)
-                        if loutside:
-                            loutside = loutside.edges()
-                            if o > i:
-                                d = loutside & linside
-                                for e in d:
-                                    # NOTE: we need to swap points as we started from "outside"
-                                    self.generate_vdiel(outside=mno, inside=mni, edge=e.swapped_points())
-                            linside -= loutside
-
-                for e in linside:
-                    self.generate_vdiel(outside=None, inside=mni, edge=e)
+            # NOTE: the walls along a conductor are handled with the conductor,
+            #       those between two materials with the first of them
+            across = pieces.get(f"-{mni}", {})
+            for mno in list(self.materials)[i + 1:]:
+                for e in across.get(f"-{mno}", ()):
+                    self.generate_vdiel(outside=mno, inside=mni, edge=e)
+            for e in across.get(None, ()):
+                self.generate_vdiel(outside=None, inside=mni, edge=e)
 
         for nn in self.net_names:
-            mk = f"+{nn}"
-            linside = self.state.get(mk, None)
-            if linside:
-                linside = linside.edges()
-                for other in self.other_conductors_of_group(nn):
-                    other_state = self.state.get(f"+{other}", None)
-                    if other_state:
-                        linside -= other_state.edges()
-                for mno in self.materials:
-                    loutside = self.state.get(f"-{mno}", None)
-                    if loutside:
-                        loutside = loutside.edges()
-                        d = loutside & linside
-                        for e in d:
-                            # NOTE: we need to swap points as we started from "outside"
-                            self.generate_vcond(net_name=nn, outside=mno, edge=e.swapped_points())
-                        linside -= loutside
-                for e in linside:
-                    self.generate_vcond(net_name=nn, outside=None, edge=e)
+            across = pieces.get(f"+{nn}", {})
+            for mno in self.materials:
+                for e in across.get(f"-{mno}", ()):
+                    self.generate_vcond(net_name=nn, outside=mno, edge=e)
+            group = {f"+{other}" for other in self.other_conductors_of_group(nn)}
+            for other, edges in across.items():
+                # NOTE: a conductor of another group is outside, as void
+                if other is None or (other.startswith('+') and other not in group):
+                    for e in edges:
+                        self.generate_vcond(net_name=nn, outside=None, edge=e)
 
         self.z = z
+
+    @staticmethod
+    def _boundary_pieces(regions: Dict[str, kdb.Region]) -> Dict[str, Dict[Optional[str], List[kdb.Edge]]]:
+        """
+        Splits the edges of the regions, which don't overlap, where an edge of another region on the same
+        line begins or ends, in integer arithmetic. The walls then keep every vertex of the regions, as their
+        faces do. KLayout's Booleans of Edges join connected edges less than about half a dbu off one line,
+        e.g. at a vertex close to the line through its neighbours, along a finely divided arc, or where a
+        polygon touches itself, and round their pieces onto that line.
+
+        Edges that run along each other only within a dbu, e.g. from a crossing that a Boolean rounded
+        to the grid, are no interface: each region has a wall of its own there.
+
+        :return: by region, the pieces of its edges by the region whose edge runs along them in reverse,
+                 None for none, in the order of the regions and their edges
+        """
+        # NOTE: a line by its primitive direction, with x > 0 or x = 0 < y, and the cross product of
+        #       this direction with its points. The scalar product with it orders the points of the line
+        def line_of(edge: kdb.Edge) -> Tuple[Tuple[int, int, int], int, int]:
+            dx, dy = edge.p2.x - edge.p1.x, edge.p2.y - edge.p1.y
+            g = math.gcd(dx, dy)
+            ux, uy = (dx // g, dy // g) if dx > 0 or (dx == 0 and dy > 0) else (-dx // g, -dy // g)
+            return (ux, uy, ux * edge.p1.y - uy * edge.p1.x), ux * edge.p1.x + uy * edge.p1.y, \
+                ux * edge.p2.x + uy * edge.p2.y
+
+        edges = {name: [(edge, *line_of(edge)) for edge in region.edges() if not edge.is_degenerate()]
+                 for name, region in regions.items()}
+        points: DefaultDict[Tuple[int, int, int], Dict[int, kdb.Point]] = defaultdict(dict)
+        for name, region_edges in edges.items():
+            for edge, line, t1, t2 in region_edges:
+                points[line][t1], points[line][t2] = edge.p1, edge.p2
+        positions = {line: sorted(line_points) for line, line_points in points.items()}
+
+        def spans(line: Tuple[int, int, int], t1: int, t2: int) -> Iterator[Tuple[int, int]]:
+            """the intervals between the consecutive points of the line from t1 to t2, in this direction"""
+            ts = positions[line]
+            lo, hi = bisect.bisect_left(ts, min(t1, t2)), bisect.bisect_left(ts, max(t1, t2))
+            intervals = zip(ts[lo:hi], ts[lo + 1:hi + 1])
+            return intervals if t1 < t2 else ((b, a) for a, b in reversed(list(intervals)))
+
+        # NOTE: by interval of a line, in the direction of the edges along it, their regions in order
+        runs: DefaultDict[Tuple[Tuple[int, int, int], int, int], List[str]] = defaultdict(list)
+        for name, region_edges in edges.items():
+            for edge, line, t1, t2 in region_edges:
+                for a, b in spans(line, t1, t2):
+                    runs[(line, a, b)].append(name)
+
+        def edge_pieces(name: str, line: Tuple[int, int, int], t1: int, t2: int) \
+                -> Iterator[Tuple[int, int, Optional[str]]]:
+            """the consecutive intervals of an edge with the same region across, each as one piece"""
+            piece: Optional[Tuple[int, int, Optional[str]]] = None
+            for a, b in spans(line, t1, t2):
+                across = next((r for r in runs.get((line, b, a), ()) if r != name), None)
+                if piece is not None and piece[2] == across:
+                    piece = (piece[0], b, across)
+                    continue
+                if piece is not None:
+                    yield piece
+                piece = (a, b, across)
+            if piece is not None:
+                yield piece
+
+        pieces: Dict[str, Dict[Optional[str], List[kdb.Edge]]] = {}
+        for name, region_edges in edges.items():
+            by_across = pieces[name] = {}
+            for edge, line, t1, t2 in region_edges:
+                for start, end, across in edge_pieces(name, line, t1, t2):
+                    by_across.setdefault(across, []).append(kdb.Edge(points[line][start], points[line][end]))
+        return pieces
 
     @staticmethod
     def _append_triangles(data: List[Triangle], triangles: Iterable[Triangle]):

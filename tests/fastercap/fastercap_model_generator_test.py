@@ -546,3 +546,126 @@ def test_serialized_oblique_subdivisions_match_after_translation(tmp_path: Path,
                 assert any(min(a[1], b[1]) <= py <= max(a[1], b[1]) and
                            abs(px - (a[0] + (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]))) <= tolerance
                            for a, b in other)
+
+
+# NOTE: the other shapes of the layer: away from the polygon, beside a part of its left edge,
+#       or around it, where the walls of the polygon are interfaces
+NEIGHBOURS = ['alone', 'dielectric-by-conductor', 'dielectric-by-material', 'dielectric-beside-conductor',
+              'dielectric-in-material', 'conductor-by-dielectric', 'conductor-in-dielectric']
+
+
+def body_with_neighbour(outline: List[Tuple[int, int]], neighbour: str) -> Tuple[FasterCapModelGenerator, List[Triangle]]:
+    """
+    :return: the generator, and the panels of the body extruded from the outline
+    """
+    builder = FasterCapModelBuilder(dbu=0.001, k_void=1.0, delaunay_b=0.0)
+    for name, permittivity in (('ox', 3.9), ('nit', 7.0)):
+        builder.add_material(name, permittivity)
+    body = kdb.Region(kdb.Polygon([kdb.Point(x, y) for x, y in outline]))
+    far = kdb.Region(kdb.Box(-800, 200, -100, 1300))
+    is_conductor = neighbour.startswith('conductor')
+    if is_conductor:
+        builder.add_conductor('pad', body, z=0, height=1)
+    else:
+        builder.add_dielectric('ox', body, z=0, height=1)
+    match neighbour:
+        case 'dielectric-by-conductor':
+            builder.add_conductor('far', far, z=0, height=1)
+        case 'dielectric-by-material':
+            builder.add_dielectric('nit', far, z=0, height=1)
+        case 'dielectric-beside-conductor':
+            builder.add_conductor('beside', kdb.Region(kdb.Box(-500, 1000, 0, 2000)), z=0, height=1)
+        case 'dielectric-in-material':
+            builder.add_dielectric('nit', kdb.Region(body.bbox().enlarged(500)), z=0, height=1)
+        case 'conductor-by-dielectric':
+            builder.add_dielectric('ox', far, z=0, height=1)
+        case 'conductor-in-dielectric':
+            builder.add_dielectric('ox', kdb.Region(body.bbox().enlarged(500)), z=0, height=1)
+    generator = builder.generate()
+    return generator, generator._collect_cond_tris('pad') if is_conductor else generator._collect_diel_tris('ox')
+
+
+def wall_corners(generator: FasterCapModelGenerator, triangles: List[Triangle]) -> Set[Tuple[int, int]]:
+    """
+    :return: the corners of the walls among the triangles, in database units
+    """
+    return {(round(p.x / generator.dbu), round(p.y / generator.dbu))
+            for t in triangles if len({p.z for p in t}) > 1 for p in t}
+
+
+def is_on_outline(point: Tuple[int, int], outline: List[Tuple[int, int]]) -> bool:
+    (x, y) = point
+    for (ax, ay), (bx, by) in zip(outline, outline[1:] + outline[:1]):
+        if (bx - ax) * (y - ay) == (by - ay) * (x - ax) and min(ax, bx) <= x <= max(ax, bx) \
+                and min(ay, by) <= y <= max(ay, by):
+            return True
+    return False
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+@pytest.mark.parametrize('neighbour', NEIGHBOURS)
+@pytest.mark.parametrize('shift', [(0, 0), (5, -2), (-5, 2), (-6, 3), (6, -3), (-1, 1), (1, -1), (5, -1), (-5, 1)],
+                         ids=['0', '0.08-out', '0.08-in', '0.46-out', '0.46-in', '0.54-out', '0.54-in', '1-out', '1-in'])
+def test_walls_keep_a_vertex_close_to_the_line_through_its_neighbours(shift: Tuple[int, int], neighbour: str):
+    # NOTE: shifting the midpoint of the line from (0, 5000) to (12000, 0) by (dx, dy) moves it |12 dy + 5 dx| / 13 dbu
+    #       off the line, outwards for a positive sum. On the line, it's no vertex. KLayout's Edges Booleans merge the
+    #       edges at a vertex up to about half a dbu off the line, which no point of the grid is exactly
+    dx, dy = shift
+    outline = [(0, 0), (0, 5000), (6000 + dx, 2500 + dy), (12000, 0)]
+    generator, triangles = body_with_neighbour(outline, neighbour)
+    corners = wall_corners(generator, triangles)
+    vertices = {(p.x, p.y) for p in next(kdb.Region(kdb.Polygon([kdb.Point(*v) for v in outline]))
+                                        .each_merged()).each_point_hull()}
+    assert len(vertices) == (3 if shift == (0, 0) else 4)
+    assert vertices <= corners
+    assert all(is_on_outline(c, outline) for c in corners)
+    assert_closed_panels(generator)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+@pytest.mark.parametrize('neighbour', NEIGHBOURS)
+def test_walls_keep_the_vertex_where_a_polygon_touches_itself(neighbour: str):
+    # NOTE: the polygon touches itself at (759, 742), where KLayout's Edges Booleans end two of its edges at (758, 742)
+    outline = [(528, 66), (58, 1103), (759, 742), (978, 1384), (1746, 233), (759, 742)]
+    generator, triangles = body_with_neighbour(outline, neighbour)
+    corners = wall_corners(generator, triangles)
+    assert set(outline) <= corners
+    assert all(is_on_outline(c, outline) for c in corners)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+@pytest.mark.parametrize('neighbour', NEIGHBOURS)
+def test_walls_follow_a_finely_divided_arc(neighbour: str):
+    # NOTE: rounded to the grid, 8 vertices of the circle are less than half a dbu off the line through
+    #       their neighbours, where KLayout's Edges Booleans merge the edges
+    outline = [(6000 + round(5000 * math.cos(2 * math.pi * i / 256)), 6000 + round(5000 * math.sin(2 * math.pi * i / 256)))
+               for i in range(256)]
+    generator, triangles = body_with_neighbour(outline, neighbour)
+    corners = wall_corners(generator, triangles)
+    assert set(outline) <= corners
+    assert all(is_on_outline(c, outline) for c in corners)
+    assert_closed_panels(generator)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+@pytest.mark.parametrize('cutter', ['conductor', 'material'])
+@pytest.mark.parametrize('left', [6000, 5001, 6001], ids=['on-the-edge', '0.23-dbu-gap', '0.38-dbu-overlap'])
+def test_walls_close_a_box_cut_by_an_oblique_edge(left: int, cutter: str):
+    # NOTE: the left edge of the box crosses the oblique edge of the triangle, which takes priority, at
+    #       (left, 5 left / 12), which only for 6000 is a point of the grid. Elsewhere, the box ends at the
+    #       rounded crossing, in the triangle or off it. From there, the cut of the box runs along the triangle
+    #       less than half a dbu off its edge, to (12000, 5000), where both end: KLayout's Edges Booleans merged them
+    builder = FasterCapModelBuilder(dbu=0.001, k_void=1.0, delaunay_b=0.0)
+    for name, permittivity in (('nit', 7.0), ('ox', 3.9)):
+        builder.add_material(name, permittivity)
+    triangle = kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(12000, 5000), kdb.Point(12000, 0)]))
+    if cutter == 'conductor':
+        builder.add_conductor('c', triangle, z=0, height=1)
+    else:
+        builder.add_dielectric('nit', triangle, z=0, height=1)
+    builder.add_dielectric('ox', kdb.Region(kdb.Box(left, 1000, 14000, 8000)), z=0, height=1)
+    assert_closed_panels(builder.generate())
