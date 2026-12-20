@@ -50,6 +50,8 @@ from .schematic_devices import schematic_devices
 
 _COUNT = '__kpex_naming_count'
 
+_DEVICE_NAMES_RETAINED = 'Schematic device names retained from layout'
+
 
 class SchematicNameError(Exception):
     """A failure or an ambiguity of the comparison, so that all nets and devices keep their layout names."""
@@ -67,9 +69,6 @@ class SchematicNames:
 
     # by the LVS device ID, without SPICE designator, e.g. {1: 'N0'} for XN0
     device_names: Dict[int, str] = field(default_factory=dict)
-
-    # why some devices keep their layout names
-    device_warnings: List[str] = field(default_factory=list)
 
     # of the schematic's circuit of the top cell, in order, which the ports of the netlists follow
     # (see schematic_port_names)
@@ -230,7 +229,7 @@ def _indistinguishable_devices(left_groups: List[_Group], right_groups: List[_Gr
 
 
 def _matched_names(lvs_netlist: kdb.Netlist, schematic: SpiceNetlist,
-                   device_models: DeviceModels, top_cell_name: str) -> SchematicNames:
+                   device_models: DeviceModels, top_cell_name: str) -> Tuple[SchematicNames, List[str]]:
     hierarchy = SpiceHierarchy(schematic)
     top = hierarchy.subcircuit(top_cell_name)
     if top is None:
@@ -344,30 +343,33 @@ def _matched_names(lvs_netlist: kdb.Netlist, schematic: SpiceNetlist,
         raise SchematicNameError('the circuit has ambiguous net correspondence')
     ambiguous_devices = _indistinguishable_devices(left_groups, right_groups, matches, classes, parameter_names)
     names = SchematicNames()
+    warnings: List[str] = []
     # NOTE: ground and global nodes name no net, as they would connect it outside the extracted circuit
     names.net_names = {int(left_name): node_spellings[right_name] for left_name, right_name in matches.nodes.items()
                        if not hierarchy.is_global_node(right_name)}
     for left_index, right_index in matches.pairs:
         layout_group, reference_group = left_groups[left_index], right_groups[right_index]
         if len(reference_group.names) != 1 or left_index in ambiguous_devices:
-            names.device_warnings.append('indistinguishable parallel schematic instances: ' +
-                                         ', '.join(reference_group.names))
+            warnings.append(f'{_DEVICE_NAMES_RETAINED}: indistinguishable parallel schematic instances: ' +
+                            ', '.join(reference_group.names))
             continue
         stem = reference_group.names[0][1:]
         if not stem:
-            names.device_warnings.append('the schematic instance has no name after its SPICE designator')
+            warnings.append(f'{_DEVICE_NAMES_RETAINED}: the schematic instance has no name after its SPICE designator')
             continue
         ids = sorted(layout_group.ids)
         names.device_names.update({device_id: stem if len(ids) == 1 else f'{stem}_{index}'
                                    for index, device_id in enumerate(ids)})
-    return names
+    return names, warnings
 
 
 def match_schematic_names(lvs_netlist: kdb.Netlist, schematic: SpiceNetlist, device_models: DeviceModels,
-                          top_cell_name: str) -> SchematicNames:
+                          top_cell_name: str) -> Tuple[SchematicNames, List[str]]:
     """
     The schematic names of the nets and devices of the flat LVS circuit that correspond unambiguously
 
+    :return: the names, and the warnings why matched devices keep their layout names, to report with
+             the comparison, as the connectivity snapshot keeps only the names
     :raises SchematicNameError: if the circuits can't be compared, don't match or are ambiguous,
                                 so that all nets and devices keep their layout names
     """
@@ -382,14 +384,13 @@ def match_schematic_names(lvs_netlist: kdb.Netlist, schematic: SpiceNetlist, dev
 def use_schematic_device_names(lvs_netlist: kdb.Netlist, rc_netlist: kdb.Netlist,
                                names: SchematicNames, device_models: DeviceModels,
                                top_cell_name: str) -> List[str]:
-    """Rename uniquely matched exported devices and return reasons for retained layout names.
+    """Rename uniquely matched exported devices, or return why they all keep their layout names.
 
     The model mapping still supplies the required SPICE designator, including for native
     devices represented by model wrappers. Name collisions reject the whole assignment.
     """
-    warnings = [f'Schematic device names retained from layout: {message}' for message in names.device_warnings]
     if not names.device_names:
-        return warnings
+        return []
     devices = list(rc_netlist.circuit_by_name(top_cell_name).each_device())
     original_classes = {device.id(): device.device_class().name
                         for device in lvs_netlist.circuit_by_name(top_cell_name).each_device()}
@@ -406,9 +407,8 @@ def use_schematic_device_names(lvs_netlist: kdb.Netlist, rc_netlist: kdb.Netlist
         output_names.append((prefix + device_names.get(device.id(), device.expanded_name())).casefold())
     duplicates = [name for name, count in Counter(output_names).items() if count > 1]
     if duplicates:
-        return ['Schematic device names retained from layout: output names would collide: ' +
-                ', '.join(sorted(duplicates))]
+        return [f'{_DEVICE_NAMES_RETAINED}: output names would collide: ' + ', '.join(sorted(duplicates))]
     for device in devices:
         if device.id() in device_names:
             device.name = device_names[device.id()]
-    return warnings
+    return []

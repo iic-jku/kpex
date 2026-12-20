@@ -354,10 +354,15 @@ class KLayoutExtractionContext:
         schematic_names = SchematicNames()
         if schematic is not None:
             try:
-                schematic_names = match_schematic_names(lvs_netlist=lvsdb.netlist(), schematic=schematic,
-                                                        device_models=tech.device_models, top_cell_name=top_cell)
+                schematic_names, device_warnings = match_schematic_names(lvs_netlist=lvsdb.netlist(),
+                                                                         schematic=schematic,
+                                                                         device_models=tech.device_models,
+                                                                         top_cell_name=top_cell)
             except SchematicNameError as exc:
                 warning(f"Schematic net and device names retained from layout: {exc}")
+            else:
+                for message in device_warnings:
+                    warning(message)
             for message in cls.name_nets_after_schematic(lvsdb.netlist().circuit_by_name(top_cell),
                                                          schematic_names.net_names, labels_by_net_name):
                 warning(message)
