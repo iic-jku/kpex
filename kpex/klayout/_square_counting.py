@@ -30,7 +30,8 @@ pieces through a triangulation. At a right-angle bend that cuts the corner squar
 its two halves count 2 ln 2 ≈ 1.39 squares (#927). Here, a rectilinear polygon is cut into
 rectangles at its reflex vertices instead. Each rectangle then counts squares as KLayout does for
 each of its convex pieces: the center of the box of each port, projected on the longer side, is
-joined to the next one by the squares between them.
+joined to the next one by the squares between them. A rectangle joined to others on two opposite
+sides projects on the axis between them instead, also where it is wider than long.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -239,7 +240,34 @@ _Port = Tuple[int, int]  # (kind, index)
 _INTERNAL, _POINT, _POLYGON = 0, 1, 2
 
 
-def _chain(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]]) -> Iterator[Tuple[_Port, _Port, float]]:
+def _runs_along_y(box: kdb.Box, shared: Iterable[kdb.Box]) -> bool:
+    """
+    Whether the current in a rectangle runs along y, as KLayout takes it for a convex piece taller than wide
+
+    A rectangle that shares edges with others on two opposite sides only, along the whole of at least one
+    of them, carries the current between them, also where it is wider than long: e.g. the piece of a wire
+    between the boundaries across it at the ends of a notch. The through bar of a crossing keeps its
+    longer side, as the branches join it on both sides only along a part of them.
+
+    :param shared: the edges it shares with other rectangles
+    """
+    lengths: Dict[str, int] = defaultdict(int)
+    for edge in shared:
+        if edge.width() == 0:
+            lengths['left' if edge.left == box.left else 'right'] += edge.height()
+        else:
+            lengths['bottom' if edge.bottom == box.bottom else 'top'] += edge.width()
+
+    def between(side: str, opposite: str, length: int) -> bool:
+        return lengths[side] > 0 and lengths[opposite] > 0 and max(lengths[side], lengths[opposite]) == length
+
+    along_x = between('left', 'right', box.height())
+    along_y = between('bottom', 'top', box.width())
+    return along_y if along_x != along_y else box.width() < box.height()
+
+
+def _chain(box: kdb.Box, along_y: bool,
+           ports: Sequence[Tuple[_Port, kdb.Box]]) -> Iterator[Tuple[_Port, _Port, float]]:
     """
     The squares between the ports of a rectangle, as KLayout counts them for a convex piece
     (``SquareCountingRExtractor::do_extract``)
@@ -248,11 +276,11 @@ def _chain(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]]) -> Iterator[Tup
     center of e.g. a cut one unit wide at the end of a wire moves by half a unit, in a direction that
     depends on the orientation of the polygon.
 
+    :param along_y: whether the current runs along y (see _runs_along_y)
     :param ports: in order, with their locations
     """
-    # A tall piece is turned by 90° to lie flat
-    tall = box.width() < box.height()
-    if tall:
+    # A piece along y is turned by 90° to lie flat
+    if along_y:
         low, high, width = -box.top, -box.bottom, box.width()
         located = [(-(location.bottom + location.top) / 2, port) for port, location in ports]
     else:
@@ -305,8 +333,12 @@ def _polygon_network(polygon: kdb.Polygon,
                 locations[port] = terminal.bbox()
                 ports_of_box[box_index].append(port)
 
-    links = [link for box, ports in zip(boxes, ports_of_box)
-             for link in _chain(box, [(port, locations[port]) for port in ports])]
+    shared_of_box: List[List[kdb.Box]] = [[] for _ in boxes]
+    for i, j, edge in edges:
+        shared_of_box[i].append(edge)
+        shared_of_box[j].append(edge)
+    links = [link for box, shared, ports in zip(boxes, shared_of_box, ports_of_box)
+             for link in _chain(box, _runs_along_y(box, shared), [(port, locations[port]) for port in ports])]
 
     # Join each internal node to the ports it shorts, like RNetwork::simplify, but keeping the locations
     parent: Dict[_Port, _Port] = {}

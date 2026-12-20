@@ -721,6 +721,24 @@ def test_square_counting_locates_a_terminal_at_its_center_in_every_orientation(t
     assert wire_squares(metal, [trans * kdb.Point(100, 75)], [cut]) == pytest.approx(899.5 / 150, rel=1e-12)
 
 
+@pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
+@pytest.mark.parametrize('notch, flip', [((0, 1), kdb.Trans.R0), ((149, 150), kdb.Trans.M45)],
+                         ids=['outer side along x', 'inner side along y'])
+@pytest.mark.parametrize('length', [148, 149, 150])
+def test_square_counting_counts_a_notch_shorter_than_the_wire_is_wide(length: int, notch: Tuple[int, int],
+                                                                      flip: kdb.Trans, via_ends: bool):
+    # A notch 1 nm deep in an arm of the 150 nm wide bend leaves a piece of the arm 149 nm wide between
+    # the boundaries across it at the ends of the notch. Shorter than that (148), the piece is wider than
+    # long, so its longer side runs across the arm, where both boundaries lie at the same coordinate.
+    # The notch adds its length at the narrower width, from either side of the arm, along x or y.
+    bend = kdb.Region([kdb.Box(0, 0, 2000, 150), kdb.Box(1850, 0, 2000, 2000)])
+    notched = bend - kdb.Region(kdb.Box(800, notch[0], 800 + length, notch[1]))
+    pins = [kdb.Point(75, 75), kdb.Point(1925, 1925)]
+    expected = wire_squares(bend, pins, via_ends=via_ends) + length * (1 / 149 - 1 / 150)
+    assert wire_squares(notched.transformed(flip), [flip * pin for pin in pins], via_ends=via_ends) == \
+           pytest.approx(expected, rel=1e-12)
+
+
 @pytest.mark.parametrize('width', [149, 151])
 def test_square_counting_divides_a_bend_at_a_tap(width: int):
     # A divider: a tap at the center of the corner square splits the bend in two. The parts add up
