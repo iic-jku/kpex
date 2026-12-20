@@ -1,0 +1,5 @@
+SUBPROCESS __kpex__:kpex_cli.py:4054 kpex extract --pdk sky130A --fastcap --out-dir /tmp/pytest-of-runner/pytest-0/test_result_preserves_linked_s3/out --out-result /tmp/pytest-of-runner/pytest-0/test_result_preserves_linked_s3/external --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:1600 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1846 --out-result /tmp/pytest-of-runner/pytest-0/test_result_preserves_linked_s3/external would overwrite the file /tmp/pytest-of-runner/pytest-0/test_result_preserves_linked_s3/out/nfet_li1__nfet_li1/FasterCap_Input_Files/FasterCap_Input_cond_N.stl
+ERROR    __kpex__:kpex_cli.py:4121 --out-result /tmp/pytest-of-runner/pytest-0/test_result_preserves_linked_s3/external was not updated. An existing file may still hold an earlier result.
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_preserves_linked_s3/out/nfet_li1__nfet_li1/kpex_result.json
