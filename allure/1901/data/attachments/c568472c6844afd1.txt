@@ -1,0 +1,11 @@
+SUBPROCESS __kpex__:kpex_cli.py:4047 kpex extract --pdk sky130A --2.5D --mode RC --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --prepare-only --schematic /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_retained_schematic_device3/schematic.spice --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_retained_schematic_device3
+WARNING  __kpex__:kpex_cli.py:1508 --schematic supplies matched names of nets without a label, and device names and port order for 2.5D output. --check checks device classes, totals and top pins. Use regular LVS for full verification
+INFO     __kpex__:kpex_cli.py:1590 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_retained_schematic_device3/nfet_li1__nfet_li1/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:365 Schematic device names retained from layout: indistinguishable parallel schematic instances: Xa, Xb
+INFO     __kpex__:kpex_cli.py:4308 Peak memory (resident set size) after preparing the LVSDB: 591.7 MiB
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 4pins
+INFO     __kpex__:kpex_cli.py:2721 Wrote PEX input to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_retained_schematic_device3/nfet_li1__nfet_li1/nfet_li1_k25d_pex_input.pb
+INFO     __kpex__:kpex_cli.py:4138 Peak memory (resident set size) after the run: 592.3 MiB

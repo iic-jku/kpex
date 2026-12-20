@@ -1,4 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3658 kpex pex25d --out-dir /tmp/pytest-of-runner/pytest-0/test_layout_that_klayout_canno1/out --pdk sky130A --layout /tmp/pytest-of-runner/pytest-0/test_layout_that_klayout_canno1/board.zip --out-result /tmp/pytest-of-runner/pytest-0/test_layout_that_klayout_canno1/result.json --out-file /tmp/pytest-of-runner/pytest-0/test_layout_that_klayout_canno1/layout.pex25d
-INFO     __kpex__:kpex_cli.py:1478 Layout input file passed, running in LVS mode
-ERROR    __kpex__:kpex_cli.py:1490 --layout /tmp/pytest-of-runner/pytest-0/test_layout_that_klayout_canno1/board.zip: unknown layout format. kpex reads layouts that KLayout reads (GDS2, OASIS, CIF, DXF, LStream; LEF/DEF and MAG by suffix) and Gerber fabrication jobs (a ZIP or directory of Gerber X2/RS-274X and Excellon files)
-INFO     __kpex__:run_result.py:246 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_layout_that_klayout_canno1/result.json
