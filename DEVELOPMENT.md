@@ -1487,7 +1487,23 @@ It replaces each terminal and each cut by the center of its bounding box and cou
 between the centers (KLayout's `pexSquareCountingRExtractor.h`). Between terminals across the whole
 width at both ends of a uniform strip, it therefore counts half of each terminal's length more than
 the squares between them. Rectilinear wires retain square counting. It can project different contacts
-onto the same cross-section and short them (#922) or overestimate the resistance of bends (#927).
+onto the same cross-section and short them (#922).
+
+KLayout's convex parts come from a triangulation, which divides the corner square of a right-angle bend
+diagonally into two parts of 2 ln 2 ≈ 1.39 squares together (#927). On a conductor without sloping
+edges, KPEX divides the polygons into rectangles instead and counts their squares in the same way:
+
+- From each reflex corner, a boundary between rectangles runs across the wire to the nearest edge
+- A boundary between two reflex corners that closes off a branch, such as at a T junction or a comb
+  finger, takes precedence, so that the wire runs straight through the junction
+- A right-angle bend counts half of its corner square. In two-dimensional current flow, the corner
+  square of a bend between strips of equal width counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen,
+  Analysis and design of polygonal resistors by conformal mapping, ZAMP 35, 1984)
+- Square counting also ignores how current spreads at other junctions. It counts 0.13 squares too few
+  at a step from one to two widths, and 0.15 too many straight through a T junction, so bends get no
+  correction of their own
+- KLayout still extracts the vias. The network does not depend on memory addresses, unlike
+  KLayout's square counting (#951)
 
 Tessellation gives the resistance between terminals across the whole width of uniform strips exactly,
 also of strips in parallel. It contacts a cut at the center of its box. The resistance of a cut in a
@@ -1525,7 +1541,7 @@ The area term of the automatic limit keeps refinement time down on long wires at
 accuracy. On 150 nm wide meanders with 45° segments spanning 2 µm along each axis and pins at both
 ends, the default mesh underestimated resistance by 0.7% for 50 segments and 4.0% for 500 segments
 with KLayout 0.30.14. The reference counts centerline length divided by width, subtracting
-0.44 squares for each [right-angle corner](https://courses.washington.edu/mengr487/the_labs/Lab3.pdf#page=5).
+0.44 squares for each right-angle corner, one square less the corner square of a bend.
 These examples do not bound the error for other layouts. To check mesh sensitivity, pass a
 smaller positive `delaunay_amax` in µm² to `KLayoutResistanceOptions`. For the 50-segment
 example, a limit of 0.002 µm² reduced the error to 0.34% and increased extraction time from

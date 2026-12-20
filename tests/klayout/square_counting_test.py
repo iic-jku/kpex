@@ -1,0 +1,110 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+from typing import List, Tuple
+
+import allure
+import klayout.db as kdb
+import pytest
+
+from kpex.klayout._square_counting import rectangles, shared_edges
+
+
+pytestmark = allure.parent_suite("KLayout resistance extraction adapter")
+
+Boxes = List[Tuple[int, int, int, int]]
+
+
+def polygon_of(boxes: Boxes) -> kdb.Polygon:
+    polygon, = kdb.Region([kdb.Box(*box) for box in boxes]).merged().each()
+    return polygon
+
+
+# Each shape is 150 nm wide wires, by the boxes it is made of, and the rectangles expected
+SHAPES = {
+    # A bend: equal cuts across either arm, the horizontal one is kept
+    'bend': ([(0, 0, 2000, 150), (1850, 0, 2000, 2000)],
+             [(0, 0, 2000, 150), (1850, 150, 2000, 2000)]),
+    # The cut between the two corners of the stem closes it off and keeps the bar straight,
+    # even where the stem is wider than the bar, so that the cut along the bar would be shorter
+    'tee': ([(0, 0, 4000, 150), (1925, 0, 2075, 2000)],
+            [(0, 0, 4000, 150), (1925, 150, 2075, 2000)]),
+    'wide stem': ([(0, 0, 4000, 150), (1850, 0, 2150, 2000)],
+                  [(0, 0, 4000, 150), (1850, 150, 2150, 2000)]),
+    'cross': ([(0, 0, 4000, 150), (1925, -1850, 2075, 2000)],
+              [(0, 0, 4000, 150), (1925, -1850, 2075, 0), (1925, 150, 2075, 2000)]),
+    'comb': ([(0, 0, 4000, 150), (0, 0, 150, 1000), (1000, 0, 1150, 1000), (3850, 0, 4000, 1000)],
+             [(0, 0, 4000, 150), (0, 150, 150, 1000), (1000, 150, 1150, 1000), (3850, 150, 4000, 1000)]),
+    'H': ([(0, 0, 150, 2000), (1850, 0, 2000, 2000), (0, 925, 2000, 1075)],
+          [(0, 0, 150, 2000), (150, 925, 1850, 1075), (1850, 0, 2000, 2000)]),
+    # A wider part of a wire: the cuts run across the wire, not along it to the other corner
+    'pad': ([(0, 0, 2000, 150), (900, -75, 1200, 225)],
+            [(0, 0, 900, 150), (900, -75, 1200, 225), (1200, 0, 2000, 150)]),
+    'step': ([(0, 0, 2000, 150), (2000, 0, 4000, 300)],
+             [(0, 0, 2000, 150), (2000, 0, 4000, 300)]),
+    # The corners of overlapping wires do not close off a branch: each is cut across its wire
+    'overlap': ([(0, 0, 2000, 150), (1000, 150, 3000, 300)],
+                [(0, 0, 1000, 150), (1000, 0, 2000, 300), (2000, 150, 3000, 300)]),
+    # A one-unit bump of a via enclosure
+    'bump': ([(0, 0, 2000, 300), (1000, 300, 1200, 301)],
+             [(0, 0, 2000, 300), (1000, 300, 1200, 301)]),
+    'stairs': ([(0, 0, 1000, 150), (850, 0, 1000, 1000), (850, 850, 2000, 1000), (1850, 850, 2000, 2000)],
+               [(0, 0, 1000, 150), (850, 150, 1000, 850), (850, 850, 2000, 1000), (1850, 1000, 2000, 2000)]),
+    'spiral': ([(0, 0, 3000, 150), (2850, 0, 3000, 3000), (0, 2850, 3000, 3000), (0, 500, 150, 3000),
+                (0, 500, 2400, 650), (2250, 500, 2400, 2400), (600, 2250, 2400, 2400)],
+               [(0, 0, 3000, 150), (0, 500, 2400, 650), (0, 650, 150, 2850), (0, 2850, 3000, 3000),
+                (600, 2250, 2400, 2400), (2250, 650, 2400, 2250), (2850, 150, 3000, 2850)]),
+}
+
+
+@pytest.mark.parametrize('shape', SHAPES)
+def test_rectangles_cut_across_wires(shape: str):
+    boxes, expected = SHAPES[shape]
+    assert [(b.left, b.bottom, b.right, b.top) for b in rectangles(polygon_of(boxes))] == expected
+
+
+def test_rectangles_of_a_ring_end_at_its_hole():
+    ring, = (kdb.Region(kdb.Box(0, 0, 1000, 1000)) - kdb.Region(kdb.Box(150, 150, 850, 850))).each()
+    assert [(b.left, b.bottom, b.right, b.top) for b in rectangles(ring)] == [
+        (0, 0, 1000, 150), (0, 150, 150, 850), (0, 850, 1000, 1000), (850, 150, 1000, 850)]
+
+
+@pytest.mark.parametrize('shape', SHAPES)
+@pytest.mark.parametrize('rotation', range(4))
+@pytest.mark.parametrize('mirror', [False, True])
+def test_rectangles_partition_the_polygon(shape: str, rotation: int, mirror: bool):
+    # Turning the shape turns the cuts, except where equal cuts prefer the horizontal one
+    polygon = polygon_of(SHAPES[shape][0]).transformed(kdb.Trans(rotation, mirror, 0, 0))
+    pieces = rectangles(polygon)
+    assert sum(piece.area() for piece in pieces) == polygon.area()
+    assert (kdb.Region(pieces) ^ kdb.Region(polygon)).is_empty()
+    assert len(pieces) == len(SHAPES[shape][1])
+
+
+def test_shared_edges_join_rectangles_along_their_cut():
+    pieces = rectangles(polygon_of(SHAPES['comb'][0]))
+    # Rectangles that only meet at a corner share no edge
+    assert [(i, j, (e.left, e.bottom, e.right, e.top)) for i, j, e in shared_edges(pieces)] == [
+        (0, 1, (0, 150, 150, 150)), (0, 2, (1000, 150, 1150, 150)), (0, 3, (3850, 150, 4000, 150))]
+    corner = [kdb.Box(0, 0, 100, 100), kdb.Box(100, 100, 200, 200)]
+    assert shared_edges(corner) == []

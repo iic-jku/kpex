@@ -405,8 +405,9 @@ def pin_nodes(results: CellExtractionResults, net_name: str) -> List[Tuple[str, 
 def test_label_without_pin_shape_is_the_node_of_the_port_of_its_net():
     # The drain of the MOS makes a port of its net, which the label OUT names, without a pin shape, at the end of
     # a Metal3 wire of 50 µm. The label is the node of the port, as with a pin shape, rather than the drain,
-    # which left out the wire, 0 Ω instead of 52.517 Ω (#405): Metal3 15.121 Ω (51.55 µm / 0.3 µm at 88 mΩ/sq),
-    # Via2 and Via1 9 Ω each, Metal2 2.375 Ω, Metal1 0.02 Ω, Cont 17 Ω
+    # which left out the wire, 0 Ω instead of 52.283 Ω (#405): Metal3 15.121 Ω (51.55 µm / 0.3 µm at 88 mΩ/sq),
+    # Via2 and Via1 9 Ω each, Metal2 2.141 Ω (7.75 µm / 0.3 µm along the centerline, less half a square
+    # at each of its 3 bends, at 88 mΩ/sq), Metal1 0.02 Ω, Cont 17 Ω
     results, _ = pex_whiteboxed.run_rcx25d_single_cell('test_patterns', 'labels_without_pin_shapes.gds.gz')
 
     assert pin_nodes(results, 'OUT') == [('OUT', 'Metal3', 50050, -1150)]
@@ -414,7 +415,7 @@ def test_label_without_pin_shape_is_the_node_of_the_port_of_its_net():
     summary = results.summarize()
     drain, = [node for node in summary.device_terminal_nodes.values() if node == 'OUT' or node.startswith('OUT.')]
     resistances = {frozenset((key.net1, key.net2)): value for key, value in summary.resistances.items()}
-    assert effective_resistance(resistances, 'OUT', drain) == pytest.approx(52.517, abs=0.001)
+    assert effective_resistance(resistances, 'OUT', drain) == pytest.approx(52.283, abs=0.001)
 
 
 @allure.parent_suite(parent_suite)
