@@ -1,0 +1,6 @@
+SUBPROCESS __kpex__:kpex_cli.py:4047 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_out_result_that_cannot_be3 --out-result /tmp/pytest-of-runner/pytest-0/test_out_result_that_cannot_be3/dir
+INFO     __kpex__:kpex_cli.py:1590 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+ERROR    __kpex__:run_result.py:243 Can't write the result file to: /tmp/pytest-of-runner/pytest-0/test_out_result_that_cannot_be3/dir: [Errno 21] Is a directory: '/tmp/pytest-of-runner/pytest-0/test_out_result_that_cannot_be3/.kpex-36197587ea264b29864874058c773d48.tmp' -> '/tmp/pytest-of-runner/pytest-0/test_out_result_that_cannot_be3/dir'
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_out_result_that_cannot_be3/nfet_li1__nfet_li1/kpex_result.json
