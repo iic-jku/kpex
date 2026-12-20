@@ -50,7 +50,10 @@ from .pex25d_scene_tools import (
     solver_body_names, write_solver_body_map, GroundGeometryError,
     check_native_ground_coordinate, retained_ground_region, region_of,
 )
-from .pex25d_scene_solids import SceneSolid, SceneSolids, ScenePrism, SolidKind, scene_solids
+from .pex25d_scene_solids import (
+    SceneSolid, SceneSolids, ScenePrism, SolidKind, scene_solids,
+    OccupiedPrism, OccupiedSolid, OccupiedSceneSolids, occupied_scene_solids,
+)
 
 
 __all__ = [
@@ -81,4 +84,8 @@ __all__ = [
     'SceneSolid',
     'SceneSolids',
     'scene_solids',
+    'OccupiedPrism',
+    'OccupiedSolid',
+    'OccupiedSceneSolids',
+    'occupied_scene_solids',
 ]

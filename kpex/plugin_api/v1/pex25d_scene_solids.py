@@ -21,7 +21,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # --------------------------------------------------------------------------------
 #
-"""The grown solids of a resolved PEX25D scene, shared by scene exporters."""
+"""The grown solids of a resolved PEX25D scene, and what they occupy, shared by scene exporters."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     import klayout.db as kdb
 
     from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import (
-        ConductorLayerRegion, PEX25DScene, ResolvedConductor, ResolvedDielectric,
+        ConductorLayerRegion, PEX25DScene, ResolvedBackground, ResolvedConductor, ResolvedDielectric,
     )
 
 
@@ -44,6 +44,8 @@ class SolidKind(Enum):
     GROUND_PLANE = 'ground-plane'
     CONDUCTOR = 'conductor'
     DIELECTRIC = 'dielectric'
+    BACKGROUND = 'background'
+    """Only in :func:`occupied_scene_solids`: what no other solid claims."""
 
 
 @dataclass(frozen=True)
@@ -58,7 +60,7 @@ class ScenePrism:
 @dataclass(frozen=True)
 class SceneSolid:
     """
-    The solid of the ground plane, of one conductor on one layer, or of one dielectric.
+    The solid of the ground plane, of one conductor on one layer, of one dielectric or of the background.
 
     The prisms of one solid do not overlap. Regions belong to the result: copy
     one before changing it.
@@ -66,7 +68,7 @@ class SceneSolid:
 
     kind: SolidKind
     name: str
-    """The ground plane's profile name, the conductor's shortname or the dielectric's name."""
+    """The ground plane's profile name, the conductor's shortname, or the dielectric's or background's name."""
 
     prisms: Tuple[ScenePrism, ...]
 
@@ -78,6 +80,8 @@ class SceneSolid:
     """The conductor and its geometry on one layer, which carries its accounting part."""
 
     dielectric: Optional[ResolvedDielectric] = None
+
+    background: Optional[ResolvedBackground] = None
 
 
 @dataclass(frozen=True)
@@ -122,3 +126,89 @@ def scene_solids(scene: PEX25DScene, *, field_margin_um: float) -> SceneSolids:
     except ImportError as exc:
         raise ExporterUnavailable(f"Scene solids require KLayout: {exc}") from exc
     return pex25d_solids.scene_solids(scene, field_margin_um=field_margin_um)
+
+
+@dataclass(frozen=True, eq=False)
+class OccupiedPrism:
+    """
+    What one solid occupies of the slab from ``zlow`` to ``zhigh`` after the occupancy rule.
+
+    ``region`` is the occupied cross-section on the scene grid. Where its
+    boundary would cross an edge of an earlier solid between grid points, the
+    grid rounds it. The occupied volume is then exactly ``footprint`` extruded
+    from ``zlow`` to ``zhigh``, minus the occupied volumes of ``preceding``:
+    the prisms of earlier solids that claim part of it. The exact cross-section
+    can then vary with z by less than a grid unit. Everywhere else,
+    ``footprint`` is ``region`` and ``preceding`` is empty.
+
+    Prisms compare by identity, so that ``preceding`` can refer to them.
+    """
+
+    region: kdb.Region
+    zlow: int
+    zhigh: int
+    footprint: kdb.Region
+    """The solid's own claim, the same over the whole height of the prism."""
+
+    preceding: Tuple[OccupiedPrism, ...] = ()
+
+
+@dataclass(frozen=True)
+class OccupiedSolid:
+    """What one solid occupies: disjoint from every prism of every other solid."""
+
+    solid: SceneSolid
+    """The solid as grown, before the occupancy rule."""
+
+    prisms: Tuple[OccupiedPrism, ...]
+    """Ordered by height. Empty if earlier solids occupy all of it."""
+
+
+@dataclass(frozen=True)
+class OccupiedSceneSolids:
+    """
+    A scene's physical stack after the occupancy rule: the field from ``zlow``
+    to ``zhigh``, every point occupied by exactly one solid.
+
+    The stack encloses every solid and the scene's domain box. Without a domain,
+    it reaches the field margin above the highest solid. It is the physical
+    stack extent of the electrostatic domain. Exterior padding adds background
+    outside it without changing any prism.
+    """
+
+    grid_um: Fraction
+    """The length of one grid unit in µm, from the scene's grid and length unit."""
+
+    field: kdb.Box
+    """The lateral extent of the stack, as :attr:`SceneSolids.field`."""
+
+    zlow: int
+    zhigh: int
+
+    solids: Tuple[OccupiedSolid, ...]
+    """
+    Every solid of :func:`scene_solids` in the same order, which is
+    precedence, then the background.
+    """
+
+
+def occupied_scene_solids(scene: PEX25DScene, *, field_margin_um: float) -> OccupiedSceneSolids:
+    """
+    Apply the occupancy rule to the grown solids of a scene, in its grid units.
+
+    The first solid claiming a point occupies it, and the background fills the
+    rest of the stack. ``field_margin_um`` bounds the field as in
+    :func:`scene_solids`, and the stack above the highest solid of a scene
+    without a domain. Consecutive slabs of one solid with the same
+    cross-section and footprint form one prism.
+
+    Raises ExportError for a scene without background, for a solid beyond
+    the field, for overlapping conductors of different electrical bodies, and
+    where :func:`scene_solids` does. Raises ExporterUnavailable without
+    KLayout, which loads only when this is called.
+    """
+    try:
+        from ...klayout import pex25d_solids
+    except ImportError as exc:
+        raise ExporterUnavailable(f"Scene solids require KLayout: {exc}") from exc
+    return pex25d_solids.occupied_scene_solids(scene, field_margin_um=field_margin_um)

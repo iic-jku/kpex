@@ -187,3 +187,17 @@ def film(name: str, wraps: str, over: float, beside: float, on_field: float) -> 
     return (f'DIELECTRIC_CONFORMAL {name} WRAPS {wraps} PERMITTIVITY 5.0 '
             f'THICKNESS_OVER_WRAPPED {over} THICKNESS_BESIDE_WRAPPED {beside} '
             f'THICKNESS_ON_FIELD {on_field}\n')
+
+
+def first_claiming_solid(solids: Any, x: int, y: int, z: int) -> Optional[str]:
+    """
+    The occupancy rule as PEX25D states it, for the grown solids of ``scene_solids``:
+    the first solid claiming the grid cell at (x, y, z) occupies it. None if no solid does.
+    """
+    import klayout.db as kdb
+    cell = kdb.Region(kdb.Box(x, y, x + 1, y + 1))
+    for solid in solids.solids:
+        for prism in solid.prisms:
+            if prism.zlow <= z < prism.zhigh and (cell - prism.region).is_empty():
+                return solid.name
+    return None
