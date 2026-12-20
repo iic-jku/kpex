@@ -78,9 +78,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help='only the shapes whose bounds touch this box, in database units')
     args = parser.parse_args(argv)
     try:
-        snapshot = read_connectivity_snapshot(args.connectivity)
+        # NOTE: the digest of the bytes parsed, also of a snapshot replaced in between
+        snapshot_sha256 = sha256_file(args.connectivity)
+        snapshot = read_connectivity_snapshot(args.connectivity, sha256=snapshot_sha256)
         net_ids_by_name = {net.name: net.id for net in snapshot_top_circuit(snapshot).nets}
-        with IndexedExtractionGeometryReader(args.geometry, snapshot, sha256_file(args.connectivity)) as reader:
+        with IndexedExtractionGeometryReader(args.geometry, snapshot, snapshot_sha256) as reader:
             if args.list:
                 list_nets_and_layers(reader, {net_id: name for name, net_id in net_ids_by_name.items()})
                 return 0

@@ -39,7 +39,9 @@ import allure
 from google.protobuf import text_format
 import pytest
 
+from examples.indexed_geometry import dump_geometry
 from kpex.common.artifacts import ArtifactError
+from kpex.common.connectivity_snapshot import read_connectivity_snapshot
 from kpex.common.extraction_geometry import EXTRACTION_GEOMETRY_SCHEMA_VERSION
 from kpex.common.indexed_extraction_geometry import (
     GeometrySelection, IndexedExtractionGeometryReader, IndexedExtractionGeometryWriter, MAX_RECORD_MESSAGE_BYTES,
@@ -598,6 +600,29 @@ def test_example_prints_the_selection_as_protobuf_text(tmp_path: Path, options: 
     assert result.returncode == 0, result.stderr
     printed = text_format.Parse(result.stdout, ExtractionGeometry())
     assert canonical(printed) == canonical(expected(shapes(), selection))
+
+
+def test_example_names_the_nets_of_the_snapshot_that_it_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                capsys: pytest.CaptureFixture):
+    # NOTE: a rerun replaces the snapshot after the example parsed it, with that of the geometry,
+    #       whose net 2 has another name: the names must remain those of the snapshot checked against the geometry
+    snapshot_path, path = example_files(tmp_path)
+    matching = snapshot_path.read_bytes()
+    other = snapshot()
+    other.circuits[0].nets[1].name = 'OTHER_GATE'
+    other_bytes = other.SerializeToString(deterministic=True)
+    snapshot_path.write_bytes(other_bytes)
+
+    def replaced_after_parsing(snapshot_file: Path, **kwargs) -> ExtractionConnectivity:
+        parsed = read_connectivity_snapshot(snapshot_file, **kwargs)
+        snapshot_file.write_bytes(matching)
+        return parsed
+
+    monkeypatch.setattr(dump_geometry, 'read_connectivity_snapshot', replaced_after_parsing)
+    code = dump_geometry.main([str(path), '--connectivity', str(snapshot_path), '--net', 'OTHER_GATE'])
+    printed, error = capsys.readouterr()
+    assert (code, printed) == (2, ''), error
+    assert f'not of {hashlib.sha256(other_bytes).hexdigest()}' in error
 
 
 @pytest.mark.parametrize('options,message', [
