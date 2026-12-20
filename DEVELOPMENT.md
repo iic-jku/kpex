@@ -1989,7 +1989,7 @@ and `--field-solver-exe` selects its executable.
 
 `kpex extract --field-solver NAME --from-result PATH` collects a saved result of the backend
 again, in a new process, from the evidence that it records, without running the solver.
-It writes the netlists of the engine `KPEX/FieldSolver` again, whose options may differ. For example, after
+It writes the SPICE netlists of the engine `KPEX/FieldSolver` again, e.g. into another `--out-netlist`. For example, after
 `kpex extract --pdk sky130A --lvsdb design.lvsdb.gz --field-solver palace --out-dir out`
 of the cell `TOP`:
 
@@ -2011,8 +2011,10 @@ The run then builds the physical scene from its inputs, and requires it to be th
 The backend collects the case of the result again, and the run requires the collected field-solver
 result to be the saved one: the native matrix, its derivation and sources, the conductor map, the netlist
 matrix and the controls. A collection that differs, e.g. of a newer version of the backend, fails the run.
-The run neither removes nor writes the result, its run directory or its scene, and an output that would
-overwrite one of the files of the result fails the run before it starts.
+The run neither removes nor writes the result or a file of its run directory, also one that the result does
+not refer to, e.g. the checkpoint. Before the run creates `--out-dir` or writes any file, it reads the result,
+loads its backend and finds its run directory. `--out-dir`, `--out-result` and every output in that directory
+fail the run.
 
 The backend's `collect_result` then receives the case and the checkpoint that the result records, with
 paths relative to its run directory: the inputs with the primary input first, the log, the execution,

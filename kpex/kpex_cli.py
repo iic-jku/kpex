@@ -770,7 +770,8 @@ class KpexCLI:
                                     "next to it instead of running LVS. "
                                     "With --field-solver NAME, collect a saved result of that backend "
                                     "(*_FieldSolver_Result.pb or .pb.json) again from the solver outputs "
-                                    "that it records, without running the solver, and write its netlists. "
+                                    "that it records, without running the solver, and write its SPICE netlists, "
+                                    "e.g. into another --out-netlist. "
                                     "Give its --lvsdb, technology and extraction options")
         add_argument_with_former_name(group_25d, "--report-caps", "--report_caps", dest="report_caps",
                                       type=true_or_false, default=False,
@@ -2852,6 +2853,7 @@ class KpexCLI:
         root = cls.field_solver_run_directory(args)
         problems = [f'{description} lies in the field-solver run directory {root}, which only the backend writes'
                     for description, path in outputs if lies_in(path, root)]
+        problems.extend(cls.saved_field_solver_run_problems(args, outputs))
         # NOTE: the other inputs, which the parser knows, are checked as soon as it has read the options
         problems.extend(output_alias_problems(outputs, cls.field_solver_executable_files(args)))
         return problems
@@ -3502,15 +3504,17 @@ class KpexCLI:
         return problems
 
     @staticmethod
-    def saved_field_solver_result_problems(args: argparse.Namespace) -> List[str]:
+    def read_saved_field_solver_run(args: argparse.Namespace) -> List[str]:
         """
-        Reads the field-solver result of --from-result into args.saved_field_solver_result, and loads its backend
-        into args.field_solver_selection, without its executable, before the LVS database is read
+        Reads the field-solver result of --from-result into args.field_solver_result_to_collect, loads its backend
+        into args.field_solver_selection, without its executable, and finds the run directory of the result,
+        args.saved_field_solver_run_directory, before the run creates --out-dir or writes any file
 
-        :return: what keeps the run from collecting the result again, each saved and given value
+        :return: what keeps the run from collecting the result
         """
-        from .field_solver_extraction import saved_field_solver_selection
+        from .field_solver_extraction import saved_field_solver_selection, saved_layout_run
 
+        args.field_solver_result_to_collect = args.saved_field_solver_run_directory = None
         path = args.from_result_path
         try:
             result = read_pex_result(Path(path))
@@ -3523,6 +3527,43 @@ class KpexCLI:
             selection = saved_field_solver_selection(args.field_solver, result)
         except FieldSolverError as exc:
             return [f"--field-solver {args.field_solver}: {exc}"]
+        try:
+            _, _, run_directory = saved_layout_run(result, Path(path).parent)
+        except FieldSolverError as exc:
+            return [f"--from-result {path}: {exc}"]
+        args.field_solver_result_to_collect = result
+        args.field_solver_selection = selection
+        args.saved_field_solver_run_directory = run_directory
+        return []
+
+    @classmethod
+    def saved_field_solver_run_problems(cls, args: argparse.Namespace, outputs: List[Tuple[str, Path]]) -> List[str]:
+        """
+        :param outputs: each described, the files that the run writes, or directories that it creates
+        :return: a problem for each that lies in the run directory of the field-solver result of --from-result,
+                 by any name: its files are the evidence that the collection reads and leaves unchanged,
+                 also those that the result does not refer to, e.g. the checkpoint
+        """
+        root = getattr(args, 'saved_field_solver_run_directory', None)
+        if root is None:
+            return []
+        return [f'{description} lies in the run directory {root} of --from-result {args.from_result_path}, '
+                f'which the collection leaves unchanged'
+                for description, path in outputs if lies_in(path, root)]
+
+    @staticmethod
+    def saved_field_solver_result_problems(args: argparse.Namespace) -> List[str]:
+        """
+        Checks the field-solver result of --from-result against this run, before the LVS database is read,
+        and keeps it in args.saved_field_solver_result
+
+        :return: what keeps the run from collecting the result again, each saved and given value
+        """
+        if getattr(args, 'field_solver_result_to_collect', None) is None:
+            problems = KpexCLI.read_saved_field_solver_run(args)
+            if problems:
+                return problems
+        result = args.field_solver_result_to_collect
 
         problems = KpexCLI.saved_cell_and_technology_problems(args, result)
         inputs = result.inputs
@@ -3544,7 +3585,6 @@ class KpexCLI:
                                 f"(SHA256 {saved_file.sha256}), {saved_file.path}")
         if not problems:
             args.saved_field_solver_result = result
-            args.field_solver_selection = selection
         return problems
 
     @staticmethod
@@ -4198,6 +4238,21 @@ class KpexCLI:
                 from .technology_cli import run_technology_command
                 run_technology_command(args)
                 return
+            # NOTE: before the run creates --out-dir or writes any file, the logs and --out-result included, none of
+            #       which may lie in the run directory of a saved field-solver result, which it collects
+            if args.run_field_solver and getattr(args, 'from_result_path', None) is not None:
+                problems = self.read_saved_field_solver_run(args)
+                for problem in problems:
+                    error(problem)
+                if problems:
+                    sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
+                problems = self.saved_field_solver_run_problems(
+                    args, [(f'--out-dir {args.output_dir_base_path}', Path(args.output_dir_base_path)),
+                           *self.out_result_file(args)])
+                for problem in problems:
+                    error(problem)
+                if problems:
+                    sys.exit(ExitCode.USAGE)
             # NOTE: by the spelling of --out-dir, before the run writes or removes any of its files, as only the OS
             #       knows which directory it names, if any. The logs, the run directory and its artifacts derive from
             #       the directory that it created or found (#811)
@@ -4209,7 +4264,7 @@ class KpexCLI:
                 sys.exit(ExitCode.USAGE)
             # NOTE: before the run writes any file, its logs included, which must not be the executable that the
             #       backend identifies. Loading a backend never runs its solver.
-            # NOTE: validate_args loads the backend of a saved result, which records its executable
+            # NOTE: the backend of a saved result is loaded above, it records its executable
             if args.run_field_solver and getattr(args, 'from_result_path', None) is None:
                 from .field_solver_extraction import select_field_solver
                 try:

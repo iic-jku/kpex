@@ -752,6 +752,15 @@ def extract_in_new_process(directory: Path, paths: Sequence[Path], out_dir: Path
                           env=environment, cwd=directory, capture_output=True, encoding='utf-8', errors='replace')
 
 
+def moved_with_its_run(saved: Path, directory: Path) -> Path:
+    """
+    :return: the result, moved with its run directory into the directory, which is created
+    """
+    directory.mkdir()
+    shutil.move(saved.parent / 'FieldSolver_Run', directory / 'FieldSolver_Run')
+    return Path(shutil.move(saved, directory / saved.name))
+
+
 def evidence_of(saved: Path) -> Dict[str, bytes]:
     """The result and every file of its run, which a collection must neither remove nor write"""
     return {saved.name: saved.read_bytes(),
@@ -771,10 +780,7 @@ def test_saved_result_is_collected_again_without_running_the_solver(install: Cal
     expected = csv_path.read_text(encoding='utf-8')
     out = tmp_path / 'out'
     if location == 'moved':
-        moved = tmp_path / 'elsewhere'
-        moved.mkdir()
-        shutil.move(saved.parent / 'FieldSolver_Run', moved / 'FieldSolver_Run')
-        saved = Path(shutil.move(saved, moved / saved.name))
+        saved = moved_with_its_run(saved, tmp_path / 'elsewhere')
         out = tmp_path / 'other'
     else:
         csv_path.unlink()
@@ -928,23 +934,52 @@ def test_saved_result_that_this_run_would_not_collect_is_rejected(install: Calla
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver", "Result File")
-def test_netlist_never_overwrites_the_evidence_of_the_saved_result(install: Callable[[str], None],
-                                                                     tmp_path: Path):
-    # The run reads the solver outputs of the result, wherever they are, as it collects them
+@pytest.mark.parametrize('location', ['run-directory', 'moved'])
+@pytest.mark.parametrize('target, code', [
+    # Controls: an output outside the saved run, and one onto an artifact that the result refers to
+    ('outside', ExitCode.OK),
+    ('report', ExitCode.DIAGNOSTIC_ERRORS),
+    # A file of the saved run that the result does not refer to: its checkpoint, which the run metadata
+    # would overwrite before the arguments are validated, and a new file in the saved run
+    ('checkpoint-netlist', ExitCode.DIAGNOSTIC_ERRORS),
+    ('checkpoint-out-result', ExitCode.USAGE),
+    ('new-netlist', ExitCode.DIAGNOSTIC_ERRORS),
+    # The logs, the run metadata, the run directory and the netlists, before --out-dir is created
+    ('out-dir', ExitCode.USAGE),
+    ('new-out-dir', ExitCode.USAGE),
+])
+def test_collection_leaves_the_saved_run_unchanged(install: Callable[[str], None], tmp_path: Path,
+                                                   location: str, target: str, code: int):
+    # The run reads the solver outputs of the result, wherever they are, as it collects them. Its files are evidence,
+    # also those that the result does not refer to, and the collection writes none of them, nor new ones among them
     saved, _ = saved_layout_result(install, tmp_path / 'out')
-    moved = tmp_path / 'elsewhere'
-    moved.mkdir()
-    shutil.move(saved.parent / 'FieldSolver_Run', moved / 'FieldSolver_Run')
-    saved = Path(shutil.move(saved, moved / saved.name))
-    evidence = evidence_of(saved)
-    report = moved / 'FieldSolver_Run' / 'cases' / 'layout' / 'report.json'
+    out = tmp_path / 'out'
+    if location == 'moved':
+        saved = moved_with_its_run(saved, tmp_path / 'elsewhere')
+        out = tmp_path / 'other'
+    run = saved.parent / 'FieldSolver_Run'
+    checkpoint = run / 'cases' / 'layout' / 'checkpoint.pb.json'
+    assert checkpoint.is_file()
+    evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    options = {'outside': ['--out-netlist', str(tmp_path / 'copy.cir')],
+               'report': ['--out-netlist', str(run / 'cases' / 'layout' / 'report.json')],
+               'checkpoint-netlist': ['--out-netlist', str(checkpoint)],
+               'checkpoint-out-result': ['--out-result', str(checkpoint)],
+               'new-netlist': ['--out-netlist', str(run / 'new.cir')],
+               'out-dir': [],
+               'new-out-dir': []}[target]
+    out = {'out-dir': run, 'new-out-dir': run / 'new'}.get(target, out)
     install('collect-only')
-    code, output, _ = extract(tmp_path / 'other', '--field-solver', 'layout-fixture', '--from-result', str(saved),
-                              '--out-netlist', str(report))
-    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
-    assert (f'--out-netlist {report} would overwrite the artifact FieldSolver_Run/cases/layout/report.json '
-            f'of --from-result {saved}') in ' '.join(output.split()), output
+    exit_code, output, _ = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved), *options)
+    assert exit_code == code, output
     assert evidence_of(saved) == evidence
+    assert sorted(run.rglob('*')) == entries
+    message = ' '.join(output.split())
+    if code != ExitCode.OK:
+        assert f'lies in the run directory {run} of --from-result {saved}' in message, output
+    if target == 'report':
+        assert (f'would overwrite the artifact FieldSolver_Run/cases/layout/report.json '
+                f'of --from-result {saved}') in message, output
 
 
 @allure.parent_suite("Unit Tests")

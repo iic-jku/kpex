@@ -519,7 +519,8 @@ kpex extract --pdk sky130A --field-solver palace --lvsdb output/inv__inv/inv.lvs
   are not accepted, as the result records them
 - The run fails without writing a netlist if a file of the result has changed, or if the backend collects
   another result from it
-- The netlist options may differ. The result and `FieldSolver_Run` are neither written nor removed
+- The netlists are SPICE, and `--out-netlist` may differ. The run writes nothing into `FieldSolver_Run`,
+  and neither writes nor removes the result
 
 ## Acknowledgements
 
