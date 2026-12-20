@@ -1006,6 +1006,49 @@ def test_collection_leaves_the_saved_run_unchanged(install: Callable[[str], None
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver", "Result File")
 @pytest.mark.parametrize('location', ['run-directory', 'moved'])
+@pytest.mark.parametrize('link, code', [
+    # Control: a run directory that links to another directory, which the run writes into
+    ('unrelated', ExitCode.OK),
+    # The run directory, which the run derives from --out-dir, links to the saved run or into it
+    ('saved-run', ExitCode.DIAGNOSTIC_ERRORS),
+    ('saved-case', ExitCode.DIAGNOSTIC_ERRORS),
+    # --out-dir links to the saved run, in which the run would create its run directory
+    ('out-dir', ExitCode.USAGE),
+])
+def test_run_directory_never_lies_in_the_saved_run(install: Callable[[str], None], tmp_path: Path,
+                                                    location: str, link: str, code: int):
+    # The run directory is only known once the run has read the LVS database, after it created --out-dir and
+    # opened its logs, which it moves into the run directory, also when it fails
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    run_id = saved.parent.name
+    if location == 'moved':
+        saved = moved_with_its_run(saved, tmp_path / 'elsewhere')
+    run = saved.parent / 'FieldSolver_Run'
+    unrelated = tmp_path / 'unrelated'
+    unrelated.mkdir()
+    out = tmp_path / 'linked'
+    if link == 'out-dir':
+        out.symlink_to(run, target_is_directory=True)
+    else:
+        out.mkdir()
+        target = {'unrelated': unrelated, 'saved-run': run, 'saved-case': run / 'cases' / 'layout'}[link]
+        (out / run_id).symlink_to(target, target_is_directory=True)
+    evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    install('collect-only')
+    exit_code, output, cli = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert exit_code == code, output
+    assert evidence_of(saved) == evidence
+    assert sorted(run.rglob('*')) == entries
+    if code == ExitCode.OK:
+        written, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+        assert written.resolve().parent == unrelated.resolve()
+    else:
+        assert f'lies in the run directory {run} of --from-result {saved}' in ' '.join(output.split()), output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('location', ['run-directory', 'moved'])
 @pytest.mark.parametrize('existing', [False, True], ids=['new', 'existing'])
 def test_out_dir_creates_no_directory_in_the_saved_run_on_its_way(install: Callable[[str], None], tmp_path: Path,
                                                                     location: str, existing: bool):

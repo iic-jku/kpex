@@ -1354,6 +1354,13 @@ class KpexCLI:
         def create_run_directory(run_dir_id: str):
             # A dangling link is not a run directory. Don't let --out-result create its target (#819).
             directory = os.path.join(args.output_dir_base_path, run_dir_id)
+            # NOTE: also one that a symbolic link names, before the run creates it or moves its logs into it
+            problems = KpexCLI.saved_field_solver_run_problems(
+                args, KpexCLI.directory_outputs(f'The run directory {directory}', directory))
+            for problem in problems:
+                error(problem)
+            if problems:
+                raise ArgumentValidationError(problems[0])
             try:
                 os.makedirs(directory, exist_ok=True)
             except OSError as exc:
@@ -4251,7 +4258,8 @@ class KpexCLI:
                 return
             # NOTE: before the run creates --out-dir or writes any file, the logs and --out-result included, none of
             #       which may lie in the run directory of a saved field-solver result, which it collects, nor any
-            #       directory that creating --out-dir creates on the way
+            #       directory that creating --out-dir creates on the way. The run directory is checked once its
+            #       name is known
             if args.run_field_solver and getattr(args, 'from_result_path', None) is not None:
                 problems = self.read_saved_field_solver_run(args)
                 for problem in problems:

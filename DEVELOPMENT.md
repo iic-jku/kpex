@@ -2013,8 +2013,12 @@ result to be the saved one: the native matrix, its derivation and sources, the c
 matrix and the controls. A collection that differs, e.g. of a newer version of the backend, fails the run.
 The run neither removes nor writes the result or a file of its run directory, also one that the result does
 not refer to, e.g. the checkpoint. Before the run creates `--out-dir` or writes any file, it reads the result,
-loads its backend and finds its run directory. `--out-dir`, `--out-result` and every output in that directory
-fail the run.
+loads its backend and finds its run directory. Each of these fails the run if it lies in that directory, also
+by a symbolic link:
+- `--out-dir`, and a directory that creating it creates on the way, e.g. `new` of `new/../../out` on POSIX
+- `--out-result`
+- The run directory below `--out-dir`, before the run creates it or moves its logs into it
+- Every other output
 
 The recorded controls are validated as recorded: the timeout of the run may be longer than this platform can
 wait for. Only a new run waits for its solver, at most `threading.TIMEOUT_MAX` seconds, 4294967 on Windows.
