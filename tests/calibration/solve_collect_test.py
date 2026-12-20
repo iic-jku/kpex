@@ -252,6 +252,16 @@ def test_cli_commands_and_validation_before_loading(tmp_path: Path):
     code, output = run_cli(KpexCLI().main, ['kpex', 'calibrate', 'solve', '--manifest', 'missing.json',
                                           '--jobs', '0', '--out-dir', str(tmp_path / 'out')])
     assert code == 2 and 'jobs must be an integer' in output, output
+    # A new run waits for its solver on this platform, at most as long as it can, unlike a recorded run
+    import threading
+    controls = tmp_path / 'controls.json'
+    controls.write_text('{"automaticTolerance": 0.2, "interactionRatio": 0.5, "meshMinAngleDeg": 30}',
+                        encoding='utf-8')
+    for backend in ([], ['--solver', 'fastercap', '--solver-options', str(controls)]):
+        code, output = run_cli(KpexCLI().main, ['kpex', 'calibrate', 'solve', '--manifest', 'missing.json', *backend,
+                                              '--solver-timeout-seconds', repr(threading.TIMEOUT_MAX * 2),
+                                              '--out-dir', str(tmp_path / 'out')])
+        assert code == 2 and 'solver_timeout_seconds must be at most' in output, output
 
 
 def test_cli_solve_and_collect(preparation: Path, fake_solver: Callable, tmp_path: Path):

@@ -48,10 +48,10 @@ if TYPE_CHECKING:
 
 def solve_options(backend: 'FieldSolverBackend', path: Optional[Path], *, jobs: int, threads_per_job: int,
                   solver_timeout_seconds: float) -> SolveOptions:
-    """The scheduling controls with the backend's default numerical controls, or those of path.
+    """The scheduling controls of a new run with the backend's default numerical controls, or those of path.
 
     :param path: a complete control message of the backend, as protobuf JSON
-    :raise FieldSolverError: for invalid controls
+    :raise FieldSolverError: for invalid controls, or a timeout longer than this platform can wait for
     :raise ArtifactError: for an unreadable control message
     """
     from google.protobuf.descriptor_pool import Default
@@ -67,7 +67,9 @@ def solve_options(backend: 'FieldSolverBackend', path: Optional[Path], *, jobs: 
         # defaults: that can combine mutually exclusive solver modes.
         read_message(path, controls)
         saved.solver_controls.Pack(controls)
-    return backend.options_from_message(saved)
+    options = backend.options_from_message(saved)
+    options.check_local_wait()
+    return options
 
 
 def validate_output_specifications(case: SolverRunCase):

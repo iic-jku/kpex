@@ -132,6 +132,7 @@ def run_execution_command(args: argparse.Namespace):
                                        interaction_ratio=0.5 if args.fastercap_interaction_ratio is None else args.fastercap_interaction_ratio,
                                        mesh_max_area_um2=0 if args.mesh_max_area_um2 is None else args.mesh_max_area_um2,
                                        mesh_min_angle_deg=30 if args.mesh_min_angle_deg is None else args.mesh_min_angle_deg)
+                options.check_local_wait()
             executable = args.solver_exe
             if backend.solver_name() == FASTERCAP_BACKEND_NAME:
                 executable = executable or args.fastercap_exe or os.environ.get(EnvVar.FASTERCAP_EXE,
