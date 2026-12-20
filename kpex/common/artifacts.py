@@ -35,7 +35,7 @@ import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import re
-from typing import Iterable, List, Optional, TypeVar, TYPE_CHECKING
+from typing import BinaryIO, Callable, cast, Iterable, List, Optional, TypeVar, TYPE_CHECKING
 from uuid import uuid4
 
 from google.protobuf.json_format import MessageToJson, ParseError
@@ -129,9 +129,9 @@ def read_message(path: Path, message: MessageType, *,
         raise ArtifactError(f"Cannot read protobuf artifact '{path}': {exc}") from exc
 
 
-def _write_exclusive(path: Path, data: bytes):
+def _write_exclusive(path: Path, write: Callable[[BinaryIO], None]):
     with path.open('xb') as stream:
-        stream.write(data)
+        write(stream)
         stream.flush()
         os.fsync(stream.fileno())
 
@@ -170,11 +170,51 @@ def write_message_artifact(path: Path, root: Path, message: Message, *,
     :return: the reference with the digest of the bytes written, which a file read back after writing
              needn't have, if it was replaced in between
     """
-    relative = _relative_artifact_path(path, root)
     data = _serialized(path, message, encoding, max_bytes)
-    _write_data(path, data, replace)
+    return write_file_artifact(path, root, lambda stream: stream.write(data), replace=replace)
+
+
+def write_file_artifact(path: Path, root: Path, write: Callable[[BinaryIO], None], *,
+                        replace: bool = False) -> ArtifactReference:
+    """
+    Publishes a file that a result in root refers to, as write_message does: under a temporary name first
+
+    :param path: below root
+    :param write: writes the content into a new file, from its start, without seeking; may be called once more
+                  where the file system cannot publish by a hard link
+    :param replace: an earlier file, else the file must not exist
+    :return: the reference with the digest of the bytes written, which a file read back after writing
+             needn't have, if it was replaced in between
+    """
+    relative = _relative_artifact_path(path, root)
+    digests: List[str] = []
+
+    def hashed(stream: BinaryIO):
+        hashing = _HashingStream(stream)
+        write(cast(BinaryIO, hashing))
+        digests.append(hashing.hexdigest())
+
+    _write_file(path, hashed, replace)
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
-    return ArtifactReference(path=relative, sha256=hashlib.sha256(data).hexdigest())
+    return ArtifactReference(path=relative, sha256=digests[-1])
+
+
+class _HashingStream:
+    """Passes the bytes written on to a stream, in order, and hashes them"""
+
+    def __init__(self, stream: BinaryIO):
+        self._stream = stream
+        self._digest = hashlib.sha256()
+
+    def write(self, data: bytes) -> int:
+        self._digest.update(data)
+        return self._stream.write(data)
+
+    def tell(self) -> int:
+        return self._stream.tell()
+
+    def hexdigest(self) -> str:
+        return self._digest.hexdigest()
 
 
 def _serialized(path: Path, message: Message, encoding: ProtobufEncoding, max_bytes: Optional[int]) -> bytes:
@@ -185,9 +225,17 @@ def _serialized(path: Path, message: Message, encoding: ProtobufEncoding, max_by
 
 
 def _write_data(path: Path, data: bytes, replace: bool) -> Path:
+    return _write_file(path, lambda stream: stream.write(data), replace)
+
+
+def _write_file(path: Path, write: Callable[[BinaryIO], None], replace: bool) -> Path:
+    """
+    :param write: writes the content into a new file, from its start; may be called once more
+                  where the file system cannot publish by a hard link
+    """
     temporary = path.with_name(path.name + '.' + uuid4().hex + '.tmp')
     try:
-        _write_exclusive(temporary, data)
+        _write_exclusive(temporary, write)
         if replace:
             if path.is_symlink():
                 raise ArtifactError(f"Artifact '{path}' must not be a symlink")
@@ -207,7 +255,7 @@ def _write_data(path: Path, data: bytes, replace: bool) -> Path:
                 # Exclusive creation still protects existing evidence, including
                 # a name created concurrently. Publication is not atomic here:
                 # interruption may leave an incomplete file; never retry over it.
-                _write_exclusive(path, data)
+                _write_exclusive(path, write)
         return path
     except OSError as exc:
         raise ArtifactError(f"Cannot write protobuf artifact '{path}': {exc}") from exc

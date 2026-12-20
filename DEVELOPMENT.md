@@ -1286,6 +1286,44 @@ The extraction reads them into KLayout with their points as they are, and reject
 the 32 bits of KLayout.
 The extraction rejects a geometry that its reader would reject, and writes none.
 
+### Indexed extraction geometry
+
+An indexed extraction geometry (`.pbi`) is an extraction geometry in one file of independently
+serialized protobuf messages: a header, chunks and an index, framed as
+`protos/kpex/layout/indexed_extraction_geometry.proto` describes. Each message stays below the 2 GiB
+limit of protobuf, the file has no limit. A reader (`kpex.common.indexed_extraction_geometry`, without
+KLayout) takes the shapes of some nets, LVS layers or an area without reading the chunks that the index
+rules out.
+
+- The header is the `ExtractionGeometry` without its shapes: its metadata, and the IDs and names of its layers
+- A chunk has shapes of one layer: polygons of some nets, and whole terminal regions. The polygons of a net
+  on a layer may continue in other chunks, each polygon whole. So the contacts of a terminal (see above)
+  are grouped from one chunk
+- The writer fills a chunk up to 64 KiB, with nets and their polygons along a Z-order curve, so that a chunk
+  covers a compact area. A larger polygon or terminal region gets a chunk of its own
+- The index records each chunk's 64-bit offset, length and SHA256, its layer, the bounds of its polygons,
+  and its nets and terminals
+
+A selection names nets, layers and a window in database units, each optional. It reads the net shapes of
+the nets on the layers whose polygons have bounds that touch the window, and the terminal regions on the
+layers whose terminal connects to one of the nets and whose bounds touch the window, each whole. Read whole,
+the file gives the same geometry, apart from the order of the polygons of a net on a layer and the order
+of the terminal regions.
+
+The reader checks, when it opens the file:
+- the signature and format version of the preamble, the closing signature, the trailer, and the SHA256
+  of the header and the index
+- the header, as `read_extraction_geometry` checks a geometry, without shapes
+- the index entries: layers of the header, nets and connected device terminals of the snapshot,
+  each terminal region in one chunk only, records that don't overlap between the header and the index,
+  and lengths within the limit of protobuf
+
+When it reads a chunk, it checks its SHA256, that its layer, nets, terminals and bounds are those of its
+index entry, and its polygons. Reads don't depend on each other, so that threads can share a reader.
+
+`python -m examples.indexed_geometry.dump_geometry GEOMETRY --connectivity SNAPSHOT` lists the layers and nets
+of a file with `--list`, or prints a selection (`--net`, `--layer`, `--window`), or all shapes, as protobuf text.
+
 ### Analytical capacitance and shielding
 
 The analytical engine divides into geometry operations and models. `KLayout` runs the
