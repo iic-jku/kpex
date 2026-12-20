@@ -298,9 +298,9 @@ class IndexedFileReader(Generic[HeaderType, RecordType, IndexEntryType]):
             reference = self._parse(IndexedFileRecordReference(), index[start:start + length], what)
             position = start + length
             record = f'the record at {reference.offset}'
-            if not 0 < reference.length <= MAX_RECORD_MESSAGE_BYTES:
-                raise self.error(f'{record} has the length {reference.length}, not within 1 to '
-                                 f'{MAX_RECORD_MESSAGE_BYTES} bytes')
+            if reference.length > MAX_RECORD_MESSAGE_BYTES:
+                raise self.error(f'{record} has the length {reference.length}, more than the '
+                                 f'{MAX_RECORD_MESSAGE_BYTES} bytes of a protobuf message')
             if reference.offset - varint_size(reference.length) < end or \
                     reference.offset + reference.length > index_offset:
                 raise self.error(f'{record}, {reference.length} bytes long, is not after the previous record '

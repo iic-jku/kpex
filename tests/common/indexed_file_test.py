@@ -90,6 +90,15 @@ def test_record_is_read_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert log.ranges == [(record.offset - 2, record.offset + record.length)]
 
 
+def test_empty_records_read_back(tmp_path: Path):
+    # NOTE: an empty message, all of whose fields have their default, is a record of any type: first, after another
+    #       record, after an empty one, and last
+    records = [BytesValue(), BytesValue(value=b'a'), BytesValue(), BytesValue()]
+    with open_reader(write(tmp_path / 'file.pbi', records)) as reader:
+        assert [record.length for record in reader.records] == [0, 3, 0, 0]
+        assert [reader.read_record(record) for record in reader.records] == records
+
+
 # NOTE: the bytes outside the messages, which a reader in another language takes from the schema's description:
 #       a trailer without records has the index length 0, which must still be present to keep the trailer's size
 @pytest.mark.parametrize('records', [RECORDS, []], ids=['records', 'no-records'])
@@ -299,8 +308,8 @@ def unknown_field_in_index_record(path: Path):
     (set_reference(0, index_entry=unknown_field(b'')),
      r'the index entry of the record at \d+ has 1 fields unknown to google.protobuf.UInt64Value'),
     (set_reference(1, index_entry=b'\xff'), r'the index entry of the record at \d+ cannot be parsed'),
-    (set_reference(0, length=0), r'the record at \d+ has the length 0, not within 1 to 2147483647 bytes'),
-    (set_reference(0, length=MAX_RECORD_MESSAGE_BYTES + 1), 'has the length 2147483648, not within 1 to 2147483647'),
+    (set_reference(0, length=MAX_RECORD_MESSAGE_BYTES + 1),
+     r'the record at \d+ has the length 2147483648, more than the 2147483647 bytes of a protobuf message'),
     (rewritten(first_into_header), r'is not after the previous record \(ending at \d+\) and before the index'),
     (rewritten(second_into_first), r'is not after the previous record'),
     (rewritten(last_into_index), r'is not after the previous record \(ending at \d+\) and before the index'),
@@ -327,6 +336,7 @@ def first_shifted_by_one(parts: IndexedFileParts):
 @pytest.mark.parametrize('corrupt,message', [
     (lambda path: flip(path, IndexedFileParts.read(path).index[-1].offset + 2), r'the record at \d+ differs from its'),
     (rewritten(first_shifted_by_one), r'the record at \d+ is not preceded by its length 3'),
+    (set_reference(0, length=0), r'the record at \d+ is not preceded by its length 0'),
     (rewritten(lambda parts: parts.replace_record(1, unknown_field(parts.record(parts.index[1])))),
      r'the record at \d+ has 1 fields unknown to google.protobuf.BytesValue'),
     (rewritten(lambda parts: parts.replace_record(1, b'\x0a\x05ab')), r'the record at \d+ cannot be parsed'),

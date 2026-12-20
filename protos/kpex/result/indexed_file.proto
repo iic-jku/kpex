@@ -54,7 +54,7 @@ message IndexedFileTypes {
 // A data record, as its index record has it
 message IndexedFileRecordReference {
     uint64 offset = 1; // of its message in the file, after the length of its record
-    uint64 length = 2; // of its message, from 1 to 2^31 - 1 bytes
+    uint64 length = 2; // of its message, at most 2^31 - 1 bytes; an empty message is a record, too
     string sha256 = 3; // the SHA256 digest of its message, in lowercase hex
     // A message of the index entry type: what the record has, by which a reader selects it without reading it
     bytes index_entry = 4;
