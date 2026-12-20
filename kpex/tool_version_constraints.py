@@ -204,6 +204,16 @@ TOOL_VERSION_CONSTRAINTS: Tuple[ToolVersionConstraint, ...] = (
         specifier='>= 0.30.3',
         reason="earlier releases have bugs in resistance extraction",
     ),
+    # KPEX tessellates sloping wires by default since #913, and wells and the substrate since #992.
+    # https://github.com/KLayout/klayout/issues/2111, https://github.com/KLayout/klayout/issues/2429,
+    # https://github.com/KLayout/klayout/issues/2443
+    ToolVersionConstraint(
+        id='KLAYOUT_TESSELLATION_FIXES',
+        tool=Tool.KLAYOUT,
+        specifier='>= 0.30.13',
+        reason="resistance extraction tessellates conductors with sloping edges by default. "
+               "Earlier releases stop it with internal triangulation errors",
+    ),
     ToolVersionConstraint(
         id='KLAYOUT_03013_FIXES',
         tool=Tool.KLAYOUT,
