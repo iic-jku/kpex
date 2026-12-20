@@ -875,6 +875,25 @@ def test_square_counting_does_not_depend_on_the_orientation(boxes: List[Tuple[in
     assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
 
 
+@pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
+@pytest.mark.parametrize('up', [299, 300, 301])
+@pytest.mark.parametrize('route, expected', [
+    ('along the bar', 1850 / 150), ('across the bar', 350 / 150 + 150 / 2000), ('around the corner', 2 + 125 / 150),
+], ids=['along the bar', 'across the bar', 'around the corner'])
+def test_square_counting_runs_the_longer_wire_through_a_crossing(route: str, expected: float, up: int,
+                                                                 via_ends: bool):
+    # A 2000 nm bar crosses a wire of equal width that reaches 200 nm down and 299, 300 or 301 nm up, while
+    # the bar reaches 300 nm left and 1550 nm right. At 300 nm, the arms up and left are equally long, and
+    # a corner between them must not decide the crossing alone: the bar is the longer wire at every corner,
+    # so it runs through in any orientation. Across it, the crossing counts its width over the bar's length.
+    metal = kdb.Region([kdb.Box(0, 0, 2000, 150), kdb.Box(300, -200, 450, 150 + up)])
+    left, right, top, bottom = (kdb.Point(75, 75), kdb.Point(1925, 75), kdb.Point(375, 375), kdb.Point(375, -125))
+    pins = {'along the bar': [left, right], 'across the bar': [top, bottom], 'around the corner': [left, bottom]}[route]
+    for trans in (kdb.Trans.R0, kdb.Trans.R90):
+        assert wire_squares(metal.transformed(trans), [trans * pin for pin in pins], via_ends=via_ends) == \
+            pytest.approx(expected, rel=1e-12, abs=2e-6)
+
+
 def test_square_counting_finds_cross_sections_once_per_rectangle():
     # A rail with a contacted finger every 500 nm stays one rectangle, with a join to each finger. Its
     # cross-sections bound the squares between every pair of joins, so finding them for each pair again

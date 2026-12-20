@@ -100,8 +100,8 @@ def test_rectangles_of_a_ring_end_at_its_hole():
 @pytest.mark.parametrize('rotation', range(4))
 @pytest.mark.parametrize('mirror', [False, True])
 def test_rectangles_partition_the_polygon(shape: str, rotation: int, mirror: bool):
-    # Turning the shape turns the cuts. Only a crossing of wires of equal widths and lengths, unlike the
-    # one here, would keep the horizontal cut in every orientation.
+    # Turning the shape turns the cuts. Only a crossing of wires of equal widths whose sides are equally
+    # long, unlike the one here, would keep the horizontal cuts in every orientation.
     trans = kdb.Trans(rotation, mirror, 0, 0)
     polygon = polygon_of(SHAPES[shape][0]).transformed(trans)
     pieces = rectangles(polygon)

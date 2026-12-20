@@ -182,10 +182,11 @@ def _cuts(polygon: kdb.Polygon) -> Set[_Segment]:
     from the wire it joins. That keeps the junction square in the path along the wire, rather than
     shorting its two sides in the branch. These cuts come first. Where a vertex caps two branches, it
     takes the shorter cut, or the one that is also the shorter one of the other vertex. Of two equal
-    ones, at a crossing, it caps the wire that reaches less far beyond the junction on its other side,
-    such as a stem with a stub opposite. Only at a crossing of wires of equal widths and lengths, the
-    horizontal one remains. A shallower branch, such as the side of a notch or a bump, is no branch:
-    it widens the wire it joins.
+    ones, at a crossing of wires of equal widths, it caps the wire that reaches less far on both sides
+    of the crossing together, such as a stem with a stub opposite, or else on its shorter side. All
+    corners of the crossing thus cap the same wire. Only where both wires reach equally far on either
+    side, the horizontal cuts remain. A shallower branch, such as the side of a notch or a bump, is no
+    branch: it widens the wire it joins.
 
     At every other vertex, the shorter cut crosses its wire rather than splitting it lengthwise. A cut
     ends at the boundary or at a cut made before it, and shorter cuts come first: e.g. a cut from a notch
@@ -220,6 +221,7 @@ def _cuts(polygon: kdb.Polygon) -> Set[_Segment]:
         return _reach(bands, ray.start[0] + ray.end[0], ray.start[1], vertex.vertical)
 
     capping: Dict[int, List[_Ray]] = defaultdict(list)
+    branch: Dict[Tuple[int, bool], int] = {}  # the reach of the branch a ray caps, by its vertex and direction
     shallow: List[Tuple[_Segment, int]] = []
     for ray in rays:
         other = by_point.get(ray.end)
@@ -228,6 +230,7 @@ def _cuts(polygon: kdb.Polygon) -> Set[_Segment]:
             reach = depth(ray)
             if reach >= ray.length():
                 capping[ray.vertex].append(ray)
+                branch[ray.vertex, ray.vertical] = reach
             else:
                 shallow.append((ray.segment(), reach))
     shortest_cap = {index: min(ray.length() for ray in options) for index, options in capping.items()}
@@ -247,11 +250,17 @@ def _cuts(polygon: kdb.Polygon) -> Set[_Segment]:
         options = [ray for ray in options if ray.length() == shortest_cap[index]]
         options = [ray for ray in options if shortest_cap[by_point[ray.end]] == ray.length()] or options
         if len(options) == 2:
-            # A crossing: the wire that reaches farther beyond it on the other side runs straight through
+            # A crossing of wires of equal widths: the longer one runs straight through, at each corner
             first, second = options
-            reaches = (beyond(first, second), beyond(second, first))
-            if reaches[0] != reaches[1]:
-                options = [first if reaches[0] < reaches[1] else second]
+
+            def wire(ray: _Ray, other: _Ray) -> Tuple[int, int]:
+                """How far the wire a cut caps reaches on both sides of the crossing, and on its shorter side"""
+                near, far = branch[ray.vertex, ray.vertical], beyond(ray, other)
+                return near + far, min(near, far)
+
+            lengths = (wire(first, second), wire(second, first))
+            if lengths[0] != lengths[1]:
+                options = [first if lengths[0] < lengths[1] else second]
         ray = min(options, key=lambda option: option.vertical)
         cuts.add(ray.segment())
         resolved.update((index, by_point[ray.end]))

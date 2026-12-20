@@ -1498,9 +1498,10 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
   the inner corner of a bend of equal widths, which separates the corner square
 - A boundary between two reflex corners that closes off a branch at least as deep as the boundary is
   long, such as at a T junction or a comb finger, takes precedence, so that the wire runs straight
-  through the junction. At a crossing, the wire that continues farther on the other side runs through
-- The rectangles do not depend on the orientation, except at a crossing of wires of equal widths and
-  lengths
+  through the junction. At a crossing of wires of equal widths, the longer one runs through, or the
+  one whose shorter side is longer
+- The rectangles do not depend on the orientation, except at a crossing of wires of equal widths whose
+  sides are equally long
 - Between two joins of a rectangle, the current crosses each cross-section of the conductor that
   separates them, which can continue through a join beyond the rectangle, and it flows at least as
   easily as through the strip that directly joins them. A rectangle without contacts counts along the
