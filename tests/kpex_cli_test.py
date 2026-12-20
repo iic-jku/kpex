@@ -1450,11 +1450,12 @@ def test_engine_output_link_cannot_destroy_an_earlier_result(tmp_path: Path, eng
 @allure.tag("CLI", "Result File")
 @pytest.mark.parametrize('option, relative, code, problem', [
     # A netlist through a link in a loop, which the writer can't follow: the link itself, or a directory on its way
-    ('--out-netlist', 'loop.spice', 1, 'Unsafe output file {path}'),
-    ('--out-netlist', 'loop/copy.spice', 1, 'Cannot check output file {path}'),
+    pytest.param('--out-netlist', 'loop.spice', 1, 'Unsafe output file {path}', id='netlist-link'),
+    pytest.param('--out-netlist', 'loop/copy.spice', 1, 'Cannot check output file {path}', id='netlist-below-link'),
     # The result replaces the link, as one to another file, but can't be written below it
-    ('--out-result', 'loop.json', None, None),
-    ('--out-result', 'loop/run.json', 2, "--out-result {quoted}: can't write the result file there"),
+    pytest.param('--out-result', 'loop.json', None, None, id='result-link'),
+    pytest.param('--out-result', 'loop/run.json', 2, "--out-result {quoted}: can't write the result file there",
+                 id='result-below-link'),
 ])
 def test_output_through_link_loop_is_checked_before_extraction(tmp_path: Path, option: str, relative: str,
                                                                code: Optional[int], problem: Optional[str]):
