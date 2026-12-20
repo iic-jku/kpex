@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:4287 kpex extract --pdk sky130A --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\single_plate_100um_x_100um_li1_over_substrate.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_field_solver_arguments_fa1\run' --diel none --threads 2 --field-solver layout-fixture --field-solver-exe /nonexistent/solver
+ERROR    __kpex__:kpex_cli.py:4342 --field-solver layout-fixture: Cannot hash artifact 'D:\nonexistent\solver': [Errno 2] No such file or directory: 'D:\\nonexistent\\solver'
