@@ -55,7 +55,7 @@ class NetlistHeader:
     date: datetime
 
 
-class NetlistPrinter(kdb.NetlistSpiceWriterDelegate):
+class NetlistPrinter:
     def __init__(self,
                  header: NetlistHeader,
                  device_models: DeviceModels,
@@ -67,27 +67,20 @@ class NetlistPrinter(kdb.NetlistSpiceWriterDelegate):
         :param unmapped_devices: whether missing mappings stop export or retain KLayout's
                                  native LVS representation, without supplying simulation models
         """
-        super().__init__()
-
         self.header = header
         self.device_models = device_models
         self.unmapped_devices = unmapped_devices
-        self.unmapped_class_names: Set[str] = set()
-
-        self.spice_writer = kdb.NetlistSpiceWriter(self)
-        self.spice_writer.use_net_names = True
-        self.spice_writer.with_comments = False
 
     def write(self,
               netlist: kdb.Netlist,
               output_path: str | Path):
         # NOTE: the final netlist, the netlist expanders may have removed (whitebox) devices
-        self.unmapped_class_names = set()
+        unmapped_class_names: Set[str] = set()
         match self.unmapped_devices:
             case UnmappedDevicePolicy.ERROR:
                 pass
             case UnmappedDevicePolicy.KEEP:
-                self.unmapped_class_names = {
+                unmapped_class_names = {
                     device.device_class().name
                     for circuit in netlist.each_circuit() for device in circuit.each_device()
                     if device.device_class().name not in self.device_models.mapping_by_lvs_device_class_name
@@ -98,25 +91,47 @@ class NetlistPrinter(kdb.NetlistSpiceWriterDelegate):
         # Missing mappings may be retained; an existing, invalid mapping must still fail
         # before opening the output, rather than silently falling back to a different model.
         self.device_models.check_mappings(
-            netlist, ignored_device_class_names=PARASITIC_DEVICE_CLASS_NAMES | self.unmapped_class_names)
-        if self.unmapped_class_names:
+            netlist, ignored_device_class_names=PARASITIC_DEVICE_CLASS_NAMES | unmapped_class_names)
+        if unmapped_class_names:
             warning('Keeping unmapped devices in native LVS representation: ' +
-                    ', '.join(sorted(self.unmapped_class_names)) +
+                    ', '.join(sorted(unmapped_class_names)) +
                     '. No simulation models are supplied. Provide compatible models and verify '
                     'device types, terminal order, parameters and units before simulation.')
-        netlist.write(output_path, self.spice_writer)
+        # NOTE: KLayout's writer owns its delegate. A pair for each netlist: kept on the printer, they would keep
+        #       each other, the printer and its device models alive from C++, where gc can't see them (#940)
+        spice_writer = kdb.NetlistSpiceWriter(_SpiceWriterDelegate(self, unmapped_class_names))
+        spice_writer.use_net_names = True
+        spice_writer.with_comments = False
+        netlist.write(output_path, spice_writer)
+
+
+class _SpiceWriterDelegate(kdb.NetlistSpiceWriterDelegate):
+    """
+    Writes the header and the devices of a netlist as its printer has them
+    """
+
+    def __init__(self,
+                 printer: NetlistPrinter,
+                 unmapped_class_names: Set[str]):
+        """
+        :param unmapped_class_names: the device classes of the netlist that keep their native LVS representation
+        """
+        super().__init__()
+        self.printer = printer
+        self.unmapped_class_names = unmapped_class_names
 
     # --------------------------------------------------------------------------------
     # NetlistSpiceWriterDelegate overwrites
 
     def write_header(self, *args, **kwargs):
-        header_date = self.header.date.strftime("%Y-%m-%d %H:%M:%S")
+        header = self.printer.header
+        header_date = header.date.strftime("%Y-%m-%d %H:%M:%S")
 
         self.emit_line(f"*********************************************************")
-        self.emit_line(f"*** NGSPICE file created by KPEX {self.header.kpex_version}")
+        self.emit_line(f"*** NGSPICE file created by KPEX {header.kpex_version}")
         self.emit_line(f"*** -----------------------------------------------------")
-        self.emit_line(f"***     Extraction Engine: {self.header.extraction_engine}")
-        self.emit_line(f"***     Technology: {self.header.tech}")
+        self.emit_line(f"***     Extraction Engine: {header.extraction_engine}")
+        self.emit_line(f"***     Technology: {header.tech}")
         self.emit_line(f"***     Date: {header_date}")
         self.emit_line(f"*********************************************************")
         for class_name in sorted(self.unmapped_class_names):
@@ -143,9 +158,10 @@ class NetlistPrinter(kdb.NetlistSpiceWriterDelegate):
             # KLayout writes custom classes as X instances instead of dropping them.
             super().write_device(device)
         else:
-            mapping = self.device_models.mapping_by_lvs_device_class_name[dc.name]
+            device_models = self.printer.device_models
+            mapping = device_models.mapping_by_lvs_device_class_name[dc.name]
             self.emit_line(mapped_device_line(
-                device_models=self.device_models,
+                device_models=device_models,
                 device_model_mapping=mapping,
                 device=device,
                 device_name=self.format_name(device.expanded_name()),
