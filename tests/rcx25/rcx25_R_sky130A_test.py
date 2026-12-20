@@ -183,6 +183,8 @@ R7;met4;met5;;0.38"""
 def test_nfet_li1_redux():
     # MAGIC GIVES (8.3 revision 540):
     #_______________________________ NOTE: with halo=8µm __________________________________
+    # R5: the 150 nm wide gate poly, 850 nm from the center of the gate to the square licon pad of 170 nm
+    # (5.667 squares), and 10 nm across the pad to the center of the licon (0.059 squares), at 48.2 Ω/sq
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'nfet_li1_redux.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
@@ -190,7 +192,7 @@ R1;$2;$2.$0.li1;;209.667
 R2;$3;$3.$0.li1;;209.667
 R3;G;G.$0.li1;;2.418
 R4;G.$0.li1;G.$1.poly;;152.0
-R5;G.$1.poly;G.P0.poly;;316.321"""
+R5;G.$1.poly;G.P0.poly;;275.969"""
         )
 
 
@@ -375,7 +377,10 @@ def test_vias_within_mom_cap_l1m1m2m3m4():
     circuit, = SpiceReader().read(cli.rcx25_netlist_paths[NetlistFormat.SPICE]).subcircuits
     resistors = [element for element in circuit.elements if element.kind == 'R']
     assert all(isinstance(r.value, float) and math.isfinite(r.value) for r in resistors)
-    assert any(r.value == pytest.approx(0.669025596858) for r in resistors if 'C0.P0.met2' in r.nodes)
+    # Square counting connects the terminal at the center of its box. On the 335 nm wide top bar of the
+    # comb, that is 2.47 µm from the 330 nm wide spine, whose via is 12.5 nm from the center line of the bar:
+    # 7.41 squares at 125 mΩ/sq
+    assert any(r.value == pytest.approx(0.92637663953) for r in resistors if 'C0.P0.met2' in r.nodes)
 
 
 @allure.parent_suite(parent_suite)

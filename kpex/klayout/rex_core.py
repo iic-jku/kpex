@@ -23,14 +23,16 @@
 #
 
 from dataclasses import dataclass
+from functools import partial
 from math import gcd, inf
-from typing import Dict, Iterator, List, Tuple
+from typing import Callable, Dict, Iterator, List, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
 
 from kpex.common.planar_geometry import GridBox
 from kpex.klayout._resistance_tech import KLayoutResistanceOptions
+from kpex.klayout._square_counting import extract_rectilinear_conductor
 from kpex.klayout.planar_geometry import klayout_polygon, klayout_region
 from kpex.klayout.via_geometry import (
     INTERIOR_CONTACT_SCALE, partition_via_cuts, via_contact, via_grid_scale, via_grid_transform,
@@ -147,6 +149,48 @@ def _via_ports(cuts: kdb.Region, scale: int) -> kdb.Region:
 
 
 @dataclass(frozen=True)
+class _LocatedNode:
+    node: klp.RNode
+    bounds: kdb.DBox
+
+    def type(self) -> klp.RNodeType:
+        return self.node.type()
+
+    def object_id(self) -> int:
+        return self.node.object_id()
+
+    def layer(self) -> int:
+        return self.node.layer()
+
+    def port_index(self) -> int:
+        return self.node.port_index()
+
+    def location(self) -> kdb.DBox:
+        # KLayout adds the locations of the nodes it joins into this one
+        return self.node.location() + self.bounds
+
+
+class _LocatedNetwork:
+    """Add the locations of the nodes created through KLayout's API, which cannot set them"""
+
+    def __init__(self, network: klp.RNetwork, locations: Dict[int, kdb.DBox]):
+        self.network = network
+        self.locations = locations
+
+    def _node(self, node: klp.RNode) -> klp.RNode | _LocatedNode:
+        bounds = self.locations.get(node.object_id())
+        return node if bounds is None else _LocatedNode(node, bounds)
+
+    def each_node(self) -> Iterator[klp.RNode | _LocatedNode]:
+        for node in self.network.each_node():
+            yield self._node(node)
+
+    def each_element(self) -> Iterator['_NetworkElement']:
+        for element in self.network.each_element():
+            yield _NetworkElement(element, self._node(element.a()), self._node(element.b()))
+
+
+@dataclass(frozen=True)
 class _TerminalNode:
     node: klp.RNode
     index: int
@@ -169,15 +213,16 @@ class _TerminalNode:
 
 
 @dataclass(frozen=True)
-class _TerminalElement:
-    element: klp.RElement
-    first: klp.RNode | _TerminalNode
-    second: klp.RNode | _TerminalNode
+class _NetworkElement:
+    """An element between the nodes that a network wrapper substitutes"""
+    element: 'klp.RElement | _NetworkElement'
+    first: klp.RNode | _LocatedNode | _TerminalNode
+    second: klp.RNode | _LocatedNode | _TerminalNode
 
-    def a(self) -> klp.RNode | _TerminalNode:
+    def a(self) -> klp.RNode | _LocatedNode | _TerminalNode:
         return self.first
 
-    def b(self) -> klp.RNode | _TerminalNode:
+    def b(self) -> klp.RNode | _LocatedNode | _TerminalNode:
         return self.second
 
     def resistance(self) -> float:
@@ -187,7 +232,8 @@ class _TerminalElement:
 class _TerminalNetwork:
     """Restore polygon identities and physical bounds on immutable KLayout point nodes."""
 
-    def __init__(self, network: klp.RNetwork, terminals: Dict[Tuple[int, int], Tuple[int, kdb.DBox]]):
+    def __init__(self, network: klp.RNetwork | _LocatedNetwork,
+                 terminals: Dict[Tuple[int, int], Tuple[int, kdb.DBox]]):
         self.network = network
         self.contacts: Dict[int, _TerminalNode] = {}
         by_port: Dict[Tuple[int, int], _TerminalNode] = {}
@@ -211,13 +257,13 @@ class _TerminalNetwork:
             if contact.object_id() == node.object_id():
                 yield contact
 
-    def each_element(self) -> Iterator[_TerminalElement]:
+    def each_element(self) -> Iterator[_NetworkElement]:
         for element in self.network.each_element():
             a, b = element.a(), element.b()
             first = self.contacts.get(a.object_id(), a)
             second = self.contacts.get(b.object_id(), b)
             if first.object_id() != second.object_id():
-                yield _TerminalElement(element, first, second)
+                yield _NetworkElement(element, first, second)
 
 
 def _terminal_centers(port: kdb.Polygon, sheets: kdb.Shapes) -> Iterator[kdb.Point]:
@@ -265,11 +311,45 @@ def _terminal_centers(port: kdb.Polygon, sheets: kdb.Shapes) -> Iterator[kdb.Poi
                     raise RuntimeError(f"No unambiguous contact for terminal {port.bbox()} on edge {edge}")
 
 
+def _keep_joined_locations(network: klp.RNetwork, locations: Dict[int, kdb.DBox]):
+    """
+    Before KLayout's simplification, which joins the internal nodes shorted to a node into it, give the
+    locations of those nodes that KLayout doesn't know to each node of their cluster that can remain
+
+    :param locations: in µm, by node object ID
+    """
+    nodes = {node.object_id(): node for node in network.each_node()}
+    parent: Dict[int, int] = {}
+
+    def root(node_id: int) -> int:
+        while parent.setdefault(node_id, node_id) != node_id:
+            node_id = parent[node_id]
+        return node_id
+
+    for element in network.each_element():
+        a, b = element.a(), element.b()
+        if element.resistance() == 0 and klp.RNodeType.Internal in (a.type(), b.type()):
+            parent[root(b.object_id())] = root(a.object_id())
+    clusters: Dict[int, List[int]] = {}
+    for node_id in list(parent):
+        clusters.setdefault(root(node_id), []).append(node_id)
+    for members in clusters.values():
+        internal = [i for i in members if nodes[i].type() == klp.RNodeType.Internal]
+        joined = kdb.DBox()
+        for node_id in internal:
+            joined += locations.get(node_id, kdb.DBox())
+        if joined.empty():
+            continue
+        # KLayout keeps one port of the cluster, if there is one, else one internal node
+        for node_id in [i for i in members if i not in internal] or internal:
+            locations[node_id] = locations.get(node_id, kdb.DBox()) + joined
+
+
 def extract_resistor_network(tech: pb_RExtractorTech,
                              regions: Dict[int, kdb.Region],
                              vertex_ports: Dict[int, List[kdb.Point]],
                              polygon_ports: Dict[int, List[kdb.Polygon]],
-                             dbu: float) -> klp.RNetwork | _TerminalNetwork:
+                             dbu: float) -> klp.RNetwork | _LocatedNetwork | _TerminalNetwork:
     """Scale conductors, cuts and ports together while retaining physical units."""
     net_tech, net_regions = prepare_via_regions(tech, regions)
     cut_layers = {via.layer.id for via in net_tech.vias}.intersection(net_regions)
@@ -335,19 +415,54 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                 projected.append(position)
         vertex_ports[layer] = projected
 
+    # KLayout's square counting cuts right-angle corners diagonally (#927). Count the
+    # squares of rectilinear conductors on rectangles, leaving their vias to KLayout.
+    rectilinear = {conductor.layer.id: conductor.resistance for conductor in net_tech.conductors
+                   if conductor.algorithm == pb_RExtractorTech.ALGORITHM_SQUARE_COUNTING
+                   and conductor.layer.id in net_regions
+                   and net_regions[conductor.layer.id].non_rectilinear().is_empty()}
     native_tech = klayout_r_extractor_tech(net_tech)
+    native_tech.skip_simplify = net_tech.skip_simplify or bool(rectilinear)
     try:
-        network = klp.RNetExtractor(dbu).extract(native_tech, net_regions, vertex_ports, polygon_ports)
+        network = klp.RNetExtractor(dbu).extract(
+            native_tech,
+            {layer: region for layer, region in net_regions.items() if layer not in rectilinear},
+            {layer: points for layer, points in vertex_ports.items() if layer not in rectilinear},
+            {layer: polygons for layer, polygons in polygon_ports.items() if layer not in rectilinear})
     except RuntimeError as exc:
         if not automatic:
             raise
         # KLayout extracts all layers together. Report the choices without
         # attributing the failure to a particular layer or changing the model.
         raise RuntimeError(f"{exc}. Layers selected for automatic tessellation: {', '.join(automatic)}") from exc
-    return _TerminalNetwork(network, terminals) if terminals else network
+    result: klp.RNetwork | _LocatedNetwork | _TerminalNetwork = network
+    if rectilinear:
+        # Without a conductor, KLayout's network has only the via nodes on its layer
+        vias: Dict[int, List[klp.RNode]] = {layer: [] for layer in rectilinear}
+        for node in network.each_node():
+            if node.type() == klp.RNodeType.Internal and node.layer() in vias:
+                vias[node.layer()].append(node)
+        locations: Dict[int, kdb.DBox] = {}
+        for layer, resistance in rectilinear.items():
+            # Like KLayout, create the node of a port only once it touches the conductor
+            points: List[Tuple[kdb.Point, Callable[[], klp.RNode]]] = [
+                (point, partial(network.create_node, klp.RNodeType.VertexPort, index, layer))
+                for index, point in enumerate(vertex_ports.get(layer, []))]
+            # KLayout locates a via node by the box of its cut, and connects it at the box center
+            points.extend((via.location().to_itype(dbu).center(), lambda node=via: node) for via in vias[layer])
+            polygons: List[Tuple[kdb.Polygon, Callable[[], klp.RNode]]] = [
+                (polygon, partial(network.create_node, klp.RNodeType.PolygonPort, index, layer))
+                for index, polygon in enumerate(polygon_ports.get(layer, []))]
+            locations.update(extract_rectilinear_conductor(network, layer, resistance, net_regions[layer],
+                                                           points, polygons, dbu))
+        if not net_tech.skip_simplify:
+            _keep_joined_locations(network, locations)
+            network.simplify()
+        result = _LocatedNetwork(network, locations)
+    return _TerminalNetwork(result, terminals) if terminals else result
 
 
-def _node_kind(node: klp.RNode | _TerminalNode) -> ResistanceNodeKind:
+def _node_kind(node: klp.RNode | _LocatedNode | _TerminalNode) -> ResistanceNodeKind:
     match node.type():
         case klp.RNodeType.Internal:
             return ResistanceNodeKind.INTERNAL
@@ -359,7 +474,7 @@ def _node_kind(node: klp.RNode | _TerminalNode) -> ResistanceNodeKind:
             raise NotImplementedError(f"Reading KLayout's resistance node of type {node.type()}")
 
 
-def resistance_network(network: klp.RNetwork | _TerminalNetwork, dbu: float) -> ResistanceNetwork:
+def resistance_network(network: klp.RNetwork | _LocatedNetwork | _TerminalNetwork, dbu: float) -> ResistanceNetwork:
     """
     :param network: of extract_resistor_network
     :param dbu: of the problem, in µm

@@ -1494,7 +1494,50 @@ It replaces each terminal and each cut by the center of its bounding box and cou
 between the centers (KLayout's `pexSquareCountingRExtractor.h`). Between terminals across the whole
 width at both ends of a uniform strip, it therefore counts half of each terminal's length more than
 the squares between them. Rectilinear wires retain square counting. It can project different contacts
-onto the same cross-section and short them (#922) or overestimate the resistance of bends (#927).
+onto the same cross-section and short them (#922).
+
+KLayout's convex parts come from a triangulation, which divides the corner square of a right-angle bend
+diagonally into two parts of 2 ln 2 ≈ 1.39 squares together (#927). On a conductor without sloping
+edges, KPEX divides the polygons into rectangles instead and counts their squares in the same way:
+
+- From each reflex corner, a boundary between rectangles runs across the wire to the nearest edge or
+  boundary. Shorter boundaries come first, and a corner with two equally short ones gets both, such as
+  the inner corner of a bend of equal widths, which separates the corner square
+- A boundary between two reflex corners that closes off a branch at least as deep as the boundary is
+  long, such as at a T junction or a comb finger, takes precedence, so that the wire runs straight
+  through the junction. At a crossing of wires of equal widths, the longer one runs through, or the
+  one whose shorter side is longer
+- The rectangles do not depend on the orientation, except at a crossing of wires of equal widths whose
+  sides are equally long
+- Between two joins of a rectangle, the current crosses each cross-section of the conductor that
+  separates them, which can continue through a join beyond the rectangle, and it flows at least as
+  easily as through the strip that directly joins them. A rectangle without contacts counts along the
+  axis that keeps the squares between its joins within these bounds, e.g. between the sides of a piece
+  of a wire wider than long between notches in either side, or of a pad between two wires. Joined on
+  three or four sides, a rectangle often has no such axis. It then takes the one whose largest miss is
+  smaller, and can count fewer squares between two joins than their cross-sections bound (#993)
+- A rectangle with contacts counts along its longer side, or x for a square, as in KLayout, unless that
+  misses the bounds between two of its joins, as at a pad with a contact beside a narrower wire. It then
+  takes the other axis if that misses fewer squares between its joins and contacts, without putting two
+  contacts on one cross-section. Elsewhere, its contacts can lie on one cross-section, with each other
+  or with a join, such as at the end of a wire beyond a notch (#922)
+- A rectangle without contacts that joins only one other carries no current, nor does a branch of them.
+  It does not change the axis of the rectangle it joins
+- A right-angle bend counts half of its corner square. In two-dimensional current flow, the corner
+  square of a bend between strips of equal width counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen,
+  Analysis and design of polygonal resistors by conformal mapping, ZAMP 35, 1984)
+- Square counting also ignores how current spreads at other junctions. It counts 0.13 squares too few
+  at a step from one to two widths, and 0.15 too many straight through a T junction, so bends get no
+  correction of their own
+- At a crossing of wires of equal widths, only the wire that runs through counts the square where they
+  cross, 0.29 squares more than in two-dimensional current flow. Across it, the current of the other
+  wire spreads over its whole length, up to 0.71 squares too few. The count therefore jumps where a
+  change of length makes the other wire run through (#993)
+- Centers off the grid stay exact, such as of a cut one database unit wide at the end of a wire, or of a
+  comb finger of odd width at the spine. KLayout rounds them by half a unit, in a direction that depends
+  on the orientation of the polygon
+- KLayout still extracts the vias. The network does not depend on memory addresses, unlike
+  KLayout's square counting (#951)
 
 Tessellation gives the resistance between terminals across the whole width of uniform strips exactly,
 also of strips in parallel. It contacts a cut at the center of its box. The resistance of a cut in a
@@ -1532,7 +1575,7 @@ The area term of the automatic limit keeps refinement time down on long wires at
 accuracy. On 150 nm wide meanders with 45° segments spanning 2 µm along each axis and pins at both
 ends, the default mesh underestimated resistance by 0.7% for 50 segments and 4.0% for 500 segments
 with KLayout 0.30.14. The reference counts centerline length divided by width, subtracting
-0.44 squares for each [right-angle corner](https://courses.washington.edu/mengr487/the_labs/Lab3.pdf#page=5).
+0.44 squares for each right-angle corner, one square less the corner square of a bend.
 These examples do not bound the error for other layouts. To check mesh sensitivity, pass a
 smaller positive `delaunay_amax` in µm² to `KLayoutResistanceOptions`. For the 50-segment
 example, a limit of 0.002 µm² reduced the error to 0.34% and increased extraction time from
