@@ -1,0 +1,25 @@
+SUBPROCESS __kpex__:kpex_cli.py:4285 kpex extract --pdk sky130A --layout /Users/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/overlap_plates_100um_x_100um_li1_m1.gds.gz --2.5D --mode CC --coupling grounded --blackbox y --halo 10000 --scale n --magic --magicrc /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/magicrc --magic-analyze n --tool-version-checks off --cache-lvs n --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/output
+INFO     __kpex__:kpex_cli.py:1582 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1620 No explicit top cell specified, using top cell 'overlap_plates_100um_x_100um_li1_m1'
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/output/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:2357 SPICE netlist saved at: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/output/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/magic_CC/overlap_plates_100um_x_100um_li1_m1.pex.spice
+INFO     __kpex__:kpex_cli.py:4541 Peak memory (resident set size) after MAGIC: 896.0 MiB
+INFO     __kpex__:kpex_cli.py:4572 Peak memory (resident set size) after preparing the LVSDB: 896.2 MiB
+INFO     __kpex__:kpex_cli.py:4591 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4591 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4591 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4591 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:2815 Wrote connectivity snapshot to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/output/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2825 Wrote extraction geometry to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/output/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_geometry.pb
+INFO     __kpex__:kpex_cli.py:2607 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:673 Peak memory (resident set size) after the capacitance extraction: 896.2 MiB
+INFO     __kpex__:kpex_cli.py:3745 Wrote 2.5D extraction result to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/output/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_result.pb
+INFO     __kpex__:kpex_cli.py:3832 Capacitance output policy: grounded, reference: sky130_gnd
+WARNING  __kpex__:kpex_cli.py:3834 Grounded capacitance output removes inter-net transfer admittance after exact floating-capacitance elimination. It preserves diagonal capacitance at retained nodes, not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance checks still describe the coupled extraction
+SUBPROCESS __kpex__:kpex_cli.py:3856 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3856 C1;LOWER;sky130_gnd;684.225;
+SUBPROCESS __kpex__:kpex_cli.py:3856 C2;UPPER;sky130_gnd;507.317;
+SUBPROCESS __kpex__:kpex_cli.py:3859 /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/output/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3885 Wrote expanded netlist to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_multi_engine_run_changes_1/output/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3918 Peak memory (resident set size) after the netlist: 896.4 MiB
+INFO     __kpex__:kpex_cli.py:4402 Peak memory (resident set size) after the run: 896.4 MiB
