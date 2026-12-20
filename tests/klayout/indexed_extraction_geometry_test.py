@@ -27,16 +27,21 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
+import re
 from typing import Tuple
 
 import allure
+from google.protobuf import text_format
 import pytest
 
+from examples.indexed_geometry import dump_geometry
 from kpex.common.connectivity_snapshot import snapshot_top_circuit
 from kpex.common.indexed_extraction_geometry import (
     GeometrySelection, IndexedExtractionGeometryReader, write_indexed_extraction_geometry,
 )
 from kpex.klayout.extraction_geometry import ExtractionGeometryRegions
+from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
+from tests.common.connectivity_snapshot_test import REPO_DIR
 from tests.common.indexed_geometry import IndexedGeometryFile, canonical, selected
 from tests.common.pdk_test_config import PDKName
 from tests.klayout.extraction_geometry_test import exported, prepared, tech_info
@@ -84,3 +89,23 @@ def test_layout_geometry_reads_back_whole_and_by_net_and_layer(tmp_path: Path, p
                        for net_id, layer_id in chunks_by_net_and_layer]
         for selection in selections:
             assert canonical(reader.read(selection)) == canonical(selected(geometry, snapshot, selection)), selection
+
+
+def test_selection_of_the_example_has_shapes(tmp_path: Path, capsys: pytest.CaptureFixture):
+    # NOTE: the design, net and layer of examples/indexed_geometry/README.md, which a run must have
+    readme = (REPO_DIR / 'examples' / 'indexed_geometry' / 'README.md').read_text(encoding='utf-8')
+    run = re.search(r'--pdk (\S+) .*?--layout testdata/designs/[^/\s]+/([^/\s]+)/(\S+)', readme, re.DOTALL)
+    assert run, 'the example runs no layout of the tests'
+    pdk, cell, gds = run.groups()
+    net_name, layer_name = re.search(r'--net (\S+) --layer (\S+)', readme).groups()
+    snapshot, snapshot_sha256, geometry = exported(prepared(PDKName(pdk), (cell, gds), blackbox=False))
+    snapshot_path = tmp_path / 'connectivity.pb'
+    snapshot_path.write_bytes(snapshot.SerializeToString(deterministic=True))
+    path = tmp_path / write_indexed_extraction_geometry(tmp_path / 'geometry.pbi', tmp_path, geometry, snapshot,
+                                                        snapshot_sha256).path
+    code = dump_geometry.main([str(path), '--connectivity', str(snapshot_path), '--net', net_name,
+                               '--layer', layer_name])
+    printed, error = capsys.readouterr()
+    assert code == 0, error
+    layers = text_format.Parse(printed, ExtractionGeometry()).layers
+    assert [layer.lvs_layer_name for layer in layers if layer.net_shapes] == [layer_name]
