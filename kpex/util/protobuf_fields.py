@@ -22,7 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Checks of parsed protobuf messages that the parsers leave to their callers."""
+"""Checks of parsed protobuf messages that the parsers leave to their callers, and sizes of their encoding."""
 
 from __future__ import annotations
 
@@ -51,3 +51,11 @@ def unknown_field_count(message: Message) -> int:
         for submessage in submessages:
             count += unknown_field_count(submessage)
     return count
+
+
+def varint_size(value: int) -> int:
+    """
+    :param value: not negative
+    :return: the bytes of the value as a varint, e.g. of a length or an unsigned field
+    """
+    return max(1, (value.bit_length() + 6) // 7)

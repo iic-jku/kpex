@@ -68,8 +68,9 @@ def test_layout_geometry_reads_back_whole_and_by_net_and_layer(tmp_path: Path, p
     snapshot, snapshot_sha256, geometry = exported(prepared(pdk, design, blackbox=False))
     path = tmp_path / write_indexed_extraction_geometry(tmp_path / 'geometry.pbi', tmp_path, geometry, snapshot,
                                                         snapshot_sha256, chunk_bytes=CHUNK_BYTES).path
-    chunks_by_net_and_layer = Counter((net_id, entry.layer_id) for entry in IndexedGeometryFile.read(path).entries
-                                      for net_id in entry.net_ids)
+    chunks_by_net_and_layer = Counter((net_id, entry.index_entry.layer_id)
+                                      for entry in IndexedGeometryFile.read(path).entries
+                                      for net_id in entry.index_entry.net_ids)
     for layer in geometry.layers:
         for net_shapes in layer.net_shapes:
             if len(net_shapes.polygons) > 1 and net_shapes.ByteSize() > CHUNK_BYTES:

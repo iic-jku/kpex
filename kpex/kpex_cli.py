@@ -74,7 +74,8 @@ from .common.connectivity_snapshot import (
     read_connectivity_snapshot, snapshot_labels_by_net_name, snapshot_top_circuit, write_connectivity_snapshot,
 )
 from .common.extraction_geometry import write_extraction_geometry
-from .common.indexed_extraction_geometry import INDEXED_EXTRACTION_GEOMETRY_SUFFIX, write_indexed_extraction_geometry
+from .common.indexed_extraction_geometry import write_indexed_extraction_geometry
+from .common.indexed_file import INDEXED_FILE_SUFFIX
 from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
 from .common.pex_result import (
     extraction_input_provenance, read_pex_result, remove_pex_result, result_artifacts, stale_result_problems,
@@ -2725,7 +2726,7 @@ class KpexCLI:
         stem = cls.kpex_2_5d_output_path(args, 'geometry')
         match encoding:
             case ProtobufEncoding.BINARY:
-                return Path(stem + INDEXED_EXTRACTION_GEOMETRY_SUFFIX)
+                return Path(stem + INDEXED_FILE_SUFFIX)
             case ProtobufEncoding.JSON:
                 return Path(stem + encoding.suffix)
             case _:

@@ -54,9 +54,8 @@ import pytest
 from kpex.common.artifacts import ProtobufEncoding, serialize_message, sha256_file
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot, write_connectivity_snapshot
 from kpex.common.extraction_geometry import read_extraction_geometry, write_extraction_geometry
-from kpex.common.indexed_extraction_geometry import (
-    INDEXED_EXTRACTION_GEOMETRY_SUFFIX, IndexedExtractionGeometryReader, write_indexed_extraction_geometry,
-)
+from kpex.common.indexed_extraction_geometry import IndexedExtractionGeometryReader, write_indexed_extraction_geometry
+from kpex.common.indexed_file import INDEXED_FILE_SUFFIX
 from kpex.common.pex_result import read_pex_result
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.rex_core import extract_resistor_network
@@ -365,7 +364,7 @@ def assert_geometry_of_its_snapshot(result_path: Path):
     snapshot = read_connectivity_snapshot(result_path.parent / inputs.connectivity_snapshot.path,
                                           sha256=inputs.connectivity_snapshot.sha256)
     path = result_path.parent / inputs.extraction_geometry.path
-    if path.name.endswith(INDEXED_EXTRACTION_GEOMETRY_SUFFIX):
+    if path.name.endswith(INDEXED_FILE_SUFFIX):
         assert sha256_file(path) == inputs.extraction_geometry.sha256
         with IndexedExtractionGeometryReader(path, snapshot, inputs.connectivity_snapshot.sha256) as reader:
             geometry = reader.read()

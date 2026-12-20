@@ -82,6 +82,7 @@ include = [
     { path = "kpex_protobuf/kpex/calibration/patterns_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/calibration/preparation_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/artifact_pb2.py", format = ["sdist", "wheel"] },
+    { path = "kpex_protobuf/kpex/result/indexed_file_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/capacitance_matrix_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/electrostatic_domain_pb2.py", format = ["sdist", "wheel"] },
     { path = "kpex_protobuf/kpex/result/solver_execution_pb2.py", format = ["sdist", "wheel"] },

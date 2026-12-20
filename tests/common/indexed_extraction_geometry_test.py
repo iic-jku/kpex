@@ -27,12 +27,11 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
-import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Callable, Dict, Iterable, List, Set, Tuple
+from typing import Callable, Dict, List, Tuple
 
 from google.protobuf.message import Message
 
@@ -45,23 +44,24 @@ from kpex.common.artifacts import ArtifactError
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot
 from kpex.common.extraction_geometry import EXTRACTION_GEOMETRY_SCHEMA_VERSION
 from kpex.common.indexed_extraction_geometry import (
-    GeometrySelection, IndexedExtractionGeometryReader, IndexedExtractionGeometryWriter, MAX_RECORD_MESSAGE_BYTES,
+    GeometrySelection, IndexedExtractionGeometryReader, IndexedExtractionGeometryWriter,
     write_indexed_extraction_geometry,
 )
 import kpex.common.indexed_extraction_geometry as indexed
+from kpex.common.indexed_file import IndexedFileKind, IndexedFileWriter
 from kpex.common.planar_geometry import GridBox
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Polygon2D
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import (
-    ExtractionGeometryChunk, ExtractionGeometryIndex, ExtractionGeometryTrailer,
+    ExtractionGeometryChunk, ExtractionGeometryChunkIndexEntry,
 )
 from tests.common.cli_runner import run_cli_process
 from tests.common.connectivity_snapshot_test import REPO_DIR, snapshot as base_snapshot
 from tests.common.extraction_geometry_test import polygon, ring
+from tests.common.indexed_files import ReadLog, varint
 from tests.common.indexed_geometry import (
-    END_BYTES, IndexedGeometryFile, PREAMBLE, SIGNATURE, TRAILER_BYTES, box_of, canonical, selected, terminal_net_ids,
-    touch, varint,
+    ChunkEntry, IndexedGeometryFile, box_of, canonical, selected, terminal_net_ids, touch,
 )
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -154,29 +154,6 @@ def small_chunks(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return write(tmp_path_factory.mktemp('indexed') / 'geometry.pbi', shapes())
 
 
-class ReadLog:
-    """The byte ranges that readers read from their files, while it is installed"""
-
-    def __init__(self, monkeypatch: pytest.MonkeyPatch):
-        self.ranges: List[Tuple[int, int]] = []
-        read = indexed._RandomAccessFile.read
-
-        def logged(file, offset: int, length: int) -> bytes:
-            self.ranges.append((offset, offset + length))
-            # NOTE: fail rather than fill the memory, e.g. with the hole of a sparse file
-            assert length <= 1 << 20, f'a read of {length} bytes at {offset}'
-            return read(file, offset, length)
-
-        monkeypatch.setattr(indexed._RandomAccessFile, 'read', logged)
-
-    def chunks_read(self, entries: Iterable[ExtractionGeometryIndex.Chunk]) -> Set[int]:
-        """
-        :return: the offsets of the entries whose chunk a read covered in part
-        """
-        return {entry.offset for entry in entries
-                if any(start < entry.offset + entry.length and entry.offset < end for start, end in self.ranges)}
-
-
 # NOTE: a unit at a time, a net across many chunks, and everything of a layer in one chunk
 @pytest.mark.parametrize('chunk_bytes', [1, SMALL_CHUNK_BYTES, indexed.DEFAULT_CHUNK_BYTES])
 def test_whole_geometry_reads_back(tmp_path: Path, chunk_bytes: int):
@@ -186,31 +163,14 @@ def test_whole_geometry_reads_back(tmp_path: Path, chunk_bytes: int):
         assert canonical(reader.read(GeometrySelection())) == canonical(shapes())
 
 
-# NOTE: the bytes outside the messages, which a reader in another language takes from the schema's description:
-#       a trailer without chunks has the index length 0, which must still be present to keep the trailer's size
-@pytest.mark.parametrize('layers', [True, False], ids=['chunks', 'no-chunks'])
-def test_file_has_the_frame_the_schema_describes(tmp_path: Path, layers: bool):
-    geometry = shapes()
-    if not layers:
-        geometry.ClearField('layers')
-        geometry.ClearField('terminal_regions')
-    path = write(tmp_path / 'geometry.pbi', geometry)
-    file = IndexedGeometryFile.read(path)
-    assert file.preamble == SIGNATURE + (1).to_bytes(4, 'little')
-    assert file.closing_signature == SIGNATURE
-    assert [field.name for field, _ in file.trailer.ListFields()] == ['index_offset', 'index_length', 'sha256']
-    assert file.trailer.index_offset + file.trailer.index_length == path.stat().st_size - END_BYTES
-    assert (file.trailer.index_length == 0) == (not layers)
-
-
 def test_power_net_spans_many_chunks_each_within_their_size(small_chunks: Path):
     file = IndexedGeometryFile.read(small_chunks)
-    with_b = [entry for entry in file.entries if B in entry.net_ids]
+    with_b = [entry for entry in file.entries if B in entry.index_entry.net_ids]
     assert len(with_b) > 10
     for entry in file.entries:
         chunk = file.chunk(entry)
         units = sum(len(net_shapes.polygons) for net_shapes in chunk.net_shapes) + len(chunk.terminal_regions)
-        assert entry.length <= SMALL_CHUNK_BYTES or units == 1, 'only a single unit exceeds the chunk size'
+        assert entry.reference.length <= SMALL_CHUNK_BYTES or units == 1, 'only a single unit exceeds the chunk size'
         # Which the reader rechecks: a chunk is on one layer, has a net once, and each region whole
         assert {region.layer_id for region in chunk.terminal_regions} <= {chunk.layer_id}
         assert len({s.net_id for s in chunk.net_shapes}) == len(chunk.net_shapes)
@@ -230,41 +190,7 @@ def test_chunk_takes_what_fits_exactly(tmp_path: Path):
         path = write(tmp_path / f'{chunk_bytes}.pbi', geometry, chunk_bytes)
         entries = IndexedGeometryFile.read(path).entries
         assert len(entries) == chunk_count
-        assert all(entry.length <= chunk_bytes for entry in entries)
-
-
-def test_index_parts_are_bounded(tmp_path: Path):
-    # NOTE: a part of one entry each, then parts of up to 300 bytes
-    for part_bytes in (1, 300):
-        path = tmp_path / f'parts-{part_bytes}.pbi'
-        with path.open('wb') as stream:
-            writer = IndexedExtractionGeometryWriter(stream, index_part_bytes=part_bytes)
-            writer.write_header(IndexedGeometryFile.read(write(tmp_path / f'{part_bytes}.pbi', shapes())).header)
-            for chunk in chunks_of(shapes()):
-                writer.write_chunk(chunk)
-            writer.close()
-        parts = IndexedGeometryFile.read(path).index
-        assert len(parts) > 1
-        assert all(len(part.chunks) == 1 or part.ByteSize() <= part_bytes for part in parts)
-        with open_reader(path) as reader:
-            assert canonical(reader.read()) == canonical(shapes())
-
-
-def chunks_of(geometry: ExtractionGeometry) -> List[ExtractionGeometryChunk]:
-    """
-    :return: a chunk for each net on each layer, and one per terminal region
-    """
-    chunks = []
-    for layer in geometry.layers:
-        for net_shapes in layer.net_shapes:
-            chunk = ExtractionGeometryChunk(layer_id=layer.id)
-            chunk.net_shapes.append(net_shapes)
-            chunks.append(chunk)
-    for region in geometry.terminal_regions:
-        chunk = ExtractionGeometryChunk(layer_id=region.layer_id)
-        chunk.terminal_regions.append(region)
-        chunks.append(chunk)
-    return chunks
+        assert all(entry.reference.length <= chunk_bytes for entry in entries)
 
 
 WINDOWS = {
@@ -294,14 +220,15 @@ def test_selection_reads_what_a_full_traversal_selects_and_only_its_chunks(
         result = reader.read(selection)
     assert canonical(result) == canonical(expected(shapes(), selection))
     nets_of = terminal_nets()
-    relevant = {entry.offset for entry in file.entries
-                if (selection.layer_ids is None or entry.layer_id in selection.layer_ids)
+    relevant = {entry.reference.offset for entry in file.entries
+                if (selection.layer_ids is None or entry.index_entry.layer_id in selection.layer_ids)
                 and (selection.net_ids is None or
-                     selection.net_ids & ({*entry.net_ids} |
-                                          {nets_of[(t.device_id, t.terminal_index)] for t in entry.terminals}))
-                and (selection.window is None or (entry.HasField('bounds') and touch(box_of(entry.bounds),
-                                                                                      selection.window)))}
-    assert log.chunks_read(file.entries) == relevant
+                     selection.net_ids & ({*entry.index_entry.net_ids} |
+                                          {nets_of[(t.device_id, t.terminal_index)]
+                                           for t in entry.index_entry.terminals}))
+                and (selection.window is None or (entry.index_entry.HasField('bounds') and
+                                                  touch(box_of(entry.index_entry.bounds), selection.window)))}
+    assert log.records_read(entry.reference for entry in file.entries) == relevant
 
 
 def test_empty_selections_read_no_chunk(small_chunks: Path, monkeypatch: pytest.MonkeyPatch):
@@ -312,7 +239,7 @@ def test_empty_selections_read_no_chunk(small_chunks: Path, monkeypatch: pytest.
                           GeometrySelection(net_ids=frozenset({G}), layer_ids=frozenset({DIFF})),
                           GeometrySelection(window=WINDOWS['one-unit-beyond']), GeometrySelection(net_ids=frozenset())):
             assert list(reader.chunks(selection)) == []
-    assert log.chunks_read(file.entries) == set()
+    assert log.records_read(entry.reference for entry in file.entries) == set()
 
 
 def test_reads_keep_the_snapshot_that_the_reader_checked(small_chunks: Path):
@@ -348,15 +275,15 @@ def test_unrelated_corrupt_chunks_are_not_read(tmp_path: Path):
     path = write(tmp_path / 'geometry.pbi', shapes())
     file = IndexedGeometryFile.read(path)
     data = bytearray(path.read_bytes())
-    unrelated = [entry for entry in file.entries if entry.layer_id == DIFF]
+    unrelated = [entry.reference for entry in file.entries if entry.index_entry.layer_id == DIFF]
     assert len(unrelated) > 10
-    for entry in unrelated:
-        data[entry.offset + entry.length - 1] ^= 0xFF
+    for reference in unrelated:
+        data[reference.offset + reference.length - 1] ^= 0xFF
     path.write_bytes(bytes(data))
     with open_reader(path) as reader:
         selection = GeometrySelection(net_ids=frozenset({G}))
         assert canonical(reader.read(selection)) == canonical(expected(shapes(), selection))
-        with pytest.raises(ArtifactError, match=r'the chunk at \d+ differs from its digest'):
+        with pytest.raises(ArtifactError, match=r'the record at \d+ differs from its digest'):
             reader.read()
 
 
@@ -496,47 +423,6 @@ def test_file_outside_its_root_or_at_a_symlink_is_not_written(tmp_path: Path):
     assert sorted(path.name for path in tmp_path.rglob('*')) == ['earlier.pbi', 'geometry.pbi', 'run+[1]']
 
 
-def file_makes_holes(directory: Path) -> bool:
-    """
-    :return: whether a file with a hole of 64 MiB takes less than 1 MiB of disk in the directory
-    """
-    if not hasattr(os.stat_result, 'st_blocks'):
-        return False  # NOTE: Windows, where NTFS fills a hole with zeros unless a file is marked as sparse
-    probe = directory / 'probe'
-    with probe.open('wb') as stream:
-        stream.seek(64 << 20)
-        stream.write(b'\0')
-    try:
-        return probe.stat().st_blocks * 512 < 1 << 20
-    finally:
-        probe.unlink()
-
-
-def test_offsets_beyond_4_gib_of_a_sparse_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    # NOTE: beyond the 2 GiB of a signed and the 4 GiB of an unsigned 32-bit offset, without writing them
-    if not file_makes_holes(tmp_path):
-        pytest.skip('the file system makes no sparse files')
-    path = tmp_path / 'sparse.pbi'
-    gap = (4 << 30) + 12345
-    with path.open('wb') as stream:
-        writer = IndexedExtractionGeometryWriter(stream)
-        writer.write_header(IndexedGeometryFile.read(write(tmp_path / 'small.pbi', shapes())).header)
-        stream.seek(gap)
-        for chunk in chunks_of(shapes()):
-            writer.write_chunk(chunk)
-        writer.close()
-    assert path.stat().st_size > gap and path.stat().st_blocks * 512 < 1 << 20
-    file = IndexedGeometryFile.read(path)
-    assert min(entry.offset for entry in file.entries) > gap
-    log = ReadLog(monkeypatch)
-    with open_reader(path) as reader:
-        selection = GeometrySelection(net_ids=frozenset({D}))
-        assert canonical(reader.read(selection)) == canonical(expected(shapes(), selection))
-        assert canonical(reader.read()) == canonical(shapes())
-    hole = (file.body_offset, gap)
-    assert not [r for r in log.ranges if r[0] < hole[1] and hole[0] < r[1]], 'the hole is never read'
-
-
 def test_reader_imports_no_klayout(tmp_path: Path):
     path = write(tmp_path / 'geometry.pbi', shapes())
     snapshot_path = tmp_path / 'connectivity.pb'
@@ -553,7 +439,8 @@ sys.meta_path.insert(0, Forbidden())
 from pathlib import Path
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot
 from kpex.common.indexed_extraction_geometry import IndexedExtractionGeometryReader
-assert 'kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2' not in sys.modules, 'imports the schema eagerly'
+for schema in ('layout.indexed_extraction_geometry_pb2', 'result.indexed_file_pb2'):
+    assert 'kpex_protobuf.kpex.' + schema not in sys.modules, 'imports the schema eagerly: ' + schema
 path, snapshot_path = Path({str(path)!r}), Path({str(snapshot_path)!r})
 snapshot_sha256 = hashlib.sha256(snapshot_path.read_bytes()).hexdigest()
 with IndexedExtractionGeometryReader(path, read_connectivity_snapshot(snapshot_path), snapshot_sha256) as reader:
@@ -644,14 +531,8 @@ def test_example_rejects_unknown_names(tmp_path: Path, options: List[str], messa
 # Rejected files
 # -----------------------------------------------------------------------------
 
-def entry_of(file: IndexedGeometryFile, net_id: int) -> ExtractionGeometryIndex.Chunk:
-    return next(entry for entry in file.entries if net_id in entry.net_ids)
-
-
-def flip(path: Path, offset: int):
-    data = bytearray(path.read_bytes())
-    data[offset] ^= 0x01
-    path.write_bytes(bytes(data))
+def entry_of(file: IndexedGeometryFile, net_id: int) -> ChunkEntry:
+    return next(entry for entry in file.entries if net_id in entry.index_entry.net_ids)
 
 
 def rewritten(change: Callable[[IndexedGeometryFile], None]) -> Callable[[Path], None]:
@@ -662,20 +543,15 @@ def rewritten(change: Callable[[IndexedGeometryFile], None]) -> Callable[[Path],
     return corrupt
 
 
-def second_after_first(file: IndexedGeometryFile):
-    first, second = file.entries[:2]
-    second.offset = first.offset + first.length - 1
-
-
 def with_shapes_in_header(file: IndexedGeometryFile):
     file.header.layers[0].net_shapes.add(net_id=G).polygons.append(square(0, 0))
 
 
 def same_region_twice(file: IndexedGeometryFile):
-    entries = file.entries
-    entry = next(entry for entry in entries if entry.terminals and entry.layer_id == DIFF)
-    other = next(e for e in entries if e.layer_id == DIFF and e.offset != entry.offset)
-    other.terminals.append(entry.terminals[0])
+    entries = [entry for entry in file.entries if entry.index_entry.layer_id == DIFF]
+    entry = next(entry for entry in entries if entry.index_entry.terminals)
+    other = next(e for e in entries if e is not entry)
+    other.index_entry.terminals.append(entry.index_entry.terminals[0])
 
 
 def unknown_field(message: bytes) -> bytes:
@@ -683,70 +559,9 @@ def unknown_field(message: bytes) -> bytes:
     return message + varint(1000 << 3) + varint(1)
 
 
-def unknown_field_in_index(path: Path):
-    file = IndexedGeometryFile.read(path)
-    file.write(path, index=[unknown_field(part.SerializeToString(deterministic=True)) for part in file.index])
-
-
-def unknown_field_in_header(path: Path):
-    file = IndexedGeometryFile.read(path)
-    file.write(path, header=unknown_field(file.header.SerializeToString(deterministic=True)))
-
-
-def set_end(trailer: Callable[[ExtractionGeometryTrailer], bytes], closing_signature: bytes = SIGNATURE) \
-        -> Callable[[Path], None]:
-    """
-    :param trailer: the bytes of the trailer, of the written one
-    """
-    def corrupt(path: Path):
-        data = path.read_bytes()
-        written = ExtractionGeometryTrailer.FromString(data[-END_BYTES:-len(SIGNATURE)])
-        path.write_bytes(data[:-END_BYTES] + trailer(written) + closing_signature)
-    return corrupt
-
-
-def set_trailer(**fields) -> Callable[[Path], None]:
-    def trailer(written: ExtractionGeometryTrailer) -> bytes:
-        for name, value in fields.items():
-            setattr(written, name, value)
-        return written.SerializeToString(deterministic=True)
-    return set_end(trailer)
-
-
-def trailer_lacking_index_length(written: ExtractionGeometryTrailer) -> bytes:
-    # NOTE: of the size of the trailer, as the index offset is repeated, which protobuf takes as one
-    return ExtractionGeometryTrailer(index_offset=written.index_offset, sha256=written.sha256).SerializeToString() + \
-        ExtractionGeometryTrailer(index_offset=written.index_offset).SerializeToString()
-
-
-def trailer_with_unknown_field(written: ExtractionGeometryTrailer) -> bytes:
-    # NOTE: of the size of the trailer, as its digest is shorter by the 3 bytes of the unknown field
-    return unknown_field(ExtractionGeometryTrailer(index_offset=written.index_offset, index_length=written.index_length,
-                                                   sha256=written.sha256[:-3]).SerializeToString())
-
-
-def set_preamble(**fields) -> Callable[[Path], None]:
-    def corrupt(path: Path):
-        data = path.read_bytes()
-        values = dict(zip(('signature', 'version'), PREAMBLE.unpack(data[:PREAMBLE.size])))
-        values.update(fields)
-        path.write_bytes(PREAMBLE.pack(*values.values()) + data[PREAMBLE.size:])
-    return corrupt
-
-
-def truncated(size: int) -> Callable[[Path], None]:
-    def corrupt(path: Path):
-        path.write_bytes(path.read_bytes()[:size])
-    return corrupt
-
-
-def flip_in_index(path: Path):
-    flip(path, IndexedGeometryFile.read(path).index_offset + 3)
-
-
 def set_entry(net_id: int, **fields) -> Callable[[Path], None]:
     def change(file: IndexedGeometryFile):
-        entry = entry_of(file, net_id)
+        entry = entry_of(file, net_id).index_entry
         for name, value in fields.items():
             if isinstance(value, list):
                 entry.ClearField(name)
@@ -758,64 +573,25 @@ def set_entry(net_id: int, **fields) -> Callable[[Path], None]:
 
 def set_bounds(net_id: int, x0: int, y0: int, x1: int, y1: int) -> Callable[[Path], None]:
     def change(file: IndexedGeometryFile):
-        box = entry_of(file, net_id).bounds
+        box = entry_of(file, net_id).index_entry.bounds
         box.lower_left.x, box.lower_left.y, box.upper_right.x, box.upper_right.y = x0, y0, x1, y1
     return rewritten(change)
 
 
 def set_terminal(device_id: int, terminal_index: int) -> Callable[[Path], None]:
     def change(file: IndexedGeometryFile):
-        entry = next(entry for entry in file.entries if entry.terminals)
+        entry = next(entry.index_entry for entry in file.entries if entry.index_entry.terminals)
         entry.terminals[0].device_id, entry.terminals[0].terminal_index = device_id, terminal_index
     return rewritten(change)
 
 
-def last_entry_into_index(file: IndexedGeometryFile):
-    file.entries[-1].length += 1
-
-
-# NOTE: each part of the frame, at both ends; truncation anywhere moves the trailer; each kind of reference and
-#       count of an index entry at its boundaries (0, 1 beyond, overlap by one byte), and the header
+# NOTE: what the frame of the file leaves to the geometry (see tests.common.indexed_file_test): the header against
+#       the snapshot, and each reference and count of an index entry at its boundaries (0, 1 beyond)
 @pytest.mark.parametrize('corrupt,message', [
-    (set_preamble(signature=b'\x89KGEO\r\n\x0a'), r"its preamble has the signature b'\\x89KGEO\\r\\n\\n'"),
-    (set_preamble(version=0), 'its preamble has the unsupported format version 0, supported: 1'),
-    (set_preamble(version=2), 'its preamble has the unsupported format version 2, supported: 1'),
-    (set_end(lambda written: written.SerializeToString(), b'PK\x03\x04\0\0\0\0'),
-     r"it ends with b'PK\\x03\\x04\\x00\\x00\\x00\\x00', not with the signature .*: it is truncated or no indexed"),
-    (truncated(0), 'it has 0 bytes, fewer than the 12 of its preamble'),
-    (truncated(PREAMBLE.size - 1), f'it has {PREAMBLE.size - 1} bytes, fewer than the 12 of its preamble'),
-    (truncated(PREAMBLE.size), f'it has 12 bytes, fewer than the {PREAMBLE.size + END_BYTES} of its preamble, '
-                               f'trailer and closing signature'),
-    (truncated(PREAMBLE.size + END_BYTES - 1), f'fewer than the {PREAMBLE.size + END_BYTES} of its preamble'),
-    (truncated(-1), 'not with the signature .*: it is truncated'),
-    (truncated(200), 'not with the signature .*: it is truncated'),
-    (set_end(lambda written: b'\xff' * TRAILER_BYTES), 'the trailer cannot be parsed'),
-    (set_end(trailer_with_unknown_field), 'the trailer has 1 fields unknown to kpex.layout.ExtractionGeometryTrailer'),
-    (set_end(trailer_lacking_index_length), 'its trailer lacks index_length'),
-    (set_trailer(sha256='A' * 64), "its trailer has no SHA256 digest: 'A{64}'"),
-    (set_trailer(index_offset=0), 'its trailer locates the index at 0'),
-    (lambda path: set_trailer(index_offset=path.stat().st_size - END_BYTES, index_length=0)(path),
-     'its header or index differs from the digest of its trailer'),
-    (set_trailer(index_offset=PREAMBLE.size + 1, index_length=0), 'which does not end at the trailer'),
-    (lambda path: set_trailer(index_offset=PREAMBLE.size,
-                              index_length=path.stat().st_size - END_BYTES - PREAMBLE.size)(path),
-     f'the header at {PREAMBLE.size} lies beyond the end of its part of the file at {PREAMBLE.size}'),
-    (set_trailer(sha256='0' * 64), 'its header or index differs from the digest of its trailer'),
-    (flip_in_index, 'its header or index differs from the digest of its trailer'),
-    (lambda path: flip(path, PREAMBLE.size + 3), 'its header or index differs from the digest of its trailer'),
-    (unknown_field_in_header, 'the header has 1 fields unknown to kpex.layout.ExtractionGeometry'),
-    (unknown_field_in_index, 'has 1 fields unknown to kpex.layout.ExtractionGeometryIndex'),
     (rewritten(with_shapes_in_header), 'its header has shapes, which are in its chunks only'),
     (rewritten(lambda f: setattr(f.header, 'schema_version', 2)), 'its header: unsupported schema version 2'),
     (rewritten(lambda f: setattr(f.header, 'connectivity_snapshot_sha256', '0' * 64)),
      f'its header: it is of the connectivity snapshot {"0" * 64}, not of {SNAPSHOT_SHA256}'),
-    (set_entry(G, length=0), r'the chunk at \d+ has the length 0, not within 1 to 2147483647 bytes'),
-    (set_entry(G, length=MAX_RECORD_MESSAGE_BYTES + 1), 'has the length 2147483648, not within 1 to 2147483647'),
-    (rewritten(last_entry_into_index), r'is not after the previous record \(ending at \d+\) and before the index'),
-    (rewritten(second_after_first), r'is not after the previous record'),
-    (set_entry(G, offset=PREAMBLE.size + 1), 'is not after the previous record'),
-    (set_entry(G, offset=2 ** 64 - 1), 'is not after the previous record'),
-    (set_entry(G, sha256='0' * 63), "the digest of the chunk at .* is no SHA256 digest: '0{63}'"),
     (set_entry(G, layer_id=4), r'the chunk at \d+ is on layer 4, which the header lacks'),
     (set_entry(G, net_ids=[7]), r'the chunk at \d+ has shapes of net 7, which the top circuit of the snapshot lacks'),
     (set_entry(G, net_ids=[0]), 'has shapes of net 0, which the top circuit'),
@@ -832,6 +608,21 @@ def test_corrupt_file_is_rejected_on_opening(tmp_path: Path, corrupt: Callable[[
     path = write(tmp_path / 'geometry.pbi', shapes())
     corrupt(path)
     with pytest.raises(ArtifactError, match=f"Invalid indexed extraction geometry '.*': .*{message}"):
+        open_reader(path)
+
+
+def test_indexed_file_of_another_kind_is_rejected(tmp_path: Path):
+    # NOTE: a file whose header would parse as an extraction geometry, too
+    path = tmp_path / 'other.pbi'
+    with path.open('wb') as stream:
+        writer = IndexedFileWriter(stream, IndexedFileKind(name='other', header_type=ExtractionGeometry,
+                                                           record_type=Polygon2D, index_entry_type=Polygon2D))
+        writer.write_header(IndexedGeometryFile.read(write(tmp_path / 'geometry.pbi', shapes())).header)
+        writer.write_record(square(0, 0), Polygon2D())
+        writer.close()
+    with pytest.raises(ArtifactError, match=f"Invalid indexed extraction geometry '{re.escape(str(path))}': "
+                                            f"it is another kind of indexed file, with the types header "
+                                            f"'kpex.layout.ExtractionGeometry', record 'kpex.geometry.Polygon2D'"):
         open_reader(path)
 
 
@@ -865,53 +656,24 @@ def chunk_of_g() -> ExtractionGeometryChunk:
     return chunk
 
 
-def with_entry(change: Callable[[ExtractionGeometryIndex.Chunk], None]) -> Callable[[Path], None]:
-    return rewritten(lambda file: change(file.entries[0]))
+def with_entry(change: Callable[[ExtractionGeometryChunkIndexEntry], None]) -> Callable[[Path], None]:
+    return rewritten(lambda file: change(file.entries[0].index_entry))
 
 
 def with_chunk(change: Callable[[ExtractionGeometryChunk], None]) -> Callable[[Path], None]:
-    """Change the chunk, and its index entry so that its length and digest fit"""
+    """Change the chunk, and its index record so that its length and digest fit"""
     def corrupt(path: Path):
         file = IndexedGeometryFile.read(path)
-        entry = file.entries[0]
-        chunk = file.chunk(entry)
+        chunk = file.chunk(file.entries[0])
         change(chunk)
-        data = chunk.SerializeToString(deterministic=True) if not isinstance(chunk, bytes) else chunk
-        start = entry.offset - file.body_offset
-        prefix = varint(entry.length)
-        file.body = file.body[:start - len(prefix)] + varint(len(data)) + data + file.body[start + entry.length:]
-        entry.offset += len(varint(len(data))) - len(prefix)
-        entry.length = len(data)
-        entry.sha256 = hashlib.sha256(data).hexdigest()
+        file.parts.replace_record(0, chunk.SerializeToString(deterministic=True))
         file.write(path)
     return corrupt
-
-
-def unknown_field_in_chunk(path: Path):
-    file = IndexedGeometryFile.read(path)
-    entry = file.entries[0]
-    start = entry.offset - file.body_offset
-    data = unknown_field(file.body[start:start + entry.length])
-    file.body = file.body[:start - 1] + varint(len(data)) + data + file.body[start + entry.length:]
-    entry.length, entry.sha256 = len(data), hashlib.sha256(data).hexdigest()
-    file.write(path)
-
-
-def shift_entry_by_one(file: IndexedGeometryFile):
-    # NOTE: the record of the chunk starts a byte later, where its message starts
-    entry = file.entries[0]
-    file.body = file.body[:entry.offset - file.body_offset] + b'\0' + file.body[entry.offset - file.body_offset:]
-    entry.offset += 1
 
 
 # NOTE: what passes the checks on opening but not those of reading the chunk: the content of the chunk against its
 #       entry, and against the contract of the shapes
 @pytest.mark.parametrize('chunk,corrupt,message', [
-    (chunk_of_g(), lambda path: flip(path, IndexedGeometryFile.read(path).entries[0].offset + 2),
-     r'the chunk at \d+ differs from its digest'),
-    (chunk_of_g(), rewritten(shift_entry_by_one), r'the chunk at \d+ is not preceded by its length'),
-    (chunk_of_g(), unknown_field_in_chunk,
-     r'the chunk at \d+ has 1 fields unknown to kpex.layout.ExtractionGeometryChunk'),
     (chunk_of_g(), with_chunk(lambda c: setattr(c, 'layer_id', DIFF)), r'is on layer 2, its index entry on 1'),
     (chunk_of_g(), with_entry(lambda e: e.net_ids.append(S)),
      r'has the shapes of nets \[2\], its index entry of \[2, 1\]'),

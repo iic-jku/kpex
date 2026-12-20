@@ -1,0 +1,71 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+
+package kpex.result;
+
+// An indexed file (.pbi): independently serialized messages with an index, from which a reader takes some data records
+// without reading the others. Each message is below the 2 GiB limit of protobuf, the file is not.
+// The file:
+//   offset 0          the preamble, 12 bytes: the signature 89 4B 50 42 49 0D 0A 1A ("\x89KPBI\r\n\x1a"), and
+//                     the format version as a little-endian uint32, currently 1; other versions are rejected
+//   offset 12         the types record: an IndexedFileTypes, the kind of the file
+//                     the header record: a message of the header type
+//                     the data records: messages of the record type, where the index locates them
+//                     the index records: an IndexedFileRecordReference per data record, in the order of the file,
+//                     up to the trailer
+//   end of file - 92  the trailer: an IndexedFileTrailer, 84 bytes in format version 1, followed by the signature
+// Outside the messages are only the preamble, which identifies the file and its format before anything is parsed,
+// the length of each record, which a message lacks, and the closing signature, which shows that the file is complete
+// before the trailer is parsed from its end.
+// A record is the length of its message as a varint, followed by the message, as the delimited readers and writers
+// of the protobuf runtimes take them (e.g. parseDelimitedFrom of Java). Records do not overlap; bytes between them
+// are not read, and KPEX writes none.
+// What the header, the data records and their index entries contain is the contract of the kind of file
+// (e.g. kpex.layout.ExtractionGeometryChunk).
+
+// The kind of an indexed file: the full names of the types of its messages, e.g. kpex.layout.ExtractionGeometry.
+// A reader rejects a file of another kind
+message IndexedFileTypes {
+    string header_type = 1;
+    string record_type = 2;
+    string index_entry_type = 3;
+}
+
+// A data record, as its index record has it
+message IndexedFileRecordReference {
+    uint64 offset = 1; // of its message in the file, after the length of its record
+    uint64 length = 2; // of its message, at most 2^31 - 1 bytes; an empty message is a record, too
+    string sha256 = 3; // the SHA256 digest of its message, in lowercase hex
+    // A message of the index entry type: what the record has, by which a reader selects it without reading it
+    bytes index_entry = 4;
+}
+
+// The end of the file, before its closing signature: where the index is, and the digest the reader checks on opening.
+// Its fields have a fixed size and are always present, so that the message has the same size in every file
+// of a format version
+message IndexedFileTrailer {
+    optional fixed64 index_offset = 1; // of the first index record
+    optional fixed64 index_length = 2; // of the index records, which end at the trailer
+    // The SHA256 digest of the types record, the header record and the index records, in lowercase hex
+    optional string sha256 = 3;
+}

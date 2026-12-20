@@ -31,11 +31,8 @@ together again, e.g. with a changed header or index whose digest still fits; and
 from __future__ import annotations
 
 from dataclasses import dataclass
-import hashlib
-import os
 from pathlib import Path
-import struct
-from typing import BinaryIO, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from kpex.common.connectivity_snapshot import snapshot_top_circuit
 from kpex.common.indexed_extraction_geometry import GeometrySelection
@@ -44,119 +41,46 @@ from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Extraction
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Box2D, Polygon2D
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.layout.indexed_extraction_geometry_pb2 import (
-    ExtractionGeometryChunk, ExtractionGeometryIndex, ExtractionGeometryTrailer,
+    ExtractionGeometryChunk, ExtractionGeometryChunkIndexEntry,
 )
-
-SIGNATURE = b'\x89KGEO\r\n\x1a'
-PREAMBLE = struct.Struct('<8sI')
-# Of the trailer of format version 1, as the schema documents it, and of the trailer and the closing signature
-TRAILER_BYTES = 84
-END_BYTES = TRAILER_BYTES + len(SIGNATURE)
+from kpex_protobuf.kpex.result.indexed_file_pb2 import IndexedFileRecordReference
+from tests.common.indexed_files import IndexedFileParts
 
 
-def varint(value: int) -> bytes:
-    encoded = bytearray()
-    while True:
-        byte, value = value & 0x7F, value >> 7
-        encoded.append(byte | (0x80 if value else 0))
-        if not value:
-            return bytes(encoded)
-
-
-def record_at(stream: BinaryIO, offset: int) -> Tuple[int, int]:
-    """
-    :return: the offset and length of the message of the record at the offset
-    """
-    stream.seek(offset)
-    length, shift = 0, 0
-    while True:
-        byte = stream.read(1)[0]
-        length |= (byte & 0x7F) << shift
-        shift += 7
-        if not byte & 0x80:
-            return stream.tell(), length
+@dataclass
+class ChunkEntry:
+    """A chunk, as the index has it"""
+    reference: IndexedFileRecordReference
+    index_entry: ExtractionGeometryChunkIndexEntry
 
 
 @dataclass
 class IndexedGeometryFile:
     """
-    Its parts but the chunks, which it reads only when asked, so that a sparse file is not read whole
+    Its parts, with its header and its index entries parsed
     """
-    path: Path
-    preamble: bytes
+    parts: IndexedFileParts
     header: ExtractionGeometry
-    body_offset: int  # of what lies between the header record and the index records
-    index_offset: int
-    index: List[ExtractionGeometryIndex]
-    trailer: ExtractionGeometryTrailer
-    closing_signature: bytes
-    _body: Optional[bytes] = None
+    entries: List[ChunkEntry]
 
     @classmethod
     def read(cls, path: Path) -> IndexedGeometryFile:
-        with path.open('rb') as stream:
-            size = stream.seek(0, os.SEEK_END)
-            stream.seek(size - END_BYTES)
-            end = stream.read(END_BYTES)
-            trailer = ExtractionGeometryTrailer.FromString(end[:TRAILER_BYTES])
-            index_offset, index_length = trailer.index_offset, trailer.index_length
-            stream.seek(0)
-            preamble = stream.read(PREAMBLE.size)
-            header_offset, header_length = record_at(stream, PREAMBLE.size)
-            header = ExtractionGeometry.FromString(stream.read(header_length))
-            index: List[ExtractionGeometryIndex] = []
-            position = index_offset
-            while position < index_offset + index_length:
-                message_offset, length = record_at(stream, position)
-                index.append(ExtractionGeometryIndex.FromString(stream.read(length)))
-                position = message_offset + length
-        return cls(path=path, preamble=preamble, header=header, body_offset=header_offset + header_length,
-                   index_offset=index_offset, index=index, trailer=trailer, closing_signature=end[TRAILER_BYTES:])
+        parts = IndexedFileParts.read(path)
+        return cls(parts=parts, header=ExtractionGeometry.FromString(parts.header),
+                   entries=[ChunkEntry(reference, ExtractionGeometryChunkIndexEntry.FromString(reference.index_entry))
+                            for reference in parts.index])
 
-    @property
-    def body(self) -> bytes:
-        if self._body is None:
-            with self.path.open('rb') as stream:
-                stream.seek(self.body_offset)
-                self._body = stream.read(self.index_offset - self.body_offset)
-        return self._body
+    def chunk(self, entry: ChunkEntry) -> ExtractionGeometryChunk:
+        return ExtractionGeometryChunk.FromString(self.parts.record(entry.reference))
 
-    @body.setter
-    def body(self, body: bytes):
-        self._body = body
-
-    @property
-    def entries(self) -> List[ExtractionGeometryIndex.Chunk]:
-        return [entry for part in self.index for entry in part.chunks]
-
-    def chunk(self, entry: ExtractionGeometryIndex.Chunk) -> ExtractionGeometryChunk:
-        start = entry.offset - self.body_offset
-        return ExtractionGeometryChunk.FromString(self.body[start:start + entry.length])
-
-    def write(self, path: Path, *, header: bytes = b'', index: Sequence[bytes] = ()):
+    def write(self, path: Path):
         """
-        Write it as it is, with a digest that fits, and the chunks where the index locates them,
-        also with a header of another length
-
-        :param header: the header's message, instead of the header
-        :param index: the messages of the parts of the index, instead of the index
+        Write it with its header and index entries as they are (see IndexedFileParts.write)
         """
-        header_message = header or self.header.SerializeToString(deterministic=True)
-        header_record = varint(len(header_message)) + header_message
-        shift = PREAMBLE.size + len(header_record) - self.body_offset
-        if not index:
-            parts = [ExtractionGeometryIndex() for _ in self.index]
-            for part, original in zip(parts, self.index):
-                part.CopyFrom(original)
-                for entry in part.chunks:
-                    entry.offset += shift
-            index = [part.SerializeToString(deterministic=True) for part in parts]
-        index_records = b''.join(varint(len(part)) + part for part in index)
-        index_offset = PREAMBLE.size + len(header_record) + len(self.body)
-        trailer = ExtractionGeometryTrailer(index_offset=index_offset, index_length=len(index_records),
-                                            sha256=hashlib.sha256(header_record + index_records).hexdigest())
-        path.write_bytes(self.preamble + header_record + self.body + index_records +
-                         trailer.SerializeToString(deterministic=True) + self.closing_signature)
+        self.parts.header = self.header.SerializeToString(deterministic=True)
+        for entry in self.entries:
+            entry.reference.index_entry = entry.index_entry.SerializeToString(deterministic=True)
+        self.parts.write(path)
 
 
 def terminal_net_ids(snapshot: ExtractionConnectivity) -> Dict[Tuple[int, int], int]:
