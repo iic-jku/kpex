@@ -1,0 +1,66 @@
+SUBPROCESS __kpex__:kpex_cli.py:4309 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/bipolar_transistors/sky130_pnp_05v5_W0p68L0p68.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W0p68L0p68__sky130_pnp_05v5_W0p68L0p68/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4596 Peak memory (resident set size) after preparing the LVSDB: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:4615 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4615 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4615 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4615 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4615 (67, 16) -> (li_pin_con)
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 3pins
+INFO     __kpex__:kpex_cli.py:2829 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W0p68L0p68__sky130_pnp_05v5_W0p68L0p68/sky130_pnp_05v5_W0p68L0p68_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2848 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W0p68L0p68__sky130_pnp_05v5_W0p68L0p68/sky130_pnp_05v5_W0p68L0p68_k25d_pex_geometry.pbi
+INFO     __kpex__:extractor.py:603 Peak memory (resident set size) after the resistance extraction: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:3769 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W0p68L0p68__sky130_pnp_05v5_W0p68L0p68/sky130_pnp_05v5_W0p68L0p68_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3880 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3880 R1;B;B.$0.li1;;31.941
+SUBPROCESS __kpex__:kpex_cli.py:3880 R2;B;B.$1.li1;;6.54
+SUBPROCESS __kpex__:kpex_cli.py:3880 R3;B;B.P0.li1;;5.784
+SUBPROCESS __kpex__:kpex_cli.py:3880 R4;B.$0.li1;B.$1.li1;;99.474
+SUBPROCESS __kpex__:kpex_cli.py:3880 R5;B.$0.li1;B.P0.li1;;6.4
+SUBPROCESS __kpex__:kpex_cli.py:3880 R6;B.$1.li1;B.P0.li1;;0.731
+SUBPROCESS __kpex__:kpex_cli.py:3880 R7;C;C.$0.li1;;46.53
+SUBPROCESS __kpex__:kpex_cli.py:3880 R8;C;C.$1.li1;;5.101
+SUBPROCESS __kpex__:kpex_cli.py:3880 R9;C;C.P0.li1;;4.968
+SUBPROCESS __kpex__:kpex_cli.py:3880 R10;C.$0.li1;C.$1.li1;;127.526
+SUBPROCESS __kpex__:kpex_cli.py:3880 R11;C.$0.li1;C.P0.li1;;6.4
+SUBPROCESS __kpex__:kpex_cli.py:3880 R12;C.$1.li1;C.P0.li1;;0.948
+SUBPROCESS __kpex__:kpex_cli.py:3880 R13;E;E.$3.li1;;6.349
+SUBPROCESS __kpex__:kpex_cli.py:3880 R14;E;E.$5.li1;;25.6
+SUBPROCESS __kpex__:kpex_cli.py:3880 R15;E;E.$8.li1;;25.6
+SUBPROCESS __kpex__:kpex_cli.py:3880 R16;E;E.$9.li1;;6.349
+SUBPROCESS __kpex__:kpex_cli.py:3880 R17;E;E.P0.li1;;0.826
+SUBPROCESS __kpex__:kpex_cli.py:3880 R18;E.$0.li1;E.$1.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:3880 R19;E.$0.li1;E.$12.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3880 R20;E.$0.li1;E.$4.li1;;12.209
+SUBPROCESS __kpex__:kpex_cli.py:3880 R21;E.$0.li1;E.P0.li1;;6.249
+SUBPROCESS __kpex__:kpex_cli.py:3880 R22;E.$1.li1;E.$2.li1;;0.826
+SUBPROCESS __kpex__:kpex_cli.py:3880 R23;E.$1.li1;E.$4.li1;;26.376
+SUBPROCESS __kpex__:kpex_cli.py:3880 R24;E.$10.li1;E.$11.li1;;0.826
+SUBPROCESS __kpex__:kpex_cli.py:3880 R25;E.$10.li1;E.$6.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:3880 R26;E.$10.li1;E.$7.li1;;26.376
+SUBPROCESS __kpex__:kpex_cli.py:3880 R27;E.$11.li1;E.$8.li1;;28.077
+SUBPROCESS __kpex__:kpex_cli.py:3880 R28;E.$11.li1;E.$9.li1;;11.974
+SUBPROCESS __kpex__:kpex_cli.py:3880 R29;E.$12.met1;E.$13.met1;;0.093
+SUBPROCESS __kpex__:kpex_cli.py:3880 R30;E.$12.met1;E.$14.met1;;0.093
+SUBPROCESS __kpex__:kpex_cli.py:3880 R31;E.$13.met1;E.$15.met1;;0.093
+SUBPROCESS __kpex__:kpex_cli.py:3880 R32;E.$13.met1;E.$3.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3880 R33;E.$14.met1;E.$15.met1;;0.093
+SUBPROCESS __kpex__:kpex_cli.py:3880 R34;E.$14.met1;E.$6.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3880 R35;E.$15.met1;E.$9.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3880 R36;E.$2.li1;E.$3.li1;;11.974
+SUBPROCESS __kpex__:kpex_cli.py:3880 R37;E.$2.li1;E.$5.li1;;28.077
+SUBPROCESS __kpex__:kpex_cli.py:3880 R38;E.$3.li1;E.$5.li1;;11.422
+SUBPROCESS __kpex__:kpex_cli.py:3880 R39;E.$4.li1;E.$5.li1;;0.788
+SUBPROCESS __kpex__:kpex_cli.py:3880 R40;E.$4.li1;E.P0.li1;;24.048
+SUBPROCESS __kpex__:kpex_cli.py:3880 R41;E.$6.li1;E.$7.li1;;12.209
+SUBPROCESS __kpex__:kpex_cli.py:3880 R42;E.$6.li1;E.P0.li1;;6.249
+SUBPROCESS __kpex__:kpex_cli.py:3880 R43;E.$7.li1;E.$8.li1;;0.788
+SUBPROCESS __kpex__:kpex_cli.py:3880 R44;E.$7.li1;E.P0.li1;;24.048
+SUBPROCESS __kpex__:kpex_cli.py:3880 R45;E.$8.li1;E.$9.li1;;11.422
+SUBPROCESS __kpex__:kpex_cli.py:3883 /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W0p68L0p68__sky130_pnp_05v5_W0p68L0p68/sky130_pnp_05v5_W0p68L0p68_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3909 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W0p68L0p68__sky130_pnp_05v5_W0p68L0p68/sky130_pnp_05v5_W0p68L0p68_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3942 Peak memory (resident set size) after the netlist: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 1.1 GiB

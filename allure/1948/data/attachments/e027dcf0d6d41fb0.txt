@@ -1,0 +1,16 @@
+SUBPROCESS __kpex__:kpex_cli.py:4309 kpex pex25d --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/out --layout /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/board.zip --gerber-settings /Users/runner/work/kpex/kpex/examples/pcb/board/settings.pb.json --out-file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/settings.pex25d.pb
+INFO     __kpex__:kpex_cli.py:1575 Gerber fabrication job passed, importing its artwork with the board stack
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/out/board/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4492 Wrote /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/settings.pex25d.pb (file, pb)
+INFO     __kpex__:diagnostics.py:250 No diagnostics.
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 617.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4309 kpex pex25d --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/out --layout /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/board.zip --gerber-settings /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/settings.pb.json --board-stack /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/stack.pb.json --out-file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/option.pex25d.pb
+INFO     __kpex__:kpex_cli.py:1575 Gerber fabrication job passed, importing its artwork with the board stack
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/out/board/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4492 Wrote /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_board_stack_option_select1/option.pex25d.pb (file, pb)
+INFO     __kpex__:diagnostics.py:250 No diagnostics.
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 617.5 MiB
