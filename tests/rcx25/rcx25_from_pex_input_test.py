@@ -24,6 +24,7 @@
 
 """Standalone analytical extraction and netlist replay from one relocated input."""
 
+import gzip
 import io
 import json
 import math
@@ -42,6 +43,7 @@ from kpex.common.artifacts import ArtifactError, ProtobufEncoding, sha256_file
 from kpex.common.connectivity_snapshot import snapshot_top_circuit
 from kpex.common.pex_input import read_pex_input, write_pex_input
 from kpex.common.pex_result import read_pex_result
+from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.kpex_cli import CLI_LOG_NAMES, KpexCLI
 from kpex.netlist.netlist_format import NetlistFormat
 from kpex.pdk_config import PDK
@@ -50,6 +52,8 @@ from kpex.rcx25.extraction_results import ExtractionResults
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind, RESULT_FILE_NAME
 from kpex.tech_info import TechInfo
+from kpex_protobuf.kpex.geometry.shapes_pb2 import Shape
+from kpex_protobuf.kpex.layout.device_pb2 import Device
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
 from kpex_protobuf.kpex.layout.layer_region_pb2 import LayerRegion
@@ -75,6 +79,9 @@ PLATE = Design(PDKName.SKY130A, ('test_patterns', PLATES))
 DEVICE = Design(PDKName.SKY130A, ('test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire.gds.gz'))
 FLOATING_METAL = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_and_floating_m1_m2.gds.gz'))
 MIM_CAP = Design(PDKName.GF180MCUD, ('test_patterns', 'cap_mim_m4m5.gds.gz'))
+# NOTE: the bulk of the varactor, without a ptap ring, is unconnected
+UNCONNECTED_BULK = Design(PDKName.SKY130A, ('test_patterns', 'cap_var_lvt_without_ptap_ring.gds.gz'))
+INDUCTOR = Design(PDKName.IHP_SG13G2, ('test_patterns', 'inductor2_w2u_d15u48_tm2_wires_50u.gds.gz'))
 OPTIONS = ('--halo', '10000', '--scale', 'n')
 
 
@@ -613,9 +620,8 @@ def test_request_has_each_net_with_shapes_or_device_terminals(tmp_path: Path, pr
 
 # NOTE: an unconnected device terminal refers to no net, ID 0, so the request needs none for it
 def test_request_needs_no_net_for_an_unconnected_terminal(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
-    design = Design(PDKName.SKY130A, ('test_patterns', 'cap_var_lvt_without_ptap_ring.gds.gz'))
     source = tmp_path / 'input.pb'
-    source.write_bytes(prepared_inputs(design, ('--mode', 'R')))
+    source.write_bytes(prepared_inputs(UNCONNECTED_BULK, ('--mode', 'R')))
     devices = snapshot_top_circuit(read_pex_input(source).connectivity).devices
     assert any(net_id == 0 for device in devices for net_id in device.terminal_net_ids)
     run = replay(tmp_path / 'out', source)
@@ -707,7 +713,8 @@ def alone_on(net_name: str, lvs_layer_name: str, conductor_name: str) -> Callabl
 # NOTE: the request has the shapes of each net on each of its layers as the saved geometry has them, on the one
 #       layer ID of their GDS pair, so it must neither leave out the shapes of the gate, all or but its name, nor put
 #       them on the ID of another layer (poly, of the gate too, whose own shapes leave it), on another layer, or by
-#       a grid unit elsewhere. An ID of no layer of the request, or a second region of a layer, is no valid request
+#       a grid unit elsewhere. All but its name leaves out the gate terminal too, which the replay finds first, as it
+#       needs no shapes. An ID of no layer of the request, or a second region of a layer, is no valid request
 #       (see check_request). The unchanged input is the control
 @pytest.mark.parametrize('change,reason', [
     (None, None),
@@ -717,8 +724,7 @@ def alone_on(net_name: str, lvs_layer_name: str, conductor_name: str) -> Callabl
      'net G on LVS layer poly_con'),
     (lambda m: [request.Clear() or setattr(request, 'net_name', 'G')
                 for request in m.r_extraction_request.net_extraction_requests if request.net_name == 'G'],
-     'it lacks the shapes of net G on LVS layer li_con, net G on LVS layer licon_poly_con, '
-     'net G on LVS layer poly_con'),
+     'it lacks the device terminals G of device $1 among those of its nets'),
     (alone_on('G', 'li_con', 'poly'), 'of the shapes of net G on LVS layer li_con differs from'),
     (gate_shapes(lambda entry, m: setattr(entry.layer, 'canonical_layer_name', 'met1')),
      'it has the shapes of net G on LVS layer li_con on met1 rather than li1'),
@@ -807,6 +813,224 @@ def test_request_has_the_layers_of_pins_and_terminals(tmp_path: Path, prepared_i
         assert_same_netlists(replay(tmp_path / 'control', control), run)
     else:
         assert_rejected(run, reason)
+
+
+def terminal_copies(message: PEXInput, name: str, of_devices: bool = True, of_nets: bool = True) \
+        -> List[Device.Terminal]:
+    """
+    :return: the copies of the device terminal of the name: that of its net, which the extraction takes, and that of
+             its device
+    """
+    request = message.r_extraction_request
+    copies = [terminal for net in request.net_extraction_requests for terminal in net.device_terminals
+              if terminal.name == name] if of_nets else []
+    if of_devices:
+        copies += [terminal for device in request.devices for terminal in device.terminals if terminal.name == name]
+    assert copies
+    return copies
+
+
+def move_terminal(name: str, dx: int, of_devices: bool = True) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        for terminal in terminal_copies(message, name, of_devices):
+            assert terminal.region_by_layer
+            for entry in terminal.region_by_layer:
+                for shape in entry.region.shapes:
+                    points = (shape.box.lower_left, shape.box.upper_right) if shape.kind == Shape.SHAPE_KIND_BOX \
+                        else shape.polygon.hull_points
+                    for point in points:
+                        point.x += dx
+    return change
+
+
+def split_terminal(name: str) -> Callable[[PEXInput], None]:
+    """
+    :return: a change that splits each region of the terminal into its right part and its left half, which the right
+             part overlaps by a grid unit
+    """
+    def change(message: PEXInput):
+        converter = ShapesConverter(dbu=message.r_extraction_request.database_unit_um)
+        for terminal in terminal_copies(message, name):
+            for entry in terminal.region_by_layer:
+                region = converter.klayout_region(entry.region)
+                box = region.bbox()
+                middle = box.center().x
+                entry.region.ClearField('shapes')
+                for part in (kdb.Box(middle - 1, box.bottom, box.right, box.top),
+                             kdb.Box(box.left, box.bottom, middle, box.top)):
+                    converter.klayout_region_to_pb(region & kdb.Region(part), entry.region)
+                assert len(entry.region.shapes) == 2
+    return change
+
+
+def terminal_on(name: str, conductor_name: str) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        layer = conductor(message, conductor_name).layer
+        for terminal in terminal_copies(message, name):
+            for entry in terminal.region_by_layer:
+                entry.layer.CopyFrom(LayerRef(id=layer.id, canonical_layer_name=layer.canonical_layer_name))
+    return change
+
+
+def terminal_on_layer_the_request_lacks(name: str, canonical_layer_name: str) -> Callable[[PEXInput], None]:
+    """
+    :return: a change that puts the regions of the terminal onto a layer of the name that the request lacks, with an ID
+             that none of its layers has, as a preparation does
+    """
+    def change(message: PEXInput):
+        request = message.r_extraction_request
+        layers = [*(entry.layer for entry in request.layers.conductors),
+                  *(entry.layer for entry in request.layers.vias),
+                  *(entry.tap_layer for entry in request.tap_connections)]
+        assert canonical_layer_name not in {layer.canonical_layer_name for layer in layers}
+        layer = LayerRef(id=max(layer.id for layer in layers) + 1, canonical_layer_name=canonical_layer_name)
+        for terminal in terminal_copies(message, name):
+            for entry in terminal.region_by_layer:
+                entry.layer.CopyFrom(layer)
+    return change
+
+
+def without_terminal(name: str, of_devices: bool = True) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        request = message.r_extraction_request
+        lists = [net.device_terminals for net in request.net_extraction_requests]
+        if of_devices:
+            lists += [device.terminals for device in request.devices]
+        for terminals in lists:
+            for index in reversed([index for index, terminal in enumerate(terminals) if terminal.name == name]):
+                del terminals[index]
+    return change
+
+
+def repeat_terminal(name: str) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        terminal, = terminal_copies(message, name, of_devices=False)
+        net = next(net for net in message.r_extraction_request.net_extraction_requests
+                   if net.net_name == terminal.net_name)
+        net.device_terminals.add().CopyFrom(terminal)
+    return change
+
+
+def set_terminal(terminal_name: str, of_devices: bool, of_nets: bool, **values: object) -> Callable[[PEXInput], None]:
+    def change(message: PEXInput):
+        for terminal in terminal_copies(message, terminal_name, of_devices, of_nets):
+            for field, value in values.items():
+                setattr(terminal, field, value)
+    return change
+
+
+def unconnected_terminal(message: PEXInput):
+    """Add the terminal that the top circuit leaves unconnected to the device terminals of a net"""
+    circuit = snapshot_top_circuit(message.connectivity)
+    device, index = next((device, index) for device in circuit.devices
+                         for index, net_id in enumerate(device.terminal_net_ids) if net_id == 0)
+    device_class = next(c for c in message.connectivity.device_classes if c.id == device.device_class_id)
+    net = message.r_extraction_request.net_extraction_requests[0]
+    net.device_terminals.add(device_id=device.id, terminal_id=index, name=device_class.terminal_names[index],
+                             net_name=net.net_name)
+
+
+# NOTE: the request has the device terminals of the top circuit, with the regions that the shapes of the terminals in
+#       the saved geometry give, as a preparation puts them (see device_terminal_regions), in each copy, those of the
+#       nets, which the extraction takes, and those of the devices (#975). An input that another producer changed and
+#       sealed again would extract the nfet without its gate resistor, where it moves the gate on poly by 100000 or
+#       leaves the terminal out, or a different result, where it moves it by a grid unit or puts it on another layer
+#       (li1). A replay rejects it, naming the device, the terminal and what differs, in either mode, also where the
+#       change is in the copy of the net alone. Neither may it repeat a terminal, add one of an unknown device, or of
+#       an unknown terminal, or one the top circuit leaves unconnected, or name or connect a terminal otherwise. The
+#       unchanged input is the control
+@pytest.mark.parametrize('mode', ['R', 'RC'])
+@pytest.mark.parametrize('design,change,reason', [
+    (NFET, None, None),
+    (NFET, move_terminal('G', 1),
+     'the terminal G of device $1 has a region on poly that differs from the saved geometry'),
+    (NFET, move_terminal('G', 100000),
+     'the terminal G of device $1 has a region on poly that differs from the saved geometry'),
+    (NFET, move_terminal('G', 1, of_devices=False),
+     'the terminal G of device $1 among the device terminals of net G has a region on poly that differs from the '
+     'saved geometry'),
+    (NFET, without_terminal('G'), 'it lacks the device terminals G of device $1 among those of its devices'),
+    (NFET, without_terminal('G', of_devices=False),
+     'it lacks the device terminals G of device $1 among those of its nets'),
+    (NFET, terminal_on('G', 'li1'),
+     'the terminal G of device $1 has a region on li1 that the saved geometry lacks, lacks the region on poly of the '
+     'saved geometry'),
+    (NFET, repeat_terminal('G'),
+     'the terminal G of device $1 among the device terminals of net G is there more than once'),
+    (NFET, set_terminal('G', False, True, device_id=2),
+     'the terminal G of device 2 among the device terminals of net G refers to a device that the top circuit lacks'),
+    (NFET, set_terminal('G', True, False, device_id=2), 'the terminal G of device $1 refers to device 2'),
+    (NFET, set_terminal('G', False, True, terminal_id=4),
+     'has the terminal ID 4, which its device lacks, valid IDs: 0 to 3'),
+    (NFET, set_terminal('G', True, True, name='D'),
+     'the terminal D of device $1 has the terminal ID 1, of terminal G'),
+    (NFET, set_terminal('G', True, False, net_name='D'), 'the terminal G of device $1 is on net D rather than G'),
+    (NFET, set_terminal('G', False, True, net_name='D'),
+     'the terminal G of device $1 among the device terminals of net G is on net D'),
+    (UNCONNECTED_BULK, unconnected_terminal, 'is unconnected in the top circuit'),
+])
+def test_request_has_the_device_terminals_of_the_saved_geometry(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                                mode: str, design: Design,
+                                                                change: Optional[Callable[[PEXInput], None]],
+                                                                reason: Optional[str]):
+    source = prepared_inputs(design, ('--mode', mode))
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, source, change or (lambda m: None)))
+    if reason is None:
+        control = tmp_path / 'control.pb'
+        control.write_bytes(source)
+        assert_same_netlists(replay(tmp_path / 'control', control), run)
+    else:
+        assert_rejected(run, reason)
+
+
+def lvsdb_with_gds_pair(path: Path, design: Design, lvs_layer_name: str, gds_pair: Tuple[int, int]) -> Path:
+    """
+    :return: the path of the copy of the LVS database of the design, in which the LVS layer has the GDS pair
+    """
+    with gzip.open(design.lvsdb_path, 'rt', encoding='utf-8', newline='') as file:
+        text = file.read()
+    declaration = f" L({lvs_layer_name})\n"
+    assert text.count(declaration) == 1
+    with gzip.open(path, 'wt', encoding='utf-8', newline='') as file:
+        file.write(text.replace(declaration, f" L({lvs_layer_name} '{gds_pair[0]}/{gds_pair[1]}')\n"))
+    return path
+
+
+# NOTE: the ports of the IHP inductor are on an LVS layer that the technology doesn't name (ind2_ports), so a
+#       preparation puts them where they overlap or abut a conductor of their nets (TopMetal2), also where the LVS
+#       database has a GDS pair for that layer, which the saved geometry doesn't record (#975): here that of TopMetal1,
+#       which their nets lack there. So the extraction, and a replay of the input that it saves, give the netlist of
+#       the LVS database without the GDS pair. A replay rejects a request with the ports on TopMetal1, where a
+#       preparation put them that took the GDS pair of the LVS database, though the layout has no TopMetal1. The mode
+#       changes neither where the ports are nor the shapes of the request, which come from the LVS layers that the
+#       technology names alone
+def test_terminals_on_unnamed_lvs_layers_are_on_their_nets(tmp_path: Path):
+    tech = TechInfo.from_catalog(PDK.IHP_SG13G2.config.tech_catalog_path, None)
+    lvsdb_path = lvsdb_with_gds_pair(tmp_path / 'ports.lvsdb.gz', INDUCTOR, 'ind2_ports',
+                                     tech.gds_pair_for_computed_layer_name['topmetal1_con'])
+    source = tmp_path / 'input.pb'
+    extracted = extract(tmp_path / 'extracted', INDUCTOR, *OPTIONS, '--mode', 'R', '--out-pex-input', str(source),
+                        lvsdb_path=str(lvsdb_path))
+    assert_same_netlists(extract(tmp_path / 'expected', INDUCTOR, *OPTIONS, '--mode', 'R'), extracted)
+    assert_same_netlists(extracted, replay(tmp_path / 'replayed', source))
+    assert_rejected(replay(tmp_path / 'rejected',
+                           rewritten_input(tmp_path, source.read_bytes(),
+                                           terminal_on_layer_the_request_lacks('inductor_1', 'TopMetal1'))),
+                    'the terminal inductor_1 of device $1 has a region on TopMetal1 that the saved geometry lacks, '
+                    'lacks the region on TopMetal2 of the saved geometry')
+
+
+# NOTE: the saved geometry splits the shapes of a terminal into simple polygons, and a request needn't split them
+#       alike: the area of a region counts, whatever polygons it is split into, overlapping or not. The extraction
+#       attaches the terminal to each of them, though their edges change its tessellation, and with it, for RC, how
+#       the capacitances of a wire distribute among its nodes
+@pytest.mark.parametrize('mode', ['R', 'RC'])
+def test_request_may_split_the_regions_of_device_terminals(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                           mode: str):
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, prepared_inputs(NFET, ('--mode', mode)),
+                                                   split_terminal('G')))
+    assert run.code == 0, run.output
+    assert run.written()
 
 
 PTAP = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz'))

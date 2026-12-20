@@ -27,26 +27,32 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 import stat
-from typing import Any, Dict, Final, List, Optional, Set, Tuple, TYPE_CHECKING
+from typing import Any, Dict, Final, List, Optional, Set, Tuple, TYPE_CHECKING, Union
 
 from .common.artifacts import ArtifactError, sha256_file
-from .common.connectivity_snapshot import snapshot_top_circuit
+from .common.connectivity_snapshot import snapshot_device_name, snapshot_top_circuit
 from .pdk_config import PDK
 from .netlist.coupling import CouplingPolicy
 from .rcx25.extraction_result import mode_setting, port_label_policy_setting
 from .rcx25.pex_mode import PEXMode
 
 if TYPE_CHECKING:
+    import klayout.db as kdb
+    from kpex_protobuf.kpex.geometry.shapes_pb2 import Region
+    from kpex_protobuf.kpex.layout.device_pb2 import Device
     from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
     from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
     from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
     from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult
     from .device_models import DeviceModels
+    from .klayout.extraction_geometry import ExtractionGeometryRegions
+    from .klayout.shapes_pb2_converter import ShapesConverter
     from .tech_info import TechInfo
-    from .types import GDSPair, LVSLayerName
+    from .types import CanonicalLayerName, GDSPair, LVSLayerName, NetName
 
 
 class PreparationOption(argparse.Action):
@@ -103,6 +109,29 @@ class _LayerIDs:
         :return: the GDS pair of the layer ID, None if no layer of the request has it
         """
         return self._gds_pair_by_id.get(identifier, None)
+
+
+@dataclass
+class _DeviceTerminal:
+    """A connected terminal of a device of the top circuit, with its copies in a resistance extraction request"""
+    device_id: int
+    terminal_index: int  # in the terminal order of the device's class
+    device_name: str
+    name: str
+    net_name: NetName
+    # each with the words that name it in a message
+    copies: List[Tuple[Device.Terminal, str]] = field(default_factory=list)
+
+
+def _klayout_region(converter: ShapesConverter, region: Region, problem: str) -> kdb.Region:
+    """
+    :param problem: the message for shapes of no known kind
+    """
+    from kpex_protobuf.kpex.geometry.shapes_pb2 import Shape
+
+    if any(shape.kind not in (Shape.Kind.SHAPE_KIND_BOX, Shape.Kind.SHAPE_KIND_POLYGON) for shape in region.shapes):
+        raise ArtifactError(problem)
+    return converter.klayout_region(region)
 
 
 def _tap_gds_pairs(tech: TechInfo, conductor_by_gds_pair: Dict[GDSPair, LayerRef]) \
@@ -316,10 +345,12 @@ class PEXInputReplay:
         neither, e.g. with shapes only on a well without sheet resistance or the diffusion of a tap, has none. Like the
         layers of the annotated layout of a preparation, each GDS pair has one layer ID, of its conductor or via, the
         shapes of the nets on it, the tap connections of it and the pins and device terminals on it
-        (see _check_pins_and_terminals).
+        (see _check_pins_and_terminals). The device terminals are those of the top circuit (see _device_terminals),
+        with the regions that the shapes of the terminals in the saved geometry give (see _check_terminal_regions).
 
         :param names_by_gds_pair: the extracted layers with shapes (see extracted_lvs_layer_names)
         """
+        from .klayout.extraction_geometry import ExtractionGeometryRegions
         from .rcx25.r._materials import RExtractionTechError, resistance_materials
         from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
         import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
@@ -390,27 +421,181 @@ class PEXInputReplay:
             raise ArtifactError(f"{_REQUEST_PROBLEM}: it lacks the nets {', '.join(sorted(missing))}, "
                                 f"which have shapes on the layers of the request or device terminals")
 
+        # NOTE: the identities of the device terminals first, which need no shapes
+        terminals = self._device_terminals()
         # NOTE: the tap connections first, as without them, the request has no tap layers for their shapes
         _check_tap_connections(request, conductor_by_gds_pair, tap_gds_pairs, shape_gds_pairs, layer_ids)
-        self._check_net_shapes(tech, {gds_pair: names for gds_pair, names in names_by_gds_pair.items()
-                                      if gds_pair in shape_gds_pairs and gds_pair in declared_gds_pairs},
+        geometry = ExtractionGeometryRegions(self.message.extraction_geometry, self.message.connectivity, tech)
+        self._check_net_shapes(tech, geometry,
+                               {gds_pair: names for gds_pair, names in names_by_gds_pair.items()
+                                if gds_pair in shape_gds_pairs and gds_pair in declared_gds_pairs},
                                layer_ids)
         _check_pins_and_terminals(request, tech, layer_ids)
+        self._check_terminal_regions(tech, geometry, terminals, layer_ids)
 
-    def _check_net_shapes(self, tech: TechInfo, names_by_gds_pair: Dict[GDSPair, List[LVSLayerName]],
-                          layer_ids: _LayerIDs):
+    def _device_terminals(self) -> List[_DeviceTerminal]:
+        """
+        Check that each copy of the device terminals of the request, those of its devices and those of its nets, has
+        those a preparation gives: one for each connected terminal of each device of the top circuit, with the ID of
+        the device, the index of the terminal in the order of the device's class as its ID, its name there and the name
+        of its net, and among those of its device and of its net
+
+        :return: the device terminals of the top circuit, each with its copies in the request
+        """
+        request = self.message.r_extraction_request
+        circuit = snapshot_top_circuit(self.message.connectivity)
+        classes = {device_class.id: device_class for device_class in self.message.connectivity.device_classes}
+        net_names = {net.id: net.name for net in circuit.nets}
+        devices = {device.id: device for device in circuit.devices}
+        expected = {(device.id, index): _DeviceTerminal(device.id, index, snapshot_device_name(device),
+                                                        classes[device.device_class_id].terminal_names[index],
+                                                        net_names[net_id])
+                    for device in circuit.devices for index, net_id in enumerate(device.terminal_net_ids)
+                    if net_id != 0}
+
+        def device_name(device_id: int) -> str:
+            device = devices.get(device_id, None)
+            return str(device_id) if device is None else snapshot_device_name(device)
+
+        of_devices: List[Tuple[Device.Terminal, str]] = []
+        for device in request.devices:
+            for terminal in device.terminals:
+                what = f"the terminal {terminal.name or '?'} of device {device_name(device.id)}"
+                if terminal.device_id != device.id:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} refers to device "
+                                        f"{device_name(terminal.device_id)}")
+                of_devices.append((terminal, what))
+        of_nets: List[Tuple[Device.Terminal, str]] = []
+        for net in request.net_extraction_requests:
+            for terminal in net.device_terminals:
+                what = f"the terminal {terminal.name or '?'} of device {device_name(terminal.device_id)} " \
+                       f"among the device terminals of net {net.net_name}"
+                if terminal.net_name != net.net_name:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is on net {terminal.net_name or '?'}")
+                of_nets.append((terminal, what))
+
+        for copy_name, terminals in (('of its devices', of_devices), ('of its nets', of_nets)):
+            found: Set[Tuple[int, int]] = set()
+            for terminal, what in terminals:
+                key = (terminal.device_id, terminal.terminal_id)
+                device = devices.get(terminal.device_id, None)
+                if device is None:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} refers to a device that the top circuit lacks")
+                if terminal.terminal_id >= len(device.terminal_net_ids):
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} has the terminal ID {terminal.terminal_id}, "
+                                        f"which its device lacks, valid IDs: 0 to {len(device.terminal_net_ids) - 1}")
+                connected = expected.get(key, None)
+                if connected is None:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is unconnected in the top circuit")
+                if key in found:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is there more than once")
+                found.add(key)
+                if terminal.name != connected.name:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} has the terminal ID {terminal.terminal_id}, "
+                                        f"of terminal {connected.name}")
+                if terminal.net_name != connected.net_name:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is on net {terminal.net_name or '?'} rather than "
+                                        f"{connected.net_name}")
+                connected.copies.append((terminal, what))
+            missing = [terminal for key, terminal in sorted(expected.items()) if key not in found]
+            if missing:
+                raise ArtifactError(f"{_REQUEST_PROBLEM}: it lacks the device terminals " +
+                                    ', '.join(f"{terminal.name} of device {terminal.device_name}"
+                                              for terminal in missing) +
+                                    f" among those {copy_name}")
+        return list(expected.values())
+
+    def _check_terminal_regions(self, tech: TechInfo, geometry: ExtractionGeometryRegions,
+                                terminals: List[_DeviceTerminal], layer_ids: _LayerIDs):
+        """
+        Compare the regions of each copy of each device terminal (see _device_terminals) with those that a preparation
+        gives from the shapes of the terminal in the saved geometry (see device_terminal_regions), by their area on
+        each GDS pair, whatever the order of the regions or the polygons they split the area into. The layer ID of a GDS
+        pair that no layer of the request has is any other (see _check_pins_and_terminals), so the regions on these
+        GDS pairs, to which the extraction attaches nothing, are compared by their canonical layer name alone.
+
+        :param layer_ids: of the layers of the request (see _check_r_extraction_request)
+        """
+        from .klayout.lvsdb_extractor import device_terminal_regions, terminal_region_on_conductor
+        from .klayout.shapes_pb2_converter import ShapesConverter
+        import klayout.db as kdb
+        import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
+
+        # NOTE: like a preparation (see terminal_region_on_net), the conductors of the process stack with shapes, from
+        #       the bottom up, with the shapes of their LVS layers but those of pin layers
+        conductors = [(gds_pair, [name for name in geometry.lvs_layer_names_by_gds_pair[gds_pair]
+                                  if tech.computed_layer_info_by_name[name].kind !=
+                                  tech_pb2.ComputedLayerInfo.Kind.KIND_PIN])
+                      for gds_pair in tech.process_conductor_gds_pairs
+                      if gds_pair in geometry.lvs_layer_names_by_gds_pair]
+        shapes_by_net_by_name: Dict[LVSLayerName, Dict[NetName, kdb.Region]] = {}
+        conductor_shapes_by_net: Dict[NetName, Dict[GDSPair, kdb.Shapes]] = {}
+
+        def region_on_net(net_name: NetName, shapes: kdb.Region) -> Optional[Tuple[GDSPair, kdb.Region]]:
+            conductor_shapes = conductor_shapes_by_net.get(net_name, None)
+            if conductor_shapes is None:
+                conductor_shapes = {}
+                for gds_pair, names in conductors:
+                    conductor_shapes[gds_pair] = kdb.Shapes()
+                    for name in names:
+                        if name not in shapes_by_net_by_name:
+                            # NOTE: those of all nets at once, rather than going through the layer for each net
+                            shapes_by_net_by_name[name] = geometry.shapes_by_net_name(name)
+                        conductor_shapes[gds_pair].insert(shapes_by_net_by_name[name].get(net_name, kdb.Region()))
+                conductor_shapes_by_net[net_name] = conductor_shapes
+            # NOTE: like a preparation, the shapes near the terminal only, as the net may be huge (e.g. a supply)
+            bbox = shapes.bbox()
+            return terminal_region_on_conductor(
+                shapes, {gds_pair: kdb.Region([shape.polygon for shape in net_shapes.each_touching(kdb.Shapes.SAll,
+                                                                                                  bbox)])
+                         for gds_pair, net_shapes in conductor_shapes.items()})
+
+        def layer_name(key: Union[GDSPair, CanonicalLayerName]) -> CanonicalLayerName:
+            return key if isinstance(key, str) else tech.canonical_layer_name_by_gds_pair[key]
+
+        converter = ShapesConverter(dbu=self.message.r_extraction_request.database_unit_um)
+        for terminal in terminals:
+            gds_pairs_and_regions, _ = device_terminal_regions(
+                terminal_shapes=geometry.terminal_shapes(terminal.device_id, terminal.terminal_index),
+                region_on_net=partial(region_on_net, terminal.net_name),
+                tech=tech,
+                blackbox_devices=geometry.blackbox_devices,
+            )
+            expected: Dict[Union[GDSPair, CanonicalLayerName], kdb.Region] = {}
+            for gds_pair, region in gds_pairs_and_regions:
+                key = gds_pair if gds_pair in layer_ids.id_by_gds_pair else \
+                    tech.canonical_layer_name_by_gds_pair[gds_pair]
+                expected.setdefault(key, kdb.Region()).insert(region)
+            for copy, what in terminal.copies:
+                regions: Dict[Union[GDSPair, CanonicalLayerName], kdb.Region] = {}
+                for entry in copy.region_by_layer:
+                    key = layer_ids.gds_pair(entry.layer.id) or entry.layer.canonical_layer_name
+                    regions.setdefault(key, kdb.Region()).insert(_klayout_region(
+                        converter, entry.region, f"{_REQUEST_PROBLEM}: {what} has a region on "
+                                                 f"{entry.layer.canonical_layer_name} of shapes of no known kind"))
+                problems: List[str] = []
+                for key in sorted({*expected, *regions}, key=layer_name):
+                    region, saved = regions.get(key, kdb.Region()), expected.get(key, kdb.Region())
+                    if not (region ^ saved).is_empty():
+                        problems.append(f"has a region on {layer_name(key)} that the saved geometry lacks"
+                                        if saved.is_empty() else
+                                        f"lacks the region on {layer_name(key)} of the saved geometry"
+                                        if region.is_empty() else
+                                        f"has a region on {layer_name(key)} that differs from the saved geometry")
+                if problems:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} {', '.join(problems)}")
+
+    def _check_net_shapes(self, tech: TechInfo, geometry: ExtractionGeometryRegions,
+                          names_by_gds_pair: Dict[GDSPair, List[LVSLayerName]], layer_ids: _LayerIDs):
         """
         :param names_by_gds_pair: the extracted layers with shapes of nets on the GDS pairs that the request declares,
                                   but those of pin layers, in the order of the LVS database
         """
-        from .klayout.extraction_geometry import ExtractionGeometryRegions
         from .klayout.shapes_pb2_converter import ShapesConverter
         import klayout.db as kdb
-        from kpex_protobuf.kpex.geometry.shapes_pb2 import Shape
         from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
 
         request = self.message.r_extraction_request
-        geometry = ExtractionGeometryRegions(self.message.extraction_geometry, self.message.connectivity, tech)
         shapes_by_net_by_gds_pair: Dict[GDSPair, Dict[str, kdb.Region]] = {}
         for gds_pair, names in names_by_gds_pair.items():
             shapes_by_net = shapes_by_net_by_gds_pair.setdefault(gds_pair, {})
@@ -444,11 +629,9 @@ class PEXInputReplay:
                                         f"{entry.layer.canonical_layer_name or '?'} rather than {canonical_layer_name}")
                 layer_ids.identify(gds_pair, entry.layer.id, what)
                 # NOTE: only the area counts, as the saved geometry splits the shapes into simple polygons
-                if any(shape.kind not in (Shape.Kind.SHAPE_KIND_BOX, Shape.Kind.SHAPE_KIND_POLYGON)
-                       for shape in entry.region.shapes):
-                    raise ArtifactError(f"{_REQUEST_PROBLEM}: it has {what} of no known kind")
+                shapes = _klayout_region(converter, entry.region, f"{_REQUEST_PROBLEM}: it has {what} of no known kind")
                 expected = shapes_by_net_by_gds_pair[gds_pair][net_request.net_name]
-                if not (converter.klayout_region(entry.region) ^ expected).is_empty():
+                if not (shapes ^ expected).is_empty():
                     raise ArtifactError(f"{_REQUEST_PROBLEM}: it has {what} that differ from those of the "
                                         f"saved geometry")
         if unrequested:

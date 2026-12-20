@@ -1196,6 +1196,9 @@ For `--mode R` and `RC`, it also contains the `RExtractionRequest` of the resist
 as prepared from the LVS database: its conductors and vias, pins, devices and the shapes of each net.
 It repeats the shapes of the geometry on the conductor layers, as the resistance extraction takes
 its pins and the names of the nets in LVS from the LVS database, which the replay doesn't read.
+Before extracting, the replay checks that the request agrees with the geometry and technology:
+its layers, the shapes of each net and the regions of the device terminals on a net
+(see [physical inputs](#physical-inputs)).
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
 schematic, LVS database and catalog paths record provenance only, as do the inputs of the LVS run
@@ -1517,6 +1520,17 @@ The request holds everything the extraction reads of the layout, so it runs with
   within exclusion markers
 - Per net, its shapes on the conductors, vias and tap layers of the request, which rejects those on other
   layers, e.g. on a well without sheet resistance or on the diffusion of a tap
+- Per device terminal on a net, among the devices and again among the device terminals of the net:
+  its region on each layer
+
+The region of a device terminal follows from its shapes on each LVS layer, which the extraction
+geometry records as well:
+
+- On an LVS layer of the tech info, the region is these shapes, on the layer's GDS pair. With `--blackbox`,
+  the layers of device resistors and capacitors are excluded, as the device models have them
+- On any other LVS layer, the region is the part of the shapes on the conductor of the net that they
+  overlap most, the lowest in the process stack of equal ones. Shapes that only abut the net get the
+  strip of one database unit where they abut. Shapes apart from the net get no region
 
 #### Solver contract
 
