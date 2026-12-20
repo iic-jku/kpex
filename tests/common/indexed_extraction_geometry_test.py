@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from typing import Callable, Dict, Iterable, List, Set, Tuple
@@ -483,15 +484,16 @@ def test_earlier_file_is_replaced_and_referenced_with_its_digest(tmp_path: Path)
 def test_file_outside_its_root_or_at_a_symlink_is_not_written(tmp_path: Path):
     earlier = write(tmp_path / 'earlier.pbi', shapes())
     before = earlier.read_bytes()
-    link = tmp_path / 'run' / 'geometry.pbi'
+    # NOTE: in a directory whose name has regex metacharacters, as the path in Windows has backslashes
+    link = tmp_path / 'run+[1]' / 'geometry.pbi'
     link.parent.mkdir()
     link.symlink_to(earlier)
-    with pytest.raises(ArtifactError, match=f"Artifact '{link}' must not be a symlink"):
+    with pytest.raises(ArtifactError, match=f"Artifact '{re.escape(str(link))}' must not be a symlink"):
         write(link, shapes())
     with pytest.raises(ArtifactError, match="is not below"):
         write_indexed_extraction_geometry(tmp_path / 'other.pbi', link.parent, shapes(), snapshot(), SNAPSHOT_SHA256)
     assert earlier.read_bytes() == before
-    assert sorted(path.name for path in tmp_path.rglob('*')) == ['earlier.pbi', 'geometry.pbi', 'run']
+    assert sorted(path.name for path in tmp_path.rglob('*')) == ['earlier.pbi', 'geometry.pbi', 'run+[1]']
 
 
 def file_makes_holes(directory: Path) -> bool:
