@@ -1,0 +1,70 @@
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmp9pxw12j8/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmp9pxw12j8 --mode RC
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmp9pxw12j8/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmp9pxw12j8/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmp3v8o5c5d/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmp3v8o5c5d --mode R
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmp3v8o5c5d/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmp3v8o5c5d/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpt42wgcs5/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpt42wgcs5 --mode CC
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmpt42wgcs5/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmpt42wgcs5/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpx1xpsh_w/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpx1xpsh_w --mode C
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmpx1xpsh_w/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmpx1xpsh_w/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpg5gsxm_q/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpg5gsxm_q --mode RC --reduce none
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmpg5gsxm_q/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmpg5gsxm_q/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpw4fwursc/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpw4fwursc --mode RC --reduce floating
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmpw4fwursc/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmpw4fwursc/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmp3xwaob1b/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmp3xwaob1b --mode RC --reduce ticer
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmp3xwaob1b/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmp3xwaob1b/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpf5yiwpnn/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpf5yiwpnn --mode R --reduce ticer
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmpf5yiwpnn/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmpf5yiwpnn/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmph015u6oe/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmph015u6oe --mode RC --unmapped-devices error
+ERROR    __kpex__:kpex_cli.py:1554 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/tmph015u6oe/x.gds'
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmph015u6oe/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4248 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmphvs3nk5y/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmphvs3nk5y --mode RC --unmapped-devices keep
+ERROR    __kpex__:kpex_cli.py:1471 --netlist-format dspf needs a device model mapping of every device, use --unmapped-devices error, not --unmapped-devices keep
+INFO     __kpex__:kpex_cli.py:1569 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1572 Can't read layout file at path /tmp/tmphvs3nk5y/x.gds
+ERROR    __kpex__:kpex_cli.py:1917 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:364 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:364 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
