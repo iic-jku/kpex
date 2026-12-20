@@ -388,8 +388,10 @@ class FringeCapTest(unittest.TestCase):
         assert region_factory.call_count <= 4
         expected = {'bottom': kdb.Region(lower), 'lower': kdb.Region(),
                     'upper': kdb.Region(), 'top': kdb.Region(upper)}
+        # NOTE: the opposing part shields up to where the edge search clips the receivers,
+        #       one DBU beyond the halo of 8 µm
         for shield in expected.values():
-            shield.insert(kdb.Box(0, 1800, 2000, 18000))
+            shield.insert(kdb.Box(0, 1800, 2000, 8001))
         calls = visitor.emit_fringe.call_args_list
         assert len(calls) == 5
         for call in calls[:4]:
