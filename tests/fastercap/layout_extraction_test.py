@@ -193,7 +193,7 @@ def test_jacobi_is_deprecated_as_it_has_no_effect(tmp_path: Path):
 
 
 @allure.tag("CLI", "FasterCap")
-# The backend requires FasterCap 6.4.0 (FASTERCAP_BASELINE), also for --fastercap: just below and
+# The backend requires FasterCap 6.4.0 (FASTERCAP_FIELD_SOLVER_BACKEND), also for --fastercap: just below and
 # at the boundary, and a version that the executable does not report. Before the run reads the
 # LVS database or writes any file of the run
 @pytest.mark.parametrize('version, accepted', [(None, False), ('6.3.99', False), ('6.4.0', True)])
