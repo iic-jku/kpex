@@ -501,6 +501,27 @@ kpex extract --pdk sky130A --2.5D --mode RC --layout inv.gds --schematic inv.spi
 - It writes neither the report nor the result, and takes neither `--magic`, `--fastercap`, `--fastcap`,
   `--field-solver`, `--check-device-caps` nor `--report-caps`
 
+### Netlists from a field-solver result
+
+`kpex extract --field-solver NAME` saves its result as `<cell>_FieldSolver_Result.pb` before any netlist,
+with the scene, solver input and outputs in `FieldSolver_Run` next to it: move them together. To collect
+the result again from these outputs, without running the solver, and write its netlists, run
+
+```bash
+kpex extract --pdk sky130A --field-solver palace --lvsdb output/inv__inv/inv.lvsdb.gz \
+    --from-result output/inv__inv/inv_FieldSolver_Result.pb --out-dir collected
+```
+
+- Give the LVS database of the result with `--lvsdb`, here the one that the LVS of the extraction wrote,
+  and the technology and `--diel` of the extraction. The scene is built from it again and must be the
+  scene of the result
+- Only the backend needs to be installed, not the solver. `--field-solver-exe` and `--field-solver-options`
+  are not accepted, as the result records them
+- The run fails without writing a netlist if a file of the result has changed, or if the backend collects
+  another result from it
+- The netlists are SPICE, and `--out-netlist` may differ. The run writes nothing into `FieldSolver_Run`,
+  and neither writes nor removes the result
+
 ## Acknowledgements
 
 This project is funded by the JKU/SAL [IWS Lab](https://research.jku.at/de/projects/jku-lit-sal-intelligent-wireless-systems-lab-iws-lab/), a collaboration of [Johannes Kepler University](https://jku.at) and [Silicon Austria Labs](https://silicon-austria-labs.com).

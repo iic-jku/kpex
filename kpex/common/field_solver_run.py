@@ -49,10 +49,10 @@ if TYPE_CHECKING:
 
 def solve_options(backend: 'FieldSolverBackend', path: Optional[Path], *, jobs: int, threads_per_job: int,
                   solver_timeout_seconds: float) -> SolveOptions:
-    """The scheduling controls with the backend's default numerical controls, or those of path.
+    """The scheduling controls of a new run with the backend's default numerical controls, or those of path.
 
     :param path: a complete control message of the backend, as protobuf JSON
-    :raise FieldSolverError: for invalid controls
+    :raise FieldSolverError: for invalid controls, or a timeout longer than this platform can wait for
     :raise ArtifactError: for an unreadable control message
     """
     controls = read_solver_controls(backend, path) if path is not None else None
@@ -88,7 +88,9 @@ def scheduled_solve_options(backend: 'FieldSolverBackend', controls: Optional['M
     saved.solver_timeout_seconds = solver_timeout_seconds
     if controls is not None:
         saved.solver_controls.Pack(controls)
-    return backend.options_from_message(saved)
+    options = backend.options_from_message(saved)
+    options.check_local_wait()
+    return options
 
 
 def validate_output_specifications(case: SolverRunCase):

@@ -80,6 +80,14 @@ def _names_one_file(directory: Path, first: str, second: str) -> bool:
         return True
 
 
+def _resolved(path: Path) -> Path:
+    """
+    :return: the path as Path.resolve, also for a symbolic link in a loop, for which it raises a RuntimeError up to
+             Python 3.12, unlike os.path.realpath: the loop is no directory, and nothing can be written through it
+    """
+    return Path(os.path.realpath(path))
+
+
 def _nearest_existing(path: Path) -> Optional[Tuple[Path, Tuple[str, ...]]]:
     """
     :param path: a resolved one
@@ -104,7 +112,7 @@ def same_file(first: Path, second: Path) -> bool:
              normalization on macOS (#804)
     """
     # NOTE: resolved, as a directory that doesn't exist yet, created by the writer, is no symbolic link
-    first, second = first.resolve(), second.resolve()
+    first, second = _resolved(first), _resolved(second)
     if first == second:
         return True
     if os.path.exists(first) and os.path.exists(second):  # NOTE: see _nearest_existing
@@ -128,9 +136,9 @@ def lies_in(path: Path, directory: Path) -> bool:
     # NOTE: resolved first, as a lexical parent of 'run/../other' is 'run' (see write_destination for '..'),
     #       the entry itself only in its directory, as removing the directory removes a link, not its target
     path = path.absolute()
-    entry = path.resolve() if path.name in ('', '..') else path.parent.resolve() / path.name
+    entry = _resolved(path) if path.name in ('', '..') else _resolved(path.parent) / path.name
     return any(same_file(candidate, directory)
-               for file in (entry, path.resolve()) for candidate in (file, *file.parents))
+               for file in (entry, _resolved(path)) for candidate in (file, *file.parents))
 
 
 def write_destination(path: str | Path) -> Path:
@@ -156,6 +164,38 @@ def create_directory(path: str) -> Path:
     """
     os.makedirs(path, exist_ok=True)
     return Path(os.path.realpath(path, strict=True))
+
+
+def _split_name(path: str) -> Tuple[str, str]:
+    """
+    :return: the directory and the last name of the path, also of one with a separator at its end, as os.makedirs
+    """
+    head, tail = os.path.split(path)
+    return os.path.split(head) if not tail else (head, tail)
+
+
+def created_directories(path: str) -> List[Path]:
+    """
+    :return: the directories that create_directory creates for the path, in the order of os.makedirs and where
+             the OS creates them: each missing one on the way, also one that the path leaves again with '..', which POSIX creates,
+             while Windows drops the name before '..' (#811). Where os.makedirs fails, possibly more
+    """
+    # NOTE: as os.makedirs, which tests whether each directory on the way exists before it creates any
+    names = [path]
+    head, tail = _split_name(path)
+    while head and tail and not os.path.exists(head):
+        names.append(head)
+        head, tail = _split_name(head)
+    created: List[Path] = []
+    for name in reversed(names):
+        if _split_name(name)[1] in ('', os.curdir, os.pardir):
+            continue  # NOTE: the directory of a name before, which exists by then, or none
+        # NOTE: as os.path.realpath, POSIX follows a symbolic link before '..', Windows drops the name first, and
+        #       a directory created on the way is none
+        directory = Path(os.path.realpath(name))
+        if not os.path.lexists(directory) and directory not in created:
+            created.append(directory)
+    return created
 
 
 def check_file_spelling(path: str):
@@ -197,7 +237,7 @@ def _unavailable_root(path: Path) -> Optional[Path]:
     """
     :return: the root of the path if it doesn't exist, e.g. a drive that is not available, else None
     """
-    resolved = path.resolve()
+    resolved = _resolved(path)
     return Path(resolved.anchor) if _nearest_existing(resolved) is None else None
 
 

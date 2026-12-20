@@ -144,6 +144,18 @@ def validate_pex_result(result: PEXResult, directory: Path, *, conductor_ids: Op
     verify_artifacts(directory, artifacts)
 
 
+def result_artifacts(result: PEXResult) -> List[ArtifactReference]:
+    """
+    :param result: as read_pex_result read it
+    :return: every artifact that the result derives from, relative to its directory
+    :raise ArtifactError: for a result that violates its contract
+    """
+    try:
+        return _validated_artifacts(result, None)
+    except ValueError as exc:
+        raise ArtifactError(str(exc)) from exc
+
+
 def _validated_artifacts(result: PEXResult, conductor_ids: Optional[Collection[str]]) -> List[ArtifactReference]:
     """
     :return: those that the result derives from, to verify

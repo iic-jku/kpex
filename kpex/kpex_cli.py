@@ -76,11 +76,11 @@ from .common.connectivity_snapshot import (
 from .common.extraction_geometry import write_extraction_geometry
 from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
 from .common.pex_result import (
-    extraction_input_provenance, input_artifacts, read_pex_result, remove_pex_result, stale_result_problems,
+    extraction_input_provenance, read_pex_result, remove_pex_result, result_artifacts, stale_result_problems,
     write_pex_result,
 )
 from .common.path_validation import (
-    FileValidationResult, check_file_spelling, create_directory, create_file_directory, lies_in,
+    FileValidationResult, check_file_spelling, create_directory, create_file_directory, created_directories, lies_in,
     output_alias_problems, same_file, validate_files, write_destination
 )
 from .env import EnvVar, Env
@@ -777,7 +777,12 @@ class KpexCLI:
                                     "and extraction options. The netlist options, "
                                     "e.g. --netlist-format, --coupling, --reduce, --check and --out-netlist, "
                                     "may differ. A result of the LVS of a run reads the LVS database "
-                                    "next to it instead of running LVS")
+                                    "next to it instead of running LVS. "
+                                    "With --field-solver NAME, collect a saved result of that backend "
+                                    "(*_FieldSolver_Result.pb or .pb.json) again from the solver outputs "
+                                    "that it records, without running the solver, and write its SPICE netlists, "
+                                    "e.g. into another --out-netlist. "
+                                    "Give its --lvsdb, technology and extraction options")
         add_argument_with_former_name(group_25d, "--report-caps", "--report_caps", dest="report_caps",
                                       type=true_or_false, default=False,
                                       help="Write each capacitance contribution with its shapes into the report "
@@ -1024,17 +1029,34 @@ class KpexCLI:
             except ValueError as exc:
                 parser_extract.error(str(exc))
             if args.from_result_path is not None:
-                if not args.run_2_5D:
+                field_solver = args.field_solver is not None
+                if not args.run_2_5D and not field_solver:
                     parser_extract.error('--from-result writes the netlists of a saved result of the 2.5D engine, '
-                                         'it needs --2.5D')
+                                         'it needs --2.5D, or of a field-solver backend, '
+                                         'it needs --field-solver NAME')
+                if args.run_2_5D and field_solver:
+                    parser_extract.error('--from-result writes the netlists of one saved result, '
+                                         'of the 2.5D engine (--2.5D) or of a field-solver backend (--field-solver)')
                 extracting = [option for option, given in (
                     ('--magic', args.run_magic), ('--fastercap', args.run_fastercap), ('--fastcap', args.run_fastcap),
-                    ('--field-solver', args.field_solver is not None),
                     ('--check-device-caps', args.device_capacitance_reference_path is not None),
                     ('--report-caps', args.report_caps)) if given]
                 if extracting:
                     parser_extract.error(f'--from-result writes netlists without extracting, '
                                          f'not with {", ".join(extracting)}')
+                if field_solver:
+                    # NOTE: collection reads the saved run, and runs nothing
+                    recorded = [option for option, given in (
+                        ('--field-solver-exe', args.field_solver_exe_path is not None),
+                        ('--field-solver-options', args.field_solver_options_path is not None)) if given]
+                    if recorded:
+                        parser_extract.error(f'--from-result collects the saved run of a field-solver backend with '
+                                             f'the executable and controls that the result records, '
+                                             f'not with {", ".join(recorded)}')
+                    # NOTE: the run builds the scene from the LVS database of the result, and runs no LVS
+                    if args.lvsdb_path is None:
+                        parser_extract.error('--from-result with --field-solver needs --lvsdb, '
+                                             'the LVS database of the result')
                 try:
                     ProtobufEncoding.of_path(Path(args.from_result_path))
                 except ArtifactError as exc:
@@ -1329,6 +1351,7 @@ class KpexCLI:
     def validate_args(args: argparse.Namespace):
         found_errors = False
         args.saved_result = None
+        args.saved_field_solver_result = None
         args.extraction_inputs = None
 
         args.pex_input_replay = None
@@ -1341,6 +1364,13 @@ class KpexCLI:
         def create_run_directory(run_dir_id: str):
             # A dangling link is not a run directory. Don't let --out-result create its target (#819).
             directory = os.path.join(args.output_dir_base_path, run_dir_id)
+            # NOTE: also one that a symbolic link names, before the run creates it or moves its logs into it
+            problems = KpexCLI.saved_field_solver_run_problems(
+                args, KpexCLI.directory_outputs(f'The run directory {directory}', directory))
+            for problem in problems:
+                error(problem)
+            if problems:
+                raise ArgumentValidationError(problems[0])
             try:
                 os.makedirs(directory, exist_ok=True)
             except OSError as exc:
@@ -1484,7 +1514,8 @@ class KpexCLI:
                 args.extraction_inputs = replay.provenance()
                 args.input_mode = InputMode.PEX_INPUT
             if args.from_result_path is not None and not found_errors:
-                problems = KpexCLI.saved_result_problems(args)
+                problems = KpexCLI.saved_field_solver_result_problems(args) if args.run_field_solver \
+                    else KpexCLI.saved_result_problems(args)
                 for problem in problems:
                     error(problem)
                 if problems:
@@ -1604,7 +1635,8 @@ class KpexCLI:
                 found_errors = True
             else:
                 top_cell_name: Optional[str] = None
-                if getattr(args, 'from_result_path', None) is None:
+                # NOTE: a field-solver result is collected again from the scene of the LVS database
+                if getattr(args, 'from_result_path', None) is None or args.run_field_solver:
                     lvsdb = kdb.LayoutVsSchematic()
                     lvsdb.read(args.lvsdb_path)
                     top_cell_name = lvsdb.internal_top_cell().name
@@ -1636,10 +1668,11 @@ class KpexCLI:
                     error(str(e))
                     found_errors = True
 
-        if args.saved_result is not None and hasattr(args, 'effective_cell_name') and \
-                args.saved_result.top_cell_extraction_result.cell_name != args.effective_cell_name:
+        saved = args.saved_result if args.saved_result is not None else args.saved_field_solver_result
+        if saved is not None and hasattr(args, 'effective_cell_name') and \
+                saved.top_cell_extraction_result.cell_name != args.effective_cell_name:
             error(f"--from-result {args.from_result_path}: the result is of the cell "
-                  f"{args.saved_result.top_cell_extraction_result.cell_name}, not of {args.effective_cell_name}")
+                  f"{saved.top_cell_extraction_result.cell_name}, not of {args.effective_cell_name}")
             found_errors = True
 
         if hasattr(args, 'effective_cell_name'):
@@ -1823,10 +1856,15 @@ class KpexCLI:
             for engine in KpexCLI.backend_engines(args):
                 solver_paths = _FieldSolverOutputPaths.of(args, engine)
                 problems.extend(KpexCLI.unsafe_solver_outputs(solver_paths, args.output_netlist_path))
-                problems.extend(KpexCLI.unsafe_preparation_files([KpexCLI.field_solver_scene_path(args, engine)]))
+                if getattr(args, 'from_result_path', None) is None:
+                    problems.extend(KpexCLI.unsafe_preparation_files([KpexCLI.field_solver_scene_path(args, engine)]))
             if KpexCLI.backend_engines(args):
-                # NOTE: of --out-result already above, before a failure can write it
-                problems.extend(KpexCLI.field_solver_run_problems(args, outputs))
+                if getattr(args, 'from_result_path', None) is None:
+                    # NOTE: of --out-result already above, before a failure can write it
+                    problems.extend(KpexCLI.field_solver_run_problems(args, outputs))
+                else:
+                    # NOTE: the run collects the result's run, which it neither removes nor writes
+                    problems.extend(KpexCLI.field_solver_output_problems(args, outputs))
                 # NOTE: unlike an LVS database, which a run can read from the directory of an earlier one,
                 #       the backend's inputs are none of the files that the run writes, the LVS cache included.
                 #       The logs are checked above.
@@ -1839,7 +1877,7 @@ class KpexCLI:
                     KpexCLI.required_directories(outputs), protected))
                 # Protect both result encodings and every output against the supplied files.
                 problems.extend(output_alias_problems(protected, inputs))
-            elif args.saved_result is None:
+            elif getattr(args, 'from_result_path', None) is None:
                 # NOTE: e.g. an input in a run directory, whose name its own gives
                 problems.extend(output_alias_problems(result_files, inputs))
             for problem in problems:
@@ -2044,22 +2082,72 @@ class KpexCLI:
                                     exclusions: Optional[Exclusions]):
         """
         :param engine: one of the BACKEND_ENGINES
-        :param scene: the physical scene that the backend prepares its case from
+        :param scene: the physical scene that the backend prepares its case from,
+                      or with --from-result, that the saved result must have been prepared from
+        """
+        from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance
+
+        paths = _FieldSolverOutputPaths.of(args, engine)
+        # NOTE: before the 2.5D engine of the same run adds its connectivity snapshot to them
+        extraction_inputs = ExtractionInputProvenance()
+        extraction_inputs.CopyFrom(args.extraction_inputs)
+        net_name = self.netlist_net_name(pex_context, exclusions)
+        if args.saved_field_solver_result is None:
+            result = self.solve_field_solver_case(args, engine, scene, net_name, extraction_inputs)
+        else:
+            result = self.collect_saved_field_solver_result(args, scene, net_name, extraction_inputs)
+        field = result.top_cell_extraction_result.c_result.field_solver_result
+        self.write_field_solver_netlists(args, engine, paths, pex_context, field, exclusions)
+        if engine == ExtractionEngine.FASTERCAP:
+            self._fastercap_extracted_csv_path = paths.expanded_netlist_csv
+
+    def collect_saved_field_solver_result(self,
+                                          args: argparse.Namespace,
+                                          scene: PEX25DScene,
+                                          net_name: Optional[Callable[[str], str]],
+                                          extraction_inputs: ExtractionInputProvenance) -> PEXResult:
+        """
+        Collect the saved result of --from-result again, without running the solver, and neither remove nor
+        write the result or the run that it refers to
+
+        :param scene: of this run, which must be the one of the result
+        :return: the collected result, whose field-solver capacitance result is the saved one
+        """
+        from .field_solver_extraction import collect_saved_layout_result
+        from .pex25d.accounting import SceneCapacitanceMap
+
+        selection = args.field_solver_selection
+        rule(f'Field-Solver Collection: {selection.solver.name}')
+        result = collect_saved_layout_result(selection, args.saved_field_solver_result,
+                                             Path(args.from_result_path).parent, scene, SceneCapacitanceMap(scene),
+                                             net_name, extraction_inputs)
+        info(f"Collected the field-solver result {args.from_result_path} again, "
+             f"without running {selection.solver.name}")
+        self.verify_live_sources(args, result.inputs, self.run_directory(args))
+        self.verify_lvs_deck(result.inputs)
+        return result
+
+    def solve_field_solver_case(self,
+                                args: argparse.Namespace,
+                                engine: ExtractionEngine,
+                                scene: PEX25DScene,
+                                net_name: Optional[Callable[[str], str]],
+                                extraction_inputs: ExtractionInputProvenance) -> PEXResult:
+        """
+        Prepare and run the case of the scene, and collect and save its result
+
+        :param engine: one of the BACKEND_ENGINES
+        :return: the saved result
         """
         import threading
-        from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance
         from .common.field_solver_run import execute_run_case
         from .field_solver_extraction import layout_extraction_result, prepare_layout_case, remove_field_solver_run
 
         selection = self.backend_selection(args, engine)
         rule(f'Field-Solver Execution: {selection.solver.name}')
-        paths = _FieldSolverOutputPaths.of(args, engine)
         result_stem = self.field_solver_result_stem(args, engine)
         result_path = result_stem + args.pex_result_format.suffix
         root = self.field_solver_run_directory(args, engine)
-        # NOTE: before the 2.5D engine of the same run adds its connectivity snapshot to them
-        extraction_inputs = ExtractionInputProvenance()
-        extraction_inputs.CopyFrom(args.extraction_inputs)
 
         # Again, as links can have changed since argument validation, e.g. during LVS
         problems = self.field_solver_run_problems(args, self.out_result_file(args) + self.other_output_files(args))
@@ -2079,16 +2167,13 @@ class KpexCLI:
             self.run_result.add_file(FileKind.LOG, str(root / checkpoint.log.path), engine=engine)
         result = layout_extraction_result(selection, case, checkpoint, root, args.effective_cell_name,
                                           self.run_directory(args), Path(scene_path), scene_accounting,
-                                          self.netlist_net_name(pex_context, exclusions), extraction_inputs)
+                                          net_name, extraction_inputs)
         self.verify_live_sources(args, result.inputs, self.run_directory(args))
         self.verify_lvs_deck(result.inputs)
         write_pex_result(Path(result_path), result)
         info(f"Wrote the result of {selection.solver.name} to: {result_path}")
         self.run_result.add_file(FileKind.PEX_RESULT, result_path, engine=engine)
-        field = result.top_cell_extraction_result.c_result.field_solver_result
-        self.write_field_solver_netlists(args, engine, paths, pex_context, field, exclusions)
-        if engine == ExtractionEngine.FASTERCAP:
-            self._fastercap_extracted_csv_path = paths.expanded_netlist_csv
+        return result
 
     @staticmethod
     def netlist_net_name(pex_context: KLayoutExtractionContext,
@@ -2785,6 +2870,7 @@ class KpexCLI:
             root = cls.field_solver_run_directory(args, engine)
             problems.extend(f'{description} lies in the field-solver run directory {root}, which only the backend '
                             f'writes' for description, path in outputs if lies_in(path, root))
+        problems.extend(cls.saved_field_solver_run_problems(args, outputs))
         # NOTE: the other inputs, which the parser knows, are checked as soon as it has read the options
         problems.extend(output_alias_problems(outputs, cls.field_solver_executable_files(args)))
         return problems
@@ -2865,6 +2951,9 @@ class KpexCLI:
                  names, unless a command that the backend looks up (as shutil.which does), and, once main selected
                  the backends, the ones that they identified, if others
         """
+        if getattr(args, 'from_result_path', None) is not None:
+            # NOTE: the collection of a saved result runs no executable
+            return []
         files = []
         given = getattr(args, 'field_solver_exe_path', None)
         if given is not None and os.path.dirname(given):
@@ -3168,9 +3257,10 @@ class KpexCLI:
         if args.run_fastcap:
             yield from cls.solver_deck_files(args)
             yield from cls.solver_geometry_files(args)
-        for engine in cls.backend_engines(args):
-            yield cls.field_solver_scene_path(args, engine)
-            yield cls.field_solver_run_directory(args, engine)
+        if getattr(args, 'from_result_path', None) is None:
+            for engine in cls.backend_engines(args):
+                yield cls.field_solver_scene_path(args, engine)
+                yield cls.field_solver_run_directory(args, engine)
         for enabled, engine in ((args.run_fastercap, ExtractionEngine.FASTERCAP),
                                 (args.run_fastcap, ExtractionEngine.FASTCAP2),
                                 (args.run_field_solver, ExtractionEngine.FIELD_SOLVER)):
@@ -3275,11 +3365,12 @@ class KpexCLI:
                  that the run writes
         """
         if getattr(args, 'from_result_path', None) is not None:
-            if args.saved_result is None:
+            saved = args.saved_result if args.saved_result is not None else args.saved_field_solver_result
+            if saved is None:
                 return None
             result_dir = Path(args.from_result_path).parent
             return [(f'the artifact {artifact.path} of --from-result {args.from_result_path}',
-                     result_dir / artifact.path) for artifact in input_artifacts(args.saved_result)]
+                     result_dir / artifact.path) for artifact in result_artifacts(saved)]
         # A rerun removes both encodings. A rejected rerun must preserve either one for replay.
         stems = []
         if args.run_2_5D:
@@ -3373,7 +3464,8 @@ class KpexCLI:
             return [str(exc)]
         cell = result.top_cell_extraction_result
         if not cell.HasField('rcx25_extraction'):
-            return [f"--from-result {path}: the result is of a field solver, not of the 2.5D engine"]
+            return [f"--from-result {path}: the result is of a field solver, not of the 2.5D engine, "
+                    f"collect it with --field-solver {cell.c_result.field_solver_result.solver.name}"]
 
         if args.pex_input_replay is not None:
             try:
@@ -3385,19 +3477,7 @@ class KpexCLI:
         if result.inputs.HasField('pex_input'):
             return [f"--from-result {path}: give its PEX input with --from-pex-input"]
 
-        problems: List[str] = []
-        if args.cell_name and args.cell_name != cell.cell_name:
-            # NOTE: a cell found in the layout is compared once it is read
-            problems.append(f"--cell {args.cell_name}: the result is of the cell {cell.cell_name}")
-        selection = args.tech_info.selection
-        saved_technology = result.inputs.technology
-        if not args.tech_info.matches_recorded_technology(saved_technology):
-            problems.append(f"--from-result {path}: the result was extracted with the technology "
-                            f"{saved_technology.scenario_id} (SHA256 {saved_technology.resolved_technology_sha256}), "
-                            f"this run has "
-                            + (f"{selection.scenario_id} (SHA256 {selection.resolved_technology_sha256})"
-                               if selection is not None else "none"))
-
+        problems = KpexCLI.saved_cell_and_technology_problems(args, result)
         saved_settings = cell.rcx25_extraction.settings
         given_settings = KpexCLI.rcx25_extraction_settings_of(args)
         for field in saved_settings.DESCRIPTOR.fields:
@@ -3410,12 +3490,9 @@ class KpexCLI:
         inputs = result.inputs
         saved_lvs_database = inputs.lvs_database_artifact if inputs.HasField('lvs_database_artifact') \
             else inputs.lvs_database_input
+
         def sha256_of(option: str, given_path: str) -> Optional[str]:
-            try:
-                return file_fingerprint(given_path).sha256 if os.path.isfile(given_path) else None
-            except OSError as exc:
-                problems.append(f"{option} {given_path}: can't be read: {exc}")
-                return None
+            return KpexCLI.given_file_sha256(option, given_path, problems)
 
         if args.lvsdb_path is not None:
             if inputs.HasField('lvs_database_artifact'):
@@ -3442,6 +3519,133 @@ class KpexCLI:
         if not problems:
             args.saved_result = result
         return problems
+
+    @staticmethod
+    def read_saved_field_solver_run(args: argparse.Namespace) -> List[str]:
+        """
+        Reads the field-solver result of --from-result into args.field_solver_result_to_collect, loads its backend
+        into args.field_solver_selection, without its executable, and finds the run directory of the result,
+        args.saved_field_solver_run_directory, before the run creates --out-dir or writes any file
+
+        :return: what keeps the run from collecting the result
+        """
+        from .field_solver_extraction import saved_field_solver_selection, saved_layout_run
+
+        args.field_solver_result_to_collect = args.saved_field_solver_run_directory = None
+        path = args.from_result_path
+        try:
+            result = read_pex_result(Path(path))
+        except ArtifactError as exc:
+            return [str(exc)]
+        if result.top_cell_extraction_result.HasField('rcx25_extraction'):
+            return [f"--from-result {path}: the result is of the 2.5D engine, not of a field solver, "
+                    f"write its netlists with --2.5D"]
+        try:
+            selection = saved_field_solver_selection(args.field_solver, result)
+        except FieldSolverError as exc:
+            return [f"--field-solver {args.field_solver}: {exc}"]
+        try:
+            _, _, run_directory = saved_layout_run(result, Path(path).parent)
+        except FieldSolverError as exc:
+            return [f"--from-result {path}: {exc}"]
+        args.field_solver_result_to_collect = result
+        args.field_solver_selection = selection
+        args.saved_field_solver_run_directory = run_directory
+        return []
+
+    @classmethod
+    def saved_field_solver_run_problems(cls, args: argparse.Namespace, outputs: List[Tuple[str, Path]]) -> List[str]:
+        """
+        :param outputs: each described, the files that the run writes, or directories that it creates
+        :return: a problem for each that lies in the run directory of the field-solver result of --from-result,
+                 by any name: its files are the evidence that the collection reads and leaves unchanged,
+                 also those that the result does not refer to, e.g. the checkpoint
+        """
+        root = getattr(args, 'saved_field_solver_run_directory', None)
+        if root is None:
+            return []
+        return [f'{description} lies in the run directory {root} of --from-result {args.from_result_path}, '
+                f'which the collection leaves unchanged'
+                for description, path in outputs if lies_in(path, root)]
+
+    @staticmethod
+    def directory_outputs(description: str, path: str) -> List[Tuple[str, Path]]:
+        """
+        :return: the directory that the run creates or writes into, described, and each that creating it creates
+                 on the way (see created_directories)
+        """
+        directory = Path(os.path.realpath(path))
+        return [(description, Path(path)),
+                *((f'{created}, which {description} creates on the way,', created)
+                  for created in created_directories(path) if created != directory)]
+
+    @staticmethod
+    def saved_field_solver_result_problems(args: argparse.Namespace) -> List[str]:
+        """
+        Checks the field-solver result of --from-result against this run, before the LVS database is read,
+        and keeps it in args.saved_field_solver_result
+
+        :return: what keeps the run from collecting the result again, each saved and given value
+        """
+        if getattr(args, 'field_solver_result_to_collect', None) is None:
+            problems = KpexCLI.read_saved_field_solver_run(args)
+            if problems:
+                return problems
+        result = args.field_solver_result_to_collect
+
+        problems = KpexCLI.saved_cell_and_technology_problems(args, result)
+        inputs = result.inputs
+        # NOTE: the run reads it from where it is, also one that the run of the result wrote next to it
+        saved_lvs_database = inputs.lvs_database_artifact if inputs.HasField('lvs_database_artifact') \
+            else inputs.lvs_database_input
+        if KpexCLI.given_file_sha256('--lvsdb', args.lvsdb_path, problems) not in (None, saved_lvs_database.sha256):
+            problems.append(f"--lvsdb {args.lvsdb_path}: the result was extracted from another LVS database "
+                            f"(SHA256 {saved_lvs_database.sha256}), {saved_lvs_database.path}")
+        for option, given_path, field in (('--layout', args.layout_path, 'layout'),
+                                          ('--schematic', args.schematic_path, 'schematic')):
+            saved_file = getattr(inputs, field) if inputs.HasField(field) else None
+            if not given_path:
+                continue
+            if saved_file is None:
+                problems.append(f"{option} {given_path}: the result was extracted without {option}")
+            elif KpexCLI.given_file_sha256(option, given_path, problems) not in (None, saved_file.sha256):
+                problems.append(f"{option} {given_path}: the result was extracted from another file "
+                                f"(SHA256 {saved_file.sha256}), {saved_file.path}")
+        if not problems:
+            args.saved_field_solver_result = result
+        return problems
+
+    @staticmethod
+    def saved_cell_and_technology_problems(args: argparse.Namespace, result: PEXResult) -> List[str]:
+        """
+        :return: what keeps the run from deriving from the result of --from-result, a cell or technology of its own
+        """
+        cell = result.top_cell_extraction_result
+        problems: List[str] = []
+        if args.cell_name and args.cell_name != cell.cell_name:
+            # NOTE: a cell found in the layout is compared once it is read
+            problems.append(f"--cell {args.cell_name}: the result is of the cell {cell.cell_name}")
+        selection = args.tech_info.selection
+        saved_technology = result.inputs.technology
+        if not args.tech_info.matches_recorded_technology(saved_technology):
+            problems.append(f"--from-result {args.from_result_path}: the result was extracted with the technology "
+                            f"{saved_technology.scenario_id} (SHA256 {saved_technology.resolved_technology_sha256}), "
+                            f"this run has "
+                            + (f"{selection.scenario_id} (SHA256 {selection.resolved_technology_sha256})"
+                               if selection is not None else "none"))
+        return problems
+
+    @staticmethod
+    def given_file_sha256(option: str, given_path: str, problems: List[str]) -> Optional[str]:
+        """
+        :param problems: to which a file that can't be read adds one
+        :return: of the file that the option names, None if it is none, which the run reports when it reads it
+        """
+        try:
+            return file_fingerprint(given_path).sha256 if os.path.isfile(given_path) else None
+        except OSError as exc:
+            problems.append(f"{option} {given_path}: can't be read: {exc}")
+            return None
 
     @classmethod
     def run_lvs_database_path(cls, args: argparse.Namespace) -> str:
@@ -4062,6 +4266,23 @@ class KpexCLI:
                 from .technology_cli import run_technology_command
                 run_technology_command(args)
                 return
+            # NOTE: before the run creates --out-dir or writes any file, the logs and --out-result included, none of
+            #       which may lie in the run directory of a saved field-solver result, which it collects, nor any
+            #       directory that creating --out-dir creates on the way. The run directory is checked once its
+            #       name is known
+            if args.run_field_solver and getattr(args, 'from_result_path', None) is not None:
+                problems = self.read_saved_field_solver_run(args)
+                for problem in problems:
+                    error(problem)
+                if problems:
+                    sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
+                problems = self.saved_field_solver_run_problems(
+                    args, [*self.directory_outputs(f'--out-dir {args.output_dir_base_path}', args.output_dir_base_path),
+                           *self.out_result_file(args)])
+                for problem in problems:
+                    error(problem)
+                if problems:
+                    sys.exit(ExitCode.USAGE)
             # NOTE: by the spelling of --out-dir, before the run writes or removes any of its files, as only the OS
             #       knows which directory it names, if any. The logs, the run directory and its artifacts derive from
             #       the directory that it created or found (#811)
@@ -4081,7 +4302,8 @@ class KpexCLI:
                 except FieldSolverError as exc:
                     error(f"--fastercap: {exc}")
                     sys.exit(1)
-            if args.run_field_solver:
+            # NOTE: the backend of a saved result is loaded above, it records its executable
+            if args.run_field_solver and getattr(args, 'from_result_path', None) is None:
                 from .field_solver_extraction import select_field_solver
                 try:
                     args.field_solver_selection = select_field_solver(
