@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:3783 kpex extract --pdk sky130A --magic --out-dir /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi15 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi15/nfet_li1__nfet_li1/magic_RC/nfet_li1.ext/run.json --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --magicrc /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi15/magicrc --magic-mode CC
-INFO     __kpex__:kpex_cli.py:1497 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1535 No explicit top cell specified, using top cell 'nfet_li1'
-ERROR    __kpex__:kpex_cli.py:1777 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi15/nfet_li1__nfet_li1/magic_RC/nfet_li1.ext/run.json would use the file /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi15/nfet_li1__nfet_li1/magic_RC/nfet_li1.ext as a directory
-ERROR    __kpex__:kpex_cli.py:3828 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi15/nfet_li1__nfet_li1/magic_RC/nfet_li1.ext/run.json was not updated. An existing file may still hold an earlier result.
-INFO     __kpex__:run_result.py:246 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi15/nfet_li1__nfet_li1/kpex_result.json
