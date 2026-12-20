@@ -26,7 +26,7 @@ from dataclasses import dataclass
 import enum
 from functools import partial
 from math import gcd, inf
-from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
@@ -149,6 +149,21 @@ def _via_ports(cuts: kdb.Region, scale: int) -> kdb.Region:
             raise RuntimeError('Interior via contact exceeds KLayout coordinate limits')
         ports.insert(cut.moved(offset))
     return ports
+
+
+def _rectangular_cuts(tech: pb_RExtractorTech, regions: Dict[int, kdb.Region],
+                      layer: int) -> Set[Tuple[int, int, int, int]]:
+    """The boxes of the cuts of the vias of a conductor that are rectangles, as (left, bottom, right, top)"""
+    boxes = set()
+    for via in tech.vias:
+        cuts = regions.get(via.layer.id)
+        if cuts is None or layer not in (via.bottom_conductor.id, via.top_conductor.id):
+            continue
+        for cut in cuts.each_merged() if cuts.merged_semantics else cuts.each():
+            if cut.is_box():
+                box = cut.bbox()
+                boxes.add((box.left, box.bottom, box.right, box.top))
+    return boxes
 
 
 @dataclass(frozen=True)
@@ -585,16 +600,25 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         locations: Dict[int, kdb.DBox] = {}
         for layer, resistance in rectilinear.items():
             # Like KLayout, create the node of a port only once it touches the conductor
-            points: List[Tuple[kdb.Box, Callable[[], klp.RNode]]] = [
-                (kdb.Box(point, point), partial(network.create_node, klp.RNodeType.VertexPort, index, layer))
+            points: List[Tuple[kdb.Point, Callable[[], klp.RNode]]] = [
+                (point, partial(network.create_node, klp.RNodeType.VertexPort, index, layer))
                 for index, point in enumerate(vertex_ports.get(layer, []))]
-            # KLayout locates a via node by the box of its cut, and connects it at the box center
-            points.extend((via.location().to_itype(dbu), lambda node=via: node) for via in vias[layer])
+            # KLayout locates a via node by the box of its cut. A rectangular cut contacts the conductor across
+            # its area (#922). KLayout's own square counting connects a via at the center of its box, as here
+            # a cut of another shape, or several cuts that it aggregates.
+            cuts = _rectangular_cuts(net_tech, net_regions, layer)
+            areas: List[Tuple[kdb.Box, Callable[[], klp.RNode]]] = []
+            for via in vias[layer]:
+                cut = via.location().to_itype(dbu)
+                if (cut.left, cut.bottom, cut.right, cut.top) in cuts:
+                    areas.append((cut, lambda node=via: node))
+                else:
+                    points.append((cut.center(), lambda node=via: node))
             polygons: List[Tuple[kdb.Polygon, Callable[[], klp.RNode]]] = [
                 (polygon, partial(network.create_node, klp.RNodeType.PolygonPort, index, layer))
                 for index, polygon in enumerate(polygon_ports.get(layer, []))]
             locations.update(extract_rectilinear_conductor(network, layer, resistance, net_regions[layer],
-                                                           points, polygons, dbu))
+                                                           points, polygons, areas, dbu))
         if not net_tech.skip_simplify:
             _keep_joined_locations(network, locations)
             network.simplify()

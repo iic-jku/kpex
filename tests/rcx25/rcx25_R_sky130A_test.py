@@ -40,10 +40,11 @@ from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
+from kpex.util.disjoint_sets import DisjointSets
 from tests.common.cli_runner import run_cli
 from tests.common.lvsdb_fixtures import klayout_exe_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
-from tests.rcx25.rcx25_test_helpers import RCX25Extraction
+from tests.rcx25.rcx25_test_helpers import RCX25Extraction, effective_resistance, pair
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 
 
@@ -183,16 +184,16 @@ R7;met4;met5;;0.38"""
 def test_nfet_li1_redux():
     # MAGIC GIVES (8.3 revision 540):
     #_______________________________ NOTE: with halo=8µm __________________________________
-    # R5: the 150 nm wide gate poly, 850 nm from the center of the gate to the square licon pad of 170 nm
-    # (5.667 squares), and 10 nm across the pad to the center of the licon (0.059 squares), at 48.2 Ω/sq
+    # R4: the 150 nm wide gate poly, 850 nm from the center of the gate to the edge of the licon, which covers the
+    # square pad of 170 nm (5.667 squares), at 48.2 Ω/sq. The licon contacts the poly and the li1 across its area,
+    # rather than at its center (#922), and the pin G lies within it, so the li1 between them has no resistance.
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'nfet_li1_redux.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 R1;$2;$2.$0.li1;;209.667
 R2;$3;$3.$0.li1;;209.667
-R3;G;G.$0.li1;;2.418
-R4;G.$0.li1;G.$1.poly;;152.0
-R5;G.$1.poly;G.P0.poly;;275.969"""
+R3;G;G.$1.poly;;152.0
+R4;G.$1.poly;G.P0.poly;;273.133"""
         )
 
 
@@ -213,10 +214,10 @@ def test_nwell_pfet_ntap_li1():
     # The bulk of the PMOS is on the nwell, which the licon over the ntap at its far end joins to VPWR.
     # The extraction left out both, so the bulk was on VPWR, without resistance:
     #   - licon over ntap: 185 Ω per cut, 1 cut
-    #   - nwell: 1700 Ω/sq, from the licon to the middle of the gate (9.25 µm) along the 3 µm wide nwell, 3.083 sq
-    # The licon of G is on a poly pad 500 nm wide and 270 nm high, 35 nm above the end of the 150 nm wide gate.
-    # Across the pad, the 120 nm from the end of the gate to the center of the licon count 0.24 sq at 48.2 Ω/sq
-    # (11.568 Ω). Along it, they were on one cross-section, 0 sq, though the 35 nm count at least 0.07 sq (#922)
+    #   - nwell: 1700 Ω/sq, from the edge of the 170 nm licon to the middle of the gate (9.165 µm) along the 3 µm
+    #     wide nwell, 3.055 sq
+    # The label G lies 120 nm above the end of the 150 nm wide gate poly, in a pad 500 nm wide: 0.24 sq at 48.2 Ω/sq.
+    # Square counting across the pad put the label on the cross-section of the gate poly (#922).
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'r_nwell_pfet_ntap_li1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
@@ -224,7 +225,7 @@ R1;D;D.P0.psdm;;585.0
 R2;G;G.P0.poly;;374.675
 R3;S;S.P0.psdm;;585.0
 R4;VPWR;VPWR.$1.nwell;;185.0
-R5;VPWR.$1.nwell;VPWR.P0.nwell;;5241.667"""
+R5;VPWR.$1.nwell;VPWR.P0.nwell;;5193.5"""
     )
 
 
@@ -382,9 +383,9 @@ def test_vias_within_mom_cap_l1m1m2m3m4():
     resistors = [element for element in circuit.elements if element.kind == 'R']
     assert all(isinstance(r.value, float) and math.isfinite(r.value) for r in resistors)
     # Square counting connects the terminal at the center of its box. On the 335 nm wide top bar of the
-    # comb, that is 2.47 µm from the 330 nm wide spine, whose via is 12.5 nm from the center line of the bar:
-    # 7.41 squares at 125 mΩ/sq
-    assert any(r.value == pytest.approx(0.92637663953) for r in resistors if 'C0.P0.met2' in r.nodes)
+    # comb, that is 2.47 µm from the 330 nm wide spine, whose via covers the center line of the bar:
+    # 7.37 squares at 125 mΩ/sq
+    assert any(r.value == pytest.approx(2.47 / 0.335 * 0.125) for r in resistors if 'C0.P0.met2' in r.nodes)
 
 
 @allure.parent_suite(parent_suite)
@@ -404,12 +405,14 @@ def test_licons_between_li1_and_poly_shield_of_mom_cap(pex: RCX25Extraction):
 @pytest.mark.parametrize('pex', [pex_whiteboxed, pex_blackboxed], ids=['whiteboxed', 'blackboxed'])
 def test_licon_within_marker_of_mom_cap(pex: RCX25Extraction):
     # The whole licon, which has the resistance, isn't on the net of its part licon_vpp unless the LVS connects them:
-    # it was on a net of its own, with its 152 Ω between no ports, and with a tie of 1 mΩ between L and P instead
+    # it was on a net of its own, with its 152 Ω between no ports, and with a tie of 1 mΩ between L and P instead.
+    # The li1 and the poly, both 400 nm wide, count from the edge of the 170 nm licon: 2.72 Ω and 10.243 Ω less
+    # than from its center
     rows = pex.written_netlist_rows('test_patterns', 'cap_vpp_licon_within_marker.gds.gz')
     assert [(row['Net1'], row['Net2'], row['Resistance [Ω]']) for row in rows] == [
-        ('L', 'L,P', '90.08'),
+        ('L', 'L,P', '87.36'),
         ('L,P', 'L,P.$1.poly', '152.0'),
-        ('L,P.$1.poly', 'P', '359.693'),
+        ('L,P.$1.poly', 'P', '349.45'),
     ]
 
 
@@ -466,10 +469,10 @@ def test_sonosfet_with_deep_nwell():
     # Its source/drain (sonos_nsd) is the n+ diffusion of nsd, so the licon on it is licon_nsd_con (185 Ω),
     # rather than a contact shape the tech info doesn't know (#294).
     # The labels D, G and S on li1, without pin shapes, are the nodes of the ports, rather than the terminals (#405),
-    # so the licons are in the paths: 185 Ω to the drain and the source, 152 Ω + 97.495 Ω to the gate.
-    # That is half the gate, and the poly pad 330 nm square on either end of the gate, whose licon lies 80 nm from
-    # it: across the pad, the 165 nm from the end of the gate to the center of the licon count 0.5 sq at 48.2 Ω/sq
-    # (24.1 Ω). Along it, they were on one cross-section, 0 sq, though the 80 nm count at least 0.24 sq (#922)
+    # so the licons are in the paths: 185 Ω to the drain and the source, 152 Ω + 85.08 Ω to the gate: 73.395 Ω for
+    # half the gate, and 11.685 Ω for the 80 nm between the end of the 220 nm wide gate poly and the licon in its
+    # square pad of 330 nm, at 48.2 Ω/sq. Square counting across the pad put the licon on the cross-section of the
+    # gate poly (#922)
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'sonosfet_star_w0p45_l0p22.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
@@ -479,8 +482,8 @@ R3;G;G.$5.met1;;9.3
 R4;G;G.$7.poly;;152.0
 R5;G.$0.li1;G.$4.met1;;9.3
 R6;G.$0.li1;G.$6.poly;;152.0
-R7;G.$6.poly;G.P0.poly;;97.495
-R8;G.$7.poly;G.P0.poly;;97.495
+R7;G.$6.poly;G.P0.poly;;85.08
+R8;G.$7.poly;G.P0.poly;;85.08
 R9;S;S.$2.met1;;9.3
 R10;S;S.P0.nsdm;;185.0"""
     )
@@ -532,29 +535,43 @@ def test_wires_on_one_p_tap_are_on_their_net():
     rows = pex_whiteboxed.written_netlist_rows('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz')
     assert sorted(row['Net2'] for row in rows if row['Net1'] == '$2') == ['$2.$1.li1', '$2.$10.met1',
                                                                           '$2.$15.met1', '$2.$6.li1']
-    # li1: 12.8 Ω/sq, met1: 125 mΩ/sq, 1 µm / 0.34 µm = 2.94 sq, mcon: 9.3 Ω: the same for both wires
-    assert Counter(row['Resistance [Ω]'] for row in rows) == {'37.647': 8, '0.368': 8, '9.3': 10}
+    # li1: 12.8 Ω/sq, met1: 125 mΩ/sq, mcon: 9.3 Ω: the same for both wires. Between the edges of the 170 nm cuts,
+    # 1 µm apart: 0.83 µm / 0.34 µm = 2.44 sq
+    assert Counter(row['Resistance [Ω]'] for row in rows) == {'31.247': 8, '0.305': 8, '9.3': 10}
 
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_n_taps_in_one_nwell_are_joined_by_its_sheet_resistance():
-    # nwell: 1700 Ω/sq, 10 µm / 7 µm = 1.43 sq between the n-taps
+    # nwell: 1700 Ω/sq, 10 µm between the n-taps, less the 170 nm of their licons, over 7 µm: 1.404 sq. Each licon
+    # contacts the nwell on a node of its own (#922), so the licons of each n-tap are tied, as through its wires.
     # NOTE: the nwell is a conductor of the resistance network, so nothing is left to join ideally
-    results, csv_path = pex_whiteboxed.run_rcx25d_single_cell('test_patterns', 'r_ntap_pair_nwell_li1_m1.gds.gz')
+    results, _ = pex_whiteboxed.run_rcx25d_single_cell('test_patterns', 'r_ntap_pair_nwell_li1_m1.gds.gz')
     assert results.nets_joined_by_substrate() == []
-    with open(csv_path, encoding='utf-8') as f:
-        assert 'R32;$1.$30.nwell;$1.$35.nwell;;2428.571' in f.read().splitlines()
+    resistances = {pair(key.net1, key.net2): value for key, value in results.summarize().resistances.items()}
+    nwell = {nodes: value for nodes, value in resistances.items() if all(node.endswith('.nwell') for node in nodes)}
+    taps = DisjointSets(sorted({node for nodes in resistances for node in nodes}))
+    for nodes in resistances.keys() - nwell.keys():
+        taps.union(*nodes)
+    conductances: Dict[FrozenSet[str], float] = defaultdict(float)
+    for nodes, value in nwell.items():
+        ends = frozenset(taps.find(node) for node in nodes)
+        if len(ends) == 2:
+            conductances[ends] += 1 / value
+    first, second = sorted({taps.find(node) for nodes in resistances.keys() - nwell.keys() for node in nodes})
+    tied = {nodes: 1 / conductance for nodes, conductance in conductances.items()}
+    assert effective_resistance(tied, first, second) == pytest.approx(1700 * (10 - 0.17) / 7, rel=1e-6)
 
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_nwells_that_only_a_deep_nwell_joins_are_on_their_net():
-    # NOTE: at a node of each nwell, so the licons (185 Ω) and the nwell stay between the wires and the net
+    # NOTE: at a node of each nwell, so the licons (185 Ω) and the nwell stay between the wires and the net.
+    #       The nwell, 1700 Ω/sq, counts 0.83 µm between the edges of the 170 nm licons over its 2.5 µm width
     rows = pex_whiteboxed.written_netlist_rows('test_patterns', 'r_ntap_pair_two_nwells_over_dnwell_li1_m1.gds.gz')
     assert [(row['Net2'], row['Resistance [Ω]']) for row in rows if row['Net1'] == '$1'] == [
         ('$1.$0.li1', '185.0'),
         ('$1.$10.li1', '185.0'),
-        ('$1.$31.nwell', '680.0'),
-        ('$1.$36.nwell', '680.0'),
+        ('$1.$31.nwell', '564.4'),
+        ('$1.$36.nwell', '564.4'),
     ]

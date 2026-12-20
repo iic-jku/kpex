@@ -149,17 +149,14 @@ def test_contacts_over_the_taps_are_known():
 def test_tie_of_tap_device_is_behind_its_contacts():
     # The tie of the ptap1 tap device is the same p+ Activ as the source/drain of the FETs,
     # so its 4 contacts are cont_psd_con (17 Ω each, two groups of 2), with the TIE terminal on the tie,
-    # rather than contact shapes the tech info doesn't know, with the TIE terminal on the Metal1 over them (#294)
+    # rather than contact shapes the tech info doesn't know, with the TIE terminal on the Metal1 over them (#294).
+    # Each contact is on a node of the Metal1 of its own: square counting put each group on one cross-section (#922)
     cell_name = 'cap_vpp_04p4x04p6_m1m2m3_substrate_pin'
     csv_lines, spice_lines = pex_whiteboxed.written_netlist_lines(cell_name, f"{cell_name}.gds.gz")
 
-    # NOTE: without the device names (R1, ...), which depend on the other nets
-    assert [line.split(';', 1)[1] for line in csv_lines if 'SUB' in line] == [
-        'SUB;SUB.$0.Metal1;;0.04',
-        'SUB;SUB.$1.Metal1;;0.035',
-        'SUB.$0.Metal1;SUB.P0.pSD;;8.5',
-        'SUB.$1.Metal1;SUB.P0.pSD;;8.5',
-    ]
+    contacts = [line.split(';')[1:] for line in csv_lines if 'SUB.P0.pSD' in line]
+    assert [resistance for _, _, _, resistance in contacts] == ['17.0'] * 4
+    assert len({node for nodes in contacts for node in nodes[:2]} - {'SUB.P0.pSD'}) == 4
     ptap1_line, = [line for line in spice_lines if line.split()[-1:] == ['ptap1']]
     assert ptap1_line.split()[1:3] == ['SUB.P0.pSD', 'sub!']
 
@@ -338,19 +335,20 @@ def ports_touching_nothing(spice_lines: List[str]) -> List[str]:
 def test_nets_of_the_same_name_stay_apart():
     # Two transistors, each with its own metal islands labelled D and S, which are not connected
     # (like the islands of a supply, joined only in the parent). The IHP LVS script connects no nets implicitly,
-    # so they are distinct nets of the same name, which KLayout's SPICE writer calls D, D$1, S, S$1 (#211 §10)
+    # so they are distinct nets of the same name, which KLayout's SPICE writer calls D, D$1, S, S$1 (#211 §10).
+    # The Metal1 counts from the edges of the Cont, which contacts it across its area
     csv_lines, _ = pex_whiteboxed.written_netlist_lines('test_patterns', 'nmos_metal1_redux_twice.gds.gz')
     assert csv_lines == """Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 R1;$1;$1.$0.GatPoly;;33.654
 R2;$1.$0.GatPoly;$1.$1.Metal1;;15.0
 R3;$4;$4.$0.GatPoly;;33.654
 R4;$4.$0.GatPoly;$4.$1.Metal1;;15.0
-R5;D;D.$0.Metal1;;0.488
-R6;D$1;D$1.$0.Metal1;;0.488
+R5;D;D.$0.Metal1;;0.433
+R6;D$1;D$1.$0.Metal1;;0.433
 R7;D$1.$0.Metal1;D$1.P0.nSD;;17.0
 R8;D.$0.Metal1;D.P0.nSD;;17.0
-R9;S;S.$0.Metal1;;0.598
-R10;S$1;S$1.$0.Metal1;;0.598
+R9;S;S.$0.Metal1;;0.543
+R10;S$1;S$1.$0.Metal1;;0.543
 R11;S$1.$0.Metal1;S$1.P0.nSD;;17.0
 R12;S.$0.Metal1;S.P0.nSD;;17.0""".splitlines()
 
@@ -364,10 +362,10 @@ def test_a_net_of_several_labels_has_a_port_per_label():
     assert csv_lines == """Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 R1;$1;$1.$0.GatPoly;;33.654
 R2;$1.$0.GatPoly;$1.$1.Metal1;;15.0
-R3;D;D,X.$0.Metal1;;0.488
+R3;D;D,X.$0.Metal1;;0.433
 R4;D,X;D,X.$0.Metal1;;17.0
-R5;D,X.$0.Metal1;X;;0.089
-R6;S;S.$0.Metal1;;0.598
+R5;D,X.$0.Metal1;X;;0.034
+R6;S;S.$0.Metal1;;0.543
 R7;S.$0.Metal1;S.P0.nSD;;17.0""".splitlines()
     assert subckt_ports(spice_lines) == ['D', 'S', 'sub!', 'X']  # sub!: the substrate, the bulk of the transistor
     assert ports_touching_nothing(spice_lines) == []
@@ -382,10 +380,10 @@ def test_labels_on_one_node_are_tied():
     assert csv_lines == """Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 R1;$1;$1.$0.GatPoly;;33.654
 R2;$1.$0.GatPoly;$1.$1.Metal1;;15.0
-R3;D;D,X.$0.Metal1;;0.488
+R3;D;D,X.$0.Metal1;;0.433
 R4;D;X;;0.001
 R5;D,X;D,X.$0.Metal1;;17.0
-R6;S;S.$0.Metal1;;0.598
+R6;S;S.$0.Metal1;;0.543
 R7;S.$0.Metal1;S.P0.nSD;;17.0""".splitlines()
     assert subckt_ports(spice_lines) == ['D', 'S', 'sub!', 'X']  # sub!: the substrate, the bulk of the transistor
     assert ports_touching_nothing(spice_lines) == []
@@ -405,9 +403,10 @@ def pin_nodes(results: CellExtractionResults, net_name: str) -> List[Tuple[str, 
 def test_label_without_pin_shape_is_the_node_of_the_port_of_its_net():
     # The drain of the MOS makes a port of its net, which the label OUT names, without a pin shape, at the end of
     # a Metal3 wire of 50 µm. The label is the node of the port, as with a pin shape, rather than the drain,
-    # which left out the wire, 0 Ω instead of 52.283 Ω (#405): Metal3 15.121 Ω (51.55 µm / 0.3 µm at 88 mΩ/sq),
-    # Via2 and Via1 9 Ω each, Metal2 2.141 Ω (7.75 µm / 0.3 µm along the centerline, less half a square
-    # at each of its 3 bends, at 88 mΩ/sq), Metal1 0.02 Ω, Cont 17 Ω
+    # which left out the wire, 0 Ω instead of 52.179 Ω (#405): Metal3 15.093 Ω (51.455 µm from the edge of the
+    # 190 nm Via2 / 0.3 µm at 88 mΩ/sq), Via2 and Via1 9 Ω each, Metal2 2.086 Ω (7.75 µm / 0.3 µm along the
+    # centerline, less the 190 nm of each via and half a square at each of its 3 bends, at 88 mΩ/sq), no Metal1, as
+    # the Via1 overlaps the Cont, Cont 17 Ω
     results, _ = pex_whiteboxed.run_rcx25d_single_cell('test_patterns', 'labels_without_pin_shapes.gds.gz')
 
     assert pin_nodes(results, 'OUT') == [('OUT', 'Metal3', 50050, -1150)]
@@ -415,7 +414,7 @@ def test_label_without_pin_shape_is_the_node_of_the_port_of_its_net():
     summary = results.summarize()
     drain, = [node for node in summary.device_terminal_nodes.values() if node == 'OUT' or node.startswith('OUT.')]
     resistances = {frozenset((key.net1, key.net2)): value for key, value in summary.resistances.items()}
-    assert effective_resistance(resistances, 'OUT', drain) == pytest.approx(52.283, abs=0.001)
+    assert effective_resistance(resistances, 'OUT', drain) == pytest.approx(52.179, abs=0.001)
 
 
 @allure.parent_suite(parent_suite)
@@ -431,7 +430,8 @@ def test_label_without_pin_shape_beside_a_pin_label_of_its_name_is_no_node():
 @allure.tag("PEX", "2.5D")
 def test_mim_cap__whiteboxed():
     # The white-box extraction keeps the MIM cap layers, so the top plate (MIM, LVS layer cmim_top) is a conductor
-    # of its net, joined to TopMetal1 by the TopVia1 on it (mim_via), 5 cuts per row (2.2 Ω / 5).
+    # of its net, joined to TopMetal1 by the TopVia1 on it (mim_via), 5 × 5 cuts of 2.2 Ω. Each cut contacts both
+    # plates on nodes of its own: square counting put the 5 cuts of each row on one cross-section (#922).
     # It stopped with "unhandled layer purpose PURPOSE_MIM_CAP".
     # The bottom plate (Metal5) has no network, as nothing connects to it
     results, _ = pex_whiteboxed.run_rcx25d_single_cell('sg13g2_pr__cmim', 'cmim.gds.gz')
@@ -439,8 +439,7 @@ def test_mim_cap__whiteboxed():
     # NOTE: the nets have no labels, so their names ($1, $2, ...) depend on the LVS run
     network, = [n for n in results.r_extraction_result.networks if n.elements]
     assert {node.layer_name for node in network.nodes} == {'MIM', 'TopMetal1'}
-    assert sorted(round(r, 3) for r in results.summarize().resistances.values()) == \
-           [0.004] * 4 + [0.44] * 5 + [2.408] * 4
+    assert [round(r, 3) for r in results.summarize().resistances.values()].count(2.2) == 25
 
 
 @allure.parent_suite(parent_suite)
@@ -619,20 +618,21 @@ R2;A;B;;2.09"""
 @allure.parent_suite(parent_suite)
 @allure.tag("PEX", "2.5D")
 def test_metal_on_p_taps_that_only_the_substrate_joins_is_on_its_net():
-    # Metal1: 110 mΩ/sq, Metal2: 88 mΩ/sq, 4 µm / 0.3 µm = 13.33 sq between the 2 vias of each wire (9 Ω)
+    # Metal1: 110 mΩ/sq, Metal2: 88 mΩ/sq, 3.81 µm / 0.3 µm = 12.7 sq between the edges of the 2 vias of each wire
+    # (190 nm, 9 Ω), 4 µm apart
     # NOTE: identical wires, so identical resistors, and none between them, as the substrate is ideal
     with mock.patch('kpex.rcx25.extractor.warning') as warning_mock:
         pex_whiteboxed.assert_expected_matches_obtained(
             'test_patterns', 'r_ptap_pair_m1_m2.gds.gz',
             expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-R1;sub!;sub!.$1.Metal1;;1.467
-R2;sub!;sub!.$3.Metal1;;1.467
+R1;sub!;sub!.$1.Metal1;;1.397
+R2;sub!;sub!.$3.Metal1;;1.397
 R3;sub!;sub!.$4.Metal2;;9.0
 R4;sub!;sub!.$6.Metal2;;9.0
 R5;sub!.$1.Metal1;sub!.$5.Metal2;;9.0
 R6;sub!.$3.Metal1;sub!.$7.Metal2;;9.0
-R7;sub!.$4.Metal2;sub!.$5.Metal2;;1.173
-R8;sub!.$6.Metal2;sub!.$7.Metal2;;1.173"""
+R7;sub!.$4.Metal2;sub!.$5.Metal2;;1.118
+R8;sub!.$6.Metal2;sub!.$7.Metal2;;1.118"""
         )
     assert [c.args[0] for c in warning_mock.call_args_list] == [
         "Only the substrate, a well or a tap joins pieces of the metal of these nets, which the "
@@ -646,34 +646,35 @@ def test_metal_on_n_taps_that_only_a_well_without_sheet_resistance_joins_is_on_i
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'r_ntap_pair_nwell_m1_m2.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-R1;$1;$1.$1.Metal1;;1.467
-R2;$1;$1.$3.Metal1;;1.467
+R1;$1;$1.$1.Metal1;;1.397
+R2;$1;$1.$3.Metal1;;1.397
 R3;$1;$1.$4.Metal2;;9.0
 R4;$1;$1.$6.Metal2;;9.0
 R5;$1.$1.Metal1;$1.$5.Metal2;;9.0
 R6;$1.$3.Metal1;$1.$7.Metal2;;9.0
-R7;$1.$4.Metal2;$1.$5.Metal2;;1.173
-R8;$1.$6.Metal2;$1.$7.Metal2;;1.173"""
+R7;$1.$4.Metal2;$1.$5.Metal2;;1.118
+R8;$1.$6.Metal2;$1.$7.Metal2;;1.118"""
     )
 
 
 @allure.parent_suite(parent_suite)
 @allure.tag("PEX", "2.5D")
 def test_ports_of_metal_that_only_the_substrate_joins_are_on_its_net():
-    # NOTE: the ports are in the middle of their Metal2 wires, the net A,B on the Metal1 over the taps
+    # NOTE: the ports are in the middle of their Metal2 wires, the net A,B on the Metal1 over the taps. The wires count
+    #       from the edges of the 190 nm vias
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'r_ptap_pair_m1_m2_pins_A_B.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-R1;A;A,B.$4.Metal2;;0.587
-R2;A;A,B.$5.Metal2;;0.587
-R3;A,B;A,B.$1.Metal1;;1.467
-R4;A,B;A,B.$3.Metal1;;1.467
+R1;A;A,B.$4.Metal2;;0.559
+R2;A;A,B.$5.Metal2;;0.559
+R3;A,B;A,B.$1.Metal1;;1.397
+R4;A,B;A,B.$3.Metal1;;1.397
 R5;A,B;A,B.$4.Metal2;;9.0
 R6;A,B;A,B.$6.Metal2;;9.0
 R7;A,B.$1.Metal1;A,B.$5.Metal2;;9.0
 R8;A,B.$3.Metal1;A,B.$7.Metal2;;9.0
-R9;A,B.$6.Metal2;B;;0.587
-R10;A,B.$7.Metal2;B;;0.587"""
+R9;A,B.$6.Metal2;B;;0.559
+R10;A,B.$7.Metal2;B;;0.559"""
     )
 
 

@@ -146,14 +146,16 @@ def test_cuts_in_series_between_ideal_sheets(algorithm: RExtractorTech.Algorithm
 
 def test_strips_and_cut_in_series():
     # NOTE: 8 squares to the cut of 1 Ω·µm² over 1 µm², and 8 squares from it, between the edges of the terminals and
-    #       the cut. KLayout contacts a cut at a point, the center of its box. A smaller contact can only increase the
-    #       resistance, which the triangles of the tessellation keep finite
+    #       the cut. Tessellation contacts a cut at a point, the center of its box. A smaller contact can only increase
+    #       the resistance, which the triangles of the tessellation keep finite. Square counting counts from the
+    #       centers of the terminals, half a square within them, to the edges of the cut, which contacts both strips
+    #       across its area (#922)
     request = request_of({0: kdb.Region(kdb.Box(0, 0, 10 * UM, UM)), 1: kdb.Region(kdb.Box(9 * UM, 0, 19 * UM, UM)),
                           2: kdb.Region(kdb.Box(9 * UM, 0, 10 * UM, UM))},
                          terminals=[(0, kdb.Box(0, 0, UM, UM), 'A'), (1, kdb.Box(18 * UM, 0, 19 * UM, UM), 'B')],
                          layers=resistance_layers([1.0, 1.0], [(0, 1, 1.0)]))
     assert 8 + 1 + 8 < resistance(request, 'A', 'B', TESSELATION) < math.inf
-    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(9 + 1 + 9, rel=1e-9)
+    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(8.5 + 1 + 8.5, rel=1e-9)
 
 
 @pytest.mark.parametrize('kind', [RExtractionLayers.Conductor.KIND_WIRE, RExtractionLayers.Conductor.KIND_WELL,

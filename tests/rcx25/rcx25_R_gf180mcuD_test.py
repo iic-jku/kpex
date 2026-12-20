@@ -30,7 +30,7 @@ from typing import *
 from kpex.rcx25.pex_mode import PEXMode
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.rc_networks import build_network, port_admittance
-from tests.rcx25.rcx25_test_helpers import RCX25Extraction
+from tests.rcx25.rcx25_test_helpers import RCX25Extraction, effective_resistance, pair
 
 parent_suite = "kpex/2.5D Extraction Tests [PDK gf180mcuD | mode R]"
 tags = ("PEX", "2.5D")
@@ -79,19 +79,18 @@ R2;BOT;TOP;;4.5"""
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_nfet_m1():
-    # contacts: 6300 mΩ (N+), 5900 mΩ (poly) per cut, Poly2: 7300 mΩ/sq
-    # The contact of G is on a poly pad 360 nm square, 70 nm from the end of the 280 nm wide gate. Across the pad,
-    # the 180 nm from the end of the gate to the center of the contact count 0.5 sq (3.65 Ω). Along it, they were
-    # on one cross-section, 0 sq, though the 70 nm count at least 0.19 sq (#922)
+    # contacts: 6300 mΩ (N+), 5900 mΩ (poly) per cut, Poly2: 7300 mΩ/sq. Metal1, 90 mΩ/sq, counts from the edges of
+    # the 220 nm contacts. The Poly2 counts 70 nm between the end of the 280 nm wide gate and the contact in its
+    # square pad of 360 nm, which square counting across the pad put on the cross-section of the gate (#922)
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'nfet_m1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-R1;D;D.$0.Metal1;;0.208
+R1;D;D.$0.Metal1;;0.182
 R2;D.$0.Metal1;D.P0.Nplus;;6.3
-R3;G;G.$0.Metal1;;0.156
+R3;G;G.$0.Metal1;;0.13
 R4;G.$0.Metal1;G.$1.Poly2;;5.9
-R5;G.$1.Poly2;G.P0.Poly2;;16.164
-R6;S;S.$0.Metal1;;0.208
+R5;G.$1.Poly2;G.P0.Poly2;;13.934
+R6;S;S.$0.Metal1;;0.182
 R7;S.$0.Metal1;S.P0.Nplus;;6.3"""
     )
 
@@ -102,11 +101,10 @@ def test_nwell_pfet_ntap_m1():
     # The bulk of the PMOS is on the nwell, which the contact over the ntap at its far end joins to VDD.
     # The extraction left out both, so the bulk was on VDD, without resistance:
     #   - contact over ntap: 6300 mΩ per cut (M1-N+), 1 cut
-    #   - Nwell: 1000 Ω/sq, from the contact to the middle of the gate (9.25 µm) along the 3 µm wide nwell, 3.083 sq
-    # The contact of G is on a poly pad 600 nm wide and 400 nm high, 90 nm above the end of the 300 nm wide gate.
-    # Across the pad, the 200 nm from the end of the gate to the center of the contact count 0.333 sq at
-    # 7300 mΩ/sq (2.433 Ω). Along it, they were on one cross-section, 0 sq, though the 90 nm count at least
-    # 0.15 sq (#922)
+    #   - Nwell: 1000 Ω/sq, from the edge of the 220 nm contact to the middle of the gate (9.14 µm) along the 3 µm
+    #     wide nwell, 3.047 sq
+    # The label G lies 200 nm above the end of the 300 nm wide gate Poly2, in a pad 600 nm wide: 0.333 sq at
+    # 7.3 Ω/sq. Square counting across the pad put the label on the cross-section of the gate (#922).
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'r_nwell_pfet_ntap_m1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
@@ -114,7 +112,7 @@ R1;D;D.P0.Pplus;;5.2
 R2;G;G.P0.Poly2;;34.067
 R3;S;S.P0.Pplus;;5.2
 R4;VDD;VDD.$1.Nwell;;6.3
-R5;VDD.$1.Nwell;VDD.P0.Nwell;;3083.333"""
+R5;VDD.$1.Nwell;VDD.P0.Nwell;;3046.667"""
     )
 
 
@@ -157,8 +155,8 @@ def ladder_resistance(rung: float, series: float, rungs: int) -> float:
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 @pytest.mark.parametrize('cell_name, diffusion, contact_resistance, drain_resistance', [
-    ('nfet_10v0_asym_pair_m1', 'Nplus', 6.3, 1.033),  # NOTE: M1-N+
-    ('pfet_10v0_asym_pair_m1', 'Pplus', 5.2, 0.891),  # NOTE: M1-P+
+    ('nfet_10v0_asym_pair_m1', 'Nplus', 6.3, 0.935),  # NOTE: M1-N+
+    ('pfet_10v0_asym_pair_m1', 'Pplus', 5.2, 0.795),  # NOTE: M1-P+
 ], ids=['LDNMOS', 'LDPMOS'])
 def test_ldmos_drain_is_under_its_contacts(cell_name: str,
                                            diffusion: str,
@@ -167,7 +165,8 @@ def test_ldmos_drain_is_under_its_contacts(cell_name: str,
     # The drain COMP of the LDMOS is apart from its gates, which left the one of the LDPMOS out of pd_ldmos,
     # derived from the source/drain interacting with a gate, so its terminal was on Metal1, without its contacts.
     # Both drains are the same stack, which differs in the resistance per contact only: 8 contacts under a Metal1 strip
-    # 0.38 µm wide, 0.52 µm from contact to contact at 90 mΩ/sq, a ladder from the pin D at the first contact
+    # 0.38 µm wide, 0.52 µm from contact to contact, 0.3 µm between the edges of the 220 nm contacts, at 90 mΩ/sq,
+    # a ladder from the pin D at the first contact
     terminal = f"D.P0.{diffusion}"
     with mock.patch('kpex.klayout.lvsdb_extractor.warning') as warning_mock:
         rows = pex_whiteboxed.written_netlist_rows('test_patterns', f"{cell_name}.gds.gz")
@@ -181,30 +180,32 @@ def test_ldmos_drain_is_under_its_contacts(cell_name: str,
 
     resistances = {tuple(sorted((row['Net1'], row['Net2']))): float(row['Resistance [Ω]'])
                    for row in rows if row['Resistance [Ω]'] and row['Net1'].split('.')[0] == 'D'}
-    assert sorted(resistances.values()) == [0.123] * 7 + [contact_resistance] * 8
+    assert sorted(resistances.values()) == [0.071] * 7 + [contact_resistance] * 8
     assert [r for nets, r in resistances.items() if terminal in nets] == [contact_resistance] * 8
 
     network = build_network([(net1, net2, 1 / r, 0.0) for (net1, net2), r in resistances.items()])
     assert 1 / port_admittance(network, ['D', terminal], 0.0)[0, 0].real == pytest.approx(drain_resistance, abs=1e-3)
-    assert ladder_resistance(contact_resistance, 0.09 * 520 / 380, 8) == pytest.approx(drain_resistance, abs=1e-3)
+    assert ladder_resistance(contact_resistance, 0.09 * (520 - 220) / 380, 8) == \
+           pytest.approx(drain_resistance, abs=1e-3)
 
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 @pytest.mark.parametrize('cell_name', ['nfet_10v0_asym_pair_m1', 'pfet_10v0_asym_pair_m1'], ids=['LDNMOS', 'LDPMOS'])
 def test_ldmos_gate_poly_counts_from_its_contacts_to_the_gate(cell_name: str):
-    # The gate poly of each LDMOS is Poly2 1.2 µm wide, at 7.3 Ω/sq, with two contacts of 5.9 Ω beside one another,
-    # each 0.099 Ω of Metal1 from the pin. The gate terminal, the poly over the channel up to y = 4 µm, lies 980 nm
-    # below their cuts. Along the poly, the contacts lie on one cross-section, 3.09 µm from the center of
-    # the gate: 18.80 Ω. Counted across it, which keeps the contacts apart, the gate lay 0.15 and 0.89 Ω from
-    # them, though the current crosses the 980 nm of poly between them, 5.96 Ω (#1047)
+    # The gate poly of each LDMOS is Poly2 1.2 µm wide, at 7.3 Ω/sq, with two contacts of 5.9 Ω beside one another.
+    # Metal1, 380 nm wide at 90 mΩ/sq, counts 310 nm from the pin between them to the edges of their 220 nm cuts.
+    # The gate terminal, the poly over the channel up to y = 4 µm, lies 980 nm below their cuts. The Poly2 counts
+    # 2.98 µm from their lower edges to the center of the gate: 18.13 Ω. Counted across the poly, which keeps the
+    # contacts apart, the gate lay 0.15 and 0.89 Ω from them, though the current crosses the 980 nm of poly between
+    # them, 5.96 Ω (#1047)
     rows = pex_whiteboxed.written_netlist_rows('test_patterns', f"{cell_name}.gds.gz")
     resistances = {(row['Net1'], row['Net2']): float(row['Resistance [Ω]'])
                    for row in rows if row['Resistance [Ω]'] and row['Net1'].split('.')[0] in ('G1', 'G2')}
     network = build_network([(net1, net2, 1 / r, 0.0) for (net1, net2), r in resistances.items()])
     for gate in ('G1', 'G2'):
         resistance = 1 / port_admittance(network, [gate, f"{gate}.P0.Poly2"], 0.0)[0, 0].real
-        assert resistance == pytest.approx((0.099 + 5.9) / 2 + 3090 / 1200 * 7.3, abs=1e-3)
+        assert resistance == pytest.approx((0.09 * 310 / 380 + 5.9) / 2 + 2980 / 1200 * 7.3, abs=1e-3)
 
 
 @allure.parent_suite(parent_suite)
@@ -213,14 +214,15 @@ def test_diffusion_resistors_have_their_contacts_in_their_models():
     # The models of the resistors have terminal resistors (rt1, rt2, of 18.5, 6, 50 and 6.5 Ω·µm over the width) up to
     # their terminals, and the contacts of the salicided ones abut their bodies: the contacts are within the devices,
     # rather than contact shapes the tech info doesn't know, and no resistors here. Those are the Metal1 from the labels
-    # to the terminals of the salicided ones, and the nwell taps of the p+ ones, with their contacts
+    # to the terminals of the salicided ones, and the nwell taps of the p+ ones, with their contacts. The Nwell counts
+    # from the edges of the contacts of the taps
     with mock.patch('kpex.klayout.lvsdb_extractor.warning') as warning_mock:
         pex_whiteboxed.assert_expected_matches_obtained(
             'test_patterns', 'res_diffusion_w1_l4.gds.gz',
             expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-R1;$6;$6.$1.Nwell;;1295.455
+R1;$6;$6.$1.Nwell;;1253.788
 R2;$6.$0.Metal1;$6.$1.Nwell;;6.3
-R3;$9;$9.$1.Nwell;;1265.873
+R3;$9;$9.$1.Nwell;;1222.222
 R4;$9.$0.Metal1;$9.$1.Nwell;;6.3
 R5;nplus_s_A;nplus_s_A.P0.Metal1;;0.008
 R6;nplus_s_B;nplus_s_B.P0.Metal1;;0.008
@@ -243,9 +245,16 @@ def obtained_resistances(*path_components) -> List[float]:
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_contact_2x2_minsize_via1():
-    # 4 cuts in parallel, each 4500 mΩ (2 cuts each join the same nodes, so they are one resistor)
-    assert obtained_resistances('test_patterns', 'r_contact_2x2_minsize_via1.gds.gz') == \
-           [0.026] * 4 + [2.25] * 2
+    # 4 cuts of 260 nm in parallel, each 4500 mΩ, at a pitch of 520 nm on 900 nm square plates of Metal1 and Metal2,
+    # whose pins BOT and TOP are at their centers, 130 nm from the edges of the cuts: 4.5 Ω / 4 and, on each plate,
+    # 130 nm over 900 nm on either side of the pin, at 90 mΩ/sq. Each cut contacts the plates on nodes of its own:
+    # square counting put the 2 cuts of each row on one cross-section, so they were one resistor (#922). The current
+    # that spreads over the plates between the cuts of a row adds 0.03 %
+    rows = pex_whiteboxed.written_netlist_rows('test_patterns', 'r_contact_2x2_minsize_via1.gds.gz')
+    resistances = {pair(row['Net1'], row['Net2']): float(row['Resistance [Ω]']) for row in rows}
+    assert sorted(resistances.values()).count(4.5) == 4
+    assert effective_resistance(resistances, 'BOT', 'TOP') == \
+           pytest.approx(4.5 / 4 + 2 * 0.09 * 130 / 900 / 2, rel=5e-4)
 
 
 @allure.parent_suite(parent_suite)

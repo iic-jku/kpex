@@ -218,9 +218,10 @@ def test_rc_netlist_of_test_pattern_is_read_alike_by_spice_simulators(pdk_name: 
 @pytest.mark.parametrize('simulated_port_admittance', SIMULATORS)
 def test_ports_that_only_the_substrate_joins_are_in_series_at_dc(
         simulated_port_admittance: Callable[..., Tuple[np.ndarray, np.ndarray]], tmp_path):
-    # From a port (in the middle of its Metal2 wire) to the Metal1 over its tap, on the net:
-    #   via 1: 2 µm / 0.3 µm · 88 mΩ/sq + 9 Ω = 9.587 Ω, then to the net directly
-    #   via 2: 9.587 Ω, then 4 µm / 0.3 µm · 110 mΩ/sq = 1.467 Ω along the Metal1
+    # From a port (in the middle of its Metal2 wire) to the Metal1 over its tap, on the net, from the edges of the
+    # 190 nm vias, which contact the wires across their area (#922):
+    #   via 1: 1.905 µm / 0.3 µm · 88 mΩ/sq + 9 Ω = 9.559 Ω, then to the net directly
+    #   via 2: 9.559 Ω, then 3.81 µm / 0.3 µm · 110 mΩ/sq = 1.397 Ω along the Metal1
     extraction_ihp = RCX25Extraction(pdk=PDKTestConfig(PDKName.IHP_SG13G2), pex_mode=PEXMode.RC, blackbox=False)
     cli = extraction_ihp.run_kpex('test_patterns', 'r_ptap_pair_m1_m2_pins_A_B.gds.gz')
     netlist_path = f"{os.path.splitext(cli.rcx25_extracted_csv_path)[0]}.spice"
@@ -229,6 +230,7 @@ def test_ports_that_only_the_substrate_joins_are_in_series_at_dc(
 
     # NOTE: from 1 Hz, where the capacitances (below 1 fF) don't count
     _, y = simulated_port_admittance(netlist_path, scope.name, scope.ports, (0, 1), str(tmp_path))
-    resistance_to_the_net = 1.0 / (1.0 / (2.0 / 0.3 * 0.088 + 9.0) + 1.0 / (2.0 / 0.3 * 0.088 + 9.0 + 4.0 / 0.3 * 0.11))
+    metal2, metal1 = (2.0 - 0.19 / 2) / 0.3 * 0.088, (4.0 - 0.19) / 0.3 * 0.11
+    resistance_to_the_net = 1.0 / (1.0 / (metal2 + 9.0) + 1.0 / (metal2 + 9.0 + metal1))
     assert 1.0 / y[0][0, 0].real == pytest.approx(2.0 * resistance_to_the_net, rel=1e-6)
     assert y[0][0, 1].real == pytest.approx(-y[0][0, 0].real, rel=1e-6)
