@@ -33,6 +33,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 from unittest import mock
 
@@ -980,6 +981,58 @@ def test_collection_leaves_the_saved_run_unchanged(install: Callable[[str], None
     if target == 'report':
         assert (f'would overwrite the artifact FieldSolver_Run/cases/layout/report.json '
                 f'of --from-result {saved}') in message, output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('local_limit', [2.0, 1.0, 0.5])
+def test_saved_result_is_collected_where_the_longest_wait_differs(install: Callable[[str], None], tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch,
+                                                                    local_limit: float):
+    # A layout extraction waits for its solver without deadline, and its result records the longest wait of
+    # its platform, e.g. 9223372036 s on Linux, where Windows waits at most 4294967 s. The collection waits for none,
+    # where the platform can wait longer, as long, or shorter
+    saved, csv_path = saved_layout_result(install, tmp_path / 'out')
+    timeout = read_pex_result(saved).top_cell_extraction_result.c_result.field_solver_result.options \
+        .solver_timeout_seconds
+    assert timeout == threading.TIMEOUT_MAX
+    install('collect-only')
+    monkeypatch.setattr(threading, 'TIMEOUT_MAX', timeout * local_limit)
+    code, output, cli = extract(tmp_path / 'other', '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert code == 0, output
+    written, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
+    assert written.read_text(encoding='utf-8') == csv_path.read_text(encoding='utf-8')
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Field Solver")
+@pytest.mark.parametrize('timeout, recorded, new_run', [
+    # Up to the longest wait of this platform, a run may wait for its solver
+    (500.0, True, True),
+    (1000.0, True, True),
+    # Beyond it, the timeout of a run on another platform is still a valid record of it
+    (math.nextafter(1000.0, math.inf), True, False),
+    (1e12, True, False),
+    # A timeout that no run has
+    (0.0, False, False),
+    (-1.0, False, False),
+    (math.inf, False, False),
+    (math.nan, False, False),
+])
+def test_solver_timeout_is_limited_by_the_longest_wait_only_for_a_new_run(monkeypatch: pytest.MonkeyPatch,
+                                                                         timeout: float, recorded: bool,
+                                                                         new_run: bool):
+    monkeypatch.setattr(threading, 'TIMEOUT_MAX', 1000.0)
+    if not recorded:
+        with pytest.raises(FieldSolverError, match='solver_timeout_seconds must be finite, greater than 0'):
+            SolveOptions(solver_timeout_seconds=timeout)
+        return
+    options = SolveOptions(solver_timeout_seconds=timeout)
+    if new_run:
+        options.check_local_wait()
+    else:
+        with pytest.raises(FieldSolverError, match='solver_timeout_seconds must be at most 1000 on this platform'):
+            options.check_local_wait()
 
 
 @allure.parent_suite("Unit Tests")

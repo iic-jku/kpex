@@ -73,6 +73,7 @@ def dispatch(workflow: Path, output: Path, image: str, operation: BatchOperation
         validate_identifier(task, 'Task')
         run = task_run(read_message(workflow, CalibrationWorkflowSpecification()), task)
         options = SolveOptions(solver_timeout_seconds=run.options.solver_timeout_seconds)
+        options.check_local_wait()
         timeout = options.solver_timeout_seconds + _PREPARATION_AND_COLLECTION_SECONDS
     elif operation in (BatchOperation.PREFLIGHT, BatchOperation.ANALYZE):
         if task:

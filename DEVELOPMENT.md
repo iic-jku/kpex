@@ -2016,6 +2016,9 @@ not refer to, e.g. the checkpoint. Before the run creates `--out-dir` or writes 
 loads its backend and finds its run directory. `--out-dir`, `--out-result` and every output in that directory
 fail the run.
 
+The recorded controls are validated as recorded: the timeout of the run may be longer than this platform can
+wait for. Only a new run waits for its solver, at most `threading.TIMEOUT_MAX` seconds, 4294967 on Windows.
+
 The backend's `collect_result` then receives the case and the checkpoint that the result records, with
 paths relative to its run directory: the inputs with the primary input first, the log, the execution,
 and the outputs that the execution captured, each declared as required. An output that `prepare_case`
