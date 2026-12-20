@@ -43,6 +43,7 @@ from kpex.rcx25.c.overlap_extractor import OverlapExtractor
 from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor
 from kpex.rcx25.exclusion import Exclusions
 from kpex.rcx25.extraction_results import CellExtractionResults, OverlapKey, SideOverlapKey, SidewallKey
+from kpex.rcx25.side_halo import side_halo_grid, substrate_margin
 from kpex.tech_info import TechInfo
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
@@ -107,8 +108,8 @@ def layer_regions(conductors: Sequence[Conductor], technology: TechInfo) -> Dict
         regions[conductor.layer].insert(kdb.PolygonWithProperties(conductor.polygon, {'net': conductor.net}))
         bounds += conductor.polygon.bbox()
     if not bounds.empty():
-        halo_dbu = math.ceil(technology.tech.process_parasitics.side_halo / DBU)
-        regions[SUBSTRATE_LAYER].insert(kdb.PolygonWithProperties(kdb.Polygon(bounds.enlarged(halo_dbu, halo_dbu)),
+        margin = substrate_margin(side_halo_grid(technology.tech.process_parasitics.side_halo, DBU))
+        regions[SUBSTRATE_LAYER].insert(kdb.PolygonWithProperties(kdb.Polygon(bounds.enlarged(margin, margin)),
                                                                   {'net': SUBSTRATE_NET}))
     return regions
 

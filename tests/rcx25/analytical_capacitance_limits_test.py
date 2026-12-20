@@ -28,6 +28,7 @@ the shortest edges and the halo. The expected values come from the coefficients 
 tests.common.analytical_capacitance, not from the production integrals.
 """
 
+import math
 from typing import Dict, Sequence
 
 import allure
@@ -121,15 +122,75 @@ def sidewall_reference(gap_dbu: int, length_dbu: int = LENGTH) -> float:
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
-@pytest.mark.parametrize('gap', [1, 2, HALO - 1, HALO, HALO + 2])
+@pytest.mark.parametrize('gap', [1, 2, HALO - 1, HALO, HALO + 1])
 def test_sidewall_spacing_up_to_the_halo(technology, gap: int):
-    # One and two DBU apart, the fit stays finite. HALO + 1 is the one-DBU margin of the edge search,
-    # where the sidewall still couples (#929).
+    # One and two DBU apart, the fit stays finite. A neighbor at the halo still couples,
+    # one DBU beyond no longer, like the fringe (#929).
     values = capacitances(extract_analytical([box('m1', 'A', 0, 0, LENGTH, 1000),
                                               box('m1', 'B', 0, 1000 + gap, LENGTH, 2000 + gap)], technology))
-    expected = {} if gap > HALO + 1 else {SidewallKey('m1', 'A', 'B'): approx(sidewall_reference(gap)),
-                                          SidewallKey('m1', 'B', 'A'): approx(sidewall_reference(gap))}
+    expected = {} if gap > HALO else {SidewallKey('m1', 'A', 'B'): approx(sidewall_reference(gap)),
+                                      SidewallKey('m1', 'B', 'A'): approx(sidewall_reference(gap))}
     assert between(values, SidewallKey, 'A', 'B') == expected
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('halo_um, gap, couples', [
+    (2.0005, 2000, True),   # the halo ends between two grid points, the last one within it
+    (2.0005, 2001, False),  # and the first one beyond it
+    (0.7, 700, True),       # 0.7 / 0.001 is 699.99… in binary floating point, the halo itself 700 DBU
+    (0.7, 701, False),
+    (1.1, 1100, True),      # 1.1 / 0.001 is 1100.00…02
+    (1.1, 1101, False),
+])
+def test_sidewall_spacing_up_to_a_halo_off_the_grid_or_inexact_in_binary(halo_um: float, gap: int,
+                                                                          couples: bool):
+    # The halo is the decimal as written: a search distance from its binary quotient would find
+    # the neighbor one DBU beyond 1.1 µm, or miss the one at 0.7 µm (#929).
+    values = capacitances(extract_analytical([box('m1', 'A', 0, 0, LENGTH, 1000),
+                                              box('m1', 'B', 0, 1000 + gap, LENGTH, 2000 + gap)],
+                                             analytical_technology(side_halo_um=halo_um)))
+    expected = {} if not couples else {SidewallKey('m1', 'A', 'B'): approx(sidewall_reference(gap)),
+                                       SidewallKey('m1', 'B', 'A'): approx(sidewall_reference(gap))}
+    assert between(values, SidewallKey, 'A', 'B') == expected
+
+
+def slanted_sidewall_reference(near_dbu: int, far_dbu: int, length_dbu: int) -> float:
+    """
+    One direction of the m1 sidewall pair fit (50 aF, offset 0.05 µm) to a neighbor whose distance grows
+    linearly along the edge from near to far, up to the halo, in fF
+    """
+    near, far, length = near_dbu * DBU, far_dbu * DBU, length_dbu * DBU
+    end = min(far, HALO_UM)
+    if near >= end:
+        return 0.0
+    slope = (far - near) / length
+    # ∫ dx / (near + slope·x + offset) from x = 0 to where the distance reaches the end
+    return 50.0 * math.log1p((end - near) / (near + 0.05)) / slope / 2.0 / 1000.0
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('near', [1500, HALO - 1, HALO, HALO + 1])
+def test_slanted_sidewall_couples_up_to_the_halo(technology, near: int):
+    # B faces A with an edge from the near distance to 1000 DBU farther. The search reports it
+    # up to one DBU beyond the halo, where its part beyond the halo doesn't couple (#929).
+    # Touching the halo only at its nearest point, it doesn't couple either.
+    far = near + 1000
+    slanted = Conductor('m1', 'B', kdb.Polygon([kdb.Point(0, 1000 + near), kdb.Point(LENGTH, 1000 + far),
+                                                 kdb.Point(LENGTH, 6000 + far), kdb.Point(0, 6000 + far)]))
+    results = extract_analytical([box('m1', 'A', 0, 0, LENGTH, 1000), slanted], technology,
+                                 keep_capacitance_geometry=True)
+    expected = slanted_sidewall_reference(near, far, LENGTH)
+    key = SidewallKey('m1', 'A', 'B')
+    # One DBU below the halo, the difference of the distances keeps only about 13 of 16 digits
+    assert {k: v for k, v in capacitances(results).items() if k == key} == \
+           ({key: approx(expected, rel=1e-12)} if expected > 0.0 else {})
+    if expected > 0.0:
+        # The facing edges end where B reaches the halo
+        [cap] = results.sidewall_table[key]
+        end = (HALO - near) * LENGTH // (far - near)
+        assert (cap.inside_edge, cap.outside_edge) == ((0, 1000, end, 1000), (0, 1000 + near, end, 1000 + HALO))
 
 
 @allure.parent_suite(parent_suite)
@@ -170,9 +231,12 @@ def fringe_to_receiver(technology, gap: int, *conductors: Conductor) -> Dict[Cap
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
-def test_fringe_across_the_whole_halo_is_the_side_overlap_capacitance(technology):
-    # Scaled to the halo, the fringe from the edge to the halo is the coefficient, 30 aF/µm of m1 to m2.
-    assert fringe_to_receiver(technology, 0)[FRINGE_A_TO_C] == approx(LENGTH * DBU * 30.0 / 1000.0)
+@pytest.mark.parametrize('halo_um', [HALO_UM, 2.0005])
+def test_fringe_across_the_whole_halo_is_the_side_overlap_capacitance(halo_um: float):
+    # Scaled to the halo, the fringe from the edge to the halo is the coefficient, 30 aF/µm of m1 to m2,
+    # also up to a halo between two grid points, beyond the last grid point the edge search looks for (#929).
+    fringe = fringe_to_receiver(analytical_technology(side_halo_um=halo_um), 0)[FRINGE_A_TO_C]
+    assert fringe == approx(LENGTH * DBU * 30.0 / 1000.0)
 
 
 @allure.parent_suite(parent_suite)

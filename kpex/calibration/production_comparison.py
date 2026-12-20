@@ -24,6 +24,7 @@
 
 """Compare both review scenarios with the same held-out solver measurements."""
 
+from fractions import Fraction
 from itertools import permutations
 import math
 from pathlib import Path
@@ -37,6 +38,7 @@ from ..klayout.native_coordinates import is_supported_native_coordinate
 from ..rcx25.extraction_results import NetCoupleKey
 from ..rcx25.extractor import CExtractionTechError, RCX25Extractor
 from ..rcx25.pex_mode import PEXMode
+from ..rcx25.side_halo import edge_search_reach, side_halo_grid
 from ..tech_info import TechInfo
 from .fit_evidence import micrometers
 from .qualification import QualificationEvaluation, charge_rows
@@ -70,7 +72,7 @@ def _plate_layer(technology: TechInfo, binding: LayerProfileBinding) -> str:
     return layer
 
 
-def _plate_boxes(case: CalibrationQualificationCaseResult, halo_grid: float) -> Dict[str, kdb.Box]:
+def _plate_boxes(case: CalibrationQualificationCaseResult, halo_grid: Fraction) -> Dict[str, kdb.Box]:
     """Bound each drawn conductor and its edge search on the native grid."""
     dimensions = case.pattern.dimensions_grid
     family = case.pattern.family
@@ -88,11 +90,9 @@ def _plate_boxes(case: CalibrationQualificationCaseResult, halo_grid: float) -> 
     else:
         raise NotImplementedError(f"Production geometry for pattern family {family} is not implemented")
     x_edges = [coordinate for bounds in x_bounds.values() for coordinate in bounds]
-    # Edge search includes the first grid point outside the halo. Check every signed extent,
+    # Edge search reaches the first grid point outside the halo. Check every signed extent,
     # including a translated receiver's right edge, before constructing native KLayout boxes.
-    if not math.isfinite(halo_grid) or halo_grid < 0:
-        raise CalibrationError(f"Case '{case.case_id}' has an invalid technology side halo")
-    margin = int(halo_grid) + 1
+    margin = edge_search_reach(halo_grid)
     if any(not is_supported_native_coordinate(edge + direction * margin)
            for edge in (*x_edges, dimensions.length) for direction in (-1, 1)):
         raise CalibrationError(f"Case '{case.case_id}' with its side halo exceeds the KLayout coordinate range")
@@ -103,7 +103,10 @@ def _predict(technology: TechInfo, bindings: Dict[str, LayerProfileBinding],
              case: CalibrationQualificationCaseResult, scale: bool, report_path: Path
              ) -> Dict[Tuple[str, str], float]:
     dbu = float(micrometers(1, case.units))
-    bounds = _plate_boxes(case, technology.tech.process_parasitics.side_halo / dbu)
+    side_halo_um = technology.tech.process_parasitics.side_halo
+    if not math.isfinite(side_halo_um) or side_halo_um < 0:
+        raise CalibrationError(f"Case '{case.case_id}' has an invalid technology side halo")
+    bounds = _plate_boxes(case, side_halo_grid(side_halo_um, dbu))
     if set(bounds) != set(bindings):
         raise CalibrationError(f"Case '{case.case_id}' conductor bindings do not match its geometry")
     boxes = {name: (_plate_layer(technology, bindings[name]), kdb.Polygon(box), box.center())

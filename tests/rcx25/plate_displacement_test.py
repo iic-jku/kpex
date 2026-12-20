@@ -78,7 +78,9 @@ def test_fringe_at_fractional_halo_crossing_respects_exclusion(nominal_technolog
     coupling_af = 1000 * capacitances.get(NetCoupleKey('A', 'B').normed(), 0.0)
 
     # The unmarked reference includes the strip. A marker covering both pinned plates excludes their entire coupling.
-    assert coupling_af == approx(0.0 if marked else 70.90527366317494)
+    # The edge search clips met2 one DBU beyond the halo, at 8001 DBU, at a vertex rounded to the grid, which leaves
+    # the fringe of the met1 edge 1.6e-4 aF below the integral up to the exact crossing (4.9e-4 aF above at 8002, #929).
+    assert coupling_af == approx(0.0 if marked else 70.90461592110312)
 
 
 @pytest.mark.parametrize('scale', [False, True])
