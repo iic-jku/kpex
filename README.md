@@ -76,8 +76,8 @@ The [nominal `sky130A` walkthrough](calibration/sky130A/nominal/magic-compatible
 3D results and fits the `met1` sidewall row offline. The optional end-to-end
 catalog export requires the original solver inputs.
 
-New calibration solves with `FasterCap` require version `6.4.0` or later for its
-numerical corrections. Ordinary extraction warns when an older version is used.
+New calibration solves and `kpex extract --fastercap` require `FasterCap` version `6.4.0` or later
+for its numerical corrections, and fail before they run an older version.
 Existing `6.3` numerical reports remain collectable at their recorded precision.
 Recompute those measurements with the corrected solver before fitting coefficients.
 

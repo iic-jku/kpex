@@ -25,9 +25,10 @@
 
 KPEX runs one case on the physical scene of the layout: the backend prepares the solver
 input in a run directory of its own, KPEX runs the solver, and the backend collects the
-native matrix of all conductors. The saved result is a field-solver capacitance result,
-like that of FasterCap, with the matrix of the backend's primary derivation, what its
-conductors are, and the matrix of the nets of the netlist transformed from it.
+native matrix of all conductors. The saved result is a field-solver capacitance result
+with the matrix of the backend's primary derivation, what its conductors are, and the
+matrix of the nets of the netlist transformed from it. Both kpex extract --field-solver
+and --fastercap, with the built-in FasterCap backend, extract this way.
 """
 
 from __future__ import annotations
@@ -36,11 +37,13 @@ from pathlib import Path
 import shutil
 import stat
 import threading
-from typing import Callable, Collection, Final, NamedTuple, Optional, TYPE_CHECKING
+from typing import Callable, Final, NamedTuple, Optional, TYPE_CHECKING
 
 from .common.field_solver import FieldSolverError, MAX_THREADS_PER_JOB, SolveOptions
 
 if TYPE_CHECKING:
+    from google.protobuf.message import Message
+    from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationControls
     from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
     from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, PEXResult
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
@@ -68,16 +71,34 @@ def select_field_solver(selector: str, executable: Optional[str], options_path: 
     :raise FieldSolverError: for an unknown backend, invalid controls or a missing executable
     :raise ArtifactError: for an unreadable control message
     """
-    from .common.field_solver_run import solve_options
+    from .common.field_solver_run import read_solver_controls
     from .plugin.field_solver_registry import FieldSolverRegistry
 
     backend = FieldSolverRegistry().load(selector)
+    controls = read_solver_controls(backend, options_path) if options_path is not None else None
+    return _selection(backend, controls, executable or backend.default_executable(), num_threads)
+
+
+def select_fastercap(controls: CalibrationControls, executable: str, num_threads: int) -> FieldSolverSelection:
+    """The built-in FasterCap backend of kpex extract --fastercap, as --field-solver fastercap selects it
+    with these controls in --field-solver-options.
+
+    :raise FieldSolverError: for invalid controls or a missing executable
+    """
+    from .plugin.field_solver_registry import FASTERCAP_BACKEND_NAME, FieldSolverRegistry
+
+    return _selection(FieldSolverRegistry().load(FASTERCAP_BACKEND_NAME), controls, executable, num_threads)
+
+
+def _selection(backend: FieldSolverBackend, controls: Optional[Message], executable: str,
+               num_threads: int) -> FieldSolverSelection:
+    from .common.field_solver_run import scheduled_solve_options
+
     # Layout extraction runs one case and leaves its duration to the user, as FasterCap does.
-    options = solve_options(backend, options_path, jobs=1,
-                            threads_per_job=max(1, min(num_threads, MAX_THREADS_PER_JOB)),
-                            solver_timeout_seconds=threading.TIMEOUT_MAX)
-    solver = backend.solver_identity(executable or backend.default_executable())
-    return FieldSolverSelection(backend, options, solver)
+    options = scheduled_solve_options(backend, controls, jobs=1,
+                                      threads_per_job=max(1, min(num_threads, MAX_THREADS_PER_JOB)),
+                                      solver_timeout_seconds=threading.TIMEOUT_MAX)
+    return FieldSolverSelection(backend, options, backend.solver_identity(executable))
 
 
 def remove_field_solver_run(root: Path):
@@ -95,27 +116,42 @@ def remove_field_solver_run(root: Path):
 
 
 def prepare_layout_case(selection: FieldSolverSelection, scene: PEX25DScene, root: Path,
-                        scene_conductor_ids: Collection[str]) -> SolverRunCase:
+                        scene_accounting: SceneCapacitanceMap) -> SolverRunCase:
     """Write the solver input of the scene below root.
 
-    :param scene_conductor_ids: those that the netlist maps to nets, which the case's must be, exactly
-    :raise FieldSolverError: if the backend cannot prepare the scene, or names other conductors
+    :param scene_accounting: of the scene, whose parts the netlist maps to nets: the conductors of the case
+                             must be these, apart from those that the backend declares without surface
+    :raise FieldSolverError: if the backend cannot prepare the scene, names other conductors, leaves out
+                             a part without declaring it, or declares the reference or every part of a
+                             body without surface
     """
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase
     from .common.field_solver_run import prepare_run_case
+    from .log import info
 
     case = SolverRunCase(case_id=LAYOUT_CASE_ID, log_path=f'cases/{LAYOUT_CASE_ID}/solver.log',
                          checkpoint_path=f'cases/{LAYOUT_CASE_ID}/checkpoint.pb.json')
     (root / 'cases' / LAYOUT_CASE_ID).mkdir(parents=True)
     prepare_run_case(selection.backend, scene, root, case, selection.options, selection.solver)
-    prepared, expected = set(case.conductor_ids), set(scene_conductor_ids)
-    unknown = sorted(prepared - expected)
-    if unknown:
-        raise FieldSolverError(f"{selection.solver.name} prepared conductors that are not in the scene: {unknown}")
-    # The netlist would lose the capacitances of an omitted conductor, e.g. those of the substrate
-    missing = sorted(expected - prepared)
+    solver = selection.solver.name
+    parts, prepared = scene_accounting.parts, set(case.conductor_ids)
+    without_surface = set(case.conductor_ids_without_surface)
+    for names, kind in ((prepared, 'prepared conductors'), (without_surface, 'declared conductors without surface')):
+        unknown = sorted(names - parts.keys())
+        if unknown:
+            raise FieldSolverError(f"{solver} {kind} that are not in the scene: {unknown}")
+    # The netlist would lose the capacitances of a conductor that the backend left out by mistake.
+    # A part without surface in its model carries no charge, which the host cannot check without that
+    # model, but the reference spans the field, and every body has surface.
+    missing = sorted(parts.keys() - prepared - without_surface)
     if missing:
-        raise FieldSolverError(f"{selection.solver.name} did not prepare the conductors of the scene {missing}")
+        raise FieldSolverError(f"{solver} did not prepare the conductors of the scene {missing}")
+    bodies = {parts[name].body for name in prepared}
+    impossible = sorted(name for name in without_surface if parts[name].is_reference or parts[name].body not in bodies)
+    if impossible:
+        raise FieldSolverError(f"{solver} declared conductors without surface that always have surface: {impossible}")
+    if without_surface:
+        info(f"{solver} declared the conductors {sorted(without_surface)} without surface, so without charge")
     return case
 
 
@@ -182,10 +218,13 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
     capacitance.log.CopyFrom(relocated(checkpoint.log))
     for output in checkpoint.outputs:
         capacitance.outputs.add(artifact=relocated(output.artifact), role=output.role)
+    if record.HasField('solver_statistics'):
+        capacitance.solver_statistics.CopyFrom(record.solver_statistics)
     capacitance.derivation = evaluation.derivation
     native = capacitance.native_matrix
     native.CopyFrom(evaluation.native_matrix)
     capacitance.source_artifacts.extend(relocated(item) for item in evaluation.source_artifacts)
+    capacitance.conductor_ids_without_surface.extend(case.conductor_ids_without_surface)
     try:
         capacitance.conductors.extend(scene_accounting.solver_conductors(native.conductor_ids))
         capacitance.netlist_matrix.CopyFrom(
@@ -195,7 +234,7 @@ def layout_extraction_result(selection: FieldSolverSelection, case: SolverRunCas
     # The checks of a reader, before the result or its netlists are published: a backend's collection
     # must not publish a result without its evidence, or one that the evidence no longer matches
     try:
-        validate_pex_result(result, result_directory, conductor_ids=scene_accounting.parts)
+        validate_pex_result(result, result_directory, conductor_ids=case.conductor_ids)
     except ArtifactError as exc:
         raise FieldSolverError(f'{solver.name} collected an invalid result: {exc}') from exc
     return result

@@ -26,9 +26,7 @@
 from dataclasses import replace
 import json
 import math
-import platform
 from pathlib import Path
-import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from google.protobuf.json_format import MessageToDict
@@ -56,9 +54,9 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
 )
 from kpex_protobuf.kpex.calibration.patterns_pb2 import PatternSetSpecification, TRAINING, VALIDATION
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
-from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
 from tests.common.cli_runner import run_cli
 from tests.common.fastercap_report import numerical_report
+from tests.common.saved_fastercap_result import fastercap_identity
 
 
 def make_study(root: Path, tech_info: TechInfo, pattern_data: Dict[str, Any],
@@ -163,10 +161,7 @@ def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str,
     Use ``export_geometry=True`` when checking the exporter integration itself;
     real field-solver tests do not install this helper.
     """
-    executable = Path(sys.executable).resolve()
-    identity = SolverIdentity(name='fastercap', version='6.4.0', executable_path=str(executable),
-                              executable_sha256=sha256_file(executable), operating_system=platform.system(),
-                              architecture='test')
+    identity = fastercap_identity('6.4.0')
     monkeypatch.setattr('kpex.fastercap.calibration_execution.solver_identity', lambda _: identity)
 
     def run(exe: str, deck: str, log: str, *args: Any, report_path: str, **kwargs: Any) -> FasterCapRunResult:
@@ -204,7 +199,8 @@ def mock_solver(monkeypatch: pytest.MonkeyPatch, matrix_for_case: Callable[[str,
             deck.write_text('* Synthetic input; solver results are supplied by the test\n'
                             f'C {panels.name} 1.0 0 0 0\n', encoding='utf-8')
             return FasterCapDeck(paths=[str(deck), str(panels)],
-                                 conductor_ids=[label.split('_', 1)[1] for label in conductor_labels])
+                                 conductor_ids=[label.split('_', 1)[1] for label in conductor_labels],
+                                 conductor_ids_without_panels=[])
 
         monkeypatch.setattr(FasterCapSceneExporter, 'export_deck', export_deck)
 

@@ -53,6 +53,10 @@ message SolverRunCase {
     // The conductors of the native matrix, as the backend prepared them, in no particular order.
     // Each names a conductor of the scene: a net, or a part of a net that the scene accounts separately.
     repeated string conductor_ids = 60;
+    // The parts of the scene that the backend's model has without surface, e.g. a charge-accounting part
+    // inside its body: they carry no charge, and the native matrix has no axis of them. Disjoint from
+    // conductor_ids, which must have every other part of the scene.
+    repeated string conductor_ids_without_surface = 70;
 }
 
 // Execution state of one case, written durably before, during and after its process.

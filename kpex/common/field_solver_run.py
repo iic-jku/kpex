@@ -42,6 +42,7 @@ from kpex_protobuf.kpex.result.solver_execution_pb2 import (
 from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase, SolverRunCaseResult, SolverRunCheckpoint
 
 if TYPE_CHECKING:
+    from google.protobuf.message import Message
     from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
     from ..plugin_api.v1.field_solver import FieldSolverBackend
 
@@ -54,18 +55,38 @@ def solve_options(backend: 'FieldSolverBackend', path: Optional[Path], *, jobs: 
     :raise FieldSolverError: for invalid controls
     :raise ArtifactError: for an unreadable control message
     """
+    controls = read_solver_controls(backend, path) if path is not None else None
+    return scheduled_solve_options(backend, controls, jobs=jobs, threads_per_job=threads_per_job,
+                                   solver_timeout_seconds=solver_timeout_seconds)
+
+
+def read_solver_controls(backend: 'FieldSolverBackend', path: Path) -> 'Message':
+    """
+    :return: the complete control message of the backend that path has, as protobuf JSON
+    :raise ArtifactError: for an unreadable control message
+    """
     from google.protobuf.descriptor_pool import Default
     from google.protobuf.message_factory import GetMessageClass
     from .artifacts import read_message
 
+    type_name = backend.options_message(backend.default_options()).solver_controls.TypeName()
+    controls = GetMessageClass(Default().FindMessageTypeByName(type_name))()
+    # The file describes a complete control message. Do not merge
+    # defaults: that can combine mutually exclusive solver modes.
+    read_message(path, controls)
+    return controls
+
+
+def scheduled_solve_options(backend: 'FieldSolverBackend', controls: Optional['Message'], *, jobs: int,
+                            threads_per_job: int, solver_timeout_seconds: float) -> SolveOptions:
+    """The scheduling controls with the numerical controls of a complete control message, or the backend's defaults.
+
+    :raise FieldSolverError: for invalid controls, also those of another backend
+    """
     saved = backend.options_message(backend.default_options())
     saved.jobs, saved.threads_per_job = jobs, threads_per_job
     saved.solver_timeout_seconds = solver_timeout_seconds
-    if path is not None:
-        controls = GetMessageClass(Default().FindMessageTypeByName(saved.solver_controls.TypeName()))()
-        # The file describes a complete control message. Do not merge
-        # defaults: that can combine mutually exclusive solver modes.
-        read_message(path, controls)
+    if controls is not None:
         saved.solver_controls.Pack(controls)
     return backend.options_from_message(saved)
 
@@ -123,6 +144,15 @@ def validate_conductor_ids(case: SolverRunCase):
     repeated = sorted({name for name in names if names.count(name) > 1})
     if repeated:
         raise FieldSolverError(f"Case '{case.case_id}' repeats prepared conductors: {repeated}")
+    without_surface = list(case.conductor_ids_without_surface)
+    if '' in without_surface:
+        raise FieldSolverError(f"Case '{case.case_id}' has an unnamed conductor without surface")
+    repeated = sorted({name for name in without_surface if without_surface.count(name) > 1})
+    if repeated:
+        raise FieldSolverError(f"Case '{case.case_id}' repeats conductors without surface: {repeated}")
+    both = sorted(set(names) & set(without_surface))
+    if both:
+        raise FieldSolverError(f"Case '{case.case_id}' prepared conductors without surface: {both}")
 
 
 def prepare_run_case(backend: 'FieldSolverBackend', scene: 'PEX25DScene', root: Path, case: SolverRunCase,

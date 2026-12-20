@@ -217,6 +217,12 @@ def _validated_field_solver_result(result: PEXResult,
     if len({source.path for source in capacitance.source_artifacts}) != len(capacitance.source_artifacts):
         raise ValueError('the sources of the native matrix repeat an artifact')
     _validate_solver_conductors(capacitance.conductors, matrix.conductor_ids)
+    without_surface = list(capacitance.conductor_ids_without_surface)
+    if '' in without_surface or len(set(without_surface)) != len(without_surface):
+        raise ValueError('a conductor without surface has an empty or repeated name')
+    both = sorted(set(without_surface) & set(matrix.conductor_ids))
+    if both:
+        raise ValueError(f'the conductors without surface {both} are conductors of the native matrix')
     if not capacitance.HasField('netlist_matrix'):
         raise ValueError('the netlist matrix is missing')
     _validate_netlist_matrix(capacitance)

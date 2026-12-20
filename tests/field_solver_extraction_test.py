@@ -27,12 +27,14 @@ from __future__ import annotations
 
 from importlib import metadata
 import json
+import logging
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
-from typing import Any, Callable, Dict, List, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import allure
@@ -65,6 +67,9 @@ from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.plugin_entry_points import EntryPoint
+from tests.pex25d.pex25d_fixtures import (GROUND_CUTOUT_UNDER_BURIED_PART, WITHOUT_DOMAIN_OF_BURIED_PART,
+                                          buried_accounting_part_scene, buried_interior,
+                                          interior_on_ground_plane_of_its_net, sloped_middle)
 
 
 sky130a = PDKTestConfig(PDKName.SKY130A)
@@ -329,7 +334,7 @@ def test_field_solver_run_keeps_the_scene_of_an_earlier_fastercap_result(install
     install('success')
     code, output, cli = extract(tmp_path, '--field-solver', 'layout-fixture')
     assert code == 0, output
-    fastercap_scene = Path(cli.run_result.run_dir) / 'FasterCap_Input_Files' / 'FasterCap_Input.pex25d.scene.pb'
+    fastercap_scene = Path(cli.run_result.run_dir) / 'FasterCap_Run' / 'layout.pex25d.scene.pb'
     fastercap_scene.parent.mkdir()
     fastercap_scene.write_bytes(b'scene of the FasterCap result')
     code, output, _ = extract(tmp_path, '--field-solver', 'layout-fixture')
@@ -351,6 +356,79 @@ def test_conductors_other_than_the_scene_fail_before_the_solver_runs(install: Ca
     assert message in ' '.join(output.split())
     assert not (Path(cli.run_result.run_dir) / 'FieldSolver_Run' / 'cases' / 'layout' / 'solver.log').exists()
     assert not [item for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Field Solver")
+# The netlist would lose the capacitances of a part that the backend left out by mistake, here the exposed
+# A or A#x1 beside the buried A#x0: the host requires every part that the backend doesn't declare without
+# surface. It cannot check a declaration without the backend's model, as for A and A#x1 beside a prepared
+# A#x0, but it rejects one of what has surface in any geometry: the reference, which spans the field, also
+# where it belongs to the net of a body that has other parts, and every part of a body.
+@pytest.mark.parametrize('replacements, prepared, without_surface, message', [
+    ((), ['A', 'A#x0', 'A#x1', 'REF#substrate'], [], None),
+    ((), ['A', 'A#x1', 'REF#substrate'], ['A#x0'], None),
+    ((), ['A#x0', 'REF#substrate'], ['A', 'A#x1'], None),
+    ((), ['A', 'A#x1', 'REF#substrate'], [], "did not prepare the conductors of the scene ['A#x0']"),
+    ((), ['A#x0', 'A#x1', 'REF#substrate'], [], "did not prepare the conductors of the scene ['A']"),
+    ((), ['A', 'A#x0', 'REF#substrate'], [], "did not prepare the conductors of the scene ['A#x1']"),
+    ((), ['A', 'A#x0', 'REF#substrate'], ['GHOST'],
+     "declared conductors without surface that are not in the scene: ['GHOST']"),
+    ((), ['A', 'A#x0', 'A#x1'], ['REF#substrate'],
+     "declared conductors without surface that always have surface: ['REF#substrate']"),
+    ((), ['REF#substrate'], ['A', 'A#x0', 'A#x1'],
+     "declared conductors without surface that always have surface: ['A', 'A#x0', 'A#x1']"),
+    (interior_on_ground_plane_of_its_net(), ['A', 'A#x1', 'B'], ['A#x0', 'A#substrate'],
+     "declared conductors without surface that always have surface: ['A#substrate']"),
+    (interior_on_ground_plane_of_its_net(), ['A', 'A#x1', 'A#substrate'], ['A#x0', 'B'],
+     "declared conductors without surface that always have surface: ['B']"),
+], ids=['all-prepared', 'buried-declared', 'exposed-declared', 'buried-dropped', 'exposed-dropped',
+        'other-exposed-dropped', 'unknown-declared', 'reference-declared', 'body-declared',
+        'reference-of-net-declared', 'other-body-declared'])
+def test_layout_case_requires_the_parts_not_declared_without_surface(
+        tmp_path: Path, caplog: pytest.LogCaptureFixture, replacements: Tuple[Tuple[str, str], ...],
+        prepared: List[str], without_surface: List[str], message: Optional[str]):
+    from kpex.common.field_solver import FieldSolverError
+    from kpex.field_solver_extraction import prepare_layout_case
+    from tests.common.saved_fastercap_result import fastercap_selection, small_deck_export
+    scene = buried_accounting_part_scene(*replacements)
+    accounting = SceneCapacitanceMap(scene)
+    with small_deck_export(prepared, without_surface), caplog.at_level(logging.INFO):
+        if message:
+            with pytest.raises(FieldSolverError, match=re.escape(message)):
+                prepare_layout_case(fastercap_selection(), scene, tmp_path, accounting)
+        else:
+            case = prepare_layout_case(fastercap_selection(), scene, tmp_path, accounting)
+            assert (list(case.conductor_ids), list(case.conductor_ids_without_surface)) == (prepared, without_surface)
+    logged = f'declared the conductors {sorted(without_surface)} without surface'
+    assert (logged in caplog.text) == bool(without_surface and not message)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Field Solver")
+# The host accepts FasterCap's deck, which declares A#x0 without surface where its model has none:
+# touching the boundary of its body at a corner only, on the sloping side of the body, beside a ground
+# cutout under the whole geometry, or on the ground plane of its net, with or without a domain.
+# FasterCap prepares A#x0 where an edge of it lies on the slope.
+@pytest.mark.parametrize('replacements, without_surface', [
+    ((sloped_middle('0 0 4 0 2 2 0 2'), buried_interior('1 0.5 2.5 0.5 2.5 1.5 1 1.5')), ['A#x0']),
+    ((sloped_middle('0 0 4 0 2 2 0 2'), buried_interior('1 0.5 3.5 0.5 2.5 1.5 1 1.5')), []),
+    (GROUND_CUTOUT_UNDER_BURIED_PART, ['A#x0']),
+    (GROUND_CUTOUT_UNDER_BURIED_PART + WITHOUT_DOMAIN_OF_BURIED_PART, ['A#x0']),
+    (interior_on_ground_plane_of_its_net(), ['A#x0']),
+    (interior_on_ground_plane_of_its_net() + WITHOUT_DOMAIN_OF_BURIED_PART, ['A#x0']),
+], ids=['corner-on-slope', 'edge-on-slope', 'ground-cutout', 'ground-cutout-without-domain',
+        'on-ground-plane-of-its-net', 'on-ground-plane-of-its-net-without-domain'])
+def test_fastercap_layout_case_declares_the_parts_without_surface(tmp_path: Path,
+                                                                  replacements: Tuple[Tuple[str, str], ...],
+                                                                  without_surface: List[str]):
+    from kpex.field_solver_extraction import prepare_layout_case
+    from tests.common.saved_fastercap_result import fastercap_selection
+    scene = buried_accounting_part_scene(*replacements)
+    accounting = SceneCapacitanceMap(scene)
+    case = prepare_layout_case(fastercap_selection(), scene, tmp_path, accounting)
+    assert list(case.conductor_ids_without_surface) == without_surface
+    assert set(accounting.parts) - set(case.conductor_ids) == set(without_surface)
 
 
 @allure.parent_suite("Unit Tests")
@@ -698,20 +776,20 @@ def test_fastercap_backend_selects_the_executable_of_the_fastercap_engine(monkey
 @allure.tag("CLI", "Field Solver", "FasterCap")
 @pytest.mark.slow
 @pytest.mark.fastercap
-def test_fastercap_backend_reproduces_the_fastercap_engine(tmp_path: Path):
-    # The same solver on the same deck with the same arguments: preparation, execution and
-    # collection through the backend contract must give the native matrix of --fastercap
-    # bit for bit. FasterCap results depend on the platform, so this compares two runs on
-    # this one instead of a stored matrix. Both use the same coarse controls, as accuracy is not
-    # compared: --delaunay-b 0.5 is 2·sin(minimum angle).
+def test_fastercap_engine_runs_its_backend_with_its_arguments_as_controls(tmp_path: Path):
+    # --fastercap runs the FasterCap backend with the controls of its arguments: the same solver on the
+    # same deck with the same controls as --field-solver fastercap gives the same native matrix bit for bit.
+    # FasterCap results depend on the platform, so this compares two runs on this one instead of a stored
+    # matrix. Both use the same coarse controls, as accuracy is not compared: --delaunay-b 0.5 is
+    # 2·sin(minimum angle), and the default of --ooc writes the panel interactions out of core.
     from kpex.util.number_range import DELAUNAY_B_DEFAULT
     controls = tmp_path / 'controls.json'
     controls.write_text(json.dumps({'automaticTolerance': 0.2, 'interactionRatio': 0.5, 'meshMaxAreaUm2': 400,
-                                    'meshMinAngleDeg': math.degrees(math.asin(DELAUNAY_B_DEFAULT / 2))}),
+                                    'meshMinAngleDeg': math.degrees(math.asin(DELAUNAY_B_DEFAULT / 2)),
+                                    'outOfCoreMemoryRatio': 2}),
                         encoding='utf-8')
-    matrices = []
-    for name, options in (('engine', ('--fastercap', '--ooc', '0', '--tolerance', '0.2',
-                                       '--delaunay-amax', '400')),
+    results = []
+    for name, options in (('engine', ('--fastercap', '--tolerance', '0.2', '--delaunay-amax', '400')),
                           ('backend', ('--field-solver', 'fastercap', '--field-solver-options', str(controls)))):
         code, output, cli = extract(tmp_path / name, *options)
         assert code == 0, output
@@ -719,8 +797,9 @@ def test_fastercap_backend_reproduces_the_fastercap_engine(tmp_path: Path):
         field = read_pex_result(saved).top_cell_extraction_result.c_result.field_solver_result
         assert field.derivation == Derivation.SURFACE_CHARGE
         native = field.native_matrix
-        matrices.append((list(native.conductor_ids), [list(row.values) for row in native.rows]))
-    engine, backend = matrices
+        results.append((field.options.solver_controls, list(native.conductor_ids),
+                        [list(row.values) for row in native.rows]))
+    engine, backend = results
     assert backend == engine
 
 

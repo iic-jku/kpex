@@ -67,6 +67,7 @@ from tests.common.cli_runner import run_cli, run_cli_process, run_result
 from tests.common.device_model_mappings import NMOS, device_models
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.common.saved_fastercap_result import identified_fastercap
 from tests.rcx25.rcx25_test_helpers import spice_netlist_ports
 
 
@@ -439,9 +440,10 @@ def test_field_solver_blackbox_mim_fails_before_geometry_or_solver(engine: str, 
     gds = pdk.gds_path('sg13g2_pr__cmim', 'cmim.gds.gz')
     cli = KpexCLI()
     with mock.patch.dict(os.environ, {'KPEX_FASTCAP_EXE': sys.executable, 'KPEX_FASTERCAP_EXE': sys.executable}), \
+         identified_fastercap(), \
          mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
          mock.patch.object(KpexCLI, 'build_physical_scene', side_effect=AssertionError('must not build geometry')), \
-         mock.patch('kpex.fastercap.extraction_result._PreparedLayout.launch') as fastercap, \
+         mock.patch('kpex.common.field_solver_run.execute_run_case') as fastercap, \
          mock.patch('kpex.kpex_cli.run_fastcap') as fastcap:
         code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', pdk.name,
                                                 '--lvsdb', lvsdb_fixture_path(pdk.name, gds),
@@ -1207,6 +1209,7 @@ def run_to_engine_validation(out_dir: Path, engine: str, *options: str) -> Tuple
         args += ['--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH)]
     with mock.patch.dict(os.environ, {'KPEX_MAGIC_EXE': sys.executable, 'KPEX_FASTCAP_EXE': sys.executable,
                                      'KPEX_FASTERCAP_EXE': sys.executable}), \
+            identified_fastercap(), \
             mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
             mock.patch.object(KpexCLI, 'run_extraction', side_effect=AssertionError('runs')):
         return run_cli(KpexCLI().main, args)
@@ -1216,16 +1219,16 @@ def run_to_engine_validation(out_dir: Path, engine: str, *options: str) -> Tuple
 @allure.tag("CLI", "Result File")
 @pytest.mark.parametrize('engine, relative', [
     ('--magic', 'magic_CC/nfet_li1_MAGIC_CC_Script.tcl'),
-    ('--fastercap', 'nfet_li1_FasterCap_Output.txt'),
-    ('--fastercap', 'FasterCap_Input_Files/FasterCap_Input.pex25d.scene.pb'),
-    ('--fastercap', 'FasterCap_Input_Files/FasterCap_Input_.lst'),
+    ('--fastcap', 'nfet_li1_FastCap2_Output.txt'),
+    ('--fastcap', 'FasterCap_Input_Files/FasterCap_Input.pex25d.scene.pb'),
+    ('--fastcap', 'FasterCap_Input_Files/FasterCap_Input_.lst'),
     ('--fastcap', 'FasterCap_Input_Files/FasterCap_Input_body_names.json'),
-    ('--fastercap', 'FasterCap_Input_Files/FasterCap_Input_accounting.json'),
-    ('--fastercap', 'FasterCap_Input_Files/FasterCap_Input_1_outside=(void)_inside=oxide.geo'),
+    ('--fastcap', 'FasterCap_Input_Files/FasterCap_Input_accounting.json'),
     ('--fastcap', 'Geometries/cond_N.stl'),
     ('--fastcap', 'nfet_li1_FastCap2_Expanded_Netlist.cir'),
+    ('--fastercap', 'nfet_li1_FasterCap_Expanded_Netlist.cir'),
     ('--magic', 'magic_CC/'),
-    ('--fastercap', 'FasterCap_Input_Files/'),
+    ('--fastcap', 'FasterCap_Input_Files/'),
     ('--fastcap', 'Geometries/'),
 ])
 def test_result_directory_preserves_engine_outputs(tmp_path: Path, engine: str, relative: str):
@@ -1381,7 +1384,7 @@ def test_result_preserves_linked_solver_outputs(tmp_path: Path, relative: str, c
         generated.symlink_to(target)
     result = target / 'subdir' / 'result.json' if collision == 'parent' else target
     options = [] if collision == 'default' else ['--out-result', str(result)]
-    code, output = run_to_engine_validation(out, '--fastercap', *options)
+    code, output = run_to_engine_validation(out, '--fastcap', *options)
     assert code == 1, output
     problem = 'would use' if collision == 'parent' else 'would overwrite'
     assert f'{problem} the file {generated}' in ' '.join(output.split())
@@ -1400,7 +1403,7 @@ def test_unresolvable_panel_link_keeps_both_results_unwritten(tmp_path: Path):
     panel.parent.mkdir(parents=True)
     panel.symlink_to(panel.name)
     result = tmp_path / 'external' / 'run.json'
-    code, output = run_to_engine_validation(out, '--fastercap', '--out-result', str(result))
+    code, output = run_to_engine_validation(out, '--fastcap', '--out-result', str(result))
     assert code == 1, output
     assert f'Cannot check solver output {panel}' in ' '.join(output.split())
     assert panel.is_symlink()
@@ -1530,21 +1533,14 @@ def test_fastcap_rechecks_outputs_before_and_after_launch(tmp_path: Path, phase:
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Result File", "FasterCap")
 def test_fastercap_rechecks_matrix_link_created_during_solve(tmp_path: Path):
-    from packaging.version import Version
-    from kpex.common.artifacts import ArtifactError
-    from kpex.tool_version_constraints import Tool
-    from tests.common.saved_fastercap_result import (
-        CELL_NAME, fastercap_console, fastercap_extraction_args, fastercap_process, net_scene_accounting,
-        write_fastercap_deck,
-    )
+    from tests.common.saved_fastercap_result import simulated_fastercap
 
     saved = tmp_path / 'earlier.pb'
     saved.write_bytes(b'earlier result')
-    matrix = tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv'
-    files = write_fastercap_deck(tmp_path / 'deck')
-    console = fastercap_console(['g1_A', 'g2_B'], [[3e-9, -1e-9], [-1e-9, 2e-9]])
-    with mock.patch.object(Tool, 'detect_version', return_value=Version('6.2.1')), \
-            fastercap_process(console, None) as launch:
+    matrix = tmp_path / 'nfet_li1__nfet_li1' / 'nfet_li1_FasterCap_Result_Matrix_Raw.csv'
+    # NOTE: resolved before the FasterCap process is substituted, as it can rebuild the LVS database
+    lvsdb = lvsdb_fixture_path('sky130A', NFET_GDS_PATH)
+    with mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), simulated_fastercap() as launch:
         process = launch.side_effect
 
         def link_matrix(*args: Any, **kwargs: Any) -> mock.Mock:
@@ -1552,34 +1548,35 @@ def test_fastercap_rechecks_matrix_link_created_during_solve(tmp_path: Path):
             return process(*args, **kwargs)
 
         launch.side_effect = link_matrix
-        with pytest.raises(ArtifactError) as failure:
-            KpexCLI().run_fastercap_extraction(fastercap_extraction_args(tmp_path), mock.Mock(),
-                                               files.deck(['A', 'B']), str(files.scene), None, net_scene_accounting())
-    assert str(matrix) in str(failure.value)
+        code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastercap',
+                                                '--lvsdb', lvsdb, '--out-dir', str(tmp_path)])
+    assert code == 1, output
+    assert launch.called
+    assert str(matrix) in ' '.join(output.split()), output
     assert matrix.samefile(saved) and saved.read_bytes() == b'earlier result'
 
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "FasterCap")
 def test_fastercap_extraction_fingerprints_its_inputs_before_reading_them(tmp_path: Path):
-    # The saved result records the LVS database and technology that the deck derives from, as
+    # The saved result records the LVS database and technology that the solver input derives from, as
     # one of the 2.5D engine does: fingerprinted in argument validation, before they are read
     from kpex.common.artifacts import is_sha256_digest, sha256_file
 
     lvsdb = lvsdb_fixture_path('sky130A', NFET_GDS_PATH)
     recorded = []
 
-    class DeckReached(Exception):
+    class SolverReached(Exception):
         pass
 
-    def build(cli: KpexCLI, args: Any, *arguments: Any):
+    def run(cli: KpexCLI, args: Any, **arguments: Any):
         recorded.append(args.extraction_inputs)
-        raise DeckReached
+        raise SolverReached
 
-    with mock.patch.dict(os.environ, KPEX_FASTERCAP_EXE=sys.executable), \
+    with mock.patch.dict(os.environ, KPEX_FASTERCAP_EXE=sys.executable), identified_fastercap(), \
             mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
-            mock.patch.object(KpexCLI, 'build_fastercap_input', autospec=True, side_effect=build), \
-            pytest.raises(DeckReached):
+            mock.patch.object(KpexCLI, 'run_field_solver_extraction', autospec=True, side_effect=run), \
+            pytest.raises(SolverReached):
         run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastercap',
                                  '--lvsdb', lvsdb, '--out-dir', str(tmp_path)])
     inputs, = recorded
@@ -1594,8 +1591,9 @@ def test_fastercap_extraction_fingerprints_its_inputs_before_reading_them(tmp_pa
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "FasterCap")
 def test_fastercap_extraction_from_layout_records_its_lvs(tmp_path: Path):
-    # The LVS of the run writes the database that the deck derives from: the inputs name it and the inputs of
-    # that LVS before the deck is built, as those of the 2.5D engine do. Without the KLayout executable (CI)
+    # The LVS of the run writes the database that the solver input derives from: the inputs name it and the
+    # inputs of that LVS before the backend prepares it, as those of the 2.5D engine do. Without the KLayout
+    # executable (CI)
     from kpex.common.artifacts import sha256_file
     from kpex.klayout.lvs_cache import deck_fingerprint
 
@@ -1605,21 +1603,22 @@ def test_fastercap_extraction_from_layout_records_its_lvs(tmp_path: Path):
     executable.touch()
     recorded = []
 
-    class DeckReached(Exception):
+    class SolverReached(Exception):
         pass
 
-    def build(cli: KpexCLI, args: Any, *arguments: Any):
+    def run(cli: KpexCLI, args: Any, **arguments: Any):
         recorded.append(args.extraction_inputs)
-        raise DeckReached
+        raise SolverReached
 
     def run_lvs(*, lvsdb_path: str, **kwargs: Any):
         shutil.copyfile(lvsdb, lvsdb_path)
 
     with mock.patch.dict(os.environ, KPEX_FASTERCAP_EXE=sys.executable, KPEX_KLAYOUT_EXE=str(executable)), \
+            identified_fastercap(), \
             mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
             mock.patch('kpex.kpex_cli.LVSRunner.run_klayout_lvs', side_effect=run_lvs), \
-            mock.patch.object(KpexCLI, 'build_fastercap_input', autospec=True, side_effect=build), \
-            pytest.raises(DeckReached):
+            mock.patch.object(KpexCLI, 'run_field_solver_extraction', autospec=True, side_effect=run), \
+            pytest.raises(SolverReached):
         run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastercap', '--layout', NFET_GDS_PATH,
                                  '--cache-lvs', 'n', '--out-dir', str(tmp_path / 'out')])
     inputs, = recorded
@@ -1679,11 +1678,11 @@ def test_solver_output_linked_during_export_cannot_truncate_files(tmp_path: Path
         generator.diel_data[HDielKey(None, 'oxide')] = [Triangle(Point(0, 0, 0), Point(1, 0, 0), Point(0, 1, 0))]
         return generator
 
-    with mock.patch.dict(os.environ, KPEX_FASTERCAP_EXE=sys.executable), \
+    with mock.patch.dict(os.environ, KPEX_FASTCAP_EXE=sys.executable), \
             mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
             mock.patch('kpex.fastercap.pex25d_exporter.build_fastercap_model', side_effect=build), \
-            mock.patch.object(KpexCLI, 'run_fastercap_extraction', side_effect=AssertionError('solver')):
-        code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastercap',
+            mock.patch.object(KpexCLI, 'run_fastcap_extraction', side_effect=AssertionError('solver')):
+        code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastcap',
                                                 '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
                                                 '--out-dir', str(tmp_path)])
     assert code == 1, output
@@ -1974,12 +1973,14 @@ def test_out_result_on_drive_that_is_not_available_is_a_usage_error(tmp_path):
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "FasterCap")
 def test_output_that_aliases_the_fastercap_result_is_rejected(tmp_path):
-    # NOTE: rejected before FasterCap runs, which needs no executable then (#804)
+    # NOTE: rejected before FasterCap runs (#804)
     destination = tmp_path / 'nfet_li1__nfet_li1' / 'nfet_li1_FasterCap_Result.pb.json'
-    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastercap',
-                                            '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
-                                            '--out-dir', str(tmp_path), '--pex-result-format', 'json',
-                                            '--out-netlist', str(destination)])
+    with identified_fastercap(), mock.patch('kpex.common.field_solver_run.execute_run_case') as fastercap:
+        code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--fastercap',
+                                                '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
+                                                '--out-dir', str(tmp_path), '--pex-result-format', 'json',
+                                                '--out-netlist', str(destination)])
+    fastercap.assert_not_called()
     assert code == 1, output
     assert (f"--out-netlist {destination} would overwrite the FasterCap result {destination} of the run"
             in ' '.join(output.split()))

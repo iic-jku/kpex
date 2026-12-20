@@ -208,8 +208,10 @@ class FasterCapBackend:
                      solver: 'SolverIdentity', case: SolverRunCase) -> Tuple[List[Path], Path]:
         from .calibration_execution import export_inputs
         from .fastercap_runner import _supports_numerical_report
-        inputs, conductors = export_inputs(scene, directory, options)
+        inputs, conductors, without_panels = export_inputs(scene, directory, options)
         case.conductor_ids.extend(conductors)
+        # A boundary-element model has no panels of a conductor without surface
+        case.conductor_ids_without_surface.extend(without_panels)
         primary = next(path for path in inputs if path.suffix == '.lst')
         if _supports_numerical_report(Version(solver.version)):
             case.outputs.add(path=f'cases/{case.case_id}/numerical-report.json', role=Role.NUMERICAL_REPORT, required=True)

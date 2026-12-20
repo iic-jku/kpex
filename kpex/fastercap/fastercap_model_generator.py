@@ -824,6 +824,14 @@ class FasterCapModelGenerator:
         """
         return list(self._conductor_panels())
 
+    def conductor_names_without_panels(self) -> List[str]:
+        """
+        :return: the modeled conductors that the solver input lacks, as all their faces border
+                 conductors of their group, e.g. a part inside its net
+        """
+        panels = self._conductor_panels()
+        return [name for name in self.net_names if name not in panels]
+
     def write_fastcap(self, output_dir_path: str, prefix: str, *, comments: Sequence[str] = ()) -> List[str]:
         """Return the paths written, with the primary list file first."""
         max_filename_length: Optional[int] = None

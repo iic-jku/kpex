@@ -25,12 +25,11 @@
 """External report boundaries: precision, provenance, failures and unsupported physics."""
 
 import copy
-from argparse import Namespace
 import io
 import json
 import math
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 from unittest import mock
 
 import allure
@@ -40,10 +39,11 @@ from kpex.common.capacitance_matrix import CapacitanceMatrix
 from kpex.fastercap.fastercap_error import FasterCapError, FasterCapExecutionError
 from kpex.fastercap.fastercap_runner import run_fastercap
 from kpex.fastercap.numerical_report import read_numerical_report
+from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter
 from tests.common.numeric_assertions import approx
 from tests.common.saved_fastercap_result import (
-    CELL_NAME, FasterCapDeckFiles, fastercap_console, fastercap_extraction_args, fastercap_process,
-    net_scene_accounting, write_fastercap_deck,
+    CONSOLE_FASTERCAP_VERSION, FASTERCAP_VERSION, conductor_accounting, fastercap_console, fastercap_layout_result,
+    fastercap_report, fastercap_selection, net_conductors, run_fastercap_layout, small_deck_export,
 )
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -191,162 +191,102 @@ def test_runner_rejects_unsafe_report_path_before_starting_or_truncating_log(tmp
         assert report.read_text(encoding='utf-8') == 'keep report'
 
 
-@pytest.fixture
-def extraction_args(tmp_path: Path) -> Namespace:
-    return fastercap_extraction_args(tmp_path)
-
-
-@pytest.fixture
-def deck_files(tmp_path: Path) -> FasterCapDeckFiles:
-    return write_fastercap_deck(tmp_path / 'deck')
-
-
-@pytest.mark.parametrize('version', [None, '6.2.1', '6.3.0', '6.4.0'])
-def test_extraction_selects_report_by_version_and_replaces_previous_output(
-        tmp_path: Path, report_data: Dict[str, Any], extraction_args: Namespace, deck_files: FasterCapDeckFiles,
-        version: Optional[str]):
-    from packaging.version import Version
-    from kpex.kpex_cli import KpexCLI
-    from kpex.tool_version_constraints import Tool
-    raw = tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv'
-    report = tmp_path / f'{CELL_NAME}_FasterCap_Report.json'
-    report.write_text('stale report', encoding='utf-8')
-    deck = deck_files.deck(['A', 'B'])
-    report_data['input_file'] = deck.list_file
-    reports_supported = version in ('6.3.0', '6.4.0')
-    if reports_supported:
-        report_data['build']['version'] = f'FasterCap version {version}'
-
+@pytest.mark.parametrize('version', [CONSOLE_FASTERCAP_VERSION, '6.3.0', FASTERCAP_VERSION])
+def test_extraction_selects_report_by_version(tmp_path: Path, report_data: Dict[str, Any], version: str):
+    # FasterCap writes numerical reports since 6.3.0. The console has other values than the report,
+    # so falling back to it would be observable.
+    reports_supported = version != CONSOLE_FASTERCAP_VERSION
+    report_data['build']['version'] = f'FasterCap version {version}'
     console = 'Capacitance matrix is:\nDimension 2 x 2\ng1_A 9e-9 -2e-9\ng2_B -3e-9 8e-9\n'
-    report_text = json.dumps(report_data) if reports_supported else None
-
-    class MatrixObserved(Exception):
-        pass
-
-    def observe(matrix: Any) -> CapacitanceMatrix:
-        rows = [list(row.values) for row in matrix.rows]
-        if reports_supported:
-            assert rows == [[value / 1e6 for value in row]
-                            for row in report_data['iterations'][0]['matrix']['real']]
-        else:
-            assert rows[0] == [9e-9 / 1e6, -2e-9 / 1e6]
-        assert list(matrix.conductor_ids) == ['A', 'B']
-        assert raw.is_file()
-        raise MatrixObserved  # Stop at the existing netlist-processing boundary.
-
-    cli = KpexCLI()
-    cli.run_result = mock.Mock()
-    with mock.patch.object(Tool, 'detect_version', return_value=Version(version) if version else None), \
-         fastercap_process(console, report_text) as launch, \
-         mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', observe), \
-         mock.patch.dict('os.environ', {}):
-        for _ in range(2):
-            with pytest.raises(MatrixObserved):
-                cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(deck_files.scene),
-                                             None, net_scene_accounting())
-            assert (f'--report={report}' in launch.call_args.args[0]) == reports_supported
+    accounting = conductor_accounting(net_conductors(['A', 'B']))
+    with small_deck_export(['A', 'B']):
+        run = run_fastercap_layout(tmp_path, mock.Mock(), accounting, console,
+                                   report_data if reports_supported else None,
+                                   selection=fastercap_selection(version))
+    assert any(argument.startswith('--report=') for argument in run.launch.call_args.args[0]) == reports_supported
+    result = fastercap_layout_result(run, tmp_path, accounting)
+    matrix = result.top_cell_extraction_result.c_result.field_solver_result.native_matrix
+    assert list(matrix.conductor_ids) == ['A', 'B']
+    expected = report_data['iterations'][0]['matrix']['real'] if reports_supported else [[9e-9, -2e-9], [-3e-9, 8e-9]]
+    assert [list(row.values) for row in matrix.rows] == [[value / 1e6 for value in row] for row in expected]
 
 
-@pytest.mark.parametrize('version', ['6.2.1', '6.3.0'])
+@pytest.mark.parametrize('version', [CONSOLE_FASTERCAP_VERSION, FASTERCAP_VERSION])
 @pytest.mark.parametrize('complete,reversed_order', [(True, False), (True, True), (False, False)])
 def test_extraction_collects_exactly_the_conductors_of_its_deck(
-        tmp_path: Path, extraction_args: Namespace, version: str, complete: bool, reversed_order: bool):
+        tmp_path: Path, version: str, complete: bool, reversed_order: bool):
     # The deck has no conductor of the scene's buried part, so the matrix needs none, from the console
     # or from the report. A matrix without one of the deck's conductors would leave it without
-    # capacitance in the netlist: it must fail before writing any result.
+    # capacitance in the netlist: it must fail before any result.
     # A matrix in another order than the deck's keeps its order, which the saved conductor map follows.
-    from packaging.version import Version
-    from kpex import pex25d
-    from kpex.kpex_cli import KpexCLI
+    # The case and the saved result declare the buried part without surface.
+    from kpex.common.field_solver import FieldSolverError
     from kpex.pex25d.accounting import SceneCapacitanceMap
-    from kpex.tool_version_constraints import Tool
-    from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter
-    from tests.common.fastercap_report import numerical_report
     from tests.pex25d.pex25d_fixtures import buried_accounting_part_scene
     scene = buried_accounting_part_scene()
+    accounting = SceneCapacitanceMap(scene)
     deck = FasterCapSceneExporter().export_deck(scene, output_dir_path=str(tmp_path / 'deck'))
-    scene_path = tmp_path / 'deck' / 'scene.pex25d.scene.pb'
-    pex25d.write(scene, str(scene_path))
     assert len(deck.conductor_ids) == 3, deck.conductor_ids
     solved = deck.conductor_ids if complete else deck.conductor_ids[:-1]
     if reversed_order:
         solved = list(reversed(solved))
     labels = [f'g{deck.conductor_ids.index(name) + 1}_{name}' for name in solved]
     rows = [[3e-9 if i == j else -1e-9 for j in range(len(labels))] for i in range(len(labels))]
+    report = fastercap_report(labels, rows, version)
 
-    report = json.dumps(numerical_report(labels, rows, deck.list_file)) if version == '6.3.0' else None
-
-    class MatrixObserved(Exception):
-        pass
-
-    def observe(matrix: Any) -> CapacitanceMatrix:
-        assert list(matrix.conductor_ids) == solved
-        raise MatrixObserved  # Stop at the existing netlist-processing boundary.
-
-    cli = KpexCLI()
-    cli.run_result = mock.Mock()
-    with mock.patch.object(Tool, 'detect_version', return_value=Version(version)), \
-         fastercap_process(fastercap_console(labels, rows), report), \
-         mock.patch('kpex.common.capacitance_matrix.symmetrized_capacitance_matrix', observe), \
-         mock.patch.dict('os.environ', {}):
-        expected = (MatrixObserved, None) if complete else \
-            (FasterCapError, f"lacks conductors of the solver input: \\['{deck.conductor_ids[-1]}'\\]")
-        with pytest.raises(expected[0], match=expected[1]):
-            cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(scene_path), None,
-                                         SceneCapacitanceMap(scene))
-    assert (tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv').exists() == complete
-    if complete:
-        # The saved result says which part of which net each axis of the matrix is, without the scene
-        from kpex.common.pex_result import read_pex_result
-        from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
-        result = read_pex_result(tmp_path / f'{CELL_NAME}_FasterCap_Result.pb')
-        field = result.top_cell_extraction_result.c_result.field_solver_result
-        assert list(field.native_matrix.conductor_ids) == solved
-        assert [c.conductor_id for c in field.conductors] == solved
-        assert {c.conductor_id: (c.body.kind, c.body.name, list(c.accounting_regions), c.layer, c.ground_plane)
-                for c in field.conductors} == {
-            'A': (ElectricalBody.NET, 'A', [], '', False),
-            'A#x1': (ElectricalBody.NET, 'A', ['exterior'], '', False),
-            'REF#substrate': (ElectricalBody.NET, 'REF', [], '', True),
-        }
-        # The netlist matrix joins the parts of A at its potential, without exclusions to leave out:
-        # C_AA = 3 + 3 - 1 - 1, C_A,REF = -1 - 1 and C_REF,REF = 3 (fF), in the order of the native matrix
-        netlist = field.netlist_matrix
-        record = netlist.transformations[1].aggregation
-        nets = {'A': 'A', 'A#x1': 'A', 'REF#substrate': 'REF'}
-        assert list(record.group_ids) == [nets[conductor_id] for conductor_id in field.native_matrix.conductor_ids]
-        assert not record.omitted_reference_conductor_ids and not record.omitted_couplings
-        names = list(netlist.matrix.conductor_ids)
-        assert names == list(dict.fromkeys(record.group_ids))
-        expected = {('A', 'A'): 4e-15, ('A', 'REF'): -2e-15, ('REF', 'A'): -2e-15, ('REF', 'REF'): 3e-15}
-        assert [list(row.values) for row in netlist.matrix.rows] == [
-            approx([expected[(row_name, column_name)] for column_name in names]) for row_name in names]
+    run = run_fastercap_layout(tmp_path / 'extraction', scene, accounting, fastercap_console(labels, rows),
+                               report if version == FASTERCAP_VERSION else None,
+                               selection=fastercap_selection(version))
+    assert list(run.case.conductor_ids) == deck.conductor_ids
+    buried = sorted(set(accounting.parts) - set(deck.conductor_ids))
+    assert list(run.case.conductor_ids_without_surface) == buried == ['A#x0']
+    if not complete:
+        with pytest.raises(FieldSolverError,
+                           match=f"lacks conductors of the solver input: \\['{deck.conductor_ids[-1]}'\\]"):
+            fastercap_layout_result(run, tmp_path / 'extraction', accounting, scene)
+        return
+    # The saved result says which part of which net each axis of the matrix is, without the scene
+    from kpex_protobuf.kpex.result.solver_conductor_pb2 import ElectricalBody
+    field = fastercap_layout_result(run, tmp_path / 'extraction', accounting, scene) \
+        .top_cell_extraction_result.c_result.field_solver_result
+    assert list(field.native_matrix.conductor_ids) == solved
+    assert [c.conductor_id for c in field.conductors] == solved
+    assert list(field.conductor_ids_without_surface) == buried
+    assert {c.conductor_id: (c.body.kind, c.body.name, list(c.accounting_regions), c.layer, c.ground_plane)
+            for c in field.conductors} == {
+        'A': (ElectricalBody.NET, 'A', [], '', False),
+        'A#x1': (ElectricalBody.NET, 'A', ['exterior'], '', False),
+        'REF#substrate': (ElectricalBody.NET, 'REF', [], '', True),
+    }
+    # The netlist matrix joins the parts of A at its potential, without exclusions to leave out:
+    # C_AA = 3 + 3 - 1 - 1, C_A,REF = -1 - 1 and C_REF,REF = 3 (fF), in the order of the native matrix
+    netlist = field.netlist_matrix
+    record = netlist.transformations[1].aggregation
+    nets = {'A': 'A', 'A#x1': 'A', 'REF#substrate': 'REF'}
+    assert list(record.group_ids) == [nets[conductor_id] for conductor_id in field.native_matrix.conductor_ids]
+    assert not record.omitted_reference_conductor_ids and not record.omitted_couplings
+    names = list(netlist.matrix.conductor_ids)
+    assert names == list(dict.fromkeys(record.group_ids))
+    expected = {('A', 'A'): 4e-15, ('A', 'REF'): -2e-15, ('REF', 'A'): -2e-15, ('REF', 'REF'): 3e-15}
+    assert [list(row.values) for row in netlist.matrix.rows] == [
+        approx([expected[(row_name, column_name)] for column_name in names]) for row_name in names]
 
 
 @pytest.mark.parametrize('failed_exit', [False, True])
-def test_extraction_keeps_failure_report_without_writing_matrix(
-        tmp_path: Path, extraction_args: Namespace, deck_files: FasterCapDeckFiles, failed_exit: bool):
-    from packaging.version import Version
-    from kpex.kpex_cli import KpexCLI
-    from kpex.tool_version_constraints import Tool
+def test_extraction_keeps_failure_report_without_result(tmp_path: Path, failed_exit: bool):
+    # The truncated report of a failed or incomplete solve is the evidence of the failure
+    from kpex.common.field_solver import FieldSolverError
+    from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverExecution
 
-    deck = deck_files.deck(['A'])
-
-    console = fastercap_console(['g1_A'], [[1e-9]])
-
-    cli = KpexCLI()
-    cli.run_result = mock.Mock()
-    with mock.patch.object(Tool, 'detect_version', return_value=Version('6.3.0')), \
-         fastercap_process(console, '{"schema_version":1,', returncode=75 if failed_exit else 0), \
-         mock.patch.dict('os.environ', {}):
-        with pytest.raises(FasterCapError):
-            cli.run_fastercap_extraction(extraction_args, mock.Mock(), deck, str(deck_files.scene),
-                                         None, net_scene_accounting())
-    report = tmp_path / f'{CELL_NAME}_FasterCap_Report.json'
-    assert report.is_file()
-    assert any(call.args[1] == str(report) for call in cli.run_result.add_file.call_args_list)
-    assert not (tmp_path / f'{CELL_NAME}_FasterCap_Result_Matrix_Raw.csv').exists()
-    assert not list(tmp_path.glob(f'{CELL_NAME}_FasterCap_Result.pb*'))
+    accounting = conductor_accounting(net_conductors(['A']))
+    with small_deck_export(['A']):
+        run = run_fastercap_layout(tmp_path, mock.Mock(), accounting, fastercap_console(['g1_A'], [[1e-9]]),
+                                   '{"schema_version":1,', returncode=75 if failed_exit else 0)
+    assert run.checkpoint.execution.status == (SolverExecution.FAILED if failed_exit else SolverExecution.SUCCEEDED)
+    assert [output.artifact.path for output in run.checkpoint.outputs] == ['cases/layout/numerical-report.json']
+    assert run.report.read_text(encoding='utf-8') == '{"schema_version":1,'
+    with pytest.raises(FieldSolverError):
+        fastercap_layout_result(run, tmp_path, accounting)
 
 
 @pytest.mark.parametrize('input_path', ['plain.lst', 'directory with spaces/geometry.lst', 'tab\tname.lst'])

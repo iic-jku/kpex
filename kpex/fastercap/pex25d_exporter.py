@@ -64,6 +64,9 @@ class FasterCapDeck:
     without panels is none of them, and the solver's matrix has no axis of it.
     """
 
+    conductor_ids_without_panels: List[str]
+    """The conductors of the scene that the model has, but without panels."""
+
     @property
     def list_file(self) -> str:
         """The primary input, which FasterCap is run with."""
@@ -199,7 +202,8 @@ class FasterCapSceneExporter(PEX25DSceneExporter):
             if check_output is not None:
                 check_output(paths.accounting)
             written.append(SceneCapacitanceMap(scene).write(paths.accounting))
-        return FasterCapDeck(paths=written, conductor_ids=generator.conductor_names())
+        return FasterCapDeck(paths=written, conductor_ids=generator.conductor_names(),
+                             conductor_ids_without_panels=generator.conductor_names_without_panels())
 
 
 class FastCap2SceneExporter(FasterCapSceneExporter):

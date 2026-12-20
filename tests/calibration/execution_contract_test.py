@@ -100,6 +100,12 @@ class EvidenceBackend:
             conductors.append('')
         elif self.mode == 'without-reference':
             conductors.remove('substrate')
+        elif self.mode == 'repeated-without-surface':
+            case.conductor_ids_without_surface.extend(['buried', 'buried'])
+        elif self.mode == 'unnamed-without-surface':
+            case.conductor_ids_without_surface.append('')
+        elif self.mode == 'prepared-without-surface':
+            case.conductor_ids_without_surface.append(conductors[0])
         case.conductor_ids.extend(conductors)
         program = directory / 'produce.py'
         header = Path(__file__).read_text(encoding='utf-8').split('"""')[0]
@@ -296,9 +302,15 @@ def test_shared_execution_collects_multiple_declared_outputs_without_tool_file_a
 
 # A backend that prepared other conductors cannot produce the matrix that collection
 # expects. Recording them lets the host reject such a case before the solver runs.
+# A conductor declared without surface has no axis of the matrix, so it cannot also be prepared.
 @pytest.mark.parametrize('mode,message', [('no-conductors', 'has no prepared conductors'),
                                           ('repeated-conductor', r"repeats prepared conductors: \['A'\]"),
-                                          ('unnamed-conductor', 'has an unnamed prepared conductor')])
+                                          ('unnamed-conductor', 'has an unnamed prepared conductor'),
+                                          ('repeated-without-surface',
+                                           r"repeats conductors without surface: \['buried'\]"),
+                                          ('unnamed-without-surface', 'has an unnamed conductor without surface'),
+                                          ('prepared-without-surface',
+                                           r"prepared conductors without surface: \['A'\]")])
 def test_preparation_records_distinct_named_conductors(tmp_path: Path, mode: str, message: str):
     backend = EvidenceBackend(mode)
     case = SolverRunCase(case_id='test', log_path='cases/test/solver.log',

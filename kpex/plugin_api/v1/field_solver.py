@@ -74,6 +74,12 @@ class FieldSolverBackend(Protocol):
 
         Declare the outputs in case.outputs and the conductors of the native matrix in
         case.conductor_ids. Return every written input and the primary one, which is among them.
+
+        The conductors of a physical scene are its parts. Declare a part that the solver's model
+        has without surface, e.g. a charge-accounting part inside its body, in
+        case.conductor_ids_without_surface instead: it carries no charge. The host rejects any
+        other part missing from case.conductor_ids, and the reference or every part of an
+        electrical body declared without surface, as these always have surface.
         """
         ...
 
