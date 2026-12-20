@@ -517,10 +517,12 @@ kpex extract --pdk sky130A --field-solver palace --lvsdb output/inv__inv/inv.lvs
   scene of the result
 - Only the backend needs to be installed, not the solver. `--field-solver-exe` and `--field-solver-options`
   are not accepted, as the result records them
+- `--field-solver fastercap` also collects `<cell>_FasterCap_Result.pb` of `--fastercap`, with its
+  `FasterCap_Run`
 - The run fails without writing a netlist if a file of the result has changed, or if the backend collects
   another result from it
-- The netlists are SPICE, and `--out-netlist` may differ. The run writes nothing into `FieldSolver_Run`,
-  and neither writes nor removes the result
+- The netlists are SPICE, and `--out-netlist` may differ. The run writes nothing into `FieldSolver_Run` or
+  `FasterCap_Run`, and neither writes nor removes the result
 
 ## Acknowledgements
 

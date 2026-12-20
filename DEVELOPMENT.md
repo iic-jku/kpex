@@ -2008,7 +2008,8 @@ kpex extract --pdk sky130A --lvsdb design.lvsdb.gz --field-solver palace \
 
 Before the LVS database is read, the run checks:
 - that `read_pex_result` accepts the result, with the SHA256 of each file that it refers to
-- that it is a result of the selected backend, with its controls, not one of `--fastercap`
+- that it is a result of the selected backend, with its controls. `--fastercap` runs the backend
+  `fastercap`, so `--field-solver fastercap` collects its result too
 - the SHA256 of the resolved technology, the cell, and the SHA256 of `--lvsdb`: the LVS database
   that the result was extracted from, given to it or written by its LVS
 - the SHA256 of `--layout` and `--schematic`, if given

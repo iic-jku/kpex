@@ -965,9 +965,9 @@ def test_saved_result_with_changed_evidence_is_rejected(install: Callable[[str],
     ('other-scene', 'The physical scene of this run differs from that of the result'),
     ('other-lvs-database', 'the result was extracted from another LVS database'),
     ('other-technology', 'the result was extracted with the technology'),
-    # Of the result: another backend, the engine KPEX/FasterCap, the 2.5D engine
+    # Of the result: another backend, one without controls, the 2.5D engine
     ('other-backend', 'the result is of the backend example-plugin:layout-fixture, not of kpex:fastercap'),
-    ('fastercap-engine', 'records no controls of a field-solver backend, it is one of the engine KPEX/FasterCap'),
+    ('without-controls', 'the result of example-plugin:layout-fixture records no controls of a field-solver backend'),
     ('analytical-engine', 'the result is of the 2.5D engine, not of a field solver'),
     ('as-analytical', 'the result is of a field solver, not of the 2.5D engine, '
                       'collect it with --field-solver example-plugin:layout-fixture'),
@@ -988,7 +988,7 @@ def test_saved_result_that_this_run_would_not_collect_is_rejected(install: Calla
         lvsdb.parent.mkdir()
         lvsdb.write_bytes(Path(lvsdb_fixture_path(sky130a.name, PLATE_GDS)).read_bytes() + b'\n')
         options += ['--lvsdb', str(lvsdb)]
-    elif change in ('other-technology', 'fastercap-engine'):
+    elif change in ('other-technology', 'without-controls'):
         result = read_pex_result(saved)
         if change == 'other-technology':
             result.inputs.technology.resolved_technology_sha256 = '0' * 64
@@ -1379,11 +1379,14 @@ def coarse_fastercap_controls(directory: Path) -> Path:
 @allure.tag("CLI", "Field Solver", "FasterCap")
 @pytest.mark.slow
 @pytest.mark.fastercap
-def test_fastercap_backend_result_is_collected_again_in_a_new_process(tmp_path: Path):
+@pytest.mark.parametrize('engine', ['field-solver', 'fastercap'])
+def test_fastercap_backend_result_is_collected_again_in_a_new_process(tmp_path: Path, engine: str):
     # A real solve, whose result a new process collects again from the numerical report or log of FasterCap,
-    # where no FasterCap executable is found, with the same netlist
-    code, output, cli = extract(tmp_path / 'out', '--field-solver', 'fastercap',
-                                '--field-solver-options', str(coarse_fastercap_controls(tmp_path)))
+    # where no FasterCap executable is found, with the same netlist. --fastercap runs the same backend,
+    # so --field-solver fastercap collects its result too.
+    options = ['--field-solver', 'fastercap', '--field-solver-options', str(coarse_fastercap_controls(tmp_path))] \
+        if engine == 'field-solver' else ['--fastercap', '--ooc', '0', '--tolerance', '0.2', '--delaunay-amax', '400']
+    code, output, cli = extract(tmp_path / 'out', *options)
     assert code == 0, output
     saved, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
     csv_path, = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.NETLIST_CSV]
@@ -1393,7 +1396,7 @@ def test_fastercap_backend_result_is_collected_again_in_a_new_process(tmp_path: 
                                      KPEX_FASTERCAP_EXE=str(tmp_path / 'absent' / 'FasterCap'))
     assert process.returncode == 0, process.stdout + process.stderr
     assert evidence_of(saved) == evidence
-    written, = (tmp_path / 'new').glob(f'*/{csv_path.name}')
+    written, = (tmp_path / 'new').glob('*/*_FieldSolver_Expanded_Netlist.csv')
     assert written.read_text(encoding='utf-8') == csv_path.read_text(encoding='utf-8')
 
 

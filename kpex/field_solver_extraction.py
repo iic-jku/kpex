@@ -258,14 +258,13 @@ def saved_field_solver_selection(selector: str, saved: PEXResult) -> FieldSolver
     without the executable.
 
     :param saved: as read_pex_result read it
-    :raise FieldSolverError: for an unknown backend, the result of another one, or of none (kpex extract --fastercap)
+    :raise FieldSolverError: for an unknown backend, the result of another one, or one without its controls
     """
     from .plugin.field_solver_registry import FieldSolverRegistry
 
     capacitance = saved.top_cell_extraction_result.c_result.field_solver_result
     if not capacitance.HasField('options'):
-        raise FieldSolverError(f"the result of {capacitance.solver.name} records no controls of a field-solver "
-                               f"backend, it is one of the engine KPEX/FasterCap (kpex extract --fastercap)")
+        raise FieldSolverError(f"the result of {capacitance.solver.name} records no controls of a field-solver backend")
     registry = FieldSolverRegistry()
     backend = registry.load(selector)
     # NOTE: the result records the backend's selector, plain for a built-in one (see FieldSolverRegistry.load)
