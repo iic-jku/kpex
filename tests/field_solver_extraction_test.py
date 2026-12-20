@@ -1089,7 +1089,10 @@ def test_out_dir_creates_no_directory_in_the_saved_run_on_its_way(install: Calla
     if existing:
         (run / 'access').mkdir()
     evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    # NOTE: below an existing directory, as the saved run: os.makedirs creates every missing one above it on its
+    #       way, also on Windows
     probe = tmp_path / 'probe'
+    probe.mkdir()
     os.makedirs(probe / 'new' / '..' / 'out')
     created_on_the_way = (probe / 'new').is_dir()
     out = run / 'access' / '..' / '..' / 'independent'
