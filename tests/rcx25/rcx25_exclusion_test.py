@@ -328,10 +328,12 @@ def test_pin_within_a_marker_names_the_cut_on_its_layer():
     honored = Extraction('exclusion_via_across', PEXMode.R).run(ExclusionMarkerMode.PORTS)
     assert honored.rcx25_netlist_problems == []
     assert netlist_ports(honored) == ['A', 'A_B__m0_0', 'B']
-    # NOTE: from A along the Metal2 to the via, the via, and the short piece of Metal3 to the cut, which is B
+    # NOTE: from A along 9.5 µm of the 2 µm wide Metal2 to its cut, and through the via to the cut of the Metal3,
+    #       which is B. Both cuts run around the half of the via within the marker, without metal between them.
+    #       As every node is a port, the net is tied to A
     assert resistances(honored) == {pair('A', 'A_B__m0_0'): pytest.approx(0.418, abs=0.001),
-                                    pair('A,B', 'A_B__m0_0'): pytest.approx(2.031, abs=0.001),
-                                    pair('A,B', 'B'): pytest.approx(0.02, abs=0.001)}
+                                    pair('A_B__m0_0', 'B'): pytest.approx(2.031, abs=0.001),
+                                    pair('A', 'A,B'): pytest.approx(0.001, rel=1e-6)}
 
 
 @allure.parent_suite(parent_suite)
@@ -1152,9 +1154,10 @@ def test_cut_of_a_cell_beside_a_marker_without_ports_is_a_port():
     cli = extraction.run(ExclusionMarkerMode.TIE, '--cut', 'coil=xind', '--cut-keep-net', 'VDD')
     assert cli.rcx25_netlist_problems == []
     assert 'xind__LA' in netlist_ports(cli)
-    # NOTE: half of the wire from OSCP to the cell is within the marker
-    assert resistances(cli)[pair('OSCP', 'xind__LA')] == pytest.approx(without_marker[pair('OSCP', 'xind__LA')] / 2.0,
-                                                                       rel=0.05)
+    # NOTE: the marker covers half of the wire to the cell, which leaves 9 of the 19 µm from the pin of OSCP
+    #       (the CSV rounds to 1 mΩ, 3 % of it)
+    assert resistances(cli)[pair('OSCP', 'xind__LA')] == \
+           pytest.approx(without_marker[pair('OSCP', 'xind__LA')] * 9.0 / 19.0, rel=0.05)
     assert resistances(cli)[pair('OSCN', 'xind__LB')] == without_marker[pair('OSCN', 'xind__LB')]
 
 
