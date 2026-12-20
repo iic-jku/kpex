@@ -32,6 +32,7 @@ from kpex.env import Env
 from kpex.kpex_cli import KpexCLI
 from kpex.netlist.netlist_format import NetlistFormat
 from tests.common.cli_runner import run_cli
+from tests.common.saved_fastercap_result import identified_fastercap
 
 
 def run_kpex(*arguments: str) -> Tuple[int, str]:
@@ -56,9 +57,11 @@ class KpexNetlistFormatTest(unittest.TestCase):
     def test_vacask_netlists_are_written_by_the_2_5d_engine_only(self):
         # NOTE: an error before the layout is read (here: there is none)
         with tempfile.TemporaryDirectory() as out_dir:
-            code, output = run_kpex('extract', '--pdk', 'ihp-sg13g2', '--layout', os.path.join(out_dir, 'x.gds'),
-                                    '--2.5D', '--fastercap', '--magic', '--netlist-format', 'vacask',
-                                    '--out-dir', out_dir)
+            # NOTE: --fastercap identifies FasterCap before it validates the other arguments
+            with identified_fastercap():
+                code, output = run_kpex('extract', '--pdk', 'ihp-sg13g2', '--layout', os.path.join(out_dir, 'x.gds'),
+                                        '--2.5D', '--fastercap', '--magic', '--netlist-format', 'vacask',
+                                        '--out-dir', out_dir)
         self.assertEqual(1, code)
         self.assertIn('Only the 2.5D engine writes vacask netlists (--netlist-format vacask), '
                       'not MAGIC, FasterCap', output)
@@ -113,7 +116,8 @@ class KpexNetlistFormatTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out_dir:
             arguments = ['extract', '--pdk', 'ihp-sg13g2', '--layout', os.path.join(out_dir, 'x.gds'),
                          '--out-netlist', os.path.join(out_dir, 'x.spice'), '--out-dir', out_dir]
-            code, output = run_kpex(*arguments, '--fastercap', '--2.5D')
+            with identified_fastercap():  # NOTE: before the other arguments are validated
+                code, output = run_kpex(*arguments, '--fastercap', '--2.5D')
             self.assertEqual(1, code)
             self.assertIn(f"{message}, not of FasterCap, 2.5D, which would overwrite each other: "
                           f"run them one at a time, or take their netlists from the run directory", output)

@@ -46,6 +46,7 @@ from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.rc_networks import port_admittance
+from tests.common.saved_fastercap_result import identified_fastercap
 from tests.common.tech_catalog import add_scenario, edit_dataset, read_catalog, write_test_catalog
 from tests.common.xyce import xyce_port_admittance, requires_xyce
 
@@ -110,7 +111,9 @@ def test_unknown_corner_fails_before_loading_layout(command: str, corner: str, t
 ])
 def test_unavailable_corner_capabilities_fail_before_layout_loading(options: List[str], message: str,
                                                                     custom_catalog: Path, tmp_path: Path):
-    with mock.patch.object(kdb.LayoutVsSchematic, 'read', side_effect=AssertionError('must not load LVSDB')):
+    # NOTE: --fastercap identifies FasterCap before it validates the other arguments
+    with mock.patch.object(kdb.LayoutVsSchematic, 'read', side_effect=AssertionError('must not load LVSDB')), \
+            identified_fastercap():
         code, output = run_cli(KpexCLI().main, ['kpex', *options, '--pdk', 'sky130A',
                                                '--tech-catalog', str(custom_catalog), '--corner', 'r3-c2',
                                                '--lvsdb', '/nonexistent/layout.lvsdb', '--out-dir', str(tmp_path)])
