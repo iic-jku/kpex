@@ -1,0 +1,81 @@
+SUBPROCESS __kpex__:kpex_cli.py:4309 kpex extract --pdk ihp-sg13g2 --2.5D --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/exclusion_wire_through_octagon.lvsdb.gz --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports --layout /Users/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/exclusion_wire_through_octagon.gds.gz --mode RC --exclusion-markers ports --out-pex-input /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports.pb
+INFO     __kpex__:kpex_cli.py:1622 No explicit top cell specified, using top cell 'exclusion_wire_through_octagon'
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports/exclusion_wire_through_octagon__exclusion_wire_through_octagon/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4596 Peak memory (resident set size) after preparing the LVSDB: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:4615 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4615 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:4615 (30, 2) -> (metal3_pin_con)
+WARNING  __kpex__:extractor.py:288 These nets are partly within exclusion markers, so the extraction leaves out their parasitics there, for the model of what the markers stand for (a wire across a marker loses them too):
+  - A,B: Metal3
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 1pins
+INFO     __kpex__:kpex_cli.py:2819 Wrote PEX input to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports.pb
+INFO     __kpex__:kpex_cli.py:2829 Wrote connectivity snapshot to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2848 Wrote extraction geometry to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2611 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:extractor.py:603 Peak memory (resident set size) after the resistance extraction: 1.0 GiB
+INFO     __kpex__:extractor.py:673 Peak memory (resident set size) after the capacitance extraction: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:3769 Wrote 2.5D extraction result to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3880 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3880 C1;A;sub!;0.65;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C2;A_B__m0_0;sub!;0.588;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C3;A_B__m0_1;sub!;0.239;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C4;B;sub!;0.345;
+SUBPROCESS __kpex__:kpex_cli.py:3880 R1;A;A,B;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3880 R2;A;A_B__m0_0;;0.685
+SUBPROCESS __kpex__:kpex_cli.py:3880 R3;A_B__m0_1;B;;0.372
+SUBPROCESS __kpex__:kpex_cli.py:3883 /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3909 Wrote expanded netlist to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/ports/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3942 Peak memory (resident set size) after the netlist: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 1.0 GiB
+SUBPROCESS __kpex__:kpex_cli.py:4309 kpex extract --pdk ihp-sg13g2 --2.5D --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/exclusion_wire_through_octagon.lvsdb.gz --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/tie --layout /Users/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/exclusion_wire_through_octagon.gds.gz --mode RC --exclusion-markers tie
+INFO     __kpex__:kpex_cli.py:1622 No explicit top cell specified, using top cell 'exclusion_wire_through_octagon'
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/tie/exclusion_wire_through_octagon__exclusion_wire_through_octagon/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4596 Peak memory (resident set size) after preparing the LVSDB: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:4615 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4615 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:4615 (30, 2) -> (metal3_pin_con)
+WARNING  __kpex__:extractor.py:288 These nets are partly within exclusion markers, so the extraction leaves out their parasitics there, for the model of what the markers stand for (a wire across a marker loses them too):
+  - A,B: Metal3
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 1pins
+INFO     __kpex__:kpex_cli.py:2829 Wrote connectivity snapshot to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/tie/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2848 Wrote extraction geometry to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/tie/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2611 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:extractor.py:603 Peak memory (resident set size) after the resistance extraction: 1.0 GiB
+INFO     __kpex__:extractor.py:673 Peak memory (resident set size) after the capacitance extraction: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:3769 Wrote 2.5D extraction result to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/tie/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3880 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3880 C1;A;sub!;0.65;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C2;A,B;sub!;0.827;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C3;B;sub!;0.345;
+SUBPROCESS __kpex__:kpex_cli.py:3880 R1;A;A,B;;0.685
+SUBPROCESS __kpex__:kpex_cli.py:3880 R2;A,B;B;;0.372
+SUBPROCESS __kpex__:kpex_cli.py:3883 /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/tie/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3909 Wrote expanded netlist to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/tie/exclusion_wire_through_octagon__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3942 Peak memory (resident set size) after the netlist: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 1.0 GiB
+SUBPROCESS __kpex__:kpex_cli.py:4309 kpex extract --2.5D --from-pex-input /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/changed.pb --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/again
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+WARNING  __kpex__:extractor.py:288 These nets are partly within exclusion markers, so the extraction leaves out their parasitics there, for the model of what the markers stand for (a wire across a marker loses them too):
+  - A,B: Metal3
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/again/changed__exclusion_wire_through_octagon/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2611 Sidewall halo: 8 µm (--from-pex-input)
+INFO     __kpex__:extractor.py:603 Peak memory (resident set size) after the resistance extraction: 1.0 GiB
+INFO     __kpex__:extractor.py:673 Peak memory (resident set size) after the capacitance extraction: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:3769 Wrote 2.5D extraction result to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/again/changed__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3880 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3880 C1;A;sub!;0.65;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C2;A,B;sub!;0.827;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C3;B;sub!;0.345;
+SUBPROCESS __kpex__:kpex_cli.py:3880 R1;A;A,B;;0.685
+SUBPROCESS __kpex__:kpex_cli.py:3880 R2;A,B;B;;0.372
+SUBPROCESS __kpex__:kpex_cli.py:3883 /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/again/changed__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3909 Wrote expanded netlist to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_marker_ports_follow_the_s0/again/changed__exclusion_wire_through_octagon/exclusion_wire_through_octagon_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3942 Peak memory (resident set size) after the netlist: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 1.0 GiB
