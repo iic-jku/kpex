@@ -1,0 +1,95 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+
+package kpex.layout;
+
+import "kpex/geometry/planar_shapes.proto";
+import "kpex/layout/extraction_geometry.proto";
+
+// An extraction geometry (see ExtractionGeometry) in one file of independently serialized messages,
+// from which a reader takes the shapes of some nets, layers or an area without reading the others.
+// Each message is below the 2 GiB limit of protobuf, the file is not.
+//
+// The file:
+//
+//   offset 0          preamble, 12 bytes: the signature 89 4B 47 45 4F 0D 0A 1A, and the format version as a
+//                     little-endian uint32, currently 1; other versions are rejected
+//   offset 12         the header record: an ExtractionGeometry with its metadata and the IDs and names of its layers,
+//                     without net shapes and terminal regions
+//                     the chunk records: ExtractionGeometryChunk, where the index locates them, in the order of the index
+//                     the index records: ExtractionGeometryIndex, one after another up to the trailer
+//   end of file - 92  the trailer: an ExtractionGeometryTrailer, whose fixed size the format version determines,
+//                     84 bytes in version 1, followed by the signature again
+//
+// Outside the messages are only the preamble, which identifies the file and the schema of its messages before
+// anything is parsed, the length of each record, which a message lacks, and the closing signature, which shows that
+// the file is complete before the trailer is parsed from its end.
+//
+// A record is the length of its message as a varint, followed by the message, as the delimited readers and writers
+// of the protobuf runtimes take them (e.g. parseDelimitedFrom of Java). Records do not overlap; bytes between them
+// are not read, and KPEX writes none.
+//
+// The polygons of a net on a layer may be in several chunks of the layer, each polygon whole. A terminal region is
+// whole in one chunk. Reassembled in file order, the chunks have the shapes of the ExtractionGeometry.
+
+// Shapes on one layer: of some nets, and of some device terminals
+message ExtractionGeometryChunk {
+    uint64 layer_id = 1; // of a layer of the header
+    // At most one per net
+    repeated ExtractionGeometry.NetShapes net_shapes = 2;
+    // On the layer of the chunk, each in no other chunk
+    repeated ExtractionGeometry.TerminalRegion terminal_regions = 3;
+}
+
+// A part of the index: the chunks in the order of the file
+message ExtractionGeometryIndex {
+    message Terminal {
+        uint64 device_id = 1;      // of the top circuit of the snapshot
+        uint32 terminal_index = 2; // in the terminal order of the device's class, from 0
+    }
+
+    message Chunk {
+        uint64 offset = 1; // of its message in the file, after the length of its record
+        uint64 length = 2; // of its message, positive and below 2^31
+        string sha256 = 3; // the SHA256 digest of its message, in lowercase hex
+        uint64 layer_id = 4;
+        // Of the points of its polygons; absent if it has none
+        kpex.geometry.Box2D bounds = 5;
+        // Of its net shapes, in their order
+        repeated uint64 net_ids = 6;
+        // Of its terminal regions, in their order
+        repeated Terminal terminals = 7;
+    }
+
+    repeated Chunk chunks = 1;
+}
+
+// The end of the file, before its closing signature: where the index is, and the digest the reader checks on opening.
+// Its fields have a fixed size and are always present, so that the message has the same size in every file
+// of a format version
+message ExtractionGeometryTrailer {
+    optional fixed64 index_offset = 1; // of the first index record
+    optional fixed64 index_length = 2; // of the index records, which end at the trailer
+    // The SHA256 digest of the header record followed by the index records, in lowercase hex
+    optional string sha256 = 3;
+}

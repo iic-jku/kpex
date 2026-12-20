@@ -492,7 +492,7 @@ kpex extract --pdk sky130A --2.5D --mode RC --layout inv.gds --schematic inv.spi
 - The netlists derive from the connectivity snapshot that the extraction saved next to the result,
   `<cell>_k25d_pex_connectivity.pb` (or `.pb.json`): the circuit as prepared from the LVS database,
   which is neither read nor prepared again. Keep it next to the result, like the extraction geometry
-  `<cell>_k25d_pex_geometry.pb` and the LVS database of an extraction without `--lvsdb`, which are not
+  `<cell>_k25d_pex_geometry.pbi` (or `.pb.json`) and the LVS database of an extraction without `--lvsdb`, which are not
   read, but whose SHA256 is still checked
 - Before rebuilding the netlist, KPEX checks the cell, substrate, nets, device terminals and
   exclusion references against the saved connectivity snapshot. A mismatch stops replay before

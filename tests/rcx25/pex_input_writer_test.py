@@ -110,8 +110,9 @@ def test_prepare_only_rejects_unmapped_layout_before_publication(tmp_path: Path)
 def test_prepare_only_records_input_and_preserves_previous_results(tmp_path: Path):
     run_dir = tmp_path / 'nfet_li1__nfet_li1'
     run_dir.mkdir()
-    previous = [run_dir / f'nfet_li1_k25d_pex_{stem}.{suffix}'
-                for stem in ('result', 'connectivity', 'geometry') for suffix in ('pb', 'pb.json')]
+    previous = [run_dir / f'nfet_li1_k25d_pex_{name}'
+                for name in ('result.pb', 'result.pb.json', 'connectivity.pb', 'connectivity.pb.json', 'geometry.pbi',
+                             'geometry.pb.json')]
     for path in previous:
         path.write_bytes(b'earlier run')
     with mock.patch.object(RCX25Extractor, '__init__', side_effect=AssertionError('extracts')), \

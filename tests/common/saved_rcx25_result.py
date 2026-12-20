@@ -32,6 +32,7 @@ from pathlib import Path
 from kpex.common.artifacts import ProtobufEncoding, artifact_reference, write_message
 from kpex.common.connectivity_snapshot import CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, write_connectivity_snapshot
 from kpex.common.extraction_geometry import EXTRACTION_GEOMETRY_SCHEMA_VERSION, write_extraction_geometry
+from kpex.common.indexed_extraction_geometry import INDEXED_EXTRACTION_GEOMETRY_SUFFIX, write_indexed_extraction_geometry
 from kpex.common.pex_result import PEX_RESULT_SCHEMA_VERSION
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
@@ -143,8 +144,13 @@ def save_rcx25_result(directory: Path, *,
     snapshot = connectivity_snapshot()
     snapshot_reference = write_connectivity_snapshot(
         directory / f'{CELL_NAME}_k25d_pex_connectivity{encoding.suffix}', directory, snapshot)
-    geometry = directory / write_extraction_geometry(
-        directory / f'{CELL_NAME}_k25d_pex_geometry{encoding.suffix}', directory,
+    # NOTE: as a run saves it: indexed for a binary result
+    if encoding == ProtobufEncoding.BINARY:
+        write_geometry, geometry_suffix = write_indexed_extraction_geometry, INDEXED_EXTRACTION_GEOMETRY_SUFFIX
+    else:
+        write_geometry, geometry_suffix = write_extraction_geometry, encoding.suffix
+    geometry = directory / write_geometry(
+        directory / f'{CELL_NAME}_k25d_pex_geometry{geometry_suffix}', directory,
         extraction_geometry(snapshot_reference.sha256), snapshot, snapshot_reference.sha256).path
     snapshot_path = directory / snapshot_reference.path
     path = write_message(directory / f'{CELL_NAME}_k25d_pex_result{encoding.suffix}',
