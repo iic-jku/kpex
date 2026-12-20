@@ -98,7 +98,7 @@ def test_halo_range_scales_with_the_database_unit():
 
 
 def test_rejection_states_the_range():
-    with pytest.raises(ValueError, match=re.escape('Side halo must be finite, > 0 and < 1073741.323 µm')):
+    with pytest.raises(ValueError, match=re.escape('Side halo must be > 0 and < 1073741.323 µm')):
         check_side_halo(1e300, DBU, SQUARE)
 
 

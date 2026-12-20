@@ -304,7 +304,7 @@ def test_halo_beyond_the_coordinate_range_is_rejected_before_the_extraction(tmp_
     for halo in ('1e300', '2147483'):
         code, output = extract(halo)
         assert code == 1, output
-        match = re.search(r"--halo: Side halo must be finite, > 0 and < ([0-9.]+) µm", output)
+        match = re.search(r"--halo: Side halo must be > 0 and < ([0-9.]+) µm", output)
         assert match, output
         limits.add(match.group(1))
         assert 'Sidewall halo:' not in output, output  # NOTE: logged by the extraction

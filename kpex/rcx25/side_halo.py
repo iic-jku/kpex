@@ -98,15 +98,17 @@ def check_side_halo(side_halo_um: float, dbu: float, layout_bounds: GridBox):
                        around the layout stay within KLayout's supported coordinates, which the message states
                        as the range of the halo (#959)
     """
+    if not (math.isfinite(side_halo_um) and side_halo_um > 0):
+        raise ValueError(f"Side halo must be finite and > 0 µm, got {side_halo_um}")
     largest_reach = largest_edge_search_reach(layout_bounds)
     if largest_reach < 1:
         raise ValueError(f"The layout bounds {layout_bounds} leave no room for a side halo "
                          f"within KLayout's coordinate range")
     # NOTE: the substrate margin and the lateral shields stay within the reach of the edge search,
     #       which is floor(halo) + 1 <= largest_reach, so that halo < largest_reach (in database units)
-    limit_um = largest_reach * Fraction(str(dbu))
-    if not (math.isfinite(side_halo_um) and side_halo_um > 0
-            and side_halo_grid(side_halo_um, dbu) < largest_reach):
-        raise ValueError(f"Side halo must be finite, > 0 and < {float(limit_um):.15g} µm, "
+    if side_halo_grid(side_halo_um, dbu) >= largest_reach:
+        # NOTE: fits in a float, as the halo, a float, reaches it
+        limit_um = float(largest_reach * Fraction(str(dbu)))
+        raise ValueError(f"Side halo must be > 0 and < {limit_um:.15g} µm, "
                          f"so that the extraction stays within KLayout's coordinate range around the layout bounds "
                          f"{layout_bounds} at a database unit of {dbu:g} µm, got {side_halo_um} µm")

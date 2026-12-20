@@ -200,7 +200,7 @@ def disconnect_gate(message: PEXInput):
     (lambda m: m.device_layer_shapes.SetInParent(), 'Device layer shapes need black-box device modeling'),
     (lambda m: setattr(m.settings, 'side_halo_um', math.inf), 'Side halo'),
     (lambda m: setattr(m.settings, 'side_halo_um', 0), 'Side halo'),
-    (lambda m: setattr(m.settings, 'side_halo_um', 1e300), 'Side halo must be finite, > 0 and < 1073741.768 µm'),
+    (lambda m: setattr(m.settings, 'side_halo_um', 1e300), 'Side halo must be > 0 and < 1073741.768 µm'),
     (lambda m: setattr(m.settings, 'dielectric_filter', '+unavailable'), 'Invalid dielectric filter'),
     (lambda m: m.settings.ClearField('mode'), 'require mode C, CC, R or RC, got mode 0'),
     (lambda m: m.settings.ClearField('port_label_policy'), 'port label policy'),
@@ -223,7 +223,18 @@ def test_side_halo_up_to_the_coordinate_range_around_the_layout(tmp_path: Path, 
         path = tmp_path / 'input.pb'
         assert read_pex_input(write_pex_input(path, prepared)) == prepared
     else:
-        rejected(tmp_path, prepared, 'Side halo must be finite, > 0 and < 1073741.768 µm')
+        rejected(tmp_path, prepared, 'Side halo must be > 0 and < 1073741.768 µm')
+
+
+@pytest.mark.parametrize('side_halo_um', [0.0, math.inf])
+def test_side_halo_that_is_not_positive_rejected_on_the_coarsest_grid(tmp_path: Path, prepared: PEXInput,
+                                                                      side_halo_um: float):
+    # A database unit of 1e300 µm passes the validation of the geometry. Its range of the halo
+    # exceeds the largest float, and the rejection of a halo outside any range must not depend on it
+    prepared.extraction_geometry.database_unit_um = 1e300
+    prepared.settings.side_halo_um = side_halo_um
+    seal(prepared)
+    rejected(tmp_path, prepared, 'Side halo must be finite and > 0 µm')
 
 
 # NOTE: the device layer shapes of a layout without metal capacitors are none, and a ring has at least 3 points.
