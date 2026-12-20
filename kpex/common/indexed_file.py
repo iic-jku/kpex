@@ -97,7 +97,8 @@ class RecordReference(Generic[IndexEntryType]):
 class IndexedFileWriter(Generic[HeaderType, RecordType, IndexEntryType]):
     """
     Writes an indexed file in one pass: the types and the header, then the data records, then the index and
-    the trailer on closing. The contract of the messages is the caller's to keep
+    the trailer on closing. The contract of the messages is the caller's to keep. Messages of other types, and
+    with fields unknown to their schema, which the reader rejects, it rejects before writing anything of them
     """
 
     def __init__(self, stream: BinaryIO, kind: IndexedFileKind[HeaderType, RecordType, IndexEntryType]):
@@ -120,7 +121,7 @@ class IndexedFileWriter(Generic[HeaderType, RecordType, IndexEntryType]):
     def write_header(self, header: HeaderType):
         if self._header_written:
             raise ValueError('the header is written already')
-        self._check_type(header, self._kind.header_type, 'the header')
+        self._check_message(header, self._kind.header_type, 'the header')
         self._digest.update(self._write_record(header.SerializeToString(deterministic=True), 'the header')[1])
         self._header_written = True
 
@@ -130,8 +131,8 @@ class IndexedFileWriter(Generic[HeaderType, RecordType, IndexEntryType]):
         """
         if not self._header_written or self._closed:
             raise ValueError('data records follow the header, before closing')
-        self._check_type(record, self._kind.record_type, 'a data record')
-        self._check_type(index_entry, self._kind.index_entry_type, 'an index entry')
+        self._check_message(record, self._kind.record_type, 'a data record')
+        self._check_message(index_entry, self._kind.index_entry_type, 'an index entry')
         from kpex_protobuf.kpex.result.indexed_file_pb2 import IndexedFileRecordReference
         data = record.SerializeToString(deterministic=True)
         offset, _ = self._write_record(data, f'a data record of {self._kind.record_type.DESCRIPTOR.full_name}')
@@ -153,9 +154,17 @@ class IndexedFileWriter(Generic[HeaderType, RecordType, IndexEntryType]):
         self._closed = True
 
     @staticmethod
-    def _check_type(message: Message, expected: Type[Message], what: str):
+    def _check_message(message: Message, expected: Type[Message], what: str):
+        """
+        :raise TypeError: for a message of another type
+        :raise ArtifactError: for a message with fields unknown to its schema
+        """
         if not isinstance(message, expected):
             raise TypeError(f'{what} is a {message.DESCRIPTOR.full_name}, not a {expected.DESCRIPTOR.full_name}')
+        unknown = unknown_field_count(message)
+        if unknown:
+            raise ArtifactError(f'{what} has {unknown} fields unknown to {message.DESCRIPTOR.full_name}, '
+                                f'which the reader would reject')
 
     def _write_record(self, data: bytes, what: str) -> Tuple[int, bytes]:
         """

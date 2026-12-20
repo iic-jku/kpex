@@ -391,6 +391,35 @@ def test_writer_rejects_messages_of_other_types(step: Callable[[IndexedFileWrite
         step(IndexedFileWriter(io.BytesIO(), KIND))
 
 
+@pytest.mark.parametrize('position,message', [
+    ('header', 'the header has 1 fields unknown to google.protobuf.StringValue, which the reader would reject'),
+    ('record', 'a data record has 1 fields unknown to google.protobuf.BytesValue'),
+    ('index entry', 'an index entry has 1 fields unknown to google.protobuf.UInt64Value'),
+])
+def test_writer_rejects_unknown_fields_before_writing(tmp_path: Path, position: str, message: str):
+    # NOTE: in each message that the reader parses; the writer writes nothing of it and goes on with the file
+    header, record, index_entry = StringValue(value='header'), BytesValue(value=b'a'), entry(1)
+    {'header': header, 'record': record, 'index entry': index_entry}[position].MergeFromString(unknown_field(b''))
+    path = tmp_path / 'file.pbi'
+    with path.open('wb') as stream:
+        writer = IndexedFileWriter(stream, KIND)
+        if position != 'header':
+            writer.write_header(HEADER)
+        start = stream.tell()
+        with pytest.raises(ArtifactError, match=message):
+            if position == 'header':
+                writer.write_header(header)
+            else:
+                writer.write_record(record, index_entry)
+        assert stream.tell() == start
+        if position == 'header':
+            writer.write_header(HEADER)
+        writer.write_record(RECORDS[0], entry(0))
+        writer.close()
+    with open_reader(path) as reader:
+        assert [reader.read_record(record) for record in reader.records] == [RECORDS[0]]
+
+
 def test_writer_starts_at_the_start_of_the_file():
     stream = io.BytesIO(b'x')
     stream.seek(1)
