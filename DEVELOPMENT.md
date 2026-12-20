@@ -1073,7 +1073,9 @@ a saved capacitance differs from them by at most one unit in the last place.
 A rerun removes the result of an earlier run in either encoding.
 
 Two extractions of the same inputs save the same connectivity snapshot, extraction geometry and result,
-byte for byte, with the same node IDs, also in processes with other hash seeds.
+with the same node IDs, also in processes with other hash seeds. In the same encoding, the result is the
+same byte for byte, unless the paths in its fingerprints differ, such as that of a schematic that LVS
+generated in another output directory.
 
 For `R` and `RC`, the result supplies the diagnostic markers of its resistor networks without
 loading `KLayout`: a category of each net, with the markers of its nodes and resistors
