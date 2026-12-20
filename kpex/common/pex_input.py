@@ -27,7 +27,6 @@
 from __future__ import annotations
 
 import hashlib
-import math
 from pathlib import Path
 from typing import Final, Optional, Set, TYPE_CHECKING
 
@@ -36,13 +35,14 @@ from google.protobuf.json_format import MessageToDict
 from .artifacts import ArtifactError, ProtobufEncoding, is_sha256_digest, read_message, write_message
 from .connectivity_snapshot import snapshot_top_circuit, validate_connectivity_snapshot
 from .extraction_exclusions import validate_extraction_exclusions
-from .extraction_geometry import validate_device_layer_shapes, validate_extraction_geometry
+from .extraction_geometry import layout_bounds, validate_device_layer_shapes, validate_extraction_geometry
 from .pex_result import validate_rcx25_setting_choices
 from ..klayout.lvs_cache import validate_lvs_input_fingerprint
 from ..tech_catalog import DatasetIdentity, TechnologySelection, _device_references, _id, _provenance, _validate_values
 from ..tech_identity import message_sha256
 from ..tech_info import TechDefError, TechInfo
 from ..rcx25.r.r_extraction_request import RExtractionTechError, check_request
+from ..rcx25.side_halo import check_side_halo
 from ..util.multiple_choice import MultipleChoicePattern
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
@@ -197,14 +197,13 @@ def _validate_components(message: PEXInput):
                     settings.cut_kept_net_patterns or settings.excluded_net_patterns)
     if excludes != message.HasField('exclusions'):
         raise ValueError("Exclusions are saved if and only if the settings leave something out of the extraction")
-    if not math.isfinite(settings.side_halo_um) or settings.side_halo_um <= 0:
-        raise ValueError(f"Side halo must be finite and > 0 µm, got {settings.side_halo_um}")
     validate_connectivity_snapshot(snapshot)
     # The cell names the run directory and its files on the machine performing extraction.
     cell = snapshot_top_circuit(snapshot).name
     if cell in ('.', '..') or any(char in cell for char in ('/', '\\', ':', '\x00')):
         raise ValueError(f"Unsafe top cell name {cell!r}")
     validate_extraction_geometry(geometry, snapshot, connectivity_sha256(snapshot))
+    check_side_halo(settings.side_halo_um, geometry.database_unit_um, layout_bounds(geometry))
     if (geometry.device_modeling == ExtractionGeometry.BLACK_BOX) != settings.blackbox_devices:
         raise ValueError("Extraction geometry and settings disagree on device modeling")
     if message.HasField('exclusions'):

@@ -29,6 +29,12 @@ The side halo of the 2.5D engine on the grid of the database unit
 
 from fractions import Fraction
 import math
+from typing import Tuple
+
+from ..klayout.native_coordinates import NATIVE_COORDINATE_MAX, NATIVE_COORDINATE_MIN, NATIVE_EXTENT_MAX
+
+GridBox = Tuple[int, int, int, int]
+"""A box in database units: left, bottom, right and top"""
 
 
 def side_halo_grid(side_halo_um: float, dbu: float) -> Fraction:
@@ -68,3 +74,41 @@ def substrate_margin(halo_grid: Fraction) -> int:
              of an edge at its boundary, also when the halo ends between grid points
     """
     return math.ceil(halo_grid)
+
+
+def largest_edge_search_reach(layout_bounds: GridBox) -> int:
+    """
+    :param layout_bounds: of the shapes to extract (in database units)
+    :return: how far beyond the layout bounds the edge search may reach (in database units, see edge_search_reach),
+             with the coordinates in KLayout's supported range (see is_supported_native_coordinate) and the width
+             and height of the regions within the extent of its boolean operations (see NATIVE_EXTENT_MAX)
+    """
+    left, bottom, right, top = layout_bounds
+    return min(left - NATIVE_COORDINATE_MIN - 1, bottom - NATIVE_COORDINATE_MIN - 1,
+               NATIVE_COORDINATE_MAX - 1 - right, NATIVE_COORDINATE_MAX - 1 - top,
+               (NATIVE_EXTENT_MAX - (right - left)) // 2, (NATIVE_EXTENT_MAX - (top - bottom)) // 2)
+
+
+def check_side_halo(side_halo_um: float, dbu: float, layout_bounds: GridBox):
+    """
+    :param side_halo_um: the side halo (in µm)
+    :param dbu: the database unit (in µm)
+    :param layout_bounds: of the shapes to extract (in database units)
+    :raise ValueError: unless the side halo is finite and > 0, and the geometry operations of the 2.5D engine
+                       around the layout stay within KLayout's supported coordinates, which the message states
+                       as the range of the halo (#959)
+    """
+    if not (math.isfinite(side_halo_um) and side_halo_um > 0):
+        raise ValueError(f"Side halo must be finite and > 0 µm, got {side_halo_um}")
+    largest_reach = largest_edge_search_reach(layout_bounds)
+    if largest_reach < 1:
+        raise ValueError(f"The layout bounds {layout_bounds} leave no room for a side halo "
+                         f"within KLayout's coordinate range")
+    # NOTE: the substrate margin and the lateral shields stay within the reach of the edge search,
+    #       which is floor(halo) + 1 <= largest_reach, so that halo < largest_reach (in database units)
+    if side_halo_grid(side_halo_um, dbu) >= largest_reach:
+        # NOTE: fits in a float, as the halo, a float, reaches it
+        limit_um = float(largest_reach * Fraction(str(dbu)))
+        raise ValueError(f"Side halo must be > 0 and < {limit_um:.15g} µm, "
+                         f"so that the extraction stays within KLayout's coordinate range around the layout bounds "
+                         f"{layout_bounds} at a database unit of {dbu:g} µm, got {side_halo_um} µm")

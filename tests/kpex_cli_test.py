@@ -29,6 +29,7 @@ The kpex command line tool, run more than once in a process (e.g. by tests or by
 from __future__ import annotations
 
 import contextlib
+from decimal import Decimal
 import gzip
 import json
 import logging
@@ -287,6 +288,37 @@ def test_halo_that_is_not_positive_is_a_usage_error(halo: str, tmp_path):
     assert code == ExitCode.USAGE, output
     assert f"argument --halo: must be a finite number > 0 (in µm), got '{halo}'" in output
     assert list(tmp_path.iterdir()) == []  # NOTE: before the run, which writes its logs into --out-dir
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
+def test_halo_beyond_the_coordinate_range_is_rejected_before_the_extraction(tmp_path):
+    # NOTE: 1e300 µm failed in KLayout's Box.enlarged, 2147483 µm wrapped around in it and lost all
+    #       capacitances (#959). The largest halo below the range that the error states extracts them.
+    def extract(halo: str) -> Tuple[int, str]:
+        return run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'CC',
+                                        '--halo', halo, '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
+                                        '--out-dir', str(tmp_path / halo)])
+
+    limits = set()
+    for halo in ('1e300', '2147483'):
+        code, output = extract(halo)
+        assert code == 1, output
+        match = re.search(r"--halo: Side halo must be > 0 and < ([0-9.]+) µm", output)
+        assert match, output
+        limits.add(match.group(1))
+        assert 'Sidewall halo:' not in output, output  # NOTE: logged by the extraction
+    [limit] = limits
+    code, output = extract(limit)
+    assert code == 1, output
+
+    below = str(Decimal(limit) - Decimal('0.001'))  # NOTE: one DBU of sky130A below the limit
+    code, output = extract(below)
+    assert code == 0, output
+    with open(tmp_path / below / 'nfet_li1__nfet_li1' / 'nfet_li1_k25d_pex_netlist.spice', encoding='utf-8') as f:
+        capacitors = [line.split()[1:3] for line in f if line.startswith('C')]
+    assert sorted(capacitors) == [['D', 'G'], ['D', 'S'], ['D', 'sky130_gnd'],
+                                  ['G', 'S'], ['G', 'sky130_gnd'], ['S', 'sky130_gnd']]
 
 
 @allure.parent_suite("Unit Tests")

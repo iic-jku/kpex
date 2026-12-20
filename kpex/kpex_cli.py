@@ -194,6 +194,7 @@ from .rcx25.extraction_result import (
 from .rcx25.netlist_expander import RCX25NetlistExpander
 from .rcx25.pex_mode import PEXMode
 from .rcx25.coupling import CouplingPolicy, CouplingPolicyError, apply_coupling_policy
+from .rcx25.side_halo import check_side_halo
 from .klayout.r_extraction_request import prepare_r_extraction_request
 from .klayout.rex_core import KLayoutResistanceSolver
 from .rcx25.r.r_extractor import RExtractionTechError, RExtractor
@@ -1525,6 +1526,8 @@ class KpexCLI:
 
         # input mode: LVS or existing LVSDB?
         export_gds = False
+        # NOTE: the database unit and the cell of the input, which bound the halo (see check_side_halo)
+        input_frame: Optional[Tuple[float, kdb.Cell]] = None
         if gerber_job:
             info(f"Gerber fabrication job passed, importing its artwork with the board stack")
             args.input_mode = InputMode.GERBER_JOB
@@ -1581,6 +1584,9 @@ class KpexCLI:
                               f"Use --cell to specify the cell")
                         found_errors = True
 
+                if args.layout.cell(args.effective_cell_name) is not None:
+                    input_frame = (args.layout.dbu, args.layout.cell(args.effective_cell_name))
+
                 # MAGIC reads GDS2 only. Export the selected hierarchy just as for --cell.
                 # Explicit pre-flattening already writes its own GDS2 copy.
                 args.effective_layout_path = args.layout_path
@@ -1598,6 +1604,7 @@ class KpexCLI:
                     lvsdb = kdb.LayoutVsSchematic()
                     lvsdb.read(args.lvsdb_path)
                     top_cell_name = lvsdb.internal_top_cell().name
+                    input_frame = (lvsdb.internal_layout().dbu, lvsdb.internal_top_cell())
                 elif args.saved_result is not None:
                     # NOTE: not read, as the connectivity snapshot of the result replaces it,
                     #       which was extracted from it, as saved_result_problems compared its SHA256
@@ -1624,6 +1631,20 @@ class KpexCLI:
                                                  args.cut_requests)
                 except ExclusionError as e:
                     error(str(e))
+                    found_errors = True
+
+        # NOTE: before LVS and any engine, with the bounds of the whole cell, which contain those of the extraction
+        if args.command == 'extract' and args.run_2_5D and replay_path is None and args.tech_info is not None \
+                and input_frame is not None and not found_errors:
+            dbu, cell = input_frame
+            bounds = cell.bbox()
+            if not bounds.empty():
+                try:
+                    check_side_halo(KpexCLI.side_halo_of(args), dbu,
+                                    (bounds.left, bounds.bottom, bounds.right, bounds.top))
+                except ValueError as exc:
+                    source = '--halo' if args.halo is not None else f"The tech info of {args.pdk}"
+                    error(f"{source}: {exc}")
                     found_errors = True
 
         if args.saved_result is not None and hasattr(args, 'effective_cell_name') and \
@@ -3294,14 +3315,20 @@ class KpexCLI:
         return files
 
     @staticmethod
+    def side_halo_of(args: argparse.Namespace) -> float:
+        """
+        :return: the side halo of the 2.5D engine (in µm), of --halo or the tech info
+        """
+        return args.halo if args.halo is not None else args.tech_info.tech.process_parasitics.side_halo
+
+    @staticmethod
     def rcx25_extraction_settings_of(args: argparse.Namespace) -> RCX25ExtractionSettings:
         """
         :return: the settings of the 2.5D engine that its result depends on, from the arguments
         """
-        side_halo = args.halo if args.halo is not None else args.tech_info.tech.process_parasitics.side_halo
         return rcx25_extraction_settings(pex_mode=args.pex_mode,
                                          blackbox_devices=args.blackbox_devices,
-                                         side_halo_um=side_halo,
+                                         side_halo_um=KpexCLI.side_halo_of(args),
                                          scale_ratio_to_fit_halo=args.scale_ratio_to_fit_halo,
                                          port_labels=args.port_labels,
                                          dielectric_filter=args.dielectric_filter.pattern,

@@ -43,7 +43,7 @@ from kpex.rcx25.c.capacitance_integrals import (
 )
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.extraction_results import *
-from kpex.rcx25.side_halo import edge_search_distance, side_halo_grid
+from kpex.rcx25.side_halo import edge_search_distance, edge_search_reach, side_halo_grid
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 from kpex.rcx25.c.polygon_utils import Trapezoid, find_polygon_with_nearest_edge, nearest_edge, vertical_trapezoids
 from kpex.rcx25.types import EdgeInterval, EdgeNeighborhood
@@ -211,6 +211,10 @@ class SidewallAndFringeExtractor:
         def halo_dbu(self) -> float:
             return float(side_halo_grid(self.side_halo, self.dbu))
 
+        @cached_property
+        def search_reach(self) -> int:
+            return edge_search_reach(side_halo_grid(self.side_halo, self.dbu))
+
         def on_edge(self,
                     layout: kdb.Layout,
                     cell: kdb.Cell,
@@ -297,13 +301,15 @@ class SidewallAndFringeExtractor:
                         geometry_restorer=geometry_restorer
                     )
 
+                # NOTE: up to where the search clips the receivers, staying within the coordinates
+                #       of the halo's checked range (see check_side_halo)
                 lateral_shield: Optional[kdb.Polygon] = None
                 if nearest_lateral_edge is not None:
                     lateral_shield = kdb.Polygon([
                         nearest_lateral_edge.p2,
                         nearest_lateral_edge.p1,
-                        kdb.Point(nearest_lateral_edge.p1.x, (self.side_halo + 10) / self.dbu),
-                        kdb.Point(nearest_lateral_edge.p2.x, (self.side_halo + 10) / self.dbu),
+                        kdb.Point(nearest_lateral_edge.p1.x, self.search_reach),
+                        kdb.Point(nearest_lateral_edge.p2.x, self.search_reach),
                     ])
 
                 # Accumulate the intervening layers once in each direction. The
