@@ -33,8 +33,8 @@ import allure
 import pytest
 
 from kpex.common.path_validation import (
-    create_directory, create_file_directory, lies_in, output_alias_problems, same_file, validate_files,
-    write_destination
+    create_directory, create_file_directory, created_directories, lies_in, output_alias_problems, same_file,
+    validate_files, write_destination
 )
 from tests.common.file_system import directory_the_os_creates, file_system_identifies, file_tree
 
@@ -144,6 +144,34 @@ class TestFileValidation:
         else:
             assert create_directory(spelling) == Path(os.path.realpath(tested)) / expected
         assert file_tree(tested) == file_tree(oracle)
+
+    # NOTE: compared with the directories that os.makedirs adds to a copy of the tree, before the directory is
+    #       created: the spellings of #811, a missing directory that the spelling leaves again, which POSIX
+    #       creates and Windows doesn't, also before the name of one that exists or that it creates before, and '.' or a
+    #       separator at the end. Where os.makedirs fails, it may have created some, which are among them
+    @pytest.mark.parametrize('spelling', ['out', 'new/sub', 'new/../out', 'dir', 'dir/..', 'dir/../out',
+                                          'link/../out', 'link/sub', '', 'file', 'file/sub', 'file/../out',
+                                          'dangling/../out', 'missing/../file/../out', 'new/../dir/sub',
+                                          'new/sub/../../new/other', 'new/./sub/', 'new/.', 'new/sub/..'])
+    def test_created_directories_are_those_that_the_os_creates(self, tmp_path: Path,
+                                                              monkeypatch: pytest.MonkeyPatch, spelling: str):
+        oracle, tested = tmp_path / 'oracle', tmp_path / 'tested'
+        for root in (oracle, tested):
+            (root / 'dir' / 'child').mkdir(parents=True)
+            (root / 'link').symlink_to(Path('dir', 'child'), target_is_directory=True)
+            (root / 'dangling').symlink_to(Path('dir', 'removed'), target_is_directory=True)
+            (root / 'file').touch()
+        before = file_tree(oracle)
+        created = directory_the_os_creates(oracle, spelling) is not None
+        expected = [path for path in file_tree(oracle) if path not in before]
+        monkeypatch.chdir(tested)
+        directories = [path.relative_to(os.path.realpath(tested)) for path in created_directories(spelling)]
+        assert len(set(directories)) == len(directories), directories
+        if created:
+            assert set(directories) == set(expected), spelling
+        else:
+            assert set(expected) <= set(directories), spelling
+        assert file_tree(tested) == before
 
     # NOTE: compared with the OS, which writes a file by the spelling once create_file_directory created or found its
     #       directory, where write_destination then finds it too. The directories that it creates lie on the way to

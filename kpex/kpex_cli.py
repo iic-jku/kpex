@@ -78,7 +78,7 @@ from .common.pex_result import (
     write_pex_result,
 )
 from .common.path_validation import (
-    FileValidationResult, check_file_spelling, create_directory, create_file_directory, lies_in,
+    FileValidationResult, check_file_spelling, create_directory, create_file_directory, created_directories, lies_in,
     output_alias_problems, same_file, validate_files, write_destination
 )
 from .env import EnvVar, Env
@@ -3552,6 +3552,17 @@ class KpexCLI:
                 for description, path in outputs if lies_in(path, root)]
 
     @staticmethod
+    def directory_outputs(description: str, path: str) -> List[Tuple[str, Path]]:
+        """
+        :return: the directory that the run creates or writes into, described, and each that creating it creates
+                 on the way (see created_directories)
+        """
+        directory = Path(os.path.realpath(path))
+        return [(description, Path(path)),
+                *((f'{created}, which {description} creates on the way,', created)
+                  for created in created_directories(path) if created != directory)]
+
+    @staticmethod
     def saved_field_solver_result_problems(args: argparse.Namespace) -> List[str]:
         """
         Checks the field-solver result of --from-result against this run, before the LVS database is read,
@@ -4239,7 +4250,8 @@ class KpexCLI:
                 run_technology_command(args)
                 return
             # NOTE: before the run creates --out-dir or writes any file, the logs and --out-result included, none of
-            #       which may lie in the run directory of a saved field-solver result, which it collects
+            #       which may lie in the run directory of a saved field-solver result, which it collects, nor any
+            #       directory that creating --out-dir creates on the way
             if args.run_field_solver and getattr(args, 'from_result_path', None) is not None:
                 problems = self.read_saved_field_solver_run(args)
                 for problem in problems:
@@ -4247,7 +4259,7 @@ class KpexCLI:
                 if problems:
                     sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                 problems = self.saved_field_solver_run_problems(
-                    args, [(f'--out-dir {args.output_dir_base_path}', Path(args.output_dir_base_path)),
+                    args, [*self.directory_outputs(f'--out-dir {args.output_dir_base_path}', args.output_dir_base_path),
                            *self.out_result_file(args)])
                 for problem in problems:
                     error(problem)

@@ -158,6 +158,38 @@ def create_directory(path: str) -> Path:
     return Path(os.path.realpath(path, strict=True))
 
 
+def _split_name(path: str) -> Tuple[str, str]:
+    """
+    :return: the directory and the last name of the path, also of one with a separator at its end, as os.makedirs
+    """
+    head, tail = os.path.split(path)
+    return os.path.split(head) if not tail else (head, tail)
+
+
+def created_directories(path: str) -> List[Path]:
+    """
+    :return: the directories that create_directory creates for the path, in the order of os.makedirs and where
+             the OS creates them: each missing one on the way, also one that the path leaves again with '..', which POSIX creates,
+             while Windows drops the name before '..' (#811). Where os.makedirs fails, possibly more
+    """
+    # NOTE: as os.makedirs, which tests whether each directory on the way exists before it creates any
+    names = [path]
+    head, tail = _split_name(path)
+    while head and tail and not os.path.exists(head):
+        names.append(head)
+        head, tail = _split_name(head)
+    created: List[Path] = []
+    for name in reversed(names):
+        if _split_name(name)[1] in ('', os.curdir, os.pardir):
+            continue  # NOTE: the directory of a name before, which exists by then, or none
+        # NOTE: as os.path.realpath, POSIX follows a symbolic link before '..', Windows drops the name first, and
+        #       a directory created on the way is none
+        directory = Path(os.path.realpath(name))
+        if not os.path.lexists(directory) and directory not in created:
+            created.append(directory)
+    return created
+
+
 def check_file_spelling(path: str):
     """
     Checks the spelling before any missing directory can be created, even by another output of the run.

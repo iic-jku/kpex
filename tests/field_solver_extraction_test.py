@@ -1005,6 +1005,39 @@ def test_collection_leaves_the_saved_run_unchanged(install: Callable[[str], None
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('location', ['run-directory', 'moved'])
+@pytest.mark.parametrize('existing', [False, True], ids=['new', 'existing'])
+def test_out_dir_creates_no_directory_in_the_saved_run_on_its_way(install: Callable[[str], None], tmp_path: Path,
+                                                                    location: str, existing: bool):
+    # --out-dir leaves the saved run again with '..': on its way, POSIX creates a missing directory there, unlike
+    # Windows, which drops its name, and neither creates one that exists (#811)
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    if location == 'moved':
+        saved = moved_with_its_run(saved, tmp_path / 'elsewhere')
+    run = saved.parent / 'FieldSolver_Run'
+    if existing:
+        (run / 'access').mkdir()
+    evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    probe = tmp_path / 'probe'
+    os.makedirs(probe / 'new' / '..' / 'out')
+    created_on_the_way = (probe / 'new').is_dir()
+    out = run / 'access' / '..' / '..' / 'independent'
+    install('collect-only')
+    exit_code, output, _ = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert evidence_of(saved) == evidence
+    assert sorted(run.rglob('*')) == entries
+    if existing or not created_on_the_way:
+        assert exit_code == 0, output
+        assert (saved.parent / 'independent').is_dir()
+    else:
+        assert exit_code == ExitCode.USAGE, output
+        assert (f'{os.path.realpath(run / "access")}, which --out-dir {out} creates on the way, lies in the run '
+                f'directory {run} of --from-result {saved}') in ' '.join(output.split()), output
+        assert not (saved.parent / 'independent').exists()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
 @pytest.mark.parametrize('local_limit', [2.0, 1.0, 0.5])
 def test_saved_result_is_collected_where_the_longest_wait_differs(install: Callable[[str], None], tmp_path: Path,
                                                                     monkeypatch: pytest.MonkeyPatch,
