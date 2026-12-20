@@ -35,10 +35,11 @@ projected on one axis, is joined to the next one by the squares between them.
 Between two joins, the current crosses each cross-section of the polygon that separates them, and it
 flows at least as easily as through the strip that directly joins them. In a rectangle without
 contacts, the axis keeps the squares between its joins within these bounds, rather than taking the
-longer side as KLayout does. A rectangle with contacts takes the other axis only where the longer
-side misses these bounds, and the other axis misses fewer squares without shorting contacts (see
-_runs_along_y). A rectangle without contacts that joins only one other carries no current, so its
-join is left out.
+longer side as KLayout does. Joined on three or four sides, a rectangle often has no such axis, and
+takes the one whose largest miss is smaller. A rectangle with contacts takes the other axis only
+where the longer side misses these bounds, and the other axis misses fewer squares without shorting
+contacts (see _runs_along_y). A rectangle without contacts that joins only one other carries no
+current, so its join is left out.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and

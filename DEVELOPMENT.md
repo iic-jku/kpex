@@ -1505,7 +1505,9 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
   separates them, which can continue through a join beyond the rectangle, and it flows at least as
   easily as through the strip that directly joins them. A rectangle without contacts counts along the
   axis that keeps the squares between its joins within these bounds, e.g. between the sides of a piece
-  of a wire wider than long between notches in either side, or of a pad between two wires
+  of a wire wider than long between notches in either side, or of a pad between two wires. Joined on
+  three or four sides, a rectangle often has no such axis. It then takes the one whose largest miss is
+  smaller, and can count fewer squares between two joins than their cross-sections bound (#993)
 - A rectangle with contacts counts along its longer side, or x for a square, as in KLayout, unless that
   misses the bounds between two of its joins, as at a pad with a contact beside a narrower wire. It then
   takes the other axis if that misses fewer squares between its joins and contacts, without putting two
@@ -1519,6 +1521,10 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
 - Square counting also ignores how current spreads at other junctions. It counts 0.13 squares too few
   at a step from one to two widths, and 0.15 too many straight through a T junction, so bends get no
   correction of their own
+- At a crossing of wires of equal widths, only the wire that runs through counts the square where they
+  cross, 0.29 squares more than in two-dimensional current flow. Across it, the current of the other
+  wire spreads over its whole length, up to 0.71 squares too few. The count therefore jumps where a
+  change of length makes the other wire run through (#993)
 - Centers off the grid stay exact, such as of a cut one database unit wide at the end of a wire, or of a
   comb finger of odd width at the spine. KLayout rounds them by half a unit, in a direction that depends
   on the orientation of the polygon
