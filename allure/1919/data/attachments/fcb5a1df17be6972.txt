@@ -1,0 +1,8 @@
+SUBPROCESS __kpex__:kpex_cli.py:4258 kpex extract --pdk sky130A --2.5D --layout /tmp/pytest-of-runner/pytest-0/test_early_failure_preserves_e7/missing.gds --out-dir /tmp/pytest-of-runner/pytest-0/test_early_failure_preserves_e7/out --cache-dir /tmp/pytest-of-runner/pytest-0/test_early_failure_preserves_e7/separate-cache --out-result /tmp/pytest-of-runner/pytest-0/test_early_failure_preserves_e7/external
+ERROR    __kpex__:kpex_cli.py:1564 Cannot fingerprint extraction input: [Errno 2] No such file or directory: '/tmp/pytest-of-runner/pytest-0/test_early_failure_preserves_e7/missing.gds'
+INFO     __kpex__:kpex_cli.py:1579 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1582 Can't read layout file at path /tmp/pytest-of-runner/pytest-0/test_early_failure_preserves_e7/missing.gds
+ERROR    __kpex__:kpex_cli.py:1927 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+ERROR    __kpex__:kpex_cli.py:4343 --out-result /tmp/pytest-of-runner/pytest-0/test_early_failure_preserves_e7/external was not updated. An existing file may still hold an earlier result.
