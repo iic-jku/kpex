@@ -33,7 +33,7 @@ import math
 import os
 from pathlib import Path
 import re
-from typing import Callable, List, Sequence, Union
+from typing import Callable, List, Sequence, Tuple, Union
 
 import allure
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
@@ -266,6 +266,28 @@ def _node_on_net_without_network(result: PEXResult):
     capacitances(result)[1].node_b.node_id = 1
 
 
+def _node_kinds_and_names(*kinds_and_names: Tuple[RNode.Kind, str]) -> Callable[[PEXResult], None]:
+    """
+    :return: a change of the kinds and names of the nodes 1 and 2 of A, which a resistor joins
+    """
+    def change(result: PEXResult):
+        for node, (kind, name) in zip(network(result, 'A').nodes, kinds_and_names):
+            node.node_kind, node.node_name = kind, name
+            if kind == RNode.KIND_DEVICE_TERMINAL:
+                node.device_terminal.SetInParent()
+    return change
+
+
+def _model_joins(*joins: Sequence[int]) -> Callable[[PEXResult], None]:
+    """
+    :return: a change that adds these model joins to A, each of these node IDs
+    """
+    def change(result: PEXResult):
+        for node_ids in joins:
+            network(result, 'A').model_joins.add(node_ids=node_ids)
+    return change
+
+
 def _changed_mode(mode: Settings.Mode) -> Callable[[PEXResult], None]:
     return _set('mode', mode)
 
@@ -325,6 +347,16 @@ def _white_boxed(*device_ids: int, removed: Sequence[int] = ()) -> Callable[[PEX
      "the resistor network of 'A' joins the node 3, which it lacks"),
     (lambda result: network(result, 'B').model_joins.add(node_ids=[5, 7]),
      "the resistor network of 'B' joins the node 7, which it lacks"),
+    # The parts of a network (#974): the netlists join the nodes of one name, so only ports may share one,
+    # and a model join needs 2 nodes, each node once in the joins
+    (_node_kinds_and_names((RNode.KIND_WIRE_JUNCTION, 'n'), (RNode.KIND_VIA_JUNCTION, 'n')),
+     "the nodes 1 and 2 of the resistor network of 'A' are no ports, but have the same name 'n'"),
+    (_model_joins([]), "a model join of the resistor network of 'A' has fewer than 2 nodes"),
+    (_model_joins([1]), "a model join of the resistor network of 'A' has fewer than 2 nodes"),
+    (_model_joins([1, 1]), "the model joins of the resistor network of 'A' have the node 1 twice"),
+    (_model_joins([1, 2], [2, 1]), "the model joins of the resistor network of 'A' have the node 1 twice"),
+    (lambda result: network(result, 'A').substrate_joined_node_ids.extend([2, 1, 2]),
+     "the substrate joins of the resistor network of 'A' have the node 2 twice"),
     # Capacitances
     (lambda result: setattr(result.top_cell_extraction_result.c_result.analytical_result, 'substrate_net_name', ''),
      'the net of the capacitances to the substrate is missing'),
@@ -377,6 +409,13 @@ def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[P
     _resistance(0.0),
     _resistance(-0.0),
     _resistance(1.7976931348623157e308),
+    # Ports of one name, a port of the name of a node that is no port, a model join of 2 nodes, each node once
+    _node_kinds_and_names((RNode.KIND_PIN, 'n'), (RNode.KIND_PIN, 'n')),
+    _node_kinds_and_names((RNode.KIND_EXCLUSION_PORT, 'n'), (RNode.KIND_EXCLUSION_PORT, 'n')),
+    _node_kinds_and_names((RNode.KIND_PIN, 'n'), (RNode.KIND_EXCLUSION_PORT, 'n')),
+    _node_kinds_and_names((RNode.KIND_PIN, 'n'), (RNode.KIND_DEVICE_TERMINAL, 'n')),
+    _model_joins([1, 2]),
+    lambda result: network(result, 'A').substrate_joined_node_ids.extend([2, 1]),
     _capacitance(0.0),
     _capacitance(1.7976931348623157e308),
     lambda result: setattr(result.inputs.layout, 'sha256', '0' * 64),

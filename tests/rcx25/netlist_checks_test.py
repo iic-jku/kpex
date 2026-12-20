@@ -127,10 +127,12 @@ class Test(unittest.TestCase):
     def check(rc: RCNetlist,
               capacitances: Dict[Tuple[str, str], float],
               device_terminal_nodes: Optional[Dict[str, str]] = None,
-              blackbox_devices: bool = False) -> List[str]:
+              blackbox_devices: bool = False,
+              net_by_node: Optional[Dict[str, str]] = None) -> List[str]:
         """
         :param device_terminal_nodes: the node of the port of each terminal of M1 (e.g. D),
                                       or of another device (e.g. C1.A)
+        :param net_by_node: the net of each node of the resistor networks
         """
         def key(terminal: str) -> DeviceTerminalKey:
             device_name, terminal = terminal.split('.') if '.' in terminal else ('M1', terminal)
@@ -141,7 +143,8 @@ class Test(unittest.TestCase):
         summary = ExtractionSummary(
             capacitances={NetCoupleKey(*k): c for k, c in capacitances.items()},
             resistances={},
-            device_terminal_nodes={key(terminal): node for terminal, node in (device_terminal_nodes or {}).items()}
+            device_terminal_nodes={key(terminal): node for terminal, node in (device_terminal_nodes or {}).items()},
+            net_by_node=net_by_node or {}
         )
         # NOTE: the MIM cap is a metal capacitor, which white-box mode removes
         device_models = device_models_pb2.DeviceModelsInfo()
@@ -203,6 +206,18 @@ class Test(unittest.TestCase):
         self.assertEqual(['resistors of the nodes D.$1.li1, D.P0.nsdm touch no net',
                           'terminal D of device M1 is not on the node D.P0.nsdm of its port'],
                          self.check(rc, {}, {'D': 'D.P0.nsdm'}))
+
+    def test_floating_node_of_a_resistor_network(self):
+        # a part of the resistor network of D of one node, which nothing joins to the net, so that its capacitance
+        # floats without a resistor to tell it (#974), unlike the node of the net D and the substrate,
+        # which is the node of no network
+        rc = self.rc_netlist()
+        rc.add_capacitor('D.$7.met1', 'G', 1.0)
+        rc.add_capacitor('D', 'G', 2.0)
+        rc.add_capacitor('D', 'VSUBS', 3.0)
+        self.assertEqual(['the node D.$7.met1 touches no net'],
+                         self.check(rc, {('D.$7.met1', 'G'): 1.0, ('D', 'G'): 2.0, ('D', 'VSUBS'): 3.0},
+                                    net_by_node={'D': 'D', 'D.$7.met1': 'D'}))
 
     def test_terminal_not_on_its_port(self):
         # like #211 §6, on a net with a pin: the drain on the pin, not the end of its wire

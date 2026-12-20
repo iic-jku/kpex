@@ -29,6 +29,7 @@ it derives from, without KLayout or a solver. Values are never repaired.
 
 from __future__ import annotations
 
+from collections import Counter
 import math
 from pathlib import Path
 from typing import Collection, Dict, Final, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, TYPE_CHECKING
@@ -378,6 +379,7 @@ def _validated_networks(networks: Iterable[RNetwork]) -> Dict[str, Set[int]]:
         RNode.KIND_WIRE_JUNCTION: 'wire_junction', RNode.KIND_VIA_JUNCTION: 'via',
         RNode.KIND_EXCLUSION_PORT: None,
     }
+    port_kinds = (RNode.KIND_PIN, RNode.KIND_EXCLUSION_PORT)
     node_ids_by_net: Dict[str, Set[int]] = {}
     for network in networks:
         net_name = network.net_name
@@ -386,6 +388,9 @@ def _validated_networks(networks: Iterable[RNetwork]) -> Dict[str, Set[int]]:
         if net_name in node_ids_by_net:
             raise ValueError(f"the net '{net_name}' has more than one resistor network")
         node_ids: Set[int] = set()
+        # NOTE: the netlists join the nodes of one name, which only ports may share,
+        #       so that no name joins parts of the network (see RNetwork)
+        node_id_by_name: Dict[str, int] = {}
         for node in network.nodes:
             if node.node_id in node_ids:
                 raise ValueError(f"the resistor network of '{net_name}' has the node ID {node.node_id} twice")
@@ -398,6 +403,11 @@ def _validated_networks(networks: Iterable[RNetwork]) -> Dict[str, Set[int]]:
             if node.HasField('parameters') and (parameter is None or not node.HasField(parameter)):
                 raise ValueError(f"node {node.node_id} of '{net_name}' has inconsistent node parameters "
                                  f"for {RNode.Kind.Name(kind)}")
+            if kind not in port_kinds:
+                first_node_id = node_id_by_name.setdefault(node.node_name, node.node_id)
+                if first_node_id != node.node_id:
+                    raise ValueError(f"the nodes {first_node_id} and {node.node_id} of the resistor network of "
+                                     f"'{net_name}' are no ports, but have the same name '{node.node_name}'")
             node_ids.add(node.node_id)
         for element in network.elements:
             for reference in (element.node_a, element.node_b):
@@ -407,11 +417,19 @@ def _validated_networks(networks: Iterable[RNetwork]) -> Dict[str, Set[int]]:
             if not (math.isfinite(element.resistance) and element.resistance >= 0.0):
                 raise ValueError(f"a resistor of the network of '{net_name}' has {element.resistance} Ω, "
                                  f"not a finite value ≥ 0")
-        joined_node_ids = [*network.substrate_joined_node_ids,
-                           *(node_id for join in network.model_joins for node_id in join.node_ids)]
-        for node_id in joined_node_ids:
+        model_joined_node_ids = [node_id for join in network.model_joins for node_id in join.node_ids]
+        for node_id in (*network.substrate_joined_node_ids, *model_joined_node_ids):
             if node_id not in node_ids:
                 raise ValueError(f"the resistor network of '{net_name}' joins the node {node_id}, which it lacks")
+        if any(len(join.node_ids) < 2 for join in network.model_joins):
+            raise ValueError(f"a model join of the resistor network of '{net_name}' has fewer than 2 nodes")
+        # NOTE: a repeated node is a malformed join, and one in two model joins would make them one join
+        for description, joined_node_ids in (('substrate joins', network.substrate_joined_node_ids),
+                                             ('model joins', model_joined_node_ids)):
+            repeated = sorted(node_id for node_id, count in Counter(joined_node_ids).items() if count > 1)
+            if repeated:
+                raise ValueError(f"the {description} of the resistor network of '{net_name}' have the node "
+                                 f"{repeated[0]} twice")
         node_ids_by_net[net_name] = node_ids
     return node_ids_by_net
 

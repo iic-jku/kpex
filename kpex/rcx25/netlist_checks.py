@@ -166,13 +166,19 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
         # NOTE: a net of no LVS net, e.g. the substrate of the capacitances
         return lvs_net_by_piece.get(piece_of(id_of(rc_net)), rc_net.expanded_name())
 
-    floating_pieces = {piece_of(net_id) for net_id in has_resistor} - set(lvs_net_by_piece)
+    # NOTE: a part of a resistor network that nothing joins to the node of its net is cut off from it,
+    #       of several nodes or of one, whose capacitances float, with no resistor to tell it
+    network_node_ids = {net_id for net_id, net in enumerate(nets) if net.expanded_name() in summary.net_by_node}
+    floating_pieces = {piece_of(net_id) for net_id in has_resistor | network_node_ids} - set(lvs_net_by_piece)
     names_by_floating_piece: Dict[int, List[NetName]] = defaultdict(list)
     for net_id, net in enumerate(nets):
         if piece_of(net_id) in floating_pieces:
             names_by_floating_piece[piece_of(net_id)].append(net.expanded_name())
     for names in sorted(sorted(names) for names in names_by_floating_piece.values()):
-        problems.append(f"resistors of the nodes {first_names(names)} touch no net")
+        if len(names) > 1:
+            problems.append(f"resistors of the nodes {first_names(names)} touch no net")
+        else:
+            problems.append(f"the node {names[0]} touches no net")
 
     # the RC netlist has the devices of the LVS netlist, but the whiteboxed ones,
     # whose capacitances are extracted from their plates and fingers instead, so they'd count twice

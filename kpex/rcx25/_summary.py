@@ -233,10 +233,9 @@ class NetworkNodeNames:
                 #       KLayout will call the net of both pins "A,B"
                 #       but we really want the pin as the node, a port of its own (#211 §11)
                 return (port_names or {}).get(node.node_name, node.node_name)
-            if not node.net_name or ',' in node.net_name:
-                # NOTE: network prefix, as node name is only unique per network
-                return f"{network.net_name}.{node.node_name}"
-            return node.net_name
+            # NOTE: after its name, which only ports share within a network (see read_pex_result), so that no name
+            #       joins parts of the network, with the network prefix, as the name is only unique per network
+            return f"{network.net_name}.{node.node_name}"
 
         # NOTE: ordered by name, so that the names of the netlist nodes don't depend on the order of the nodes
         nodes = sorted(network.nodes, key=lambda n: n.node_name)

@@ -998,6 +998,21 @@ before writing any netlist, and their netlists derive from the result as saved (
 The netlists are derived when they are written, not saved. The result keeps the names of the nets and of
 the resistor network's nodes. The netlist writer chooses the format and the final spelling of the names.
 
+A resistor network (`kpex.r.RNetwork`) is that of one net. Its parts are the sets of nodes that its resistors
+connect, at any resistance, so they don't depend on resistance values, e.g. of a process corner. A network can
+have several parts, e.g. of metal that LVS joins only through a tap, a well, a label or the model of an
+exclusion block. Only these join parts, without resistance:
+- the ports of one name: the pins of one label, and the exclusion ports of one name, are one netlist node
+- the nodes of one device terminal, which are one netlist node
+- the substrate joins: of each part with such nodes, one of them goes on the node of the net. No resistance
+  is written, as that through the tap, the well or the substrate is unknown
+- a model join: the model of the exclusion block joins its nodes
+
+Within a network, only ports share a name, so that no name joins parts. The netlists put one part on the node
+of the net, with the parts that these join to it. Any other part is cut off from its net: the netlists keep its
+nodes, its capacitances float, and the netlist checks (`--check`) report it. Ports in parts that nothing joins
+are separate netlist nodes, without finite resistance between them.
+
 A native matrix of all conductors has a row and a column for each conductor of the solver input, in the
 order of its conductor IDs, which the conductor map follows. Every conductor is retained and excited, the
 floating bodies (metal on no net) too. None is grounded: the reference potential is at infinity, and the
@@ -1120,6 +1135,8 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
   or none in the other modes
 - with two networks of a net, a node ID twice in a network, a resistor or join on a node its network
   lacks, or a resistance that is not finite and ≥ 0
+- with two nodes of the same name in a network that are no ports, a model join of fewer than 2 nodes,
+  or a node twice in the substrate joins or the model joins of a network
 - with a capacitance on a node that the network of its net lacks, between a node and itself,
   twice between the same nodes, or not finite and ≥ 0
 - with white-boxed devices in black-box mode, a white-boxed device twice, or one that the exclusions removed
