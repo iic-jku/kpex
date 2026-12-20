@@ -1,0 +1,28 @@
+SUBPROCESS __kpex__:kpex_cli.py:4047 kpex extract --pdk sky130A --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/single_plate_100um_x_100um_li1_over_substrate.gds.gz --cache-lvs y --cache-dir /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/cache --out-dir /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out --diel none --field-solver layout-fixture
+INFO     __kpex__:kpex_cli.py:1538 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1576 No explicit top cell specified, using top cell 'single_plate_100um_x_100um_li1_over_substrate'
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out/single_plate_100um_x_100um_li1_over_substrate__single_plate_100um_x_100um_li1_over_substrate/kpex_result.json
+INFO     __kpex__:kpex_cli.py:3885 Cache miss: there is no cached LVSDB
+SUBPROCESS __kpex__:kpex_cli.py:3886 /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/cache/sky130A/home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/single_plate_100um_x_100um_li1_over_substrate.gds.gz/single_plate_100um_x_100um_li1_over_substrate.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:4308 Peak memory (resident set size) after preparing the LVSDB: 462.5 MiB
+INFO     __kpex__:kpex_cli.py:4327 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4327 (67, 16) -> (li_pin_con)
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE subs: z -4300 … -1000
+INFO     __kpex__:pex25d_builder.py:296 1 conductor(s), 1 shape record(s)
+INFO     __kpex__:kpex_cli.py:2099 Prepared 2 conductors in /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out/single_plate_100um_x_100um_li1_over_substrate__single_plate_100um_x_100um_li1_over_substrate/FieldSolver_Run
+SUBPROCESS __kpex__:solver_runner.py:274 solved 2 conductors
+INFO     __kpex__:kpex_cli.py:2110 Wrote field-solver result to: /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out/single_plate_100um_x_100um_li1_over_substrate__single_plate_100um_x_100um_li1_over_substrate/single_plate_100um_x_100um_li1_over_substrate_FieldSolver_Result.pb
+SUBPROCESS __kpex__:kpex_cli.py:2177 Device;Net1;Net2;Capacitance [fF]
+SUBPROCESS __kpex__:kpex_cli.py:2177 Cext_0_1;sky130_gnd;PLATE;300.0
+SUBPROCESS __kpex__:kpex_cli.py:2177 Cext_1_1;PLATE;sky130_gnd;10.0
+INFO     __kpex__:kpex_cli.py:2180 Wrote expanded netlist CSV to: /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out/single_plate_100um_x_100um_li1_over_substrate__single_plate_100um_x_100um_li1_over_substrate/single_plate_100um_x_100um_li1_over_substrate_FieldSolver_Expanded_Netlist.csv
+INFO     __kpex__:kpex_cli.py:2185 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out/single_plate_100um_x_100um_li1_over_substrate__single_plate_100um_x_100um_li1_over_substrate/single_plate_100um_x_100um_li1_over_substrate_FieldSolver_Expanded_Netlist.cir
+INFO     __kpex__:netlist_reducer.py:158 Reduced 2 parasitic capacitors to 1: eliminated 0 capacitor-only nets, left out 0 capacitors below 0.05fF
+INFO     __kpex__:kpex_cli.py:2200 Wrote reduced netlist to: /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out/single_plate_100um_x_100um_li1_over_substrate__single_plate_100um_x_100um_li1_over_substrate/single_plate_100um_x_100um_li1_over_substrate_FieldSolver_Reduced_Netlist.cir
+INFO     __kpex__:kpex_cli.py:4413 Peak memory (resident set size) after the field solver: 462.5 MiB
+INFO     __kpex__:kpex_cli.py:4138 Peak memory (resident set size) after the run: 462.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4047 kpex extract --pdk sky130A --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/single_plate_100um_x_100um_li1_over_substrate.gds.gz --cache-lvs y --cache-dir /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/cache --out-dir /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out --diel none --field-solver layout-fixture --field-solver-options /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/cache/sky130A/home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/single_plate_100um_x_100um_li1_over_substrate.gds.gz/single_plate_100um_x_100um_li1_over_substrate.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:1538 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1576 No explicit top cell specified, using top cell 'single_plate_100um_x_100um_li1_over_substrate'
+ERROR    __kpex__:kpex_cli.py:1838 the file /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/cache/sky130A/home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/single_plate_100um_x_100um_li1_over_substrate.gds.gz/single_plate_100um_x_100um_li1_over_substrate.lvsdb.gz would overwrite --field-solver-options /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/cache/sky130A/home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/single_plate_100um_x_100um_li1_over_substrate.gds.gz/single_plate_100um_x_100um_li1_over_substrate.lvsdb.gz
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_lvs_cache_never_overwrite1/out/single_plate_100um_x_100um_li1_over_substrate__single_plate_100um_x_100um_li1_over_substrate/kpex_result.json
