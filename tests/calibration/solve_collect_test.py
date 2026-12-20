@@ -119,9 +119,12 @@ def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable
                                     # -f takes a ratio from 0, which keeps the panel interactions in memory
                                     dict(out_of_core_memory_ratio=-1e-300), dict(out_of_core_memory_ratio=math.inf),
                                     dict(out_of_core_memory_ratio=math.nan),
-                                    # Enumerators only: an unknown value or a bool would render an arbitrary command
+                                    # Enumerators only: an unknown value or a bool would render an arbitrary
+                                    # command, and a float equal to an enumerator cannot be serialized
                                     dict(preconditioner=2), dict(preconditioner=-1), dict(preconditioner=True),
+                                    dict(preconditioner=0.0), dict(preconditioner=1.0),
                                     dict(discretization_scheme=2), dict(discretization_scheme=False),
+                                    dict(discretization_scheme=0.0), dict(discretization_scheme=1.0),
                                     dict(geometry_check=1), dict(geometry_check='false')])
 def test_options_fail_before_solver(changes: Dict[str, Any]):
     with pytest.raises(FieldSolverError):
@@ -131,11 +134,13 @@ def test_options_fail_before_solver(changes: Dict[str, Any]):
 @pytest.mark.parametrize('changes', [dict(jobs=1), dict(jobs=32), dict(threads_per_job=1), dict(threads_per_job=256),
                                     dict(mesh_refinement=0.1, gmres_tolerance=1e-7),
                                     dict(out_of_core_memory_ratio=0), dict(out_of_core_memory_ratio=1e-300),
+                                    dict(preconditioner=CalibrationControls.AUTOMATIC),
                                     dict(preconditioner=CalibrationControls.JACOBI),
+                                    dict(discretization_scheme=CalibrationControls.COLLOCATION),
                                     dict(discretization_scheme=CalibrationControls.GALERKIN),
                                     dict(geometry_check=True)])
 def test_option_boundaries(changes: Dict[str, Any]):
-    FasterCapSolveOptions(**changes)
+    options_message(FasterCapSolveOptions(**changes))
 
 
 # The FasterCap options of the controls, as a run renders them for its command: those of a message without

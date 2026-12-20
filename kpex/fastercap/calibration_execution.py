@@ -68,7 +68,8 @@ class FasterCapSolveOptions(SolveOptions):
         for name, enum in (('preconditioner', CalibrationControls.Preconditioner),
                            ('discretization_scheme', CalibrationControls.DiscretizationScheme)):
             value = getattr(self, name)
-            if isinstance(value, bool) or value not in enum.values():
+            # 1.0 == 1 and True == 1: only an integer can be serialized as an enum value.
+            if not isinstance(value, int) or isinstance(value, bool) or value not in enum.values():
                 raise FieldSolverError(f'{name} must be one of {", ".join(enum.keys())}, not {value!r}')
         if not isinstance(self.geometry_check, bool):
             raise FieldSolverError(f'geometry_check must be true or false, not {self.geometry_check!r}')
