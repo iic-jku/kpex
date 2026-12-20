@@ -98,10 +98,55 @@ CAP_REGION exterior LAYER top OUTER 0 0 2 0 2 2 0 2
 """
 
 
-def buried_accounting_part_scene() -> Any:
-    """The resolved scene of a charge-accounting part without panels (see _BURIED_ACCOUNTING_PART)."""
+def buried_accounting_part_scene(*replacements: Tuple[str, str]) -> Any:
+    """The resolved scene of a charge-accounting part without panels (see _BURIED_ACCOUNTING_PART).
+
+    :param replacements: of lines of the scene, as replacing substitutes them
+    """
     from kpex import pex25d
-    return pex25d.resolve(pex25d.read_text(_BURIED_ACCOUNTING_PART.encode('utf-8')))
+    text = _BURIED_ACCOUNTING_PART
+    for old, new in replacements:
+        text = replacing(old, new, text)
+    return pex25d.resolve(pex25d.read_text(text.encode('utf-8')))
+
+
+# Replacements of lines of _BURIED_ACCOUNTING_PART for buried_accounting_part_scene
+BURIED_MIDDLE = 'BOX CONDUCTOR A LAYER middle LL 0 0 UR 4 2'
+
+
+def buried_interior(outline: str) -> Tuple[str, str]:
+    """The interior charge-accounting region with this outline instead"""
+    return 'CAP_REGION interior LAYER middle OUTER 1 0.5 3 0.5 3 1.5 1 1.5', \
+        f'CAP_REGION interior LAYER middle OUTER {outline}'
+
+
+def sloped_middle(outline: str) -> Tuple[str, str]:
+    """The middle part of A with this outline instead"""
+    return BURIED_MIDDLE, f'POLYGON CONDUCTOR A LAYER middle OUTER {outline}'
+
+
+# The ground below the whole geometry is cut out: only a field larger than the geometry has a reference
+GROUND_CUTOUT_UNDER_BURIED_PART = (('GROUND_PLANE REF Z_OFFSETS -0.2 0',
+                                    'GROUND_PLANE REF NET VSS Z_OFFSETS -0.2 0\n'
+                                    'GROUND_CUTOUT REF OUTER -1 -1 5 -1 5 3 -1 3'),)
+WITHOUT_DOMAIN_OF_BURIED_PART = (('DOMAIN_BOX LL -2 -2 -0.2 UR 6 4 2\n', ''),)
+
+
+def interior_on_ground_plane_of_its_net(bottom_zlow_um: str = '0',
+                                        cutout: Optional[str] = None) -> Tuple[Tuple[str, str], ...]:
+    """
+    The interior part on the bottom layer of A, at this elevation above a ground plane of the net of A,
+    beside a second body B
+
+    :param cutout: the outline of a ground cutout
+    """
+    plane = 'GROUND_PLANE REF NET A Z_OFFSETS -0.2 0'
+    if cutout is not None:
+        plane += f'\nGROUND_CUTOUT REF OUTER {cutout}'
+    return (('GROUND_PLANE REF Z_OFFSETS -0.2 0', plane),
+            ('CONDUCTOR A A', 'CONDUCTOR A A\nCONDUCTOR B B\nBOX CONDUCTOR B LAYER top LL 4.5 0 UR 5.5 1'),
+            ('METAL bottom Z_OFFSETS 1 1.2', f'METAL bottom Z_OFFSETS {bottom_zlow_um} 1.2'),
+            ('CAP_REGION interior LAYER middle', 'CAP_REGION interior LAYER bottom'))
 
 # Everything except the conductors, for tests that supply their own geometry.
 STACK_ONLY = f"{HEADER}\n{STACK}\n"

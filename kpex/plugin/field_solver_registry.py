@@ -37,9 +37,6 @@ if TYPE_CHECKING:
 
 
 FASTERCAP_BACKEND_NAME: Final[str] = 'fastercap'
-FASTERCAP_BACKEND_SELECTORS: Final[Tuple[str, ...]] = (
-    FASTERCAP_BACKEND_NAME, f'kpex:{FASTERCAP_BACKEND_NAME}',
-)
 
 
 def _fastercap() -> 'FieldSolverBackend':

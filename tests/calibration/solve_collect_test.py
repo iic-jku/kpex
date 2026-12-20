@@ -28,7 +28,6 @@ from dataclasses import replace
 import errno
 import json
 import math
-import platform
 from pathlib import Path
 import sys
 from unittest import mock
@@ -51,10 +50,11 @@ from kpex.fastercap.calibration_execution import (FasterCapSolveOptions, MAX_MES
 from kpex.calibration.collect import collect_calibration
 from kpex.calibration.validation import CalibrationError
 from kpex.fastercap.fastercap_runner import FasterCapRunResult
-from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverIdentity
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
-from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult
+from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationControls
+from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCaseResult, SolverRunOptions
 from tests.common.numeric_assertions import approx
+from tests.common.saved_fastercap_result import fastercap_identity
 
 pytestmark = allure.parent_suite('Unit Tests')
 
@@ -72,10 +72,7 @@ def _prepare_patterns(tmp_path: Path, pattern_data: Dict[str, Any], tech_info: T
 
 @pytest.fixture
 def fake_solver(monkeypatch: pytest.MonkeyPatch) -> Callable:
-    executable = Path(sys.executable).resolve()
-    identity = SolverIdentity(name='fastercap', version='6.2.1', executable_path=str(executable),
-                              executable_sha256=sha256_file(executable), operating_system=platform.system(),
-                              architecture='test')
+    identity = fastercap_identity('6.2.1')
     monkeypatch.setattr('kpex.fastercap.calibration_execution.solver_identity', lambda _: identity)
 
     def run(exe: str, deck: str, log: str, *args: Any, **kwargs: Any) -> FasterCapRunResult:
@@ -118,16 +115,50 @@ def test_solve_and_offline_recollection(preparation: Path, fake_solver: Callable
 @pytest.mark.parametrize('changes', [dict(jobs=0), dict(jobs=33), dict(threads_per_job=0), dict(threads_per_job=257),
                                     dict(solver_timeout_seconds=0), dict(solver_timeout_seconds=float('nan')),
                                     dict(automatic_tolerance=0), dict(mesh_refinement=1),
-                                    dict(automatic_tolerance=0.1, mesh_refinement=1, gmres_tolerance=1e-7)])
+                                    dict(automatic_tolerance=0.1, mesh_refinement=1, gmres_tolerance=1e-7),
+                                    # -f takes a ratio from 0, which keeps the panel interactions in memory
+                                    dict(out_of_core_memory_ratio=-1e-300), dict(out_of_core_memory_ratio=math.inf),
+                                    dict(out_of_core_memory_ratio=math.nan),
+                                    # Enumerators only: an unknown value or a bool would render an arbitrary
+                                    # command, and a float equal to an enumerator cannot be serialized
+                                    dict(preconditioner=2), dict(preconditioner=-1), dict(preconditioner=True),
+                                    dict(preconditioner=0.0), dict(preconditioner=1.0),
+                                    dict(discretization_scheme=2), dict(discretization_scheme=False),
+                                    dict(discretization_scheme=0.0), dict(discretization_scheme=1.0),
+                                    dict(geometry_check=1), dict(geometry_check='false')])
 def test_options_fail_before_solver(changes: Dict[str, Any]):
     with pytest.raises(FieldSolverError):
         FasterCapSolveOptions(**changes)
 
 
 @pytest.mark.parametrize('changes', [dict(jobs=1), dict(jobs=32), dict(threads_per_job=1), dict(threads_per_job=256),
-                                    dict(mesh_refinement=0.1, gmres_tolerance=1e-7)])
+                                    dict(mesh_refinement=0.1, gmres_tolerance=1e-7),
+                                    dict(out_of_core_memory_ratio=0), dict(out_of_core_memory_ratio=1e-300),
+                                    dict(preconditioner=CalibrationControls.AUTOMATIC),
+                                    dict(preconditioner=CalibrationControls.JACOBI),
+                                    dict(discretization_scheme=CalibrationControls.COLLOCATION),
+                                    dict(discretization_scheme=CalibrationControls.GALERKIN),
+                                    dict(geometry_check=True)])
 def test_option_boundaries(changes: Dict[str, Any]):
-    FasterCapSolveOptions(**changes)
+    options_message(FasterCapSolveOptions(**changes))
+
+
+# The FasterCap options of the controls, as a run renders them for its command: those of a message without
+# them, e.g. of a calibration preparation, stay those that calibration has always run with. An integral
+# out-of-core ratio renders as an integer, as such runs recorded it
+@pytest.mark.parametrize('controls, expected', [
+    ({}, ['-f0', '-ap']),
+    ({'out_of_core_memory_ratio': 2.0}, ['-f2', '-ap']),
+    ({'out_of_core_memory_ratio': 0.25}, ['-f0.25', '-ap']),
+    ({'preconditioner': CalibrationControls.JACOBI}, ['-f0']),
+    ({'discretization_scheme': CalibrationControls.GALERKIN}, ['-f0', '-ap', '-g']),
+])
+def test_controls_render_the_options_of_the_command(controls: Dict[str, Any], expected: List[str]):
+    from kpex.fastercap.calibration_execution import _calibration_command, validate_options_message
+    message = SolverRunOptions(jobs=1, threads_per_job=1, solver_timeout_seconds=1)
+    message.solver_controls.Pack(CalibrationControls(automatic_tolerance=0.05, interaction_ratio=0.5, **controls))
+    command = _calibration_command(fastercap_identity(), 'geometry.lst', None, validate_options_message(message))
+    assert list(command[1:]) == ['-b', '-i', '-v', '-a0.05', '-d0.5', *expected, 'geometry.lst']
 
 
 def test_changed_input_rejected_before_launch(preparation: Path, fake_solver: Callable, tmp_path: Path):

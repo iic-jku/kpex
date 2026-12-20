@@ -102,12 +102,14 @@ class Test(unittest.TestCase):
         assert not FASTERCAP_NUMERICAL_REPORT.is_satisfied_by(Version('6.3.0.dev1'))
         assert FASTERCAP_NUMERICAL_REPORT.is_satisfied_by(Version('6.3.0'))
 
-    def test_a_fastercap_prerelease_warns_at_the_stable_version_boundary(self):
+    def test_a_fastercap_prerelease_fails_at_the_stable_version_boundary(self):
         with mock.patch('kpex.tool_version_constraints.warning') as warning, \
+                mock.patch('kpex.tool_version_constraints.error') as error, \
                 mock.patch.object(Tool, 'detect_version', return_value=Version('6.3.0rc1')):
-            assert check_tool_versions({Tool.FASTERCAP: '/FasterCap'})
+            assert not check_tool_versions({Tool.FASTERCAP: '/FasterCap'})
         assert any('Upgrading is recommended' in call.args[0]
                    for call in warning.call_args_list)
+        assert any('(FASTERCAP_FIELD_SOLVER_BACKEND)' in call.args[0] for call in error.call_args_list)
 
     def test_a_pdk_constraint_applies_only_to_that_pdk(self):
         constraint = ToolVersionConstraint(
@@ -248,13 +250,18 @@ def test_magic_requires_correct_sidewall_counting(version: str, supported: bool,
     ('6.4.0', ()),
 ])
 def test_fastercap_history_retains_separate_warning_reasons(version: str, expected_ids: Tuple[str, ...]):
-    # Old baselines remain recommendations; preserving them must not turn
-    # formerly accepted extraction into an error or erase intermediate fixes.
+    # Old baselines remain recommendations with their own reasons; preserving them must not erase
+    # intermediate fixes. Only the requirement of the field-solver backend, which every FasterCap run
+    # of KPEX goes through, is an error.
+    supported = not expected_ids
     with mock.patch.object(Tool, 'detect_version', return_value=Version(version)), \
             mock.patch('kpex.tool_version_constraints.warning') as warn, \
             mock.patch('kpex.tool_version_constraints.error') as error:
-        assert check_tool_versions({Tool.FASTERCAP: '/FasterCap'})
-    error.assert_not_called()
+        assert check_tool_versions({Tool.FASTERCAP: '/FasterCap'}) == supported
+    assert [call.args[0] for call in error.call_args_list] == ([] if supported else [
+        f'FasterCap {version} does not satisfy >= 6.4.0 (FASTERCAP_FIELD_SOLVER_BACKEND): kpex extract '
+        f'--fastercap and calibration run FasterCap through its field-solver backend, which requires the '
+        f'corrections of 6.4.0 to extracted capacitances'])
     messages = [call.args[0] for call in warn.call_args_list]
     assert len(messages) == len(expected_ids)
     assert all(any(f'({constraint_id})' in message for message in messages) for constraint_id in expected_ids)
@@ -304,7 +311,7 @@ def test_calibration_rejects_banners_below_stable_minimum(version: str):
     # FasterCap may report its version while returning an unsupported-option code.
     response = subprocess.CompletedProcess([], 64, f'FasterCap version {version}', '')
     with mock.patch('kpex.tool_version_constraints.subprocess.run', return_value=response):
-        with pytest.raises(FieldSolverError, match='Calibration requires FasterCap'):
+        with pytest.raises(FieldSolverError, match='The FasterCap backend requires FasterCap'):
             solver_identity(sys.executable)
 
 
@@ -331,21 +338,25 @@ def test_invalid_fastercap_suffix_is_not_silently_truncated(version: str):
     ('6.4.0', False), ('6.4.1', False),
 ])
 @pytest.mark.parametrize('mode', [VersionCheckMode.ON, VersionCheckMode.WARN])
-def test_fastercap_corrected_solver_is_recommended_without_blocking_extraction(
-        version: str, upgrade: bool, mode: VersionCheckMode):
-    # Report support starts earlier than the corrected numerical baseline. Keep
-    # ordinary extraction available, but never present a prerelease as final 6.4.
+def test_fastercap_corrected_solver_is_required_by_its_backend(version: str, upgrade: bool, mode: VersionCheckMode):
+    # Report support starts earlier than the corrected numerical baseline, which the field-solver backend
+    # requires: never present a prerelease as final 6.4. --tool-version-checks warn only reports the requirement,
+    # which the backend checks itself, but keeps the recommendation of FASTERCAP_BASELINE apart from it.
     parsed = Tool.FASTERCAP.parse_version(f'FasterCap version {version}')
     assert parsed == Version(version)
     with mock.patch.object(Tool, 'detect_version', return_value=parsed), \
             mock.patch('kpex.tool_version_constraints.warning') as warn, \
             mock.patch('kpex.tool_version_constraints.error') as error:
-        assert check_tool_versions({Tool.FASTERCAP: '/fastercap'}, mode=mode)
-    error.assert_not_called()
-    assert warn.call_count == int(upgrade)
+        assert check_tool_versions({Tool.FASTERCAP: '/fastercap'}, mode=mode) == \
+               (not upgrade or mode == VersionCheckMode.WARN)
+    reported = [call.args[0] for call in error.call_args_list + warn.call_args_list]
+    assert error.call_count == int(upgrade and mode == VersionCheckMode.ON)
+    assert len(reported) == 2 * int(upgrade)
     if upgrade:
-        message = warn.call_args.args[0]
-        assert '6.4.0' in message and 'Upgrading is recommended' in message
+        warnings = [call.args[0] for call in warn.call_args_list]
+        assert any('(FASTERCAP_BASELINE)' in message and 'Upgrading is recommended' in message
+                   for message in warnings)
+        assert any('>= 6.4.0 (FASTERCAP_FIELD_SOLVER_BACKEND)' in message for message in reported)
 
 
 def test_fastercap_report_contract_remains_independent_of_recommended_solver():

@@ -34,7 +34,6 @@ from .patterns import validate_patterns, _decimal_quantity
 from .qualification import _validated_study
 from .validation import CalibrationError, validate_identifier, validate_number
 from ..pdk_config import PDK
-from ..plugin.field_solver_registry import FASTERCAP_BACKEND_SELECTORS
 from ..pex25d.writer import format_exact
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowRun
 from kpex_protobuf.kpex.calibration.patterns_pb2 import (PatternSetSpecification, PARALLEL_PLATES,
@@ -170,10 +169,9 @@ def preparations(specification: CalibrationWorkflowSpecification) -> Tuple[Dict[
     return patterns, selected
 
 
-def _solve_arguments(specification: CalibrationWorkflowSpecification, run: CalibrationWorkflowRun) -> str:
-    if specification.solver in FASTERCAP_BACKEND_SELECTORS:
-        from ..fastercap.calibration_makefile import solve_arguments
-        return ' '.join(solve_arguments(run.options)) + ' $(SOLVER_EXECUTABLE_ARGUMENT)'
+def _solve_arguments(run: CalibrationWorkflowRun) -> str:
+    # Every backend reads its complete control message: numerical flags of a
+    # backend could only render the controls that they were written for.
     return (f'--solver-options options/{run.id}.pb.json --jobs {run.options.jobs} '
             f'--threads-per-job {run.options.threads_per_job} '
             f'--solver-timeout-seconds {run.options.solver_timeout_seconds:.17g} $(SOLVER_EXECUTABLE_ARGUMENT)')
@@ -182,10 +180,8 @@ def _solve_arguments(specification: CalibrationWorkflowSpecification, run: Calib
 def render_makefile(specification: CalibrationWorkflowSpecification) -> str:
     patterns, selected = preparations(specification)
     names = [run.id for run in specification.runs]
-    input_files = ' '.join(f'--input patterns/{name}.pb.json' for name in patterns)
-    plugin_options = specification.solver not in FASTERCAP_BACKEND_SELECTORS
-    if plugin_options:
-        input_files += ' ' + ' '.join(f'--input options/{name}.pb.json' for name in names)
+    input_files = ' '.join([*(f'--input patterns/{name}.pb.json' for name in patterns),
+                            *(f'--input options/{name}.pb.json' for name in names)])
     command = fit_command(specification.fit)
     coordinates = ''.join(' ' + value for value in fit_coordinates(specification.fit))
     content = f'''# Generated calibration workflow. Edit the specification and regenerate for a new experiment.
@@ -235,7 +231,7 @@ $(OUT)/stamps/prepare-{name}.sha256: | check
         content += f'''
 solve-{name}: limits $(OUT)/stamps/solve-{name}.sha256
 $(OUT)/stamps/solve-{name}.sha256: $(OUT)/stamps/prepare-{preparation}.sha256 | check
-\t$(KPEX) calibrate solve --manifest "$(OUT)/prepared/{preparation}/manifest.json" --solver {specification.solver} {_solve_arguments(specification, run)} --out-dir "$(OUT)/runs/{name}"
+\t$(KPEX) calibrate solve --manifest "$(OUT)/prepared/{preparation}/manifest.json" --solver {specification.solver} {_solve_arguments(run)} --out-dir "$(OUT)/runs/{name}"
 \t$(HELPER) mark --out-dir "$(OUT)" --artifact "$(OUT)/runs/{name}/collection/collection.pb.json" --stamp "$@"
 collect-{name}: $(ANALYSIS)/stamps/collect-{name}.sha256
 # Offline collection deliberately has no solve prerequisite.
@@ -277,16 +273,15 @@ def generate_makefile(specification_path: Path, output: Path) -> Tuple[Path, ...
              write_message(output / 'study.pb.json', study_template(specification))]
     paths.extend(write_message(output / 'patterns' / f'{name}.pb.json', pattern)
                  for name, pattern in patterns.items())
-    if specification.solver not in FASTERCAP_BACKEND_SELECTORS:
-        from google.protobuf.descriptor_pool import Default
-        from google.protobuf.message_factory import GetMessageClass
-        (output / 'options').mkdir()
-        for run in specification.runs:
-            payload = run.options.solver_controls
-            controls = GetMessageClass(Default().FindMessageTypeByName(payload.TypeName()))()
-            if not payload.Unpack(controls):
-                raise CalibrationError('Cannot unpack validated solver controls')
-            paths.append(write_message(output / 'options' / f'{run.id}.pb.json', controls))
+    from google.protobuf.descriptor_pool import Default
+    from google.protobuf.message_factory import GetMessageClass
+    (output / 'options').mkdir()
+    for run in specification.runs:
+        payload = run.options.solver_controls
+        controls = GetMessageClass(Default().FindMessageTypeByName(payload.TypeName()))()
+        if not payload.Unpack(controls):
+            raise CalibrationError('Cannot unpack validated solver controls')
+        paths.append(write_message(output / 'options' / f'{run.id}.pb.json', controls))
     makefile = output / 'Makefile'
     makefile.write_text(content, encoding='utf-8')
     paths.append(makefile)

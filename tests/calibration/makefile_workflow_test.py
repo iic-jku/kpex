@@ -24,20 +24,25 @@
 
 """Repeatability and failure boundaries without repeating expensive field solves."""
 
+import argparse
 import os
 from pathlib import Path
 import shlex
 import shutil
 import subprocess
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import List
+from unittest import mock
 
 import pytest
 
 from kpex.common.artifacts import ArtifactError, read_message, write_message, sha256_file
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.makefile import generate_makefile, render_makefile
+from kpex.calibration.solve_cli import add_execution_subparsers, run_execution_command
+from kpex.fastercap.calibration_execution import validate_options_message
+from kpex.fastercap.field_solver_backend import controls_message
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowSpecification, CalibrationWorkflowFit
 from kpex.calibration.validation import CalibrationError
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
@@ -489,15 +494,56 @@ def test_plugin_workflow_writes_typed_options_without_running_solver(tmp_path: P
         assert f'--input options/{run.id}.pb.json' in content
 
 
+def _fastercap_controls(controls, change: str):
+    if change == 'automatic-refinement':
+        controls.ClearField('mesh_refinement')
+        controls.ClearField('gmres_tolerance')
+        controls.automatic_tolerance = 0.05
+    elif change == 'galerkin':
+        controls.discretization_scheme = controls.GALERKIN
+    elif change == 'jacobi':
+        controls.preconditioner = controls.JACOBI
+    elif change == 'out-of-core':
+        controls.out_of_core_memory_ratio = 2
+    elif change == 'geometry-check':
+        controls.geometry_check = True
+    elif change != 'example':
+        raise NotImplementedError(f'FasterCap control change {change!r}')
+
+
 @pytest.mark.parametrize('selector', ['fastercap', 'kpex:fastercap'])
-def test_builtin_selectors_generate_fastercap_workflow(tmp_path: Path, selector: str):
+# The example refines manually. The four controls without a flag of calibrate
+# solve were lost when the Makefile rendered FasterCap's numerical flags.
+@pytest.mark.parametrize('change', ['example', 'automatic-refinement', 'galerkin', 'jacobi', 'out-of-core',
+                                    'geometry-check'])
+def test_fastercap_workflow_solves_with_its_complete_controls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                              selector: str, change: str):
     specification = read_message(EXAMPLE / 'workflow.pb.json', CalibrationWorkflowSpecification())
     specification.solver = selector
+    for run in specification.runs:
+        controls = controls_message(run.options.solver_controls)
+        _fastercap_controls(controls, change)
+        run.options.solver_controls.Pack(controls)
     path = write_message(tmp_path / 'workflow.pb.json', specification)
-    files = generate_makefile(path, tmp_path / 'generated')
-    assert tmp_path / 'generated/Makefile' in files
-    content = (tmp_path / 'generated/Makefile').read_text(encoding='utf-8')
-    assert '$(SOLVER_EXECUTABLE_ARGUMENT)' in content.split(f'--solver {selector}', 1)[1]
-    assert '--fastercap-' in content
-    assert '--solver-options' not in content
-    assert not (tmp_path / 'generated/options').exists()
+    output = tmp_path / 'generated'
+    files = generate_makefile(path, output)
+    assert output / 'Makefile' in files
+    content = (output / 'Makefile').read_text(encoding='utf-8')
+    solves = [line.strip() for line in content.splitlines() if '$(KPEX) calibrate solve ' in line]
+    assert len(solves) == len(specification.runs)
+    parser = argparse.ArgumentParser()
+    add_execution_subparsers(parser.add_subparsers(dest='calibration_command'))
+    monkeypatch.chdir(output)
+    for run, line in zip(specification.runs, solves):
+        arguments = shlex.split(line)
+        assert arguments[arguments.index('--solver') + 1] == selector
+        arguments.remove('$(SOLVER_EXECUTABLE_ARGUMENT)')
+        # Parse the recipe as make would run it, but stop before the solve.
+        collection = SimpleNamespace(manifest_path='manifest', collection_path='collection',
+                                     successful_cases=1, failed_cases=0)
+        with mock.patch('kpex.calibration.solve.solve_calibration', return_value=collection) as solve:
+            run_execution_command(parser.parse_args(arguments[2:]))
+        assert solve.call_args.kwargs['options'] == validate_options_message(run.options)
+        # make reruns the solve when its controls change
+        assert output / 'options' / f'{run.id}.pb.json' in files
+        assert f'--input options/{run.id}.pb.json' in content

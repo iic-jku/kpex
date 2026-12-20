@@ -76,8 +76,8 @@ The [nominal `sky130A` walkthrough](calibration/sky130A/nominal/magic-compatible
 3D results and fits the `met1` sidewall row offline. The optional end-to-end
 catalog export requires the original solver inputs.
 
-New calibration solves with `FasterCap` require version `6.4.0` or later for its
-numerical corrections. Ordinary extraction warns when an older version is used.
+New calibration solves and `kpex extract --fastercap` require `FasterCap` version `6.4.0` or later
+for its numerical corrections, and fail before they run an older version.
 Existing `6.3` numerical reports remain collectable at their recorded precision.
 Recompute those measurements with the corrected solver before fitting coefficients.
 
@@ -517,10 +517,12 @@ kpex extract --pdk sky130A --field-solver palace --lvsdb output/inv__inv/inv.lvs
   scene of the result
 - Only the backend needs to be installed, not the solver. `--field-solver-exe` and `--field-solver-options`
   are not accepted, as the result records them
+- `--field-solver fastercap` also collects `<cell>_FasterCap_Result.pb` of `--fastercap`, with its
+  `FasterCap_Run`
 - The run fails without writing a netlist if a file of the result has changed, or if the backend collects
   another result from it
-- The netlists are SPICE, and `--out-netlist` may differ. The run writes nothing into `FieldSolver_Run`,
-  and neither writes nor removes the result
+- The netlists are SPICE, and `--out-netlist` may differ. The run writes nothing into `FieldSolver_Run` or
+  `FasterCap_Run`, and neither writes nor removes the result
 
 ## Acknowledgements
 

@@ -53,6 +53,10 @@ class FasterCapSolveOptions(SolveOptions):
     mesh_max_area_um2: float = 0.0
     mesh_min_angle_deg: float = 30.0
     interaction_ratio: float = 0.5
+    out_of_core_memory_ratio: float = 0.0
+    preconditioner: int = CalibrationControls.AUTOMATIC
+    discretization_scheme: int = CalibrationControls.COLLOCATION
+    geometry_check: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -60,6 +64,15 @@ class FasterCapSolveOptions(SolveOptions):
         validate_control(self.mesh_min_angle_deg, 'mesh_min_angle_deg', 0, MAX_MESH_MIN_ANGLE_DEG,
                          minimum_inclusive=True)
         validate_control(self.interaction_ratio, 'interaction_ratio', 0)
+        validate_control(self.out_of_core_memory_ratio, 'out_of_core_memory_ratio', 0, minimum_inclusive=True)
+        for name, enum in (('preconditioner', CalibrationControls.Preconditioner),
+                           ('discretization_scheme', CalibrationControls.DiscretizationScheme)):
+            value = getattr(self, name)
+            # 1.0 == 1 and True == 1: only an integer can be serialized as an enum value.
+            if not isinstance(value, int) or isinstance(value, bool) or value not in enum.values():
+                raise FieldSolverError(f'{name} must be one of {", ".join(enum.keys())}, not {value!r}')
+        if not isinstance(self.geometry_check, bool):
+            raise FieldSolverError(f'geometry_check must be true or false, not {self.geometry_check!r}')
         manual = self.mesh_refinement is not None or self.gmres_tolerance is not None
         if manual and self.automatic_tolerance is not None:
             raise FieldSolverError('Automatic tolerance cannot be combined with manual mesh/GMRES controls')
@@ -79,8 +92,12 @@ class FasterCapSolveOptions(SolveOptions):
 
 def options_message(options: FasterCapSolveOptions) -> SolverRunOptions:
     controls = CalibrationControls(interaction_ratio=options.interaction_ratio,
-                                 mesh_max_area_um2=options.mesh_max_area_um2,
-                                 mesh_min_angle_deg=options.mesh_min_angle_deg)
+                                   mesh_max_area_um2=options.mesh_max_area_um2,
+                                   mesh_min_angle_deg=options.mesh_min_angle_deg,
+                                   out_of_core_memory_ratio=options.out_of_core_memory_ratio,
+                                   preconditioner=options.preconditioner,
+                                   discretization_scheme=options.discretization_scheme,
+                                   geometry_check=options.geometry_check)
     if options.automatic_tolerance is not None:
         controls.automatic_tolerance = options.automatic_tolerance
     else:
@@ -102,7 +119,10 @@ def validate_options_message(message: SolverRunOptions) -> FasterCapSolveOptions
                         mesh_refinement=controls.mesh_refinement if controls.HasField('mesh_refinement') else None,
                         gmres_tolerance=controls.gmres_tolerance if controls.HasField('gmres_tolerance') else None,
                         interaction_ratio=controls.interaction_ratio,
-                        mesh_max_area_um2=controls.mesh_max_area_um2, mesh_min_angle_deg=controls.mesh_min_angle_deg)
+                        mesh_max_area_um2=controls.mesh_max_area_um2, mesh_min_angle_deg=controls.mesh_min_angle_deg,
+                        out_of_core_memory_ratio=controls.out_of_core_memory_ratio,
+                        preconditioner=controls.preconditioner, discretization_scheme=controls.discretization_scheme,
+                        geometry_check=controls.geometry_check)
 
 
 
@@ -117,15 +137,17 @@ def solver_identity(executable: str) -> SolverIdentity:
     version = Tool.FASTERCAP.detect_version(str(path))
     supported = effective_version_range(Tool.FASTERCAP)
     if version is None or version not in supported:
-        raise FieldSolverError(f"Calibration requires FasterCap {supported}; '{path}' reported {version or 'unknown'}")
+        raise FieldSolverError(f"The FasterCap backend requires FasterCap {supported}; "
+                               f"'{path}' reported {version or 'unknown'}")
     if sha256_file(path) != before:
         raise FieldSolverError('FasterCap executable changed during version detection')
     return host_solver_identity(FASTERCAP_BACKEND_NAME, str(version), path, before)
 
 
-def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions) -> Tuple[List[Path], List[str]]:
+def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions
+                  ) -> Tuple[List[Path], List[str], List[str]]:
     """
-    :return: the written inputs and the conductors of the deck
+    :return: the written inputs, the conductors of the deck, and those of the scene without panels
     """
     from ..fastercap.pex25d_exporter import FasterCapSceneExporter
 
@@ -142,7 +164,8 @@ def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions) -
         quality = min(DELAUNAY_B_MAX, 2 * math.sin(math.radians(options.mesh_min_angle_deg)))
         deck = FasterCapSceneExporter().export_deck(
             scene, output_dir_path=str(staging), prefix='geometry',
-            options={'delaunay_amax': options.mesh_max_area_um2, 'delaunay_b': quality})
+            options={'delaunay_amax': options.mesh_max_area_um2, 'delaunay_b': quality,
+                     'geometry_check': options.geometry_check})
         if not deck.paths:
             raise FieldSolverError('FasterCap exporter returned no solver input')
         sources = []
@@ -174,7 +197,7 @@ def export_inputs(scene: Any, directory: Path, options: FasterCapSolveOptions) -
                 except OSError:
                     pass
             raise
-        return paths, list(deck.conductor_ids)
+        return paths, list(deck.conductor_ids), list(deck.conductor_ids_without_panels)
 
 
 def execution_arguments(case: SolverRunCase, solver: SolverIdentity, root: Path,
@@ -195,6 +218,11 @@ def execution_arguments(case: SolverRunCase, solver: SolverIdentity, root: Path,
 def _calibration_command(solver: SolverIdentity, primary: str, report: Optional[str],
                          options: FasterCapSolveOptions) -> Tuple[str, ...]:
     from .fastercap_runner import _fastercap_command
+    ratio = options.out_of_core_memory_ratio
+    # An integral ratio as an integer, as runs without this control recorded -f0
+    out_of_core = int(ratio) if float(ratio).is_integer() else ratio
     return tuple(_fastercap_command(
-        solver.executable_path, primary, options.automatic_tolerance, options.interaction_ratio, 0, True, False, False,
+        solver.executable_path, primary, options.automatic_tolerance, options.interaction_ratio, out_of_core,
+        options.preconditioner == CalibrationControls.AUTOMATIC,
+        options.discretization_scheme == CalibrationControls.GALERKIN, False,
         mesh_refinement=options.mesh_refinement, gmres_tolerance=options.gmres_tolerance, report_path=report))

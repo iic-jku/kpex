@@ -37,6 +37,25 @@ message CalibrationControls {
     // Requested minimum initial triangle angle in degrees; converted to b = 2 sin(angle).
     // In [0, degrees(asin(1.1 / 2))], preserving the mesher quality limit.
     double mesh_min_angle_deg = 50;
+    // FasterCap -f: stores the panel interactions out of core once their estimated memory
+    // times this ratio reaches the free memory. 0 keeps them in memory, >= 0.
+    double out_of_core_memory_ratio = 60;
+    // The preconditioner of the GMRES iterations
+    enum Preconditioner {
+        // FasterCap -ap: Jacobi or the two-level preconditioner, chosen from the number of panel
+        // interactions and the estimated condition number
+        AUTOMATIC = 0;
+        JACOBI = 1; // FasterCap's preconditioner without -ap
+    }
+    Preconditioner preconditioner = 70;
+    // How the boundary-element method discretizes the integral equation
+    enum DiscretizationScheme {
+        COLLOCATION = 0;
+        GALERKIN = 1; // FasterCap -g
+    }
+    DiscretizationScheme discretization_scheme = 80;
+    // Log whether the triangulated surfaces of each material and net are closed, before writing the input
+    bool geometry_check = 90;
 }
 
 // Native counters from the final matrix's console statistics block.

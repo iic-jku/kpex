@@ -255,6 +255,16 @@ TOOL_VERSION_CONSTRAINTS: Tuple[ToolVersionConstraint, ...] = (
                "These affect extracted capacitances and calibration results. Upgrading is recommended",
         severity=Severity.WARNING,
     ),
+    # Every FasterCap run of KPEX now goes through the backend: kpex extract --fastercap also, which
+    # only warned below FASTERCAP_BASELINE until https://github.com/iic-jku/kpex/issues/946.
+    # The backend checks the whole effective range, also with --tool-version-checks warn or off.
+    ToolVersionConstraint(
+        id='FASTERCAP_FIELD_SOLVER_BACKEND',
+        tool=Tool.FASTERCAP,
+        specifier='>= 6.4.0',
+        reason="kpex extract --fastercap and calibration run FasterCap through its field-solver backend, "
+               "which requires the corrections of 6.4.0 to extracted capacitances",
+    ),
     # Original comparison baseline from b1c3734a165, replaced in 07e2130ff3e.
     ToolVersionConstraint(
         id='MAGIC_REFERENCE_REVISION',

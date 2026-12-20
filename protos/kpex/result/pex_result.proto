@@ -23,6 +23,7 @@ syntax = "proto3";
 
 package kpex.result;
 
+import "google/protobuf/any.proto";
 import "kpex/klayout/lvs_input_fingerprint.proto";
 import "kpex/r/r_network.proto";
 import "kpex/result/artifact.proto";
@@ -57,9 +58,16 @@ message FieldSolverCapacitanceResult {
     // The matrix of the nets of the netlist, in charge rows, transformed from native_matrix:
     // its symmetrization, then the aggregation of the conductors into the nets of the netlist
     TransformedCapacitanceMatrix netlist_matrix = 110;
-    // The scheduling and numerical controls of a field-solver backend (kpex extract --field-solver),
-    // with which its collection reads the outputs again. Absent for FasterCap (kpex extract --fastercap).
+    // The scheduling and numerical controls of the field-solver backend, with which its collection reads
+    // the outputs again
     SolverRunOptions options = 120;
+    // The backend's statistics of the run, a registered backend protobuf message, e.g. the panels of FasterCap.
+    // Absent if the backend reports none.
+    google.protobuf.Any solver_statistics = 130;
+    // The parts of the physical scene that the backend declared without surface in its model, as the
+    // run case did: they carry no charge, and native_matrix has no axis of them. Every other part of the
+    // scene is a conductor of native_matrix.
+    repeated string conductor_ids_without_surface = 140;
 }
 
 // A node of the netlist that a capacitance is on.

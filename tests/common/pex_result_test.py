@@ -30,7 +30,7 @@ import re
 import shutil
 import struct
 import sys
-from typing import Callable, List, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import allure
@@ -104,7 +104,7 @@ def test_extreme_values_round_trip_bit_exactly(tmp_path: Path, encoding: Protobu
 def test_result_of_console_log_reads_back_with_log_as_only_source(tmp_path: Path):
     saved = save_fastercap_result(tmp_path / 'run', ROWS, with_report=False)
     result = capacitance(read_pex_result(saved.path))
-    assert [item.path for item in result.source_artifacts] == [saved.log.name]
+    assert [item.path for item in result.source_artifacts] == [saved.log.relative_to(saved.path.parent).as_posix()]
     assert not result.outputs
 
 
@@ -246,6 +246,25 @@ def test_invalid_conductor_map_is_rejected(saved: SavedFasterCapResult, change: 
     rewrite_result(saved.path, change)
     with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': .*{message}"):
         read_pex_result(saved.path)
+
+
+# A part declared without surface has no axis of the matrix, which has a charge row of each conductor:
+# one in both, or one named twice or not at all, would contradict which parts carry charge.
+@pytest.mark.parametrize('without_surface,message', [
+    ([], None),
+    (['X'], None),
+    (['A'], r"the conductors without surface \['A'\] are conductors of the native matrix"),
+    ([''], 'a conductor without surface has an empty or repeated name'),
+    (['X', 'X'], 'a conductor without surface has an empty or repeated name'),
+])
+def test_conductors_without_surface_are_none_of_the_matrix(saved: SavedFasterCapResult,
+                                                           without_surface: List[str], message: Optional[str]):
+    rewrite_result(saved.path, lambda result: capacitance(result).conductor_ids_without_surface.extend(without_surface))
+    if message:
+        with pytest.raises(ArtifactError, match=f"Invalid extraction result '.*': .*{message}"):
+            read_pex_result(saved.path)
+    else:
+        assert list(capacitance(read_pex_result(saved.path)).conductor_ids_without_surface) == without_surface
 
 
 @pytest.mark.parametrize('conductors,nets', [
@@ -625,7 +644,8 @@ def test_result_larger_than_its_reader_accepts_is_not_written(tmp_path: Path, en
             assert sorted(path.parent.iterdir()) == before  # NOTE: nor a temporary file
 
 
-@pytest.mark.parametrize('path', ['../outside.txt', '/absolute.txt', 'FasterCap_Input_Files\\FasterCap_Input_1.txt'])
+@pytest.mark.parametrize('path', ['../outside.txt', '/absolute.txt',
+                                  'FasterCap_Run\\cases\\layout\\inputs\\geometry_1.geo'])
 def test_artifact_path_must_stay_below_the_result(saved: SavedFasterCapResult, path: str):
     rewrite_result(saved.path, lambda result: setattr(capacitance(result).inputs[1], 'path', path))
     with pytest.raises(ArtifactError, match='Invalid relative artifact path'):

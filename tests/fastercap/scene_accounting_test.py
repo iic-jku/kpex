@@ -23,7 +23,7 @@
 #
 
 from pathlib import Path
-from typing import Any, Collection, Dict, Optional, Tuple
+from typing import Any, Collection, Dict, Optional, Set, Tuple
 from unittest.mock import patch
 
 import pytest
@@ -37,7 +37,9 @@ from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter, FasterCapMode
 from kpex.fastercap.pex25d_model_builder import PEX25DFasterCapModelBuilder
 from kpex.fastercap.fastercap_model_generator import FasterCapModelBuilder
 from kpex.plugin_api.v1 import ExportError, require_scene_capabilities
-from tests.pex25d.pex25d_fixtures import MINIMAL, buried_accounting_part_scene
+from tests.pex25d.pex25d_fixtures import (BURIED_MIDDLE, GROUND_CUTOUT_UNDER_BURIED_PART, MINIMAL,
+                                          WITHOUT_DOMAIN_OF_BURIED_PART, buried_accounting_part_scene,
+                                          buried_interior, interior_on_ground_plane_of_its_net, sloped_middle)
 
 
 def accounting_scene() -> Any:
@@ -163,7 +165,7 @@ def test_policy_export_uses_shared_geometry_and_writes_explicit_map(tmp_path: Pa
     assert scene.SerializeToString(deterministic=True) == before
     from types import SimpleNamespace
     generator = SimpleNamespace(write_fastcap=lambda **kwargs: [str(tmp_path/'input.lst')],
-                                conductor_names=lambda: list(mapping.parts))
+                                conductor_names=lambda: list(mapping.parts), conductor_names_without_panels=list)
     with patch('kpex.fastercap.pex25d_exporter.build_fastercap_model', return_value=generator):
         paths = FasterCapSceneExporter().export(scene, output_dir_path=str(tmp_path), prefix='case')
     import json
@@ -197,8 +199,8 @@ def test_direct_cli_persists_exact_replay_scene_and_keeps_geometry_location(tmp_
                            delaunay_b=.5, geometry_check=False)
     cli = KpexCLI()
     check_output = cli.solver_output_check(FasterCapError)
-    deck = cli.build_fastercap_input(args, scene, check_output)
-    scene_path, accounting = cli.write_physical_scene(scene, cli.fastercap_scene_path(args), check_output)
+    deck = cli.build_fastcap_input(args, scene, check_output)
+    scene_path, accounting = cli.write_physical_scene(scene, cli.fastcap_scene_path(args), check_output)
     assert Path(deck.list_file).is_file()
     assert all(Path(path).is_file() for path in deck.paths)
     directory = tmp_path/'FasterCap_Input_Files'
@@ -222,7 +224,7 @@ def test_direct_cli_reports_export_failure_as_field_solver_error(tmp_path: Path)
     cli = KpexCLI()
     with patch.object(FasterCapSceneExporter, 'export_deck', side_effect=failure):
         with pytest.raises(FasterCapError, match='invalid physical scene') as caught:
-            cli.build_fastercap_input(args, accounting_scene(), cli.solver_output_check(FasterCapError))
+            cli.build_fastcap_input(args, accounting_scene(), cli.solver_output_check(FasterCapError))
     assert caught.value.__cause__ is failure
 
 
@@ -259,6 +261,47 @@ def test_deck_has_the_conductors_with_panels_as_its_files_name_them(tmp_path: Pa
     assert set(deck.conductor_ids) == set(mapping.parts) - {buried}
     assert FasterCapSceneExporter().export(scene, output_dir_path=str(tmp_path/'again'), prefix='case') == \
         [path.replace(str(tmp_path), str(tmp_path/'again')) for path in deck.paths]
+
+
+# The deck leaves out a part exactly where it has no surface, and declares it: a solver input of a part
+# without panels would fail, and one without the panels of an exposed part would lose its capacitances.
+# The middle part is buried on all six faces. Each variant exposes one face of it, or touches the
+# boundary of the body at a corner or a vertex only, which is no face: beside a notch, or on a side
+# sloping at 45°, flatter or steeper. An edge on that slope is a face. A ground plane of its own net
+# covers it from below, unless a gap or a cutout under it opens a face. The ground plane, cut out
+# under the whole geometry, needs the field beyond it.
+@pytest.mark.parametrize('replacements, buried', [
+    ((), {'A#x0'}),
+    ((buried_interior('1 0.5 4 0.5 4 1.5 1 1.5'),), set()),
+    ((('BOX CONDUCTOR A LAYER top LL 0 0 UR 4 2', 'BOX CONDUCTOR A LAYER top LL 0 0 UR 2.5 2'),), set()),
+    ((('BOX CONDUCTOR A LAYER bottom LL 0 0 UR 4 2', 'BOX CONDUCTOR A LAYER bottom LL 0 0 UR 2.5 2'),), set()),
+    (((BURIED_MIDDLE, 'BOX CONDUCTOR A LAYER middle LL 0 0 UR 4 1.5\nBOX CONDUCTOR A LAYER middle LL 0 0 UR 3 2'),),
+     {'A#x0'}),
+    ((buried_interior('1 0.5 4 0.5 2.5 1.5'),), {'A#x0'}),
+    ((sloped_middle('0 0 4 0 2 2 0 2'), buried_interior('1 0.5 2.5 0.5 2.5 1.5 1 1.5')), {'A#x0'}),
+    ((sloped_middle('0 0 4 0 4 1 0 2'), buried_interior('1 0.5 3 0.5 3 1.25 1 1.25')), {'A#x0'}),
+    ((sloped_middle('0 0 4 0 3 2 0 2'), buried_interior('1 0.5 3.25 0.5 3.25 1.5 1 1.5')), {'A#x0'}),
+    ((sloped_middle('0 0 4 0 2 2 0 2'), buried_interior('1 0.5 3.5 0.5 2.5 1.5 1 1.5')), set()),
+    (interior_on_ground_plane_of_its_net(), {'A#x0'}),
+    (interior_on_ground_plane_of_its_net() + WITHOUT_DOMAIN_OF_BURIED_PART, {'A#x0'}),
+    (interior_on_ground_plane_of_its_net(cutout='4.5 0 5 0 5 1 4.5 1'), {'A#x0'}),
+    (interior_on_ground_plane_of_its_net('0.001'), set()),
+    (interior_on_ground_plane_of_its_net(cutout='1.5 0.8 2.5 0.8 2.5 1.2 1.5 1.2'), set()),
+    (GROUND_CUTOUT_UNDER_BURIED_PART + WITHOUT_DOMAIN_OF_BURIED_PART, {'A#x0'}),
+], ids=['buried', 'side', 'top', 'bottom', 'corner-at-notch', 'vertex-on-side', 'corner-on-slope',
+        'corner-on-flat-slope', 'corner-on-steep-slope', 'edge-on-slope', 'on-ground-plane-of-its-net',
+        'on-ground-plane-of-its-net-without-domain', 'on-ground-plane-of-its-net-cut-out-elsewhere',
+        'above-ground-plane-of-its-net', 'on-ground-plane-of-its-net-cut-out-below',
+        'ground-cutout-without-domain'])
+def test_deck_declares_exactly_the_parts_without_surface(tmp_path: Path,
+                                                         replacements: Tuple[Tuple[str, str], ...],
+                                                         buried: Set[str]):
+    scene = buried_accounting_part_scene(*replacements)
+    mapping = SceneCapacitanceMap(scene)
+    deck = FasterCapSceneExporter().export_deck(scene, output_dir_path=str(tmp_path), prefix='case')
+    assert set(mapping.parts) - set(deck.conductor_ids) == buried
+    assert set(deck.conductor_ids) <= set(mapping.parts)
+    assert deck.conductor_ids_without_panels == sorted(buried)
 
 
 def test_result_aggregation_accepts_fully_buried_accounting_part_without_panels():

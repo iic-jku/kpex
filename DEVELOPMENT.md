@@ -389,9 +389,10 @@ Neither copy may occupy a directory these files need. The directories of `--out-
 leave the files themselves free. For example, `--out-result out/kpex_plain.log/run.json` would
 prevent the next run with `--out-dir out` from opening its log.
 
-The solver input directory reserves `.geo` and `.stl` names, and the geometry preview directory
-reserves `.stl` names. `--field-solver` replaces its run directory `FieldSolver_Run` with each run.
-The run directory holds the scene of its saved result, apart from the scene of `--fastercap`. Both directories must be readable to check for links from earlier runs.
+The solver input directory of `--fastcap` reserves `.geo` and `.stl` names, and its geometry preview
+directory reserves `.stl` names. `--fastercap` and `--field-solver` replace their run directories,
+`FasterCap_Run` and `FieldSolver_Run`, with each run. A run directory holds the scene of its saved result.
+Both directories of `--fastcap` must be readable to check for links from earlier runs.
 The layout determines the individual names only during export, when they are checked again.
 
 Metadata also leaves the named files of other engines and modes free for later runs in the
@@ -714,16 +715,15 @@ conductor held at zero.
 Console panel/link counts remain identified by their original source; the report's
 link count excludes diagonal panel terms counted by the console.
 
-Normal `kpex extract --fastercap` collects the same native matrix, of exactly the
-conductors of its solver input, from reports with `FasterCap >= 6.3.0`, while older or
-unrecognized installations retain console parsing and the version warning. A matrix
-that lacks a conductor of the input, or names one twice or one the input has not, fails
-the extraction. A charge-accounting part without panels is no conductor of the input.
-The native report is listed with the run's log artifacts. The raw CSV file has the
-native matrix. The averaged CSV file has its symmetrization `(C + Cᵀ) / 2`, a derivation
-for the netlist rather than a solver result. The netlist is written from the saved netlist matrix.
-Reusing an extraction output directory replaces its named report, log, result and CSV outputs.
-A failed rerun leaves no result of the earlier run.
+`kpex extract --fastercap` runs the built-in FasterCap backend (see
+[Field-solver backend plugins](#field-solver-backend-plugins)), which requires `FasterCap >= 6.4.0`,
+and collects the same native matrix, of exactly the conductors of its solver input, from its
+report. A matrix that lacks a conductor of the input, or names one twice or one the input has
+not, fails the extraction. A charge-accounting part without panels is no conductor of the input.
+The raw CSV file has the native matrix. The averaged CSV file has its symmetrization
+`(C + Cᵀ) / 2`, a derivation for the netlist rather than a solver result. The netlist is written
+from the saved netlist matrix. Reusing an extraction output directory replaces its run directory,
+result and CSV outputs. A failed rerun leaves no result of the earlier run.
 The integration workflow pins the `6.4.0` package and verifies its SHA256 checksum.
 Saved `6.3` reports remain collectable offline with their original precision and
 solver identity. Recompute earlier calibration measurements with the corrected
@@ -739,6 +739,8 @@ a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It ha
   a floating body with its name, and which part of the body it is where capacitance accounting separates
   parts: its accounting regions, its layer in a region with an exclusion of a layer pair, or the ground plane
 - the solver identity, arguments, return code, duration and `OMP_NUM_THREADS`
+- the controls of the backend, a `kpex.fastercap.CalibrationControls` of FasterCap, and its statistics
+  of the run, e.g. the panels of FasterCap
 - the physical scene, the files of the solver input (the list file first), the log and the report,
   each with its path relative to the result's directory and the SHA256 of its bytes
 - the log and report that the matrix is collected from
@@ -747,12 +749,11 @@ a `kpex.result.PEXResult` with `schema_version` 1, listed as `pex_result`. It ha
   the LVS database that the run's LVS wrote, with the inputs of that LVS run, or the fingerprint
   of the one given with `--lvsdb`, and the fingerprints of the layout and schematic, if given
 
-The internal `FasterCap` collector can reparse the saved report or console log
-without launching a solver. The caller supplies the deck's conductor IDs
-independently of the matrix. Collection checks the recorded command and solver
-version, verifies the artifact hashes and compares the native labels, order
-and values with the saved matrix. After relocation, it opens only the referenced
-files under the result directory. The report argument must be an absolute
+The collection of the FasterCap backend can reparse the saved report or console log
+without launching a solver. The case supplies the conductor IDs of its solver input
+independently of the matrix. Collection checks the recorded command against the solver
+and the controls, and verifies the artifact hashes. After relocation, it opens only the
+referenced files under the run directory. The report argument must be an absolute
 filename on the original platform. The input must agree with that run directory
 as far as its recorded path permits. A relative input can omit leading directories
 because the original working directory is absent.
@@ -1981,9 +1982,16 @@ Calibration requires the measured signals and the reference as conductors before
 case, and holds the reference at zero. Calibration qualification additionally
 needs the methods of `CalibrationQualification` from `kpex.plugin_api.v1.calibration`.
 
-`kpex extract --field-solver NAME` runs one case on the physical scene of the layout that
-FasterCap also extracts. The backend's conductors must be conductors of that scene. The saved
-result holds the native matrix of the backend's primary derivation and the backend's controls.
+`kpex extract --field-solver NAME` runs one case on the physical scene of the layout.
+`kpex extract --fastercap` runs the built-in `fastercap` backend the same way, with its FasterCap
+options as the controls. The backend's conductors must be the parts of that scene, apart from
+those that it declares without surface in its model, e.g. a charge-accounting part inside its body:
+such a part carries no charge. The backend owns its model, as it owns the matrix: the host rejects
+any undeclared omission, but cannot verify a declaration. It rejects only declarations that are
+wrong in any geometry: the reference, or every part of an electrical body. The run log names the
+declared parts.
+The saved result holds the native matrix of the backend's primary derivation, the backend's
+controls and its statistics of the run, if any.
 `--field-solver-options` reads the backend's complete control message as protobuf JSON,
 and `--field-solver-exe` selects its executable.
 
@@ -2000,7 +2008,8 @@ kpex extract --pdk sky130A --lvsdb design.lvsdb.gz --field-solver palace \
 
 Before the LVS database is read, the run checks:
 - that `read_pex_result` accepts the result, with the SHA256 of each file that it refers to
-- that it is a result of the selected backend, with its controls, not one of `--fastercap`
+- that it is a result of the selected backend, with its controls. `--fastercap` runs the backend
+  `fastercap`, so `--field-solver fastercap` collects its result too
 - the SHA256 of the resolved technology, the cell, and the SHA256 of `--lvsdb`: the LVS database
   that the result was extracted from, given to it or written by its LVS
 - the SHA256 of `--layout` and `--schematic`, if given
@@ -2008,7 +2017,9 @@ Before the LVS database is read, the run checks:
 `--field-solver-exe` and `--field-solver-options` are refused, as the result records the executable
 and the controls. `--lvsdb` is required: the run builds the scene from it, and runs no LVS.
 The run then builds the physical scene from its inputs, and requires it to be the scene of the result.
-The backend collects the case of the result again, and the run requires the collected field-solver
+It checks the conductors of the saved run against that scene as a run checks those of its case: the axes
+of the native matrix and the parts that the backend declared without surface. The backend collects the
+case of the result again, and the run requires the collected field-solver
 result to be the saved one: the native matrix, its derivation and sources, the conductor map, the netlist
 matrix and the controls. A collection that differs, e.g. of a newer version of the backend, fails the run.
 The run neither removes nor writes the result or a file of its run directory, also one that the result does
