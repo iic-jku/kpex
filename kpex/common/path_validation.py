@@ -80,6 +80,14 @@ def _names_one_file(directory: Path, first: str, second: str) -> bool:
         return True
 
 
+def _resolved(path: Path) -> Path:
+    """
+    :return: the path as Path.resolve, also for a symbolic link in a loop, for which it raises a RuntimeError up to
+             Python 3.12, unlike os.path.realpath: the loop is no directory, and nothing can be written through it
+    """
+    return Path(os.path.realpath(path))
+
+
 def _nearest_existing(path: Path) -> Optional[Tuple[Path, Tuple[str, ...]]]:
     """
     :param path: a resolved one
@@ -104,7 +112,7 @@ def same_file(first: Path, second: Path) -> bool:
              normalization on macOS (#804)
     """
     # NOTE: resolved, as a directory that doesn't exist yet, created by the writer, is no symbolic link
-    first, second = first.resolve(), second.resolve()
+    first, second = _resolved(first), _resolved(second)
     if first == second:
         return True
     if os.path.exists(first) and os.path.exists(second):  # NOTE: see _nearest_existing
@@ -128,9 +136,9 @@ def lies_in(path: Path, directory: Path) -> bool:
     # NOTE: resolved first, as a lexical parent of 'run/../other' is 'run' (see write_destination for '..'),
     #       the entry itself only in its directory, as removing the directory removes a link, not its target
     path = path.absolute()
-    entry = path.resolve() if path.name in ('', '..') else path.parent.resolve() / path.name
+    entry = _resolved(path) if path.name in ('', '..') else _resolved(path.parent) / path.name
     return any(same_file(candidate, directory)
-               for file in (entry, path.resolve()) for candidate in (file, *file.parents))
+               for file in (entry, _resolved(path)) for candidate in (file, *file.parents))
 
 
 def write_destination(path: str | Path) -> Path:
@@ -229,7 +237,7 @@ def _unavailable_root(path: Path) -> Optional[Path]:
     """
     :return: the root of the path if it doesn't exist, e.g. a drive that is not available, else None
     """
-    resolved = path.resolve()
+    resolved = _resolved(path)
     return Path(resolved.anchor) if _nearest_existing(resolved) is None else None
 
 

@@ -92,12 +92,13 @@ class TestFileValidation:
     #       of a name are no parents of its file: 'run/../file' is beside the directory, as is 'link/../file'
     #       on POSIX, where '..' follows the link, and on Windows, which drops 'link\..' first. Removing the
     #       directory removes a link in it, and the target of a link to a file in it, but neither a link to the
-    #       directory from outside nor the target outside of a link in it
+    #       directory from outside nor the target outside of a link in it. A link in a loop, which Path.resolve
+    #       can't resolve up to Python 3.12 (#982), lies where it is
     @pytest.mark.parametrize('name, inside', [
         ('run', True), ('run/file', True), ('run/new/file', True), ('run/../run/file', True),
         ('link/file', True), ('run2/file', False), ('runfile', False), ('.', False), ('other/run', False),
         ('run/../file', False), ('run/new/../../file', False), ('link/../file', False),
-        ('into', True), ('run/out', True), ('out', False),
+        ('into', True), ('run/out', True), ('out', False), ('run/loop', True), ('loop', False),
     ])
     def test_path_lies_in_directory_by_any_name(self, tmp_path: Path, name: str, inside: bool):
         (tmp_path / 'run').mkdir()
@@ -106,7 +107,21 @@ class TestFileValidation:
         (tmp_path / 'link').symlink_to(tmp_path / 'run', target_is_directory=True)
         (tmp_path / 'into').symlink_to(tmp_path / 'run' / 'file')
         (tmp_path / 'run' / 'out').symlink_to(tmp_path / 'out')
+        for loop in (tmp_path / 'loop', tmp_path / 'run' / 'loop'):
+            loop.symlink_to(loop.name)
         assert lies_in(tmp_path / name, tmp_path / 'run') == inside
+
+    # NOTE: a link in a loop, which Path.resolve can't resolve up to Python 3.12 (#982), is the file of its name,
+    #       also by another spelling, and no other one
+    def test_link_loop_is_compared_by_its_name(self, tmp_path: Path):
+        (tmp_path / 'run').mkdir()
+        loop = tmp_path / 'run' / 'loop'
+        loop.symlink_to(loop.name)
+        (tmp_path / 'other').mkdir()
+        assert same_file(loop, tmp_path / 'other' / '..' / 'run' / 'loop')
+        assert output_alias_problems([('loop', loop)], [('other', tmp_path / 'other' / 'loop')]) == []
+        assert output_alias_problems([('loop', loop)], [('input', tmp_path / 'run' / '.' / 'loop')]) == \
+            ['loop would overwrite input']
 
     def test_write_destination_is_where_the_os_writes_through_link_and_parent_reference(self, tmp_path: Path):
         # NOTE: POSIX follows a symbolic link before `..`, which os.path.abspath drops, while Windows drops

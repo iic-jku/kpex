@@ -1048,6 +1048,34 @@ def test_run_directory_never_lies_in_the_saved_run(install: Callable[[str], None
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver", "Result File")
+@pytest.mark.parametrize('entry', ['file', 'dangling-link', 'link-loop'])
+def test_run_directory_that_is_no_directory_fails_the_collection(install: Callable[[str], None], tmp_path: Path,
+                                                                 entry: str):
+    # The run checks whether the run directory lies in the saved run before it creates it, also a link in a loop,
+    # which Path.resolve can't resolve up to Python 3.12 (#982). A file and a link to nothing are the controls
+    saved, _ = saved_layout_result(install, tmp_path / 'out')
+    run = saved.parent / 'FieldSolver_Run'
+    out = tmp_path / 'other'
+    out.mkdir()
+    directory = out / saved.parent.name
+    if entry == 'file':
+        directory.touch()
+    elif entry == 'dangling-link':
+        directory.symlink_to(tmp_path / 'missing', target_is_directory=True)
+    else:
+        directory.symlink_to(directory.name, target_is_directory=True)
+    evidence, entries = evidence_of(saved), sorted(run.rglob('*'))
+    install('collect-only')
+    code, output, _ = extract(out, '--field-solver', 'layout-fixture', '--from-result', str(saved))
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    assert f"Can't create the run directory {Path(os.path.realpath(out)) / directory.name}" in ' '.join(
+        output.split()), output
+    assert evidence_of(saved) == evidence
+    assert sorted(run.rglob('*')) == entries
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "Result File")
 @pytest.mark.parametrize('location', ['run-directory', 'moved'])
 @pytest.mark.parametrize('existing', [False, True], ids=['new', 'existing'])
 def test_out_dir_creates_no_directory_in_the_saved_run_on_its_way(install: Callable[[str], None], tmp_path: Path,
