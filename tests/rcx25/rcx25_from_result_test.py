@@ -45,6 +45,7 @@ from typing import Callable, Dict, List, MutableSequence, Optional, Sequence, Tu
 from unittest import mock
 
 import allure
+from google.protobuf import text_format
 from google.protobuf.descriptor import FieldDescriptor
 import klayout.db as kdb
 import klayout.pex as klp
@@ -66,7 +67,7 @@ from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
 from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult, RCX25ExtractionSettings
-from tests.common.cli_runner import run_cli
+from tests.common.cli_runner import run_cli, run_cli_process
 from tests.common.file_system import LISTING_CAN_BE_DENIED, directory_the_os_creates, file_tree, without_listing
 from tests.common.klayout_resistor_networks import Resistor, ResistorNetwork
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
@@ -96,6 +97,7 @@ class Design:
 A21O = Design(PDKName.IHP_SG13G2, ('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz'))
 A21O_SCHEMATIC = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sg13g2_a21o_1', 'sg13g2_a21o_1.spice')
 NMOS_DIODE = Design(PDKName.IHP_SG13G2, ('test_patterns', 'exclusion_nmos_diode2.gds.gz'))
+SCHOTTKY = Design(PDKName.IHP_SG13G2, ('schottky_sealring', 'schottky_nbl1_strap.gds.gz'))
 NFET_BESIDE_CUT = Design(PDKName.SKY130A, ('test_patterns', 'cut_nfet_finger_beside_top.gds.gz'))
 NFET = Design(PDKName.SKY130A, ('test_patterns', 'nfet_li1.gds.gz'))
 MIM_CAP = Design(PDKName.SKY130A, ('cap_mim_m3_w18p9_l5p1', 'cap_mim_m3_w18p9_l5p1.gds.gz'))
@@ -379,25 +381,12 @@ def assert_same_netlists(direct: Run, again: Run):
         assert getattr(again.cli.run_result, attribute) == getattr(direct.cli.run_result, attribute), attribute
 
 
-# NOTE: KLayout's resistances can differ in the last place from run to run (by 1 ULP, seen with the ports of
-#       NMOS_DIODE), presumably as it adds the conductances of the parallel pieces of an element in an order that
-#       differs too. A sum of n positive terms in another order differs by at most (n - 1) * 2**-53 relative:
-#       this allows 16 pieces
-RESISTANCE_SUM_ORDER_REL = 2 ** -49
-
-
 def assert_same_result(path: Path, expected_path: Path):
-    """
-    Asserts that two saved results are the same, the resistances within the rounding of sums of conductances
-    """
-    result, expected = read_pex_result(path), read_pex_result(expected_path)
-    elements, expected_elements = ([element for network in r.top_cell_extraction_result.r_result.networks
-                                    for element in network.elements] for r in (result, expected))
-    assert [e.resistance for e in elements] == \
-           pytest.approx([e.resistance for e in expected_elements], rel=RESISTANCE_SUM_ORDER_REL, abs=0)
-    for element in (*elements, *expected_elements):
-        element.ClearField('resistance')
-    assert result == expected
+    """Asserts that two saved results are the same, byte for byte"""
+    # NOTE: as text first, whose differing lines the assertion shows
+    assert text_format.MessageToString(read_pex_result(path)) == \
+           text_format.MessageToString(read_pex_result(expected_path))
+    assert path.read_bytes() == expected_path.read_bytes()
 
 
 @pytest.fixture(scope='module')
@@ -470,6 +459,29 @@ def test_identical_extractions_save_the_same_result(tmp_path: Path, plain_extrac
     second = extract(tmp_path / 'second', design, *arguments)
     assert second.code == 0, second.output
     assert_same_result(second.result_path, first.result_path)
+
+
+# NOTE: KLayout's square counting orders the parts of a polygon by their addresses, which the hash seed of the process
+#       and the length of the output directory change. That changed the last bit of a resistance of these designs
+#       between such extractions (#951)
+@pytest.mark.slow
+@pytest.mark.parametrize('design,arguments', [
+    (NMOS_DIODE, ('--mode', 'RC', '--layout', NMOS_DIODE.gds_path, '--exclusion-markers', 'ports')),
+    (SCHOTTKY, ('--mode', 'RC')),
+], ids=lambda value: ' '.join(value) if isinstance(value, tuple) else None)
+def test_extractions_in_new_processes_save_the_same_result(tmp_path: Path, design: Design, arguments: Sequence[str]):
+    saved = []
+    for hash_seed, name in enumerate(['a', 'bb', 'ccc', 'dddd', 'eeeee', 'ffffff']):
+        record = tmp_path / f'{name}.json'
+        process = run_cli_process('kpex', ['extract', '--pdk', str(design.pdk), '--2.5D', '--lvsdb', design.lvsdb_path,
+                                           '--out-dir', str(tmp_path / name), '--out-result', str(record), *arguments],
+                                  env={'PYTHONHASHSEED': str(hash_seed)})
+        assert process.returncode == 0, process.stdout + process.stderr
+        with open(record, encoding='utf-8') as f:
+            path, = [Path(file['path']) for file in json.load(f)['files'] if file['kind'] == FileKind.PEX_RESULT]
+        saved.append(path)
+    for path in saved[1:]:
+        assert_same_result(path, saved[0])
 
 
 def reattached_at_shorted_nodes(network: klp.RNetwork,

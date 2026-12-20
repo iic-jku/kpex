@@ -1073,7 +1073,10 @@ a saved capacitance differs from them by at most one unit in the last place.
 A rerun removes the result of an earlier run in either encoding.
 
 Two extractions of the same inputs save the same connectivity snapshot, extraction geometry and result,
-with the same node IDs, but for resistances, which can differ in the last place.
+with the same node IDs, also in processes with other hash seeds. In the same encoding, the result is the
+same byte for byte if it records the same input provenance, paths and digests included, as of the same
+`--lvsdb` file. LVS of `--layout` can write its schematic into another output directory, and its database
+with the layers in another order.
 
 For `R` and `RC`, the result supplies the diagnostic markers of its resistor networks without
 loading `KLayout`: a category of each net, with the markers of its nodes and resistors
