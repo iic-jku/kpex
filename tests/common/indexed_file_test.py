@@ -57,10 +57,10 @@ def entry(position: int) -> UInt64Value:
     return UInt64Value(value=position)
 
 
-def write(path: Path, records: Optional[List[BytesValue]] = None) -> Path:
+def write(path: Path, records: Optional[List[BytesValue]] = None, header: StringValue = HEADER) -> Path:
     with path.open('wb') as stream:
         writer = IndexedFileWriter(stream, KIND)
-        writer.write_header(HEADER)
+        writer.write_header(header)
         for position, record in enumerate(RECORDS if records is None else records):
             writer.write_record(record, entry(position))
         writer.close()
@@ -78,11 +78,15 @@ def test_records_read_back_in_any_order(tmp_path: Path):
         assert [reader.read_record(record) for record in reversed(reader.records)] == RECORDS[::-1]
 
 
-def test_record_is_read_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    # NOTE: opening reads no data record, and reading one reads its record only, here with a length of two bytes
-    path = write(tmp_path / 'file.pbi')
+# NOTE: headers of 0 and 3 bytes, shorter than the longest length of a record, and of 8 bytes
+@pytest.mark.parametrize('header', [StringValue(), StringValue(value='a'), HEADER], ids=['empty', 'a', 'header'])
+def test_record_is_read_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, header: StringValue):
+    # NOTE: opening reads no data record, not even its length, and reading one reads its record only,
+    #       here with a length of two bytes
+    path = write(tmp_path / 'file.pbi', header=header)
     log = ReadLog(monkeypatch)
     with open_reader(path) as reader:
+        assert reader.header == header
         assert log.records_read(IndexedFileParts.read(path).index) == set()
         log.ranges.clear()
         record = reader.records[2]

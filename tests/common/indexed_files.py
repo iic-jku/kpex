@@ -186,8 +186,8 @@ class ReadLog:
 
     def records_read(self, references: Iterable[IndexedFileRecordReference]) -> Set[int]:
         """
-        :return: the offsets of the data records that a read covered in part
+        :return: the offsets of the data records that a read covered in part, their lengths included
         """
         return {reference.offset for reference in references
-                if any(start < reference.offset + reference.length and reference.offset < end
-                       for start, end in self.ranges)}
+                if any(start < reference.offset + reference.length and
+                       reference.offset - len(varint(reference.length)) < end for start, end in self.ranges)}

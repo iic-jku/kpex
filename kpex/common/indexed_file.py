@@ -321,13 +321,16 @@ class IndexedFileReader(Generic[HeaderType, RecordType, IndexEntryType]):
         """
         if offset >= end:
             raise self.error(f'{what} at {offset} lies beyond the end of its part of the file at {end}')
-        prefix = self._read(offset, min(_MAX_PREFIX_BYTES, end - offset), what)
+        # NOTE: a byte at a time, so that it reads nothing after the length, e.g. of the next record
+        prefix = b''
+        while len(prefix) < min(_MAX_PREFIX_BYTES, end - offset) and (not prefix or prefix[-1] & 0x80):
+            prefix += self._read(offset + len(prefix), 1, what)
         prefix_length, length = self._extent(prefix, offset, end, what)
         return offset + prefix_length, prefix[:prefix_length] + self._read(offset + prefix_length, length, what)
 
     def _extent(self, prefix: bytes, offset: int, end: int, what: str) -> Tuple[int, int]:
         """
-        :param prefix: the bytes of the record at the offset, as many as its length may take up to the end
+        :param prefix: the bytes of the record at the offset, at most as many as its length may take up to the end
         :param end: of the bytes in which the record must lie
         :return: the length of the length of the record, and of its message
         """
