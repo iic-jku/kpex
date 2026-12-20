@@ -1014,26 +1014,14 @@ class FasterCapModelGenerator:
             info(f"  {errors} error{'s' if errors >= 2 else ''} found")
 
     def _check_tris(self, msg: str, triangles: List[Triangle]) -> int:
-        errors = 0
-
-        edge_set: Set[Edge] = set()
-        edges = self._normed_edges(triangles)
-
-        for e in edges:
-            if e in edge_set:
-                error(f"{msg}: duplicate edge {self._edge2s(e)}")
-                errors += 1
-            else:
-                edge_set.add(e)
-
-        self._split_edges(edge_set, fractional_rims=bool(self._wall_vertices))
-
-        for e in edge_set:
-            if e.reversed() not in edge_set:
+        unmatched = self._unmatched_edges(self._normed_edges(triangles), fractional_rims=bool(self._wall_vertices))
+        for e, surplus in unmatched.items():
+            if surplus == 1:
                 error(f"{msg}: edge {self._edge2s(e)} not connected with reverse edge (open surface)")
-                errors += 1
-
-        return errors
+            else:
+                error(f"{msg}: edge {self._edge2s(e)} occurs {surplus} times more often than its reverse edge "
+                      f"(open surface)")
+        return len(unmatched)
 
     def _check_dbu(self) -> float:
         # The wall and horizontal meshes subdivide the same rim at
@@ -1066,8 +1054,14 @@ class FasterCapModelGenerator:
         return f"{self._point2s(e.p0)}-{self._point2s(e.p1)}"
 
     @staticmethod
-    def _split_edges(edges: Set[Edge], *, fractional_rims: bool):
-        """Split unmatched edges at the end of a shorter, opposing edge."""
+    def _unmatched_edges(edges: Iterable[Edge], *, fractional_rims: bool) -> Dict[Edge, int]:
+        """
+        A closed surface has each edge as often as its reverse, also an edge where the surface touches
+        itself, which occurs more than once in each direction.
+
+        :return: by edge, how many times more often it occurs than its reverse, after splitting the
+                 unmatched edges at the end of a shorter, opposing edge
+        """
         def interior(a: Point, b: Point, p: Point) -> bool:
             if p == a or p == b:
                 return False
@@ -1089,10 +1083,31 @@ class FasterCapModelGenerator:
         # independently rounded subsegments can have different slopes.
         starting_at: DefaultDict[Point, Set[Edge]] = defaultdict(set)
         ending_at: DefaultDict[Point, Set[Edge]] = defaultdict(set)
+        # NOTE: never holds both an edge and its reverse
+        surplus: Dict[Edge, int] = {}
 
-        def index(edge: Edge):
-            starting_at[edge.p0].add(edge)
-            ending_at[edge.p1].add(edge)
+        def add(edge: Edge, count: int) -> bool:
+            """:return: whether the edge remains unmatched after matching its reverse"""
+            reverse = edge.reversed()
+            matched = min(count, surplus.get(reverse, 0))
+            if matched:
+                remove(reverse, matched)
+            count -= matched
+            if not count:
+                return False
+            if edge not in surplus:
+                surplus[edge] = 0
+                starting_at[edge.p0].add(edge)
+                ending_at[edge.p1].add(edge)
+            surplus[edge] += count
+            return True
+
+        def remove(edge: Edge, count: int):
+            surplus[edge] -= count
+            if not surplus[edge]:
+                del surplus[edge]
+                starting_at[edge.p0].remove(edge)
+                ending_at[edge.p1].remove(edge)
 
         def split_point(edge: Edge) -> Optional[Point]:
             for other in ending_at[edge.p0]:
@@ -1103,28 +1118,29 @@ class FasterCapModelGenerator:
                     return other.p1
             return None
 
-        pending = [edge for edge in edges if edge.reversed() not in edges]
-        for edge in pending:
-            index(edge)
+        counts: DefaultDict[Edge, int] = defaultdict(int)
+        for edge in edges:
+            counts[edge] += 1
+        for edge, count in counts.items():
+            reverse_count = counts.get(edge.reversed(), 0)
+            if count > reverse_count:
+                add(edge, count - reverse_count)
+        pending = list(surplus)
         while pending:
             edge = pending.pop()
-            if edge not in edges or edge.reversed() in edges:
+            count = surplus.get(edge, 0)
+            if not count:
                 continue
             point = split_point(edge)
             if point is None:
                 continue
-            edges.remove(edge)
-            starting_at[edge.p0].remove(edge)
-            ending_at[edge.p1].remove(edge)
+            remove(edge, count)
             for piece in (Edge(edge.p0, point), Edge(point, edge.p1)):
-                if piece in edges:
-                    continue
-                edges.add(piece)
-                if piece.reversed() not in edges:
-                    index(piece)
+                if add(piece, count):
                     pending.append(piece)
                     pending.extend(starting_at[piece.p1])
                     pending.extend(ending_at[piece.p0])
+        return surplus
 
     def dump_stl(self, output_dir_path: str, prefix: str) -> List[str]:
         """Return STL paths written; empty solids produce no file."""

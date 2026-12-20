@@ -294,6 +294,84 @@ def test_geometry_check_resolves_many_t_junctions_on_an_edge_quickly():
     assert time.perf_counter() - start < 1.0
 
 
+def leaves(n_reversed: int) -> List[Triangle]:
+    """
+    :return: the triangles A B C and A B D, which touch along A B, with n_reversed of their reverses:
+             a flat closed surface of two leaves for 2, from which the reverses of D, then of C are missing
+    """
+    a, b, c, d = Point(0.0, 0.0, 0.0), Point(1.0, 0.0, 0.0), Point(0.0, 1.0, 0.0), Point(0.0, -1.0, 0.0)
+    return [Triangle(a, b, c), Triangle(a, b, d)] + [Triangle(c, b, a), Triangle(d, b, a)][:n_reversed]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+@pytest.mark.parametrize('n_reversed,expected', [
+    (2, []),
+    (1, ["Net 'N': edge (0, -1, 0)-(1, 0, 0) not connected with reverse edge (open surface)",
+         "Net 'N': edge (0, 0, 0)-(0, -1, 0) not connected with reverse edge (open surface)",
+         "Net 'N': edge (1, 0, 0)-(0, 0, 0) not connected with reverse edge (open surface)"]),
+    (0, ["Net 'N': edge (0, -1, 0)-(1, 0, 0) not connected with reverse edge (open surface)",
+         "Net 'N': edge (0, 0, 0)-(0, -1, 0) not connected with reverse edge (open surface)",
+         "Net 'N': edge (0, 0, 0)-(0, 1, 0) not connected with reverse edge (open surface)",
+         "Net 'N': edge (0, 1, 0)-(1, 0, 0) not connected with reverse edge (open surface)",
+         "Net 'N': edge (1, 0, 0)-(0, 0, 0) occurs 2 times more often than its reverse edge (open surface)"]),
+], ids=['as-often-as-reverse', 'once-more-than-reverse', 'twice-more-than-reverse'])
+def test_geometry_check_matches_an_edge_where_a_surface_touches_itself(n_reversed: int, expected: List[str]):
+    # NOTE: A B occurs twice. Two reverses close it, one leaves it once unmatched,
+    #       none twice, which the check must not count as one edge. The conductor's surface is reversed
+    assert geometry_check_errors(leaves(n_reversed)) == expected
+
+
+# NOTE: the shapes and z of the parts of one body, each 1 µm high, which touch:
+#       - side by side at a corner: along a vertical edge, Manhattan, oblique, and with T-junctions on that edge
+#       - stacked: along a horizontal edge, or at a single point, where no edge is shared
+SELF_TOUCHING_BODIES: Dict[str, List[Tuple[kdb.Polygon, int]]] = {
+    'corner': [(kdb.Polygon(kdb.Box(0, 0, 1000, 1000)), 0), (kdb.Polygon(kdb.Box(1000, 1000, 2000, 2000)), 0)],
+    'oblique-corner': [(kdb.Polygon([kdb.Point(0, 0), kdb.Point(1000, 1000), kdb.Point(0, 1500)]), 0),
+                       (kdb.Polygon([kdb.Point(1000, 1000), kdb.Point(2000, 500), kdb.Point(2000, 2000)]), 0)],
+    'refined-corner': [(kdb.Polygon(kdb.Box(0, 0, 1000, 1000)), 0), (kdb.Polygon(kdb.Box(1000, 1000, 3000, 1500)), 0)],
+    'stacked-edge': [(kdb.Polygon(kdb.Box(0, 0, 1000, 1000)), 0), (kdb.Polygon(kdb.Box(1000, 0, 2000, 1000)), 1)],
+    'stacked-point': [(kdb.Polygon(kdb.Box(0, 0, 1000, 1000)), 0), (kdb.Polygon(kdb.Box(1000, 1000, 2000, 2000)), 1)],
+}
+
+
+def self_touching_body(case: str, dielectric: bool) -> FasterCapModelGenerator:
+    refined = case.startswith('refined')
+    # NOTE: refined, three walls split the shared edge at half height, the short wall of the upper box doesn't
+    builder = FasterCapModelBuilder(dbu=0.001, k_void=1.0, delaunay_amax=0.2 if refined else 0.0,
+                                    delaunay_b=0.5 if refined else 1.0)
+    builder.add_material('core', 4.5)
+    for shape, z in SELF_TOUCHING_BODIES[case]:
+        if dielectric:
+            builder.add_dielectric('core', kdb.Region(shape), z=z, height=1)
+        else:
+            builder.add_conductor('pad', kdb.Region(shape), z=z, height=1)
+    return builder.generate()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+@pytest.mark.parametrize('dielectric', [False, True])
+@pytest.mark.parametrize('case', SELF_TOUCHING_BODIES)
+def test_geometry_check_accepts_a_body_touching_itself(case: str, dielectric: bool):
+    assert_closed_panels(self_touching_body(case, dielectric))
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("Capacitance", "FasterCap")
+@pytest.mark.parametrize('dielectric', [False, True])
+def test_geometry_check_reports_a_missing_wall_where_a_body_touches_itself(dielectric: bool):
+    # NOTE: without the wall of the lower box at x = 1 µm, the rim of its gap remains, also its edge at y = 1 µm,
+    #       which the walls of both boxes share: there it occurs twice in one direction and once in the other
+    generator = self_touching_body('corner', dielectric)
+    for triangles in (generator.diel_data if dielectric else generator.cond_data).values():
+        triangles[:] = [t for t in triangles if not all(p.x == 1.0 and p.y <= 1.0 for p in t)]
+    name = "Material 'core'" if dielectric else "Net 'pad'"
+    assert panel_errors(generator) == [
+        f"{name}: edge {edge} not connected with reverse edge (open surface)"
+        for edge in ('(1, 0, 0)-(1, 1, 0)', '(1, 0, 1)-(1, 0, 0)', '(1, 1, 0)-(1, 1, 1)', '(1, 1, 1)-(1, 0, 1)')]
+
+
 def extruded_prism(builder: FasterCapModelBuilder, shape: kdb.Polygon, reference: kdb.Box,
                    dielectric: bool, z: float, height: float) -> FasterCapModelGenerator:
     builder.add_conductor('reference', kdb.Region(reference), z=z, height=height)
