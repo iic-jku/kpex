@@ -38,6 +38,7 @@ from kpex.klayout.lvsdb_extractor import (
     KLayoutExtractionContext,
     KLayoutMergedExtractedLayerInfo,
     LVSDBError,
+    device_terminal_regions,
     subcell_label_name
 )
 from kpex.netlist.spice_reader import SpiceReader
@@ -631,6 +632,77 @@ class TerminalOnNetTest(unittest.TestCase):
         self.assertEqual({'inductor_1': ['TopMetal2'], 'inductor_2': ['TopMetal2'], 'inductor_sub': ['PWell']},
                          {t.name: [r.layer.canonical_layer_name for r in t.region_by_layer]
                           for t in inductor.terminals})
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "LVSDB", "Devices")
+class DeviceTerminalRegionsTest(unittest.TestCase):
+    def test_terminal_is_on_its_layer_unless_the_tech_info_or_blackbox_leaves_that_out(self):
+        # NOTE: a decision table of what decides where a terminal is, the kind of its LVS layer in the tech info, if
+        #       it names the layer, and --blackbox: it leaves out the layers of device resistors and capacitors only,
+        #       so a terminal there is on a conductor of its net, as on a layer that the tech info doesn't name, and
+        #       on its own layer otherwise, also on one within a device model or a capacitor plate. No PDK has
+        #       layers of device resistors or capacitors, so their kinds are given to li_con for the test
+        Kind = tech_pb2.ComputedLayerInfo.Kind
+        shapes = kdb.Region(kdb.Box(0, 0, 10, 10))
+        contact = ((1, 2), kdb.Region(kdb.Box(0, 0, 1, 10)))
+        for name, kind, blackbox, on_net in [
+            ('li_con', Kind.KIND_REGULAR, True, False),
+            ('li_con', Kind.KIND_DEVICE_INTERNAL, True, False),
+            ('li_con', Kind.KIND_DEVICE_CAPACITOR_PLATE, True, False),
+            ('li_con', Kind.KIND_DEVICE_RESISTOR, False, False),
+            ('li_con', Kind.KIND_DEVICE_RESISTOR, True, True),
+            ('li_con', Kind.KIND_DEVICE_CAPACITOR, False, False),
+            ('li_con', Kind.KIND_DEVICE_CAPACITOR, True, True),
+            ('unnamed', None, False, True),
+            ('unnamed', None, True, True),
+        ]:
+            with self.subTest(name=name, kind=kind, blackbox=blackbox):
+                tech = pdk_tech_info(PDKName.SKY130A)
+                if kind is not None:
+                    tech.computed_layer_info_by_name[name].kind = kind
+                regions, unconnected = device_terminal_regions([(name, shapes)], lambda _: contact, tech, blackbox)
+                self.assertEqual([], unconnected)
+                (gds_pair, region), = regions
+                self.assertEqual(contact[0] if on_net else tech.gds_pair_for_computed_layer_name[name], gds_pair)
+                self.assertTrue((region ^ (contact[1] if on_net else shapes)).is_empty(), str(region))
+
+    def test_terminal_off_its_net_is_on_no_layer(self):
+        # NOTE: the shapes of a terminal on a layer that the tech info doesn't name which neither overlap nor abut a
+        #       conductor of its net give no region, rather than one on their own layer, in the order of the layers
+        tech = pdk_tech_info(PDKName.SKY130A)
+        shapes = kdb.Region(kdb.Box(0, 0, 10, 10))
+        regions, unconnected = device_terminal_regions(
+            [('unnamed_1', shapes), ('poly_con', shapes), ('unnamed_2', shapes)], lambda _: None, tech, False)
+        self.assertEqual(['unnamed_1', 'unnamed_2'], unconnected)
+        self.assertEqual([tech.gds_pair_for_computed_layer_name['poly_con']], [gds_pair for gds_pair, _ in regions])
+
+    def test_terminal_on_unnamed_layer_ignores_the_gds_pair_of_the_lvs_database(self):
+        # NOTE: the ports of the IHP inductor are on an LVS layer that the tech info doesn't name, so they are on the
+        #       TopMetal2 of their leads (see test_terminal_abutting_a_conductor_of_its_net_is_on_it), also where the
+        #       LVS database has a GDS pair for that layer, which the extraction geometry doesn't record, so that a
+        #       replay of a saved input puts them there too (#975): that of TopMetal1, which their net lacks there,
+        #       and one that the tech info lacks, whose canonical layer name a preparation failed to find (KeyError)
+        repo_dir = os.path.realpath(os.path.join(__file__, '..', '..', '..'))
+        tech = TechInfo(tech=TechInfo.parse_tech_def(jsonpb_path=os.path.join(
+                            repo_dir, 'kpex_protobuf', 'ihp-sg13g2_tech.pb.json')),
+                        dielectric_filter=None)
+        self.assertNotIn('ind2_ports', tech.computed_layer_info_by_name)
+        unknown = (max(layer for layer, _ in tech.canonical_layer_name_by_gds_pair) + 1, 0)
+        for gds_pair in (tech.gds_pair_for_computed_layer_name['topmetal1_con'], unknown):
+            with self.subTest(gds_pair=gds_pair):
+                lvsdb = kdb.LayoutVsSchematic()
+                lvsdb.read(os.path.join(repo_dir, 'testdata', 'klayout', 'lvs',
+                                        'inductor2_w2u_d15u48_1_turn.lvsdb.gz'))
+                ports, = [index for index in lvsdb.layer_indexes() if lvsdb.layer_name(index) == 'ind2_ports']
+                lvsdb.internal_layout().set_info(ports, kdb.LayerInfo(*gds_pair))
+                with mock.patch('kpex.klayout.lvsdb_extractor.warning'):
+                    pex_context = KLayoutExtractionContext.prepare_extraction(
+                        top_cell='inductor2_w2u_d15u48_1_turn', lvsdb=lvsdb, tech=tech, blackbox_devices=False)
+                inductor, = pex_context.devices_by_name.values()
+                self.assertEqual({'inductor_1': ['TopMetal2'], 'inductor_2': ['TopMetal2'], 'inductor_sub': ['PWell']},
+                                 {t.name: [r.layer.canonical_layer_name for r in t.region_by_layer]
+                                  for t in inductor.terminals})
 
 
 @allure.parent_suite("Unit Tests")
