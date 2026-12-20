@@ -1209,6 +1209,9 @@ that wrote the database, if KPEX ran it (see the saved result above). Reading th
 - A supplied file SHA256 covers the exact bytes parsed, including JSON whitespace
 - Recorded LVS inputs need the LVS database and the layout of their run, and the SHA256 of their
   deck's script among those of the deck
+- The side halo must be finite and > 0, and keep the edge search and the substrate around the
+  layout bounds within `KLayout`'s coordinates and the largest extent of its boolean operations,
+  2³¹ − 1 database units (#959)
 
 The checks detect changed data and inconsistent inputs. They do not authenticate the producer.
 The binary digests use the project's protobuf implementation. Deterministic serialization does
@@ -1349,6 +1352,9 @@ y (DBU)
 | 0–1 µm | 4 µm | 0.5 µm |
 | 3–8 µm | 4 µm | 5.5 µm |
 
+The search reports the polygons within the halo, clipped one unit beyond it, so that a neighbor
+at the halo itself appears. The halo is the decimal as written: 0.7 µm are 700 units of 1 nm.
+
 Rectangles use the same integral as trapezoids with constant near and far distances.
 The visitor keeps the net identities, applies the 0.0001 fF cutoff per remaining
 polygon and restores the original direction and position for reports and `RC` placement.
@@ -1378,8 +1384,8 @@ on the fixtures and invariant tests:
   by half a database unit. The relative change depends on the geometry and grows as
   the visible area shrinks. On the layouts of the invariant tests, it reached about
   4·10⁻⁴, while translations and quarter turns kept the capacitances to 10⁻¹⁴ relative
-- The search reaches one database unit beyond the halo. The fringe integral stops at the
-  halo; the sidewall still couples one unit beyond it (#929)
+- The search clips the neighbors one database unit beyond the halo. The fringe and sidewall
+  integrals stop at the halo, also within a slanted neighbor (#929)
 - The areas of an overlap and its clipped parts are `KLayout`'s integer areas, which
   drop the half grid units of diagonal polygons
 - The end points of a clipped part of a segment round to the nearest grid point, half

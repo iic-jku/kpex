@@ -39,10 +39,11 @@ from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.c.device_capacitance_checks import CHECK_DEVICE_PROPERTY
 from kpex.rcx25.c.capacitance_integrals import (
     EdgeCapacitanceProfile, _unshielded_fringe_intervals, fringe_alpha, fringe_capacitance, fringe_normalization,
-    sidewall_capacitance, sidewall_separation
+    sidewall_capacitance, sidewall_separation, within_distance
 )
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.extraction_results import *
+from kpex.rcx25.side_halo import edge_search_distance, edge_search_reach, side_halo_grid
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 from kpex.rcx25.c.polygon_utils import Trapezoid, find_polygon_with_nearest_edge, nearest_edge, vertical_trapezoids
 from kpex.rcx25.types import EdgeInterval, EdgeNeighborhood
@@ -119,8 +120,6 @@ class SidewallAndFringeExtractor:
             en_children.append(kdb.CompoundRegionOperationNode.new_primary()) # opposing structures of the same polygon
 
             side_halo_um = self.tech_info.tech.process_parasitics.side_halo
-            # Pad the search by one DBU. The fringe integral stops at the physical halo.
-            side_halo_dbu = int(side_halo_um / self.dbu) + 1
 
             en_node = kdb.CompoundRegionOperationNode.new_edge_neighborhood(
                 children=en_children,
@@ -128,7 +127,7 @@ class SidewallAndFringeExtractor:
                 bext=-1, # NOTE: -1 dbu, suppresses quasi-empty contributions (will also suppress 90° edges)
                 eext=-1, # NOTE: -1 dbu, suppresses quasi-empty contributions (will also suppress 90° edges)
                 din=-1,  # NOTE: -1 dbu, suppresses the edge itself appearing as a pseudo-polygon in new_primary()
-                dout=side_halo_dbu # dout
+                dout=edge_search_distance(side_halo_grid(side_halo_um, self.dbu))
             )
 
             # Return ownership to Python, keeping the visitor alive through complex_op.
@@ -207,6 +206,14 @@ class SidewallAndFringeExtractor:
         @cached_property
         def side_halo(self) -> float:
             return self.tech_info.tech.process_parasitics.side_halo
+
+        @cached_property
+        def halo_dbu(self) -> float:
+            return float(side_halo_grid(self.side_halo, self.dbu))
+
+        @cached_property
+        def search_reach(self) -> int:
+            return edge_search_reach(side_halo_grid(self.side_halo, self.dbu))
 
         def on_edge(self,
                     layout: kdb.Layout,
@@ -294,13 +301,15 @@ class SidewallAndFringeExtractor:
                         geometry_restorer=geometry_restorer
                     )
 
+                # NOTE: up to where the search clips the receivers, staying within the coordinates
+                #       of the halo's checked range (see check_side_halo)
                 lateral_shield: Optional[kdb.Polygon] = None
                 if nearest_lateral_edge is not None:
                     lateral_shield = kdb.Polygon([
                         nearest_lateral_edge.p2,
                         nearest_lateral_edge.p1,
-                        kdb.Point(nearest_lateral_edge.p1.x, (self.side_halo + 10) / self.dbu),
-                        kdb.Point(nearest_lateral_edge.p2.x, (self.side_halo + 10) / self.dbu),
+                        kdb.Point(nearest_lateral_edge.p1.x, self.search_reach),
+                        kdb.Point(nearest_lateral_edge.p2.x, self.search_reach),
                     ])
 
                 # Accumulate the intervening layers once in each direction. The
@@ -356,8 +365,25 @@ class SidewallAndFringeExtractor:
             sidewall_cap_spec = self.tech_info.sidewall_cap_by_layer_name[layer_name]
 
             outside_edge = nearest_edge(polygon)
-            first_um = outside_edge.p2.y * self.dbu
-            last_um = outside_edge.p1.y * self.dbu
+            first, last = outside_edge.p2.y, outside_edge.p1.y  # facing the start and the end of the edge interval
+            # NOTE: the search reports a neighbor up to one DBU beyond the halo (see edge_search_distance),
+            #       where the part of a slanted one doesn't couple
+            start, stop = within_distance(first, last, self.halo_dbu)
+            if start >= stop:
+                return
+            if (start, stop) != (0.0, 1.0):
+                def along(p: float, q: float, fraction: float) -> float:
+                    return p + (q - p) * fraction
+
+                edge_interval = (along(*edge_interval, start), along(*edge_interval, stop))
+                first, last = along(first, last, start), along(first, last, stop)
+                # NOTE: rounded to the grid, for the geometry only
+                outside_edge = kdb.EdgeWithProperties(
+                    kdb.Edge(along(outside_edge.p2.x, outside_edge.p1.x, stop), last,
+                             along(outside_edge.p2.x, outside_edge.p1.x, start), first),
+                    outside_edge.properties())
+            first_um = first * self.dbu
+            last_um = last * self.dbu
             length_um = (edge_interval[1] - edge_interval[0]) * self.dbu
             distance_um = (first_um + last_um) / 2.0
 
@@ -481,7 +507,7 @@ class SidewallAndFringeExtractor:
 
             alpha = fringe_alpha(overlap_cap_spec.capacitance)
             normalization = fringe_normalization(alpha, self.side_halo, self.scale_ratio_to_fit_halo)
-            halo_dbu = self.side_halo / self.dbu
+            halo_dbu = self.halo_dbu
             for outside_net_name, polygons in polygons_by_net.items():
                 key = SideOverlapKey(inside_layer_name, inside_net_name, outside_layer_name, outside_net_name)
                 for p in polygons:

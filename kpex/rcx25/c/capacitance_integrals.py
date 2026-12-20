@@ -95,6 +95,24 @@ def sidewall_capacitance(length_um: float, first_um: float, last_um: float,
     return length * coefficient * (integral / (high - low)) / 2.0 / 1000.0
 
 
+def within_distance(first: float, last: float, limit: float) -> Tuple[float, float]:
+    """
+    The part of an edge interval within a distance, for a distance changing linearly along it
+
+    :param first: the distance at the start of the interval
+    :param last: the distance at its end
+    :param limit: the largest distance
+    :return: the start and the stop of the part as fractions of the interval (see sidewall_capacitance),
+             with start >= stop if no part of positive length is within the limit
+    """
+    if first <= limit and last <= limit:
+        return 0.0, 1.0
+    if first > limit and last > limit:
+        return 0.0, 0.0
+    crossing = (limit - first) / (last - first)
+    return (0.0, crossing) if first < last else (crossing, 1.0)
+
+
 def _unshielded_fringe_intervals(near_dbu: int, far_dbu: int,
                                  shields: Sequence[Tuple[int, int]]) -> Iterator[Tuple[int, int]]:
     """Yield visible portions of one rectangle, nearest to farthest from the source edge.

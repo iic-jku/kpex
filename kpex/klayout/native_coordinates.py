@@ -36,3 +36,12 @@ def is_supported_native_coordinate(value: int) -> bool:
     describes observed behavior, without assuming its native implementation cause.
     """
     return NATIVE_COORDINATE_MIN < value < NATIVE_COORDINATE_MAX
+
+
+NATIVE_EXTENT_MAX = (1 << 31) - 1
+"""
+The largest width and height of the regions of KLayout's boolean operations, in grid units
+
+In KLayout 0.30.14, subtracting a box from a wider or taller one fails with an internal error of its edge processor
+or polygon generator, also if all their coordinates are supported (#959).
+"""

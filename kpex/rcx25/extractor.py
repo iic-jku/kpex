@@ -25,7 +25,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Optional, TYPE_CHECKING
 
 import klayout.db as kdb
@@ -53,6 +52,7 @@ from .extraction_reporter import ExtractionReporter
 from .exclusion import BlockKind, CutLayers, ExcludedBlock, Exclusions, listed_names
 from .netlist_expander import RCX25NetlistExpander
 from .pex_mode import PEXMode
+from .side_halo import side_halo_grid, substrate_margin
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.c.device_capacitance_checks import DeviceCapacitanceChecks
 from kpex.rcx25.c.overlap_extractor import OverlapExtractor
@@ -412,10 +412,9 @@ class RCX25Extractor:
         NOTE: with --blackbox, its shapes are plates of the capacitor devices with a terminal on the substrate
               (e.g. a VPP cap), see DeviceCapacitorPlates
         """
-        dbu = self.geometry.dbu
         side_halo_um = self.tech_info.tech.process_parasitics.side_halo
-        # Cover the full fringe interval even when the halo ends between grid points.
-        rest = kdb.Region(self.geometry.layout_bounds.enlarged(math.ceil(side_halo_um / dbu)))
+        rest = kdb.Region(self.geometry.layout_bounds.enlarged(
+            substrate_margin(side_halo_grid(side_halo_um, self.geometry.dbu))))
 
         # NOTE: the channels of the transistors aren't substrate the gate poly couples to,
         #       their capacitances are the transistor models' (#290)
