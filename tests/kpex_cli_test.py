@@ -1476,6 +1476,39 @@ def test_engine_output_link_cannot_destroy_an_earlier_result(tmp_path: Path, eng
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Result File")
+@pytest.mark.parametrize('option, relative, code, problem', [
+    # A netlist through a link in a loop, which the writer can't follow: the link itself, or a directory on its way
+    pytest.param('--out-netlist', 'loop.spice', 1, 'Unsafe output file {path}', id='netlist-link'),
+    # NOTE: Windows reports a file below a link loop as missing, POSIX the loop
+    pytest.param('--out-netlist', 'loop/copy.spice',
+                 *((2, '--out-netlist {path}: choose a file in an existing directory') if os.name == 'nt' else
+                   (1, 'Cannot check output file {path}')), id='netlist-below-link'),
+    # The result replaces the link, as one to another file, but can't be written below it
+    pytest.param('--out-result', 'loop.json', None, None, id='result-link'),
+    pytest.param('--out-result', 'loop/run.json', 2, "--out-result {quoted}: can't write the result file there",
+                 id='result-below-link'),
+])
+def test_output_through_link_loop_is_checked_before_extraction(tmp_path: Path, option: str, relative: str,
+                                                               code: Optional[int], problem: Optional[str]):
+    # Up to Python 3.12, Path.resolve raises a RuntimeError for a link in a loop, with which the checks of the
+    # directories that the outputs need failed instead of reporting them (#982)
+    loop, *below = relative.split('/')
+    loop = tmp_path / loop
+    # NOTE: a link that is used as a directory is one to a directory, as Windows distinguishes them
+    loop.symlink_to(loop.name, target_is_directory=bool(below))
+    path = tmp_path / relative
+    if code is None:
+        with pytest.raises(AssertionError, match='runs'):
+            run_to_engine_validation(tmp_path / 'out', '--2.5D', option, str(path))
+        return
+    exit_code, output = run_to_engine_validation(tmp_path / 'out', '--2.5D', option, str(path))
+    assert exit_code == code, output
+    assert problem.format(path=path, quoted=repr(str(path))) in ' '.join(output.split()), output
+    assert loop.is_symlink() and not path.exists()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Result File")
 @pytest.mark.parametrize('engine', ['--fastercap', '--fastcap'])
 def test_solver_netlist_must_not_follow_a_symlink(tmp_path: Path, engine: str):
     # KLayout replaces hard links safely but can follow a symbolic link to its target.

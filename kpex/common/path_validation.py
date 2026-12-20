@@ -80,10 +80,11 @@ def _names_one_file(directory: Path, first: str, second: str) -> bool:
         return True
 
 
-def _resolved(path: Path) -> Path:
+def resolved_path(path: Path) -> Path:
     """
-    :return: the path as Path.resolve, also for a symbolic link in a loop, for which it raises a RuntimeError up to
-             Python 3.12, unlike os.path.realpath: the loop is no directory, and nothing can be written through it
+    :return: the path as Path.resolve, also for a symbolic link in a loop, for which Path.resolve raises a
+             RuntimeError up to Python 3.12, unlike os.path.realpath: the loop is no directory, and nothing can be
+             written through it (#982)
     """
     return Path(os.path.realpath(path))
 
@@ -112,7 +113,7 @@ def same_file(first: Path, second: Path) -> bool:
              normalization on macOS (#804)
     """
     # NOTE: resolved, as a directory that doesn't exist yet, created by the writer, is no symbolic link
-    first, second = _resolved(first), _resolved(second)
+    first, second = resolved_path(first), resolved_path(second)
     if first == second:
         return True
     if os.path.exists(first) and os.path.exists(second):  # NOTE: see _nearest_existing
@@ -136,9 +137,9 @@ def lies_in(path: Path, directory: Path) -> bool:
     # NOTE: resolved first, as a lexical parent of 'run/../other' is 'run' (see write_destination for '..'),
     #       the entry itself only in its directory, as removing the directory removes a link, not its target
     path = path.absolute()
-    entry = _resolved(path) if path.name in ('', '..') else _resolved(path.parent) / path.name
+    entry = resolved_path(path) if path.name in ('', '..') else resolved_path(path.parent) / path.name
     return any(same_file(candidate, directory)
-               for file in (entry, _resolved(path)) for candidate in (file, *file.parents))
+               for file in (entry, resolved_path(path)) for candidate in (file, *file.parents))
 
 
 def write_destination(path: str | Path) -> Path:
@@ -237,7 +238,7 @@ def _unavailable_root(path: Path) -> Optional[Path]:
     """
     :return: the root of the path if it doesn't exist, e.g. a drive that is not available, else None
     """
-    resolved = _resolved(path)
+    resolved = resolved_path(path)
     return Path(resolved.anchor) if _nearest_existing(resolved) is None else None
 
 
