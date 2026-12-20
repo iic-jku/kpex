@@ -43,7 +43,8 @@ from kpex.common.connectivity_snapshot import (
     snapshot_substrate_net_name, snapshot_top_circuit, validate_connectivity_snapshot,
 )
 from kpex.common.extraction_geometry import (
-    read_extraction_geometry, validate_device_layer_shapes, validate_extraction_geometry, write_extraction_geometry,
+    InMemoryExtractionGeometry, read_extraction_geometry, validate_device_layer_shapes, validate_extraction_geometry,
+    write_extraction_geometry,
 )
 from kpex.common.pex_input import connectivity_sha256, pex_input_technology, prepare_pex_input, read_pex_input
 from kpex.common.pex_result import read_pex_result
@@ -188,7 +189,7 @@ def test_layer_regions_of_the_saved_geometry_are_those_of_the_context(tmp_path: 
                                               snapshot_sha256)
         assert read_extraction_geometry(tmp_path / reference.path, sha256=reference.sha256, snapshot=snapshot,
                                         snapshot_sha256=snapshot_sha256) == geometry, encoding
-    regions = ExtractionGeometryRegions(geometry, snapshot, tech_info(pdk))
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), snapshot, tech_info(pdk))
 
     assert regions.dbu == context.dbu
     assert regions.blackbox_devices == blackbox
@@ -253,7 +254,7 @@ def test_extract_capacitances_from_saved_inputs(tmp_path: Path, mode: PEXMode, d
         settings = inputs.settings
         assert inputs.technology.process_parasitics.side_halo != settings.side_halo_um
         extractor = prepare_extraction(
-            inputs.connectivity, inputs.extraction_geometry, pex_input_technology(inputs),
+            inputs.connectivity, InMemoryExtractionGeometry(inputs.extraction_geometry), pex_input_technology(inputs),
             inputs.technology_selection, settings, snapshot_sha256=connectivity_sha256(inputs.connectivity),
             report_path=str(report), report_caps=False)
         assert extractor.geometry.snapshot.HasField('substrate_net_id') == existing_substrate
@@ -298,7 +299,7 @@ def test_matching_technology_can_have_no_extracted_layers(tmp_path: Path, layer_
     saved = prepare_pex_input(connectivity=snapshot, extraction_geometry=geometry, technology=tech.tech,
                               technology_selection=tech.selection.to_proto(), settings=settings)
     extractor = prepare_extraction(
-        saved.connectivity, saved.extraction_geometry, pex_input_technology(saved),
+        saved.connectivity, InMemoryExtractionGeometry(saved.extraction_geometry), pex_input_technology(saved),
         saved.technology_selection, saved.settings, snapshot_sha256=connectivity_sha256(saved.connectivity),
         report_path=str(tmp_path / 'empty.rdb'), report_caps=False)
     assert not extractor.geometry.lvs_layer_names_by_gds_pair
@@ -312,7 +313,7 @@ def test_recorded_technology_needs_the_same_resolved_selection(tmp_path: Path, c
     recorded = TechInfo.from_catalog(catalog, None).selection.to_proto()
     tech = TechInfo.from_catalog(catalog, None, scenario_id=corner) if corner else tech_info(PDKName.SKY130A)
     geometry = with_shapes(polygon(0, 0, 10, 0, 10, 10))
-    regions = ExtractionGeometryRegions(geometry, mosfet_snapshot(), tech)
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), mosfet_snapshot(), tech)
     report = tmp_path / 'invalid.rdb'
     with pytest.raises(ArtifactError, match=recorded.resolved_technology_sha256):
         RCX25Extractor(geometry=regions, recorded_technology=recorded, pex_mode=PEXMode.C,
@@ -327,7 +328,8 @@ def test_recorded_technology_needs_the_same_resolved_selection(tmp_path: Path, c
 ])
 def test_resistance_extractor_must_match_mode(tmp_path: Path, mode: PEXMode, has_backend: bool, has_request: bool):
     # A missing backend or request in RC mode must not silently produce a network of lumped capacitances.
-    regions = ExtractionGeometryRegions(mosfet_geometry(), mosfet_snapshot(), tech_info(PDKName.SKY130A))
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(mosfet_geometry()), mosfet_snapshot(),
+                                        tech_info(PDKName.SKY130A))
     with pytest.raises(ValueError, match='resistance extractor'):
         RCX25Extractor(geometry=regions, recorded_technology=None, pex_mode=mode, scale_ratio_to_fit_halo=False,
                        report_path=str(tmp_path / 'report.rdb'), report_caps=False,
@@ -347,7 +349,7 @@ def test_saved_contacts_follow_device_placements_and_fingers(
     reference = write_extraction_geometry(tmp_path / 'geometry.pb', tmp_path, geometry, snapshot, digest)
     saved = read_extraction_geometry(tmp_path / reference.path, sha256=reference.sha256, snapshot=snapshot,
                                      snapshot_sha256=digest)
-    regions = ExtractionGeometryRegions(saved, snapshot, context.tech)
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(saved), snapshot, context.tech)
     circuit = snapshot_top_circuit(snapshot)
     net_ids = {net.name: net.id for net in circuit.nets}
     layer_ids = {layer.lvs_layer_name: layer.id for layer in saved.layers}
@@ -641,7 +643,7 @@ def test_terminal_contact_identity_is_local_to_circuit_device_terminal_net_and_l
     # A missing footprint and an empty region both produce no contacts.
     geometry.terminal_regions.add(device_id=99, terminal_index=1, layer_id=2)
     validate_extraction_geometry(geometry, snapshot, geometry.connectivity_snapshot_sha256)
-    regions = ExtractionGeometryRegions(geometry, snapshot, tech_info(PDKName.SKY130A))
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), snapshot, tech_info(PDKName.SKY130A))
     contacts = [c for index in (1, 2) for c in regions._terminal_contacts({1}, index, {1, 2, 2 ** 64 - 1})]
     assert sorted((c.circuit_id, c.device_id, c.terminal_index, c.net_id, c.layer_id) for c in contacts) == [
         (17, 1, 1, 2, 1), (17, 1, 1, 2, 2 ** 64 - 1), (17, 1, 2, 2, 1), (17, 99, 1, 3, 1)]
@@ -668,7 +670,7 @@ def test_gate_contacts_rejoin_fragments_but_separate_point_neighbors_and_hole_is
         for order in (footprints, reversed(footprints)):
             gate.ClearField('polygons')
             gate.polygons.extend(polygon_message(p) for p in order)
-            regions = ExtractionGeometryRegions(geometry, mosfet_snapshot(), tech)
+            regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), mosfet_snapshot(), tech)
             contacts = list(regions._terminal_contacts({1}, 1, {1}))
             assert sorted(sorted(c.pieces) for c in contacts) == sorted([sorted(pieces), [island], sorted(end)])
             assert sorted(kdb.Region(list(c.pieces)).merged()[0] for c in contacts) == expected
@@ -717,7 +719,8 @@ def test_gate_contacts_count_an_oblique_bridge_only_once(count: int):
     gate = geometry.terminal_regions[0]
     gate.ClearField('polygons')
     gate.polygons.extend(polygon_message(p) for p in pieces)
-    regions = ExtractionGeometryRegions(geometry, mosfet_snapshot(), tech_info(PDKName.SKY130A))
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), mosfet_snapshot(),
+                                        tech_info(PDKName.SKY130A))
     contacts = list(regions._terminal_contacts({1}, 1, {1}))
     assert sorted(p for c in contacts for p in c.pieces) == sorted(pieces)
     assert len(contacts) == 1
@@ -740,7 +743,7 @@ def test_gate_contacts_keep_original_fragments_until_final_channel_union():
     geometry.terminal_regions.add(device_id=1, terminal_index=1, layer_id=1,
                                   polygons=[polygon_message(first), polygon_message(second)])
     geometry.terminal_regions.add(device_id=2, terminal_index=1, layer_id=1, polygons=[polygon_message(third)])
-    regions = ExtractionGeometryRegions(geometry, snapshot, tech_info(PDKName.SKY130A))
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), snapshot, tech_info(PDKName.SKY130A))
     expected = kdb.Region([first, second, third]).merged()
     assert list(regions.mos_channels.each()) == list(expected.each())
 
@@ -755,7 +758,7 @@ def test_only_selected_gate_contacts_need_klayout_coordinates():
     geometry.terminal_regions.add(device_id=1, terminal_index=1, layer_id=2, polygons=[outside])
     snapshot = mosfet_snapshot()
     validate_extraction_geometry(geometry, snapshot, geometry.connectivity_snapshot_sha256)
-    regions = ExtractionGeometryRegions(geometry, snapshot, tech_info(PDKName.SKY130A))
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), snapshot, tech_info(PDKName.SKY130A))
     assert regions.mos_channels.area() == 400
     with pytest.raises(ArtifactError, match='outside the coordinates of KLayout'):
         list(regions._terminal_contacts({1}, 1, {2}))
@@ -772,7 +775,7 @@ def test_only_selected_lvs_layers_are_converted(monkeypatch: pytest.MonkeyPatch)
     geometry.layers.add(id=3, lvs_layer_name='met1_con').net_shapes.add(net_id=1).polygons.append(
         polygon(0, 0, 10, 0, 10, 10))
     pair = tech.gds_pair_for_computed_layer_name['met3_cap']
-    regions = ExtractionGeometryRegions(geometry, mosfet_snapshot(), tech)
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), mosfet_snapshot(), tech)
     converted = []
     convert = extraction_geometry.klayout_polygon
 
@@ -802,7 +805,7 @@ def test_coordinate_error_is_local_to_selected_layer_and_never_caches_a_partial_
     # One polygon is already in the region when the next one exceeds KLayout's coordinate range.
     outside = KLAYOUT_COORDINATE_MAX + 1
     other.net_shapes[0].polygons.append(polygon(0, 0, outside, 0, 0, 1))
-    regions = ExtractionGeometryRegions(geometry, mosfet_snapshot(), tech)
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), mosfet_snapshot(), tech)
     good = tech.gds_pair_for_computed_layer_name['met1_con']
     bad = tech.gds_pair_for_computed_layer_name['met2_con']
 
@@ -821,7 +824,8 @@ def test_island_in_a_hole_stays_apart_from_its_polygon():
     with_hole.holes.append(ring(20, 20, 20, 80, 80, 80, 80, 20))
     island = polygon(40, 40, 60, 40, 60, 60, 40, 60)
     tech = tech_info(PDKName.SKY130A)
-    regions = ExtractionGeometryRegions(with_shapes(with_hole, island), mosfet_snapshot(), tech)
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(with_shapes(with_hole, island)), mosfet_snapshot(),
+                                        tech)
 
     shapes = regions.shapes_of_layer(tech.gds_pair_for_computed_layer_name['met1_con'])
 
@@ -839,7 +843,7 @@ def test_polygons_keep_their_points_on_a_line():
     parts = [polygon(-7, -7, -7, 7, 0, 7, 6, 1, 4, -1, 3, -2, 0, -7), polygon(0, -7, 4, -1, 6, 1, 5, 6, 7, 7, 7, -7),
              polygon(5, 6, 0, 7, 7, 7)]
     tech = tech_info(PDKName.SKY130A)
-    regions = ExtractionGeometryRegions(with_shapes(*parts), mosfet_snapshot(), tech)
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(with_shapes(*parts)), mosfet_snapshot(), tech)
 
     shapes = regions.shapes_of_layer(tech.gds_pair_for_computed_layer_name['met1_con'])
 
@@ -857,10 +861,11 @@ def test_polygons_keep_their_points_on_a_line():
 def test_coordinates_beyond_those_of_klayout_are_rejected(coordinate: int, valid: bool):
     tech = tech_info(PDKName.SKY130A)
     gds_pair = tech.gds_pair_for_computed_layer_name['met1_con']
-    shapes = ExtractionGeometryRegions(with_shapes(polygon(0, 0, coordinate, 0, 0, 1)), mosfet_snapshot(), tech)
+    shapes = ExtractionGeometryRegions(InMemoryExtractionGeometry(with_shapes(polygon(0, 0, coordinate, 0, 0, 1))),
+                                       mosfet_snapshot(), tech)
     bounds = with_shapes()
     set_bounds(bounds, min(coordinate, 0), 0, max(coordinate, 0), 0)
-    bounded = ExtractionGeometryRegions(bounds, mosfet_snapshot(), tech)
+    bounded = ExtractionGeometryRegions(InMemoryExtractionGeometry(bounds), mosfet_snapshot(), tech)
     if valid:
         assert shapes.shapes_of_layer(gds_pair).bbox().width() == abs(coordinate)
         assert bounded.layout_bounds.width() == abs(coordinate)

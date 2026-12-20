@@ -49,7 +49,6 @@ from typing import *
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
     from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
-    from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
     from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
     from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
     from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
@@ -73,8 +72,8 @@ from .common.atomic_output import copy_file_atomically
 from .common.connectivity_snapshot import (
     read_connectivity_snapshot, snapshot_labels_by_net_name, snapshot_top_circuit, write_connectivity_snapshot,
 )
-from .common.extraction_geometry import write_extraction_geometry
-from .common.indexed_extraction_geometry import write_indexed_extraction_geometry
+from .common.extraction_geometry import ExtractionGeometrySource, InMemoryExtractionGeometry, write_extraction_geometry
+from .common.indexed_extraction_geometry import IndexedExtractionGeometryReader
 from .common.indexed_file import INDEXED_FILE_SUFFIX
 from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
 from .common.pex_result import (
@@ -97,7 +96,7 @@ from .fastcap.output_interpreter import FastCapOutputInterpreter
 from .klayout.connectivity_snapshot import ConnectivityNetlist, connectivity_netlist, export_connectivity_snapshot
 from .klayout.extraction_exclusions import export_extraction_exclusions, restore_exclusions
 from .klayout.extraction_geometry import (
-    ExtractionGeometryRegions, export_device_layer_shapes, export_extraction_geometry,
+    ExtractionGeometryExport, ExtractionGeometryRegions, export_device_layer_shapes,
 )
 from .klayout.lvs_cache import (
     LVSCacheEntry, LVSInputFingerprint, deck_fingerprint, file_fingerprint, fingerprint_differences,
@@ -493,8 +492,10 @@ class KpexCLI:
                                    choices=[encoding.value for encoding in ProtobufEncoding],
                                    default=ProtobufEncoding.BINARY.value,
                                    help="Encoding of the saved extraction result of FasterCap and the 2.5D "
-                                        "engine: 'pb' (binary protobuf, compact and fast to read) or 'json' "
-                                        "(protobuf JSON, readable, for small files kept under version control) "
+                                        "engine: 'pb' (binary protobuf, compact and fast to read; the 2.5D engine "
+                                        "extracts from its saved geometry a layer at a time) or 'json' "
+                                        "(protobuf JSON, readable, for small files kept under version control; "
+                                        "the 2.5D engine keeps the whole geometry in memory) "
                                         "(default is %(default)s)")
 
 
@@ -2534,7 +2535,8 @@ class KpexCLI:
         """
         if not replay.HasField('exclusions'):
             return None
-        geometry = ExtractionGeometryRegions(replay.extraction_geometry, replay.connectivity, tech_info)
+        geometry = ExtractionGeometryRegions(InMemoryExtractionGeometry(replay.extraction_geometry),
+                                             replay.connectivity, tech_info)
         ports_at_markers = replay.settings.exclusion_marker_mode == exclusion_marker_mode_setting(
             ExclusionMarkerMode.PORTS)
         exclusions = restore_exclusions(replay.exclusions, tech_info.internal_substrate_layer_name, ports_at_markers)
@@ -2567,7 +2569,7 @@ class KpexCLI:
                              args: argparse.Namespace,
                              pex_context: Optional[KLayoutExtractionContext],
                              snapshot: ExtractionConnectivity,
-                             geometry: ExtractionGeometry,
+                             geometry: ExtractionGeometrySource,
                              tech_info: TechInfo,
                              report_path: str,
                              netlist_csv_path: Optional[str],
@@ -2579,7 +2581,7 @@ class KpexCLI:
 
         :param pex_context: of the live layout, None for a PEX input
         :param snapshot: of the live layout (see export_2_5d_inputs), or of the PEX input
-        :param geometry: of the snapshot
+        :param geometry: of the snapshot, of the live layout as export_2_5d_inputs returns it
         """
         if pex_context is None:
             replay = args.pex_input_replay.message
@@ -2601,9 +2603,15 @@ class KpexCLI:
             settings = self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info, device_layer_shapes, exclusions,
                                                 r_request)
             # A live result refers to the actual emitted bytes, which may be JSON.
-            snapshot_sha256 = self.save_connectivity_snapshot(args, snapshot).sha256
-            geometry.connectivity_snapshot_sha256 = snapshot_sha256
-            self.save_extraction_geometry(args, geometry, snapshot, snapshot_sha256)
+            match args.pex_result_format:
+                case ProtobufEncoding.BINARY:
+                    # NOTE: saved with the export (see export_2_5d_inputs)
+                    snapshot_sha256 = args.extraction_inputs.connectivity_snapshot.sha256
+                case ProtobufEncoding.JSON:
+                    snapshot_sha256 = self.save_connectivity_snapshot(args, snapshot).sha256
+                    self.save_json_extraction_geometry(args, geometry, snapshot, snapshot_sha256)
+                case _:
+                    raise NotImplementedError(f"Inputs of a result in protobuf encoding {args.pex_result_format!r}")
             connectivity = connectivity_netlist(snapshot)
 
         if args.pex_mode.need_capacitance():
@@ -2657,7 +2665,7 @@ class KpexCLI:
             warning(f"Detected KLayout bug: RDB can't be loaded due to exception {e}")
             repair_rdb(report_path)
 
-        result = self.save_kpex_2_5d_result(args, connectivity, geometry.database_unit_um,
+        result = self.save_kpex_2_5d_result(args, connectivity, geometry.header.database_unit_um,
                                              extraction_results, exclusions, settings, tech_info.device_models)
         self.write_kpex_2_5d_netlists(args=args,
                                       connectivity=connectivity,
@@ -2744,22 +2752,39 @@ class KpexCLI:
         for encoding in ProtobufEncoding:
             cls.extraction_geometry_path(args, encoding).unlink(missing_ok=True)
 
-    @staticmethod
-    def export_2_5d_inputs(pex_context: KLayoutExtractionContext
-                           ) -> Tuple[ExtractionConnectivity, ExtractionGeometry]:
-        """Prepare the circuit and geometry once, before the exclusions and the parasitics."""
+    def export_2_5d_inputs(self, args: argparse.Namespace, pex_context: KLayoutExtractionContext,
+                           resources: Optional[contextlib.ExitStack]
+                           ) -> Tuple[ExtractionConnectivity, ExtractionGeometrySource]:
+        """
+        Prepare the circuit and geometry once, before the exclusions and the parasitics
+
+        :param resources: of a 2.5D run, which saves both for its result, to close the saved geometry at the end of
+                          the run; None for a run that saves neither (--prepare-only, exclusions for field solvers)
+        :return: the snapshot and its geometry. A run with a binary result saves both now, the geometry a layer at
+                 a time, and reads the saved geometry as it takes its shapes, so that it never holds them all in
+                 memory. Others have the geometry as one message, which a JSON result saves after the PEX input
+                 (see run_kpex_2_5d_engine)
+        """
         snapshot = export_connectivity_snapshot(netlist=pex_context.lvsdb.netlist(),
                                                 top_cell_name=pex_context.annotated_top_cell.name,
                                                 substrate_net_name=pex_context.substrate_net_name,
                                                 labels_by_net_name=pex_context.labels_by_net_name,
                                                 schematic_names=pex_context.schematic_names,
                                                 kpex_version=__version__)
-        geometry = export_extraction_geometry(pex_context, snapshot, connectivity_sha256(snapshot), __version__)
-        return snapshot, geometry
+        # NOTE: takes the shapes before anything is written, as it fails for an inconsistent LVS database
+        export = ExtractionGeometryExport(pex_context, snapshot, connectivity_sha256(snapshot), __version__)
+        if resources is None or args.pex_result_format != ProtobufEncoding.BINARY:
+            return snapshot, InMemoryExtractionGeometry(export.message())
+        # NOTE: the digest of the bytes written, which the geometry names, as they are binary
+        snapshot_sha256 = self.save_connectivity_snapshot(args, snapshot).sha256
+        path = self.extraction_geometry_path(args, ProtobufEncoding.BINARY)
+        self.record_extraction_geometry(args, path, export.write(path, self.run_directory(args), snapshot,
+                                                                 snapshot_sha256))
+        return snapshot, resources.enter_context(IndexedExtractionGeometryReader(path, snapshot, snapshot_sha256))
 
     @staticmethod
     def device_layer_shapes(args: argparse.Namespace, snapshot: ExtractionConnectivity,
-                            geometry: ExtractionGeometry, tech_info: TechInfo) -> Optional[DeviceLayerShapes]:
+                            geometry: ExtractionGeometrySource, tech_info: TechInfo) -> Optional[DeviceLayerShapes]:
         """
         :param snapshot: of the live layout (see export_2_5d_inputs), or of the PEX input
         :param geometry: of the snapshot
@@ -2773,11 +2798,12 @@ class KpexCLI:
         if not args.layout_path or not args.blackbox_devices or (args.device_capacitance_reference_path is None
                                                                  and args.out_pex_input_path is None):
             return None
-        return export_device_layer_shapes(args.layout.cell(args.effective_cell_name), geometry.database_unit_um,
+        return export_device_layer_shapes(args.layout.cell(args.effective_cell_name),
+                                          geometry.header.database_unit_um,
                                           device_capacitance_gds_pairs(snapshot, tech_info))
 
     def prepare_2_5d_inputs(self, args: argparse.Namespace, snapshot: ExtractionConnectivity,
-                            geometry: ExtractionGeometry, tech_info: TechInfo,
+                            geometry: ExtractionGeometrySource, tech_info: TechInfo,
                             device_layer_shapes: Optional[DeviceLayerShapes],
                             exclusions: Optional[Exclusions],
                             r_request: Optional[RExtractionRequest]) -> RCX25ExtractionSettings:
@@ -2801,7 +2827,7 @@ class KpexCLI:
             else:
                 database = inputs.lvs_database_input
             prepared = prepare_pex_input(
-                connectivity=snapshot, extraction_geometry=geometry, technology=tech_info.tech,
+                connectivity=snapshot, extraction_geometry=geometry.read(), technology=tech_info.tech,
                 technology_selection=inputs.technology, settings=settings, lvs_database=database,
                 layout=inputs.layout if inputs.HasField('layout') else None,
                 schematic=inputs.schematic if inputs.HasField('schematic') else None,
@@ -2832,20 +2858,23 @@ class KpexCLI:
         args.extraction_inputs.connectivity_snapshot.CopyFrom(reference)
         return reference
 
-    def save_extraction_geometry(self, args: argparse.Namespace, geometry: ExtractionGeometry,
-                                 snapshot: ExtractionConnectivity, snapshot_sha256: str):
-        """Write the geometry bound to the exact bytes of the result's connectivity."""
-        path = self.extraction_geometry_path(args, args.pex_result_format)
-        match args.pex_result_format:
-            case ProtobufEncoding.BINARY:
-                reference = write_indexed_extraction_geometry(path, self.run_directory(args), geometry, snapshot,
-                                                              snapshot_sha256)
-            case ProtobufEncoding.JSON:
-                reference = write_extraction_geometry(path, self.run_directory(args), geometry, snapshot,
-                                                      snapshot_sha256)
-            case _:
-                raise NotImplementedError(f"Extraction geometry of a result in protobuf encoding "
-                                          f"{args.pex_result_format!r}")
+    def save_json_extraction_geometry(self, args: argparse.Namespace, geometry: ExtractionGeometrySource,
+                                      snapshot: ExtractionConnectivity, snapshot_sha256: str):
+        """
+        Write the geometry of a JSON result, bound to the exact bytes of the result's connectivity
+
+        :param geometry: in memory, as export_2_5d_inputs returns it for a JSON result, which then names
+                         these bytes
+        """
+        path = self.extraction_geometry_path(args, ProtobufEncoding.JSON)
+        # NOTE: the message of the geometry in memory, as the extraction checks the digest that it names
+        message = geometry.read()
+        message.connectivity_snapshot_sha256 = snapshot_sha256
+        reference = write_extraction_geometry(path, self.run_directory(args), message, snapshot, snapshot_sha256)
+        self.record_extraction_geometry(args, path, reference)
+
+    def record_extraction_geometry(self, args: argparse.Namespace, path: Path, reference: ArtifactReference):
+        """Refer the result to the written geometry."""
         info(f"Wrote extraction geometry to: {path}")
         self.run_result.add_file(FileKind.EXTRACTION_GEOMETRY, str(path), engine=ExtractionEngine.K25D)
         args.extraction_inputs.extraction_geometry.CopyFrom(reference)
@@ -4417,7 +4446,7 @@ class KpexCLI:
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                     case _:
                         try:
-                            self.run_extraction(args=args, tech_info=tech_info)
+                            self.run_extraction(args=args, tech_info=tech_info, resources=stack)
                         except CouplingPolicyError as e:
                             error(str(e))
                             error('Use --coupling coupled to retain the coupled network')
@@ -4556,7 +4585,11 @@ class KpexCLI:
 
     def run_extraction(self,
                        args: argparse.Namespace,
-                       tech_info: TechInfo):
+                       tech_info: TechInfo,
+                       resources: contextlib.ExitStack):
+        """
+        :param resources: of the run, which closes what the extraction opens for it at its end
+        """
         if args.exclusion_marker_mode != ExclusionMarkerMode.IGNORE:
             stack_layer_names = set(tech_info.canonical_layer_name_by_gds_pair.values())
             args.selected_marker_layers = selected_marker_layers(tech_info.tech.exclusion_markers,
@@ -4584,7 +4617,8 @@ class KpexCLI:
         if args.pex_input_replay is not None:
             replay = args.pex_input_replay.message
             self._run_2_5d(args, tech_info, pex_context=None, snapshot=replay.connectivity,
-                           geometry=replay.extraction_geometry, exclusions=self.saved_exclusions(replay, tech_info))
+                           geometry=InMemoryExtractionGeometry(replay.extraction_geometry),
+                           exclusions=self.saved_exclusions(replay, tech_info))
             return
 
         schematic = self.read_schematic(args)
@@ -4607,7 +4641,7 @@ class KpexCLI:
             sys.exit(1)
         if args.prepare_only:
             self.run_result.enter(Stage.K25D)
-            snapshot, geometry = self.export_2_5d_inputs(pex_context)
+            snapshot, geometry = self.export_2_5d_inputs(args, pex_context, resources=None)
             exclusions = self.exclusions_of(args, ExtractionGeometryRegions(geometry, snapshot, tech_info)) \
                 if self.excludes_anything(args) else None
             self.check_coupling_policy(args, pex_context.top_circuit, tech_info,
@@ -4655,13 +4689,13 @@ class KpexCLI:
                     layout_dump_path=str(nonempty))
 
         snapshot: Optional[ExtractionConnectivity] = None
-        geometry: Optional[ExtractionGeometry] = None
+        geometry: Optional[ExtractionGeometrySource] = None
         exclusions: Optional[Exclusions] = None
         if args.run_2_5D or self.excludes_anything(args):
             if args.run_2_5D:
                 self.remove_earlier_2_5d_outputs(args)
             # NOTE: once, for the exclusions and the 2.5D engine
-            snapshot, geometry = self.export_2_5d_inputs(pex_context)
+            snapshot, geometry = self.export_2_5d_inputs(args, pex_context, resources if args.run_2_5D else None)
             if self.excludes_anything(args):
                 exclusions = self.exclusions_of(args, ExtractionGeometryRegions(geometry, snapshot, tech_info))
         self.run_result.devices = self.device_counts(pex_context.top_circuit, tech_info.device_models,
@@ -4714,7 +4748,7 @@ class KpexCLI:
                   tech_info: TechInfo,
                   pex_context: Optional[KLayoutExtractionContext],
                   snapshot: ExtractionConnectivity,
-                  geometry: ExtractionGeometry,
+                  geometry: ExtractionGeometrySource,
                   exclusions: Optional[Exclusions]):
         rule("kpex/2.5D PEX Engine")
         self.run_result.enter(Stage.K25D)

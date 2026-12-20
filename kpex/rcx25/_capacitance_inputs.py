@@ -30,7 +30,7 @@ from copy import deepcopy
 from typing import Optional, TYPE_CHECKING
 
 from ..common.artifacts import ArtifactError
-from ..common.extraction_geometry import layout_bounds
+from ..common.extraction_geometry import ExtractionGeometrySource, layout_bounds
 from ..klayout.extraction_geometry import ExtractionGeometryRegions
 from ..tech_identity import message_sha256
 from ..tech_info import TechInfo
@@ -51,7 +51,11 @@ if TYPE_CHECKING:
 
 
 def _with_side_halo(selected: TechInfo, side_halo_um: float, geometry: ExtractionGeometry) -> TechInfo:
-    """Apply the effective halo to a separate payload, leaving the catalog identity reproducible."""
+    """
+    Apply the effective halo to a separate payload, leaving the catalog identity reproducible.
+
+    :param geometry: with the database unit and the layout bounds, with or without shapes
+    """
     try:
         check_side_halo(side_halo_um, geometry.database_unit_um, layout_bounds(geometry))
     except ValueError as exc:
@@ -62,7 +66,7 @@ def _with_side_halo(selected: TechInfo, side_halo_um: float, geometry: Extractio
     return TechInfo(effective, selected.dielectric_filter, selection=selected.selection)
 
 
-def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeometry,
+def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeometrySource,
                        selected: TechInfo, recorded: TechnologySelectionRecord, settings: Settings,
                        *, snapshot_sha256: str, report_path: str, report_caps: bool,
                        r_extractor: Optional[RExtractor] = None,
@@ -71,18 +75,20 @@ def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeo
                        device_capacitance_checks: Optional[DeviceCapacitanceChecks] = None) -> RCX25Extractor:
     """Bind the validated messages returned by the live writers or the saved input readers.
 
+    The geometry is taken from its source as the extraction converts its layers.
     Pass the original resolved payload. The effective halo belongs to the settings,
     so check the selected coefficients before applying it to the extraction.
     """
-    if geometry.connectivity_snapshot_sha256 != snapshot_sha256:
+    header = geometry.header
+    if header.connectivity_snapshot_sha256 != snapshot_sha256:
         raise ArtifactError("Extraction geometry refers to another connectivity snapshot")
-    if not snapshot.kpex_version or snapshot.kpex_version != geometry.kpex_version:
+    if not snapshot.kpex_version or snapshot.kpex_version != header.kpex_version:
         raise ArtifactError("Inconsistent connectivity and extraction geometry producer versions")
     digest = message_sha256(selected.tech)
     if digest != recorded.resolved_technology_sha256:
         raise ArtifactError(f"Extraction inputs require technology {recorded.technology_id} "
                             f"(SHA256 {recorded.resolved_technology_sha256}), resolved data has SHA256 {digest}")
-    regions = ExtractionGeometryRegions(geometry, snapshot, _with_side_halo(selected, settings.side_halo_um, geometry))
+    regions = ExtractionGeometryRegions(geometry, snapshot, _with_side_halo(selected, settings.side_halo_um, header))
     if regions.blackbox_devices != settings.blackbox_devices:
         raise ArtifactError("Extraction geometry and settings disagree on device modeling")
     mode = next((mode for mode in PEXMode if mode_setting(mode) == settings.mode), None)

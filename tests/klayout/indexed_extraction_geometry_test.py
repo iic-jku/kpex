@@ -36,12 +36,14 @@ import pytest
 
 from examples.indexed_geometry import dump_geometry
 from kpex.common.connectivity_snapshot import snapshot_top_circuit
+from kpex.common.extraction_geometry import InMemoryExtractionGeometry
 from kpex.common.indexed_extraction_geometry import (
     GeometrySelection, IndexedExtractionGeometryReader, write_indexed_extraction_geometry,
 )
-from kpex.klayout.extraction_geometry import ExtractionGeometryRegions
+from kpex.klayout.extraction_geometry import ExtractionGeometryExport, ExtractionGeometryRegions
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from tests.common.connectivity_snapshot_test import REPO_DIR
+from tests.common.indexed_files import ReadLog
 from tests.common.indexed_geometry import IndexedGeometryFile, canonical, selected
 from tests.common.pdk_test_config import PDKName
 from tests.klayout.extraction_geometry_test import exported, prepared, tech_info
@@ -51,11 +53,13 @@ pytestmark = [allure.parent_suite('Unit Tests'), allure.tag('2.5D', 'Extraction 
 # Small enough that nets span several chunks of a layer
 CHUNK_BYTES = 256
 
+A21O = ('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+
 
 # NOTE: the geometric features that the file must keep, from tests.klayout.extraction_geometry_test
 @pytest.mark.parametrize('pdk,design', [
     # MOSFETs, with gate regions whose contacts make the channels, and supply nets on several layers
-    (PDKName.IHP_SG13G2, ('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')),
+    (PDKName.IHP_SG13G2, A21O),
     (PDKName.SKY130A, ('inv', 'inv.gds.gz')),
     # polygons with holes (ring vias), and diagonal edges
     (PDKName.IHP_SG13G2, ('test_patterns', 'r_ptap_ring_via_stack.gds.gz')),
@@ -81,8 +85,8 @@ def test_layout_geometry_reads_back_whole_and_by_net_and_layer(tmp_path: Path, p
         assert canonical(whole) == canonical(geometry)
         # The channels come from the contacts of the gate regions, which a chunk must not divide
         tech = tech_info(pdk)
-        assert (ExtractionGeometryRegions(whole, snapshot, tech).mos_channels ^
-                ExtractionGeometryRegions(geometry, snapshot, tech).mos_channels).is_empty()
+        assert (ExtractionGeometryRegions(reader, snapshot, tech).mos_channels ^
+                ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), snapshot, tech).mos_channels).is_empty()
 
         selections = [GeometrySelection(layer_ids=frozenset({layer.id})) for layer in geometry.layers]
         selections += [GeometrySelection(net_ids=frozenset({net.id})) for net in snapshot_top_circuit(snapshot).nets]
@@ -110,3 +114,69 @@ def test_selection_of_the_example_has_shapes(tmp_path: Path, capsys: pytest.Capt
     assert code == 0, error
     layers = text_format.Parse(printed, ExtractionGeometry()).layers
     assert [layer.lvs_layer_name for layer in layers if layer.net_shapes] == [layer_name]
+
+
+# NOTE: terminal regions of MOSFETs on several layers, and polygons with holes, which the layers of a run's export
+#       must have in the order of its message
+@pytest.mark.parametrize('pdk,design', [
+    (PDKName.IHP_SG13G2, A21O),
+    (PDKName.IHP_SG13G2, ('test_patterns', 'cap_svaricap_nwell_guard_ring.gds.gz')),
+], ids=lambda value: value[-1] if isinstance(value, tuple) else None)
+def test_export_written_a_layer_at_a_time_is_the_file_of_its_message(tmp_path: Path, pdk: PDKName,
+                                                                      design: Tuple[str, ...]):
+    context = prepared(pdk, design, blackbox=False)
+    snapshot, snapshot_sha256, geometry = exported(context)
+    whole = write_indexed_extraction_geometry(tmp_path / 'whole.pbi', tmp_path, geometry, snapshot, snapshot_sha256)
+    export = ExtractionGeometryExport(context, snapshot, snapshot_sha256, '0.0.0')
+    streamed = export.write(tmp_path / 'streamed.pbi', tmp_path, snapshot, snapshot_sha256)
+    assert (tmp_path / streamed.path).read_bytes() == (tmp_path / whole.path).read_bytes()
+    assert streamed.sha256 == whole.sha256
+    # NOTE: the polygons are released as they are written
+    with pytest.raises(ValueError, match='the export has written and released its shapes'):
+        export.message()
+
+
+def test_regions_read_only_the_chunks_of_what_they_convert(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # NOTE: #995: the extraction converts the layers of a GDS pair at a time, and the gate regions of the MOSFETs on
+    #       the gate poly for their channels; a geometry in memory is the reference
+    pdk = PDKName.IHP_SG13G2
+    snapshot, snapshot_sha256, geometry = exported(prepared(pdk, A21O, blackbox=False))
+    path = tmp_path / write_indexed_extraction_geometry(tmp_path / 'geometry.pbi', tmp_path, geometry, snapshot,
+                                                        snapshot_sha256, chunk_bytes=CHUNK_BYTES).path
+    file = IndexedGeometryFile.read(path)
+    references = [entry.reference for entry in file.entries]
+    layer_ids = {layer.lvs_layer_name: layer.id for layer in geometry.layers}
+    tech = tech_info(pdk)
+    in_memory = ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), snapshot, tech)
+    gate_poly = tech.gds_pair(tech.gate_poly_layer.name)
+    gate_layer_ids = {layer.id for layer in geometry.layers
+                      if tech.gds_pair_for_computed_layer_name.get(layer.lvs_layer_name) == gate_poly}
+    with IndexedExtractionGeometryReader(path, snapshot, snapshot_sha256) as reader:
+        regions = ExtractionGeometryRegions(reader, snapshot, tech)
+        log = ReadLog(monkeypatch)
+        # The index has the layers with net shapes
+        assert regions.lvs_layer_names_by_gds_pair == in_memory.lvs_layer_names_by_gds_pair
+        assert log.ranges == []
+        partial = 0
+        for gds_pair, names in regions.lvs_layer_names_by_gds_pair.items():
+            log.ranges.clear()
+            shapes = regions.shapes_of_layer(gds_pair)
+            ids = {layer_ids[name] for name in names}
+            expected = {entry.reference.offset for entry in file.entries
+                        if entry.index_entry.layer_id in ids and entry.index_entry.net_ids}
+            assert log.records_read(references) == expected, gds_pair
+            assert (shapes ^ in_memory.shapes_of_layer(gds_pair)).is_empty(), gds_pair
+            partial += 1 < len(expected) < len(references)
+        assert partial, 'no GDS pair has several chunks among others'
+        log.ranges.clear()
+        for gds_pair in regions.lvs_layer_names_by_gds_pair:
+            regions.shapes_of_layer(gds_pair)
+        assert log.ranges == [], 'converted again'
+
+        assert gate_layer_ids
+        log.ranges.clear()
+        channels = regions.mos_channels
+        assert log.records_read(references) == {entry.reference.offset for entry in file.entries
+                                                if entry.index_entry.layer_id in gate_layer_ids and
+                                                entry.index_entry.terminals}
+        assert not channels.is_empty() and (channels ^ in_memory.mos_channels).is_empty()

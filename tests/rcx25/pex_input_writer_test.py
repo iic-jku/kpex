@@ -38,6 +38,7 @@ import klayout.db as kdb
 import pytest
 
 from kpex.common.artifacts import ProtobufEncoding, sha256_file
+from kpex.common.extraction_geometry import InMemoryExtractionGeometry
 from kpex.common.pex_input import connectivity_sha256, pex_input_technology, read_pex_input
 from kpex.common.pex_result import read_pex_result
 from kpex.klayout.lvs_cache import deck_fingerprint
@@ -88,7 +89,7 @@ def test_restored_coefficients_give_same_live_and_saved_capacitances(tmp_path: P
     assert read_pex_result(live.result_path).inputs.technology == message.technology_selection
     assert message.settings.side_halo_um == message.technology.process_parasitics.side_halo
     replay = prepare_extraction(
-        message.connectivity, message.extraction_geometry, pex_input_technology(message),
+        message.connectivity, InMemoryExtractionGeometry(message.extraction_geometry), pex_input_technology(message),
         message.technology_selection, message.settings, snapshot_sha256=connectivity_sha256(message.connectivity),
         report_path=str(tmp_path / 'replay.rdb'), report_caps=False)
     pairs = replay.extract().summarize().capacitances

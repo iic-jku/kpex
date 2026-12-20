@@ -1256,7 +1256,16 @@ with `schema_version` 1, listed as `extraction_geometry`. With `--pex-result-for
 extraction geometry `<cell>_k25d_pex_geometry.pbi` (see below), which has no size limit. With `pb.json`,
 it is the message in protobuf JSON, `<cell>_k25d_pex_geometry.pb.json`. It names the SHA256 of the snapshot,
 whose IDs it refers to.
+With a binary result, the run saves the snapshot and the geometry as it exports them, before the exclusions.
+The exporter takes the shapes from the LVS database as KLayout polygons, and makes and writes the messages
+of a layer at a time. The exclusions, the device capacitance checks and the capacitance engine then take
+the shapes from the saved file as they convert them, so that the run never holds the messages of the whole
+geometry (#995).
+A JSON result, a PEX input and a replay keep the geometry in memory, as one message.
 The capacitance engine takes the validated geometry, its connectivity snapshot and the resolved technology.
+The geometry is a source of shapes (`kpex.common.extraction_geometry.ExtractionGeometrySource`): a message
+in memory, or the reader of an indexed extraction geometry. The engine converts the net shapes of an LVS layer
+when it first needs that layer, and the terminal regions of the layers that it selects.
 The snapshot identifies the cell, substrate net and terminal pairs whose coupling belongs to a capacitor
 model. Computing capacitances from these inputs still needs KLayout regions and the report writer.
 Only modes `R` and `RC` need a resistance extractor for the network and its node locations.
@@ -1343,12 +1352,18 @@ index entries `protos/kpex/layout/indexed_extraction_geometry.proto` describes. 
 an area without reading the chunks that the index rules out. A 2.5D run with a binary result saves its
 extraction geometry in this form.
 
+The writer (`write_indexed_extraction_geometry_layers`) takes the header, then the shapes of a layer at
+a time, in any order of the layers. It checks them as it writes them, as `read_extraction_geometry` checks
+a geometry, and rejects fields unknown to the schema, which the reader would reject. A violation leaves
+no file, and an earlier file is replaced only once the whole geometry is written.
+
 - The header is the `ExtractionGeometry` without its shapes: its metadata, and the IDs and names of its layers
 - A chunk, the record, has shapes of one layer: polygons of some nets, and whole terminal regions.
   The polygons of a net on a layer may continue in other chunks, each polygon whole. So the contacts of
   a terminal (see above) are grouped from one chunk
-- The writer fills a chunk up to 64 KiB, with nets and their polygons along a Z-order curve, so that a chunk
-  covers a compact area. A larger polygon or terminal region gets a chunk of its own
+- The writer fills a chunk up to 64 KiB with nets along a Z-order curve, so that a chunk covers a compact
+  area. The polygons of a net that continues in the next chunk follow the curve too. A larger polygon or
+  terminal region gets a chunk of its own
 - The index entry of a chunk has its layer, the bounds of its polygons, and its nets and terminals
 
 A selection names nets, layers and a window in database units, each optional. It reads the net shapes of
