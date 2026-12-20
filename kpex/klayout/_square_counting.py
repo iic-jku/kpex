@@ -30,8 +30,8 @@ pieces through a triangulation. At a right-angle bend that cuts the corner squar
 its two halves count 2 ln 2 ≈ 1.39 squares (#927). Here, a rectilinear polygon is cut into
 rectangles at its reflex vertices instead. Each rectangle then counts squares as KLayout does for
 each of its convex pieces: the center of the box of each port, projected on the longer side, is
-joined to the next one by the squares between them. A rectangle joined to others on two opposite
-sides projects on the axis between them instead, also where it is wider than long.
+joined to the next one by the squares between them. A rectangle without contacts, joined to others
+only on two opposite sides that face each other, projects on the axis between them instead.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -240,30 +240,37 @@ _Port = Tuple[int, int]  # (kind, index)
 _INTERNAL, _POINT, _POLYGON = 0, 1, 2
 
 
-def _runs_along_y(box: kdb.Box, shared: Iterable[kdb.Box]) -> bool:
+def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]]) -> bool:
     """
-    Whether the current in a rectangle runs along y, as KLayout takes it for a convex piece taller than wide
+    Whether the current in a rectangle runs along y
 
-    A rectangle that shares edges with others on two opposite sides only, along the whole of at least one
-    of them, carries the current between them, also where it is wider than long: e.g. the piece of a wire
-    between the boundaries across it at the ends of a notch. The through bar of a crossing keeps its
-    longer side, as the branches join it on both sides only along a part of them.
+    KLayout takes the longer side of a convex piece. A rectangle without contacts that is joined to others
+    only on two opposite sides, with joins that face each other, carries the current between those sides
+    instead, also where it is wider than long: e.g. a piece of a wire between notches in either side, or a
+    pad between two wires. Its longer side would put the joins on one cross-section. A rectangle with
+    contacts keeps its longer side, where contacts on one cross-section stay shorted (#922).
 
-    :param shared: the edges it shares with other rectangles
+    :param ports: with their locations
     """
-    lengths: Dict[str, int] = defaultdict(int)
-    for edge in shared:
+    tall = box.width() < box.height()
+    if any(port[0] != _INTERNAL for port, _ in ports):
+        return tall
+    # The extents of the joins along each side
+    sides: Dict[str, List[Tuple[int, int]]] = defaultdict(list)
+    for _, edge in ports:
         if edge.width() == 0:
-            lengths['left' if edge.left == box.left else 'right'] += edge.height()
+            sides['left' if edge.left == box.left else 'right'].append((edge.bottom, edge.top))
         else:
-            lengths['bottom' if edge.bottom == box.bottom else 'top'] += edge.width()
+            sides['bottom' if edge.bottom == box.bottom else 'top'].append((edge.left, edge.right))
 
-    def between(side: str, opposite: str, length: int) -> bool:
-        return lengths[side] > 0 and lengths[opposite] > 0 and max(lengths[side], lengths[opposite]) == length
+    def facing(side: str, opposite: str) -> bool:
+        return set(sides) == {side, opposite} and any(max(low, other_low) < min(high, other_high)
+                                                       for low, high in sides[side]
+                                                       for other_low, other_high in sides[opposite])
 
-    along_x = between('left', 'right', box.height())
-    along_y = between('bottom', 'top', box.width())
-    return along_y if along_x != along_y else box.width() < box.height()
+    if facing('left', 'right'):
+        return False
+    return facing('bottom', 'top') or tall
 
 
 def _chain(box: kdb.Box, along_y: bool,
@@ -333,12 +340,10 @@ def _polygon_network(polygon: kdb.Polygon,
                 locations[port] = terminal.bbox()
                 ports_of_box[box_index].append(port)
 
-    shared_of_box: List[List[kdb.Box]] = [[] for _ in boxes]
-    for i, j, edge in edges:
-        shared_of_box[i].append(edge)
-        shared_of_box[j].append(edge)
-    links = [link for box, shared, ports in zip(boxes, shared_of_box, ports_of_box)
-             for link in _chain(box, _runs_along_y(box, shared), [(port, locations[port]) for port in ports])]
+    links = []
+    for box, ports in zip(boxes, ports_of_box):
+        located = [(port, locations[port]) for port in ports]
+        links.extend(_chain(box, _runs_along_y(box, located), located))
 
     # Join each internal node to the ports it shorts, like RNetwork::simplify, but keeping the locations
     parent: Dict[_Port, _Port] = {}

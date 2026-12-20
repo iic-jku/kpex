@@ -1496,11 +1496,11 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
 - From each reflex corner, a boundary between rectangles runs across the wire to the nearest edge
 - A boundary between two reflex corners that closes off a branch, such as at a T junction or a comb
   finger, takes precedence, so that the wire runs straight through the junction
-- A rectangle joined to others on two opposite sides, along the whole of at least one, counts the squares
-  between those sides, also where it is wider than long: e.g. the piece of a wire at a notch shorter
-  than the width of the wire. Other rectangles count along their longer side. A dead end that is shorter
-  than wide, such as the end of a wire beyond a notch, can still put its contacts and its boundary on
-  one cross-section (#922)
+- A rectangle without contacts, joined to others only on two opposite sides where they face each other,
+  counts the squares between those sides, also where it is wider than long, e.g. a piece of a wire
+  between notches in either side, or a pad between two wires
+- A rectangle with contacts counts along its longer side, as in KLayout. Where it is shorter than wide,
+  such as the end of a wire beyond a notch, its contacts and joins can lie on one cross-section (#922)
 - A right-angle bend counts half of its corner square. In two-dimensional current flow, the corner
   square of a bend between strips of equal width counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen,
   Analysis and design of polygonal resistors by conformal mapping, ZAMP 35, 1984)
