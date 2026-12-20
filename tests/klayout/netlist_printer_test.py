@@ -23,12 +23,14 @@
 #
 import allure
 from datetime import datetime
+import gc
 import os
 from pathlib import Path
 import tempfile
 from typing import *
 import unittest
 from unittest import mock
+import weakref
 
 import google.protobuf.json_format
 import klayout.db as kdb
@@ -40,8 +42,12 @@ from kpex.klayout.parasitic_device_classes import (
     PARASITIC_CAPACITOR_CLASS_NAME,
     PARASITIC_RESISTOR_CLASS_NAME,
 )
+from kpex.kpex_cli import KpexCLI
 from kpex.netlist.netlist_convert import convert_to_vacask
+from tests.common.cli_runner import run_cli
+from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.ngspice import ngspice_operating_point, requires_ngspice
+from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.vacask import read_ascii_raw, requires_vacask, run_vacask
 from tests.common.xyce import read_prn, requires_xyce, run_xyce
 import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
@@ -281,6 +287,35 @@ class Test(unittest.TestCase):
             lines = self.lines(printer, netlist_with_parasitics())
         warn.assert_not_called()
         self.assertFalse(any('Unmapped LVS device' in line for line in lines))
+
+
+@allure.parent_suite('Unit Tests')
+@allure.tag('Netlist', 'SPICE', 'Lifetime')
+def test_completed_extractions_release_their_netlist_printers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # KLayout's SPICE writer and its delegate keep each other alive from C++, where gc can't see them:
+    # kept by the printer, they would retain it and the device models of the run (#940).
+    # A second run exposes printers that a later run replaces rather than the run itself releasing.
+    # Weak references observe collection without retaining the printers.
+    printers: List[weakref.ReferenceType] = []
+    device_models: List[weakref.ReferenceType] = []
+    original_init = NetlistPrinter.__init__
+
+    def observe_init(printer: NetlistPrinter, *args: Any, **kwargs: Any):
+        original_init(printer, *args, **kwargs)
+        printers.append(weakref.ref(printer))
+        device_models.append(weakref.ref(printer.device_models))
+
+    monkeypatch.setattr(NetlistPrinter, '__init__', observe_init)
+    pdk = PDKTestConfig(PDKName.IHP_SG13G2)
+    lvsdb = lvsdb_fixture_path(pdk.name, pdk.gds_path('nmos_diode2', 'nmos_diode2.gds.gz'))
+    for run in range(2):
+        code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', pdk.name, '--2.5D', '--mode', 'CC',
+                                                '--lvsdb', lvsdb, '--out-dir', str(tmp_path / f'run{run}')])
+        assert code == 0, output
+        gc.collect()
+        assert len(printers) > run
+        assert all(reference() is None for reference in printers)
+        assert all(reference() is None for reference in device_models)
 
 
 @allure.parent_suite('Unit Tests')
