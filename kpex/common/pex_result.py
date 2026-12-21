@@ -544,6 +544,34 @@ def stale_result_problems(result: PEXResult,
     return list(dict.fromkeys(problems))
 
 
+def removed_device_problems(removed_device_ids: Sequence[int], cut_device_ids: Collection[int]) -> List[str]:
+    """Compare the devices that a 2.5D result removes with those of the cut cells of its inputs.
+
+    The netlists leave out the devices that a result removes: they would lack a device that no cut cell has,
+    and have a device of a cut cell besides the model of the cell.
+
+    :param removed_device_ids: of the exclusion outcome of the result
+    :param cut_device_ids: of the top circuit of its connectivity snapshot, those of its cut cells
+    :return: a problem each for the devices that the result removes more than once, those that no cut cell has,
+             and those of the cut cells that it keeps
+    """
+    def devices(device_ids: Iterable[int]) -> str:
+        listed = sorted(device_ids)
+        return f"device{'s' if len(listed) > 1 else ''} {', '.join(str(device_id) for device_id in listed)}"
+
+    problems: List[str] = []
+    repeated = [device_id for device_id, count in Counter(removed_device_ids).items() if count > 1]
+    if repeated:
+        problems.append(f"the result removes the {devices(repeated)} more than once")
+    unexpected = set(removed_device_ids).difference(cut_device_ids)
+    if unexpected:
+        problems.append(f"the result removes the {devices(unexpected)}, which no cut cell has")
+    missing = set(cut_device_ids).difference(removed_device_ids)
+    if missing:
+        problems.append(f"the result keeps the {devices(missing)} of the cut cells")
+    return problems
+
+
 def input_artifacts(result: PEXResult) -> List[ArtifactReference]:
     """
     :param result: of the 2.5D engine or a field solver

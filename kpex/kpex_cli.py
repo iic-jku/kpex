@@ -73,13 +73,15 @@ from .common.atomic_output import copy_file_atomically
 from .common.connectivity_snapshot import (
     read_connectivity_snapshot, snapshot_labels_by_net_name, snapshot_top_circuit, write_connectivity_snapshot,
 )
-from .common.extraction_geometry import ExtractionGeometrySource, InMemoryExtractionGeometry, write_extraction_geometry
+from .common.extraction_geometry import (
+    ExtractionGeometrySource, InMemoryExtractionGeometry, read_extraction_geometry, write_extraction_geometry,
+)
 from .common.indexed_extraction_geometry import IndexedExtractionGeometryReader
 from .common.indexed_file import INDEXED_FILE_SUFFIX
 from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
 from .common.pex_result import (
-    extraction_input_provenance, read_pex_result, remove_pex_result, result_artifacts, stale_result_problems,
-    write_pex_result,
+    extraction_input_provenance, read_pex_result, remove_pex_result, removed_device_problems, result_artifacts,
+    stale_result_problems, write_pex_result,
 )
 from .common.path_validation import (
     FileValidationResult, check_file_spelling, create_directory, create_file_directory, created_directories, lies_in,
@@ -176,6 +178,7 @@ from .rcx25.dspf_netlist import DSPFNetlistError, NodeLocations, dspf_netlist
 from .rcx25.extractor import (
     CExtractionTechError,
     ExtractionResults,
+    devices_of_cut_cells,
     net_shapes_by_conductor_layer,
     prepare_exclusions,
     prepare_nets_of_exclusions,
@@ -2487,29 +2490,39 @@ class KpexCLI:
             bool(args.excluded_net_patterns)
 
     @staticmethod
+    def exclusion_blocks_of(args: argparse.Namespace, geometry: ExtractionGeometryRegions) -> Exclusions:
+        """
+        :param geometry: of the extraction, with its connectivity snapshot and tech info
+        :return: the blocks of the exclusion markers and cut cells of the layout, without what the snapshot and
+                 geometry tell (see exclusions_of)
+        """
+        tech_info = geometry.tech
+        marker_mode = args.exclusion_marker_mode
+        honors_markers = marker_mode != ExclusionMarkerMode.IGNORE
+        substrate_layer_name = tech_info.internal_substrate_layer_name
+        if not honors_markers and not args.cut_requests:
+            return Exclusions([], substrate_layer_name)
+        return Exclusions.from_layout(
+            layout=args.layout,
+            cell_name=args.effective_cell_name,
+            marker_layers=args.selected_marker_layers if honors_markers else [],
+            dbu=geometry.dbu,
+            ports=marker_mode == ExclusionMarkerMode.PORTS,
+            substrate_layer_name=substrate_layer_name,
+            cut_requests=args.cut_requests,
+            cut_layers=CutLayers.of_tech(tech_info) if args.cut_requests else None
+        )
+
+    @staticmethod
     def exclusions_of(args: argparse.Namespace, geometry: ExtractionGeometryRegions) -> Exclusions:
         """
         :param args: that leave something out of the extraction (see excludes_anything)
         :param geometry: of the extraction, with its connectivity snapshot and tech info
         :return: what is left out of the extraction
         """
-        tech_info = geometry.tech
-        marker_mode = args.exclusion_marker_mode
-        honors_markers = marker_mode != ExclusionMarkerMode.IGNORE
-        substrate_layer_name = tech_info.internal_substrate_layer_name
-        exclusions = Exclusions([], substrate_layer_name)
-        if honors_markers or args.cut_requests:
-            exclusions = Exclusions.from_layout(
-                layout=args.layout,
-                cell_name=args.effective_cell_name,
-                marker_layers=args.selected_marker_layers if honors_markers else [],
-                dbu=geometry.dbu,
-                ports=marker_mode == ExclusionMarkerMode.PORTS,
-                substrate_layer_name=substrate_layer_name,
-                cut_requests=args.cut_requests,
-                cut_layers=CutLayers.of_tech(tech_info) if args.cut_requests else None
-            )
-        if honors_markers and not any(block.kind == BlockKind.MARKER for block in exclusions.blocks):
+        exclusions = KpexCLI.exclusion_blocks_of(args, geometry)
+        if args.exclusion_marker_mode != ExclusionMarkerMode.IGNORE and \
+                not any(block.kind == BlockKind.MARKER for block in exclusions.blocks):
             warning("The layout has no shapes on the exclusion markers, so the extraction leaves nothing out of them")
 
         exclusions.labels_by_net_name = snapshot_labels_by_net_name(geometry.snapshot)
@@ -3835,11 +3848,11 @@ class KpexCLI:
         from its connectivity snapshot, without the LVS database
         """
         result: PEXResult = args.saved_result
+        result_dir = Path(args.from_result_path).parent
         if args.pex_input_replay is not None:
             args.pex_input_replay.verify_file()
             snapshot = args.pex_input_replay.message.connectivity
         else:
-            result_dir = Path(args.from_result_path).parent
             self.verify_rcx25_inputs(args, result.inputs, result_dir)
             reference = result.inputs.connectivity_snapshot
             snapshot_path = artifact_path(result_dir, reference.path)
@@ -3854,6 +3867,10 @@ class KpexCLI:
         if problems:
             raise ArtifactError(f"--from-result {args.from_result_path}: the result is inconsistent with "
                                 f"its connectivity snapshot ({len(problems)} differences). Extract it again")
+        # NOTE: the replay of a PEX input compared the devices that the result removes with those of its cut cells
+        #       (see saved_result_problems)
+        if args.pex_input_replay is None:
+            self.verify_removed_devices(args, result, snapshot, tech_info, result_dir)
 
         connectivity = connectivity_netlist(snapshot)
         extraction = result.top_cell_extraction_result.rcx25_extraction
@@ -3871,6 +3888,52 @@ class KpexCLI:
             netlist_csv_path=self.kpex_2_5d_output_path(args, 'netlist.csv'),
             expanded_netlist_path=self.kpex_2_5d_output_path(args, 'netlist.spice'),
             device_capacitance_problems=[])
+
+    @staticmethod
+    def saved_extraction_geometry(result_dir: Path, inputs: ExtractionInputProvenance,
+                                  snapshot: ExtractionConnectivity) -> ContextManager[ExtractionGeometrySource]:
+        """
+        :param result_dir: of the result of the inputs, which their artifacts are relative to
+        :param inputs: of a result of the 2.5D engine, with an extraction geometry
+        :param snapshot: of the inputs, as read
+        :return: the geometry, verified as read: the indexed geometry of a binary result, which it reads as its
+                 shapes are taken, or the message of a JSON result
+        :raise ArtifactError: for a geometry that differs from its digest or doesn't fit the snapshot
+        """
+        reference = inputs.extraction_geometry
+        path = artifact_path(result_dir, reference.path)
+        snapshot_sha256 = inputs.connectivity_snapshot.sha256
+        if path.name.endswith(INDEXED_FILE_SUFFIX):
+            return IndexedExtractionGeometryReader(path, snapshot, snapshot_sha256, sha256=reference.sha256)
+        return contextlib.nullcontext(InMemoryExtractionGeometry(read_extraction_geometry(
+            path, sha256=reference.sha256, snapshot=snapshot, snapshot_sha256=snapshot_sha256)))
+
+    @classmethod
+    def verify_removed_devices(cls, args: argparse.Namespace, result: PEXResult, snapshot: ExtractionConnectivity,
+                               tech_info: TechInfo, result_dir: Path):
+        """
+        Compares the devices that the result of --from-result removes with those of its cut cells, which it finds
+        again like an extraction: in the layout, at the device terminals of the saved geometry of the result
+
+        :param result: of a layout-based extraction, with the cut cells of this run (see saved_result_problems)
+        :param snapshot: of the result, consistent with it (see stale_result_problems)
+        :param result_dir: which the artifacts of the result are relative to
+        :raise ArtifactError: if they differ, or if the result of cut cells has no geometry to find their devices in
+        """
+        path = args.from_result_path
+        cut_device_ids: Collection[int] = ()
+        if args.cut_requests:
+            if not result.inputs.HasField('extraction_geometry'):
+                raise ArtifactError(f"--from-result {path}: the result has no extraction geometry, at whose device "
+                                    f"terminals the run finds the devices of its cut cells")
+            with cls.saved_extraction_geometry(result_dir, result.inputs, snapshot) as geometry:
+                regions = ExtractionGeometryRegions(geometry, snapshot, tech_info)
+                cut_device_ids = set(devices_of_cut_cells(cls.exclusion_blocks_of(args, regions), regions))
+        problems = removed_device_problems(
+            result.top_cell_extraction_result.rcx25_extraction.exclusion_outcome.removed_device_ids, cut_device_ids)
+        if problems:
+            raise ArtifactError(f"--from-result {path}: the devices the result removes differ from those of its "
+                                f"cut cells: {'; '.join(problems)}")
 
     @staticmethod
     def print_netlist_csv(path: str, capacitor_count: int, resistor_count: int):
