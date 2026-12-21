@@ -1,0 +1,85 @@
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --fastercap --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_fastercap_rechecks_matrix0
+INFO     __kpex__:kpex_cli.py:1581 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_fastercap_rechecks_matrix0/nfet_li1__nfet_li1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4659 Peak memory (resident set size) after preparing the LVSDB: 621.9 MiB
+INFO     __kpex__:kpex_cli.py:4678 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4678 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4678 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4678 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4678 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4678 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE subs: z -4300 … -1000
+INFO     __kpex__:pex25d_builder.py:296 3 conductor(s), 11 shape record(s)
+INFO     __kpex__:fastercap_model_generator.py:123 DBU: 0.0001
+INFO     __kpex__:fastercap_model_generator.py:124 Delaunay b: 0.5
+INFO     __kpex__:fastercap_model_generator.py:125 Delaunay area_max: 50
+INFO     __kpex__:pex25d_model_builder.py:126 Ground plane subs: z=-0.43, height=0.33
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric fox: z=0.0, height=0.3262
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric iox: z=0.3262, height=0.18
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric lint: z=0.9361, height=0.175
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric lint: z=0.9361, height=0.075
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild5b: z=3.6511, height=0.37
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild6b: z=4.8861, height=0.485
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric spnit: z=0.3262, height=0.301
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild2: z=0.9361, height=0.44
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild3: z=1.3761, height=0.63
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild4: z=2.0061, height=0.78
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild5: z=2.7861, height=0.865
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric nild6: z=4.0211, height=0.865
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric topnit: z=5.3711, height=0.4223
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric psg: z=0.3262, height=0.6099
+INFO     __kpex__:pex25d_model_builder.py:140 Dielectric air: z=5.3711, height=5.0
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry1_outside=(void)_inside=fox.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry2_outside=fox_inside=iox.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry3_outside=fox_inside=spnit.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry4_outside=fox_inside=psg.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry5_outside=iox_inside=spnit.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry6_outside=spnit_inside=psg.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry7_outside=psg_inside=lint.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry8_outside=lint_inside=nild2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry9_outside=nild2_inside=nild3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry10_outside=nild3_inside=nild4.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry11_outside=nild4_inside=nild5.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry12_outside=nild5_inside=nild5b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry13_outside=nild5b_inside=nild6.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry14_outside=nild6_inside=nild6b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry15_outside=nild6b_inside=topnit.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry16_outside=topnit_inside=air.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry17_outside=air_inside=(void).geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry18_outside=(void)_inside=psg.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry19_outside=(void)_inside=lint.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry20_outside=(void)_inside=nild2.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry21_outside=(void)_inside=nild3.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry22_outside=(void)_inside=nild4.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry23_outside=(void)_inside=nild5.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry24_outside=(void)_inside=nild5b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry25_outside=(void)_inside=nild6.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry26_outside=(void)_inside=nild6b.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry27_outside=(void)_inside=topnit.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry28_outside=(void)_net=sky130_gnd.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry29_outside=(void)_net=S.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry30_outside=fox_net=S.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry31_outside=psg_net=S.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry32_outside=lint_net=S.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry33_outside=(void)_net=D.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry34_outside=fox_net=D.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry35_outside=psg_net=D.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry36_outside=lint_net=D.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry37_outside=fox_net=G.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry38_outside=spnit_net=G.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry39_outside=lint_net=G.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry40_outside=iox_net=G.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:980 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry41_outside=psg_net=G.geo
+SUBPROCESS __kpex__:fastercap_model_generator.py:963 /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/kpex-calibration-export-ybojvt5h/geometry.lst
+INFO     __kpex__:kpex_cli.py:2197 Prepared 4 conductors in /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_fastercap_rechecks_matrix0/nfet_li1__nfet_li1/FasterCap_Run
+SUBPROCESS __kpex__:solver_runner.py:274 Capacitance matrix is:
+SUBPROCESS __kpex__:solver_runner.py:274 Dimension 4 x 4
+SUBPROCESS __kpex__:solver_runner.py:274 g1_sky130_gnd 3e-09 -1e-09 -1e-09 -1e-09
+SUBPROCESS __kpex__:solver_runner.py:274 g2_S -1e-09 3e-09 -1e-09 -1e-09
+SUBPROCESS __kpex__:solver_runner.py:274 g3_D -1e-09 -1e-09 3e-09 -1e-09
+SUBPROCESS __kpex__:solver_runner.py:274 g4_G -1e-09 -1e-09 -1e-09 3e-09
+SUBPROCESS __kpex__:solver_runner.py:274 Solve statistics:
+SUBPROCESS __kpex__:solver_runner.py:274 Number of panels after refinement: 123
+INFO     __kpex__:kpex_cli.py:2208 Wrote the result of fastercap to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_fastercap_rechecks_matrix0/nfet_li1__nfet_li1/nfet_li1_FasterCap_Result.pb
+ERROR    __kpex__:kpex_cli.py:4480 Unsafe output file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_fastercap_rechecks_matrix0/nfet_li1__nfet_li1/nfet_li1_FasterCap_Result_Matrix_Raw.csv, expected an unlinked regular file
+INFO     __kpex__:kpex_cli.py:4484 Peak memory (resident set size) after the run: 622.3 MiB
