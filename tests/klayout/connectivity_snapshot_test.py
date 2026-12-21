@@ -28,7 +28,8 @@ with the IDs that saved results refer to
 
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional, Tuple
+import re
+from typing import List, Optional, Sequence, Tuple
 
 import allure
 import klayout.db as kdb
@@ -218,22 +219,100 @@ def test_hierarchy_and_classes_of_their_own_round_trip(tmp_path: Path):
         (tmp_path / 'original.cir').read_text(encoding='utf-8')
 
 
-@pytest.mark.parametrize('device_ids', [[2], [1, 3]], ids=['first-missing', 'gap'])
-def test_sparse_device_ids_are_rejected(device_ids: List[int]):
-    # KLayout numbers the devices of a circuit from 1: other IDs would detach the devices from the results
-    snapshot = export_connectivity_snapshot(netlist=hierarchical_netlist(), top_cell_name='TOP',
-                                            substrate_net_name='A', labels_by_net_name={},
-                                            schematic_names=SchematicNames(),
+def numbered_snapshot(device_ids: Sequence[int], instance_ids: Sequence[int]) -> ExtractionConnectivity:
+    """
+    :param device_ids: of the resistors of TOP, in the order of the snapshot: of 10 Ω without name,
+                       of 20 Ω named R2, and of 30 Ω without name, which corresponds to the schematic's X0
+    :param instance_ids: of the instances of SUB in TOP, in the order of the snapshot: without name, and named I2
+    :return: of a circuit TOP, whose devices and subcircuit instances have these IDs,
+             and SUB, whose resistor has the ID 1, as each circuit numbers its devices
+    """
+    netlist = kdb.Netlist()
+    resistor = kdb.DeviceClassResistor()
+    resistor.name = 'res'
+    netlist.add(resistor)
+    sub = kdb.Circuit()
+    sub.name = 'SUB'
+    netlist.add(sub)
+    x = sub.create_net('X')
+    sub.connect_pin(sub.create_pin('X'), x)
+    sub.create_device(resistor, 'R1').connect_terminal('A', x)
+
+    top = kdb.Circuit()
+    top.name = 'TOP'
+    netlist.add(top)
+    a, b = top.create_net('A'), top.create_net('B')
+    for name, resistance in (('', 10.0), ('R2', 20.0), ('', 30.0)):
+        device = top.create_device(resistor, name)
+        device.connect_terminal('A', a)
+        device.connect_terminal('B', b)
+        device.set_parameter('R', resistance)
+    for name, net in (('', a), ('I2', b)):
+        top.create_subcircuit(sub, name).connect_pin(sub.pin_by_name('X'), net)
+
+    snapshot = export_connectivity_snapshot(netlist=netlist, top_cell_name='TOP', substrate_net_name='VSS',
+                                            labels_by_net_name={},
+                                            schematic_names=SchematicNames(device_names={3: 'X0'}),
                                             kpex_version='0.0.0')
-    top = next(circuit for circuit in snapshot.circuits if circuit.name == 'TOP')
-    device = top.devices[0]
-    del top.devices[:]
-    for device_id in device_ids:
-        top.devices.add().CopyFrom(device)
-        top.devices[-1].id = device_id
+    top_message = next(circuit for circuit in snapshot.circuits if circuit.name == 'TOP')
+    for objects, ids in ((top_message.devices, device_ids), (top_message.subcircuit_instances, instance_ids)):
+        for message, object_id in zip(objects, ids, strict=True):
+            message.id = object_id
     validate_connectivity_snapshot(snapshot)
-    with pytest.raises(ArtifactError, match=f'device {device_ids[-1]} of circuit TOP .* becomes'):
-        connectivity_netlist(snapshot)
+    return snapshot
+
+
+def element_names(path: Path, circuit_name: str) -> List[str]:
+    """
+    :param path: of a SPICE netlist
+    :return: the names of the devices and subcircuit instances of the circuit, as the netlist has them
+    """
+    statements = [line.split() for line in path.read_text(encoding='utf-8').splitlines()]
+    start = next(index for index, words in enumerate(statements) if words[:2] == ['.SUBCKT', circuit_name])
+    end = statements.index(['.ENDS', circuit_name], start)
+    return [words[0] for words in statements[start + 1:end] if words and words[0][0] in ('R', 'X')]
+
+
+# NOTE: KLayout numbers the devices and subcircuit instances of each circuit from 1, in the order it creates them.
+#       The snapshot's IDs are its own, also with gaps, in any order, and of 64 bits, beyond those of KLayout's
+#       numbering of the netlists of LVS databases: the netlists keep its names, $ and the ID without name,
+#       and the order of its IDs, and the results refer to its IDs
+@pytest.mark.parametrize('device_ids,instance_ids', [
+    ([1, 2, 3], [1, 2]),
+    ([2, 3, 4], [2, 3]),
+    ([2, 5, 9], [4, 10]),
+    ([9, 2, 5], [10, 4]),
+    ([2 ** 64 - 1, 2 ** 32, 1], [2 ** 64 - 1, 2 ** 32]),
+], ids=['klayout-numbering', 'first-missing', 'gaps', 'unordered', 'largest'])
+def test_netlist_keeps_the_ids_and_names_of_the_snapshot(tmp_path: Path, device_ids: List[int],
+                                                         instance_ids: List[int]):
+    rebuilt = connectivity_netlist(numbered_snapshot(device_ids, instance_ids))
+    spice_path = tmp_path / 'netlist.cir'
+    rebuilt.netlist.write(str(spice_path), kdb.NetlistSpiceWriter())
+
+    devices = sorted(zip(device_ids, ['', 'R2', ''], [10.0, 20.0, 30.0]))
+    expected_names = [name or f'${device_id}' for device_id, name, _ in devices]
+    assert [(d.expanded_name(), d.parameter('R')) for d in rebuilt.top_circuit.each_device()] == \
+        [(name, resistance) for name, (_, _, resistance) in zip(expected_names, devices)]
+    instances = sorted(zip(instance_ids, ['', 'I2']))
+    expected_instance_names = [name or f'${instance_id}' for instance_id, name in instances]
+    assert element_names(spice_path, 'TOP') == [f'X{name}' for name in expected_instance_names] + \
+        [f'R{name}' for name in expected_names]
+    assert element_names(spice_path, 'SUB') == ['RR1']
+
+    klayout_ids = {device_id: klayout_id for klayout_id, (device_id, _, _) in enumerate(devices, start=1)}
+    assert dict(rebuilt.device_ids) == klayout_ids
+    assert rebuilt.netlist_device_ids([device_ids[1]]) == {klayout_ids[device_ids[1]]}
+    assert rebuilt.snapshot_device_ids(rebuilt.netlist_device_ids(device_ids)) == sorted(device_ids)
+    assert rebuilt.schematic_names.device_names == {klayout_ids[device_ids[2]]: 'X0'}
+
+
+def test_devices_that_the_snapshot_lacks_have_no_netlist_ids():
+    # NOTE: below the first ID, within a gap and above the last one
+    rebuilt = connectivity_netlist(numbered_snapshot([2, 5, 9], [1, 2]))
+    with pytest.raises(ArtifactError, match=re.escape('The top circuit TOP of the connectivity snapshot '
+                                                      'has no devices [1, 4, 10]')):
+        rebuilt.netlist_device_ids([5, 1, 4, 10])
 
 
 def test_klayout_class_of_its_own_is_not_exported():

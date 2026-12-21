@@ -1151,8 +1151,13 @@ It has, independent of KLayout's objects:
 - the substrate net: a net of the top circuit, or a name the netlist lacks, which the RC netlist
   creates where a capacitance needs it
 
-Objects are referred to by IDs, which saved results use for devices. Net names are unique within their
-circuit regardless of case, as SPICE reads them; saved results refer to nets by name.
+Objects are referred to by IDs, which saved results use for devices. Any positive IDs are valid,
+in any order and with gaps, if unique: device classes and circuits within the snapshot, nets, ports,
+devices and subcircuit instances within their circuit. The netlists and their messages keep the
+snapshot's IDs and names: a device or subcircuit instance without name is named after its ID, e.g. `$3`.
+They list the devices and subcircuit instances of each circuit in the order of their IDs.
+Net names are unique within their circuit regardless of case, as SPICE reads them; saved results refer
+to nets by name.
 It has neither geometry, which the extraction geometry has, nor technology data.
 
 `kpex.common.connectivity_snapshot.read_connectivity_snapshot`, which needs no KLayout, rejects:

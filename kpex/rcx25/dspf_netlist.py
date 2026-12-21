@@ -29,7 +29,7 @@ The DSPF netlist (see dspf_writer.py) of the RC netlist of the 2.5D engine, opti
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import math
 from typing import *
@@ -37,7 +37,9 @@ from typing import *
 import klayout.db as kdb
 
 from .capacitance_distributor import NodeSite
-from .extraction_results import DeviceTerminalKey, ExtractionSummary, NetworkNodeNames, label_port_names
+from .extraction_results import (
+    DeviceTerminalKey, ExtractionSummary, NetworkNodeNames, label_port_names, renumbered_device_terminals,
+)
 from ..device_models import DeviceModels
 from ..klayout.netlist_printer import mapped_device_line
 from ..klayout import parasitic_device_classes
@@ -255,6 +257,13 @@ class NodeLocations:
                 if node_location is not None:
                     by_device_terminal[key] = node_location
         return cls(by_node_name=by_node_name, by_device_terminal=by_device_terminal)
+
+    def with_device_ids(self, device_ids: Mapping[int, int]) -> NodeLocations:
+        """
+        :param device_ids: see renumbered_device_terminals
+        :return: the locations with the device terminals of the new IDs
+        """
+        return replace(self, by_device_terminal=renumbered_device_terminals(self.by_device_terminal, device_ids))
 
 
 def dspf_netlist(rc_netlist: kdb.Netlist,

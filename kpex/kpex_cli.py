@@ -2588,7 +2588,8 @@ class KpexCLI:
             device_layer_shapes = self.device_layer_shapes(args, snapshot, geometry, tech_info)
             snapshot_sha256 = connectivity_sha256(snapshot)
             connectivity = connectivity_netlist(snapshot)
-            removed_device_ids = set(exclusions.removed_device_blocks) if exclusions is not None else set()
+            removed_device_ids = connectivity.netlist_device_ids(exclusions.removed_device_blocks
+                                                                 if exclusions is not None else ())
             self.run_result.devices = self.device_counts(connectivity.top_circuit, tech_info.device_models,
                                                          args.blackbox_devices, removed_device_ids)
             self.check_coupling_policy(args, connectivity.top_circuit, tech_info, removed_device_ids)
@@ -3746,7 +3747,10 @@ class KpexCLI:
         :return: the result as saved
         """
         cell_results, = extraction_results.cell_extraction_results.values()
-        removed_device_ids = set(exclusions.removed_device_blocks) if exclusions is not None else set()
+        removed_device_ids = connectivity.netlist_device_ids(exclusions.removed_device_blocks
+                                                             if exclusions is not None else ())
+        white_boxed_device_ids = RCX25NetlistExpander.white_boxed_device_ids(
+            connectivity.top_circuit, device_models, settings.blackbox_devices, removed_device_ids)
         result = rcx25_pex_result(
             cell_name=connectivity.top_cell_name,
             r_result=cell_results.r_extraction_result,
@@ -3754,8 +3758,7 @@ class KpexCLI:
             substrate_net_name=connectivity.substrate_net_name,
             settings=settings,
             exclusions=exclusions,
-            white_boxed_device_ids=RCX25NetlistExpander.white_boxed_device_ids(
-                connectivity.top_circuit, device_models, settings.blackbox_devices, removed_device_ids),
+            white_boxed_device_ids=connectivity.snapshot_device_ids(white_boxed_device_ids),
             database_unit_um=database_unit_um,
             inputs=args.extraction_inputs)
         if args.pex_input_replay is None:
@@ -3801,7 +3804,7 @@ class KpexCLI:
 
         connectivity = connectivity_netlist(snapshot)
         extraction = result.top_cell_extraction_result.rcx25_extraction
-        removed_device_ids = set(extraction.exclusion_outcome.removed_device_ids)
+        removed_device_ids = connectivity.netlist_device_ids(extraction.exclusion_outcome.removed_device_ids)
         self.run_result.devices = self.device_counts(connectivity.top_circuit, tech_info.device_models,
                                                      args.blackbox_devices, removed_device_ids)
         self.check_coupling_policy(args, connectivity.top_circuit, tech_info, removed_device_ids)
@@ -3833,9 +3836,11 @@ class KpexCLI:
         """
         extraction = result.top_cell_extraction_result.rcx25_extraction
         outcome = extraction.exclusion_outcome
-        removed_device_ids = set(outcome.removed_device_ids)
-        white_boxed_device_ids = set(extraction.white_boxed_device_ids)
-        summary = rcx25_result_summary(result)
+        # NOTE: the netlists and their checks refer to the devices by the IDs of the netlist, the result by the
+        #       snapshot's
+        removed_device_ids = connectivity.netlist_device_ids(outcome.removed_device_ids)
+        white_boxed_device_ids = connectivity.netlist_device_ids(extraction.white_boxed_device_ids)
+        summary = rcx25_result_summary(result).with_device_ids(connectivity.device_ids)
         capacitance_by_undriven_net = undriven_nets(
             lvs_netlist=connectivity.netlist,
             top_cell_name=connectivity.top_cell_name,
@@ -4012,7 +4017,8 @@ class KpexCLI:
                         summary=summary,
                         node_locations=NodeLocations.from_networks(
                             result.top_cell_extraction_result.r_result.networks,
-                            result.top_cell_extraction_result.rcx25_extraction.database_unit_um),
+                            result.top_cell_extraction_result.rcx25_extraction.database_unit_um,
+                        ).with_device_ids(connectivity.device_ids),
                         device_models=tech_info.device_models,
                         ground_net_name=connectivity.substrate_net_name,
                         program='KPEX',

@@ -30,7 +30,7 @@ from typing import *
 from ._summary import (
     DeviceTerminalKey, ExtractionSummary, LABEL_TIE_RESISTANCE, MIN_NODE_CAPACITANCE, NetCoupleKey, NetworkNodeNames,
     add_capacitance, add_resistance, label_port_names, merged_small_capacitances, node_names_by_network,
-    parallel_resistance, summarize_networks,
+    parallel_resistance, renumbered_device_terminals, summarize_networks,
 )
 from .capacitance_distributor import CapacitanceDistributor, NodePair
 from .c.capacitance_integrals import EdgeCapacitanceProfile, _clipped_overlap_capacitance
