@@ -143,6 +143,13 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
         has_resistor.update((id_of(net_a), id_of(net_b)))
         pieces.union(id_of(net_a), id_of(net_b))
 
+    # NOTE: the model of an exclusion block joins the pieces of a net at the nodes of a model join, and only there:
+    #       a port at an exclusion block that no model join has is no path to its net
+    for join in summary.model_joins:
+        join_net_ids = [id_of(net) for net in map(rc_circuit.net_by_name, join) if net is not None]
+        for net_id in join_net_ids[1:]:
+            pieces.union(join_net_ids[0], net_id)
+
     # NOTE: each LVS net keeps its net in the RC netlist, which its resistor network hangs off
     lvs_net_by_piece: Dict[int, NetName] = {}
     for lvs_net in lvs_circuit.each_net():
@@ -154,13 +161,6 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
         other = lvs_net_by_piece.setdefault(piece, lvs_net.expanded_name())
         if other != lvs_net.expanded_name():
             problems.append(f"resistors join the nets {other} and {lvs_net.expanded_name()}")
-
-    # NOTE: the model of what an exclusion marker stands for joins the pieces of a net at their ports there
-    for lvs_net_name_of_ports, port_names in sorted(summary.exclusion_ports.items()):
-        for port_name in port_names:
-            port_net = rc_circuit.net_by_name(port_name)
-            if port_net is not None:
-                lvs_net_by_piece.setdefault(piece_of(id_of(port_net)), lvs_net_name_of_ports)
 
     def lvs_net_name(rc_net: kdb.Net) -> NetName:
         # NOTE: a net of no LVS net, e.g. the substrate of the capacitances
