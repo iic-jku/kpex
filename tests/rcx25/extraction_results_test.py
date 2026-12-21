@@ -25,6 +25,7 @@ import allure
 import gc
 import pytest
 import random
+import time
 import unittest
 import weakref
 
@@ -274,6 +275,25 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
         self.assertAlmostEqual(0.50001, merged[NetCoupleKey('A.$1', 'B')], places=15)
         self.assertAlmostEqual(0.00005, merged[NetCoupleKey('A.$1', 'C')], places=15)
         self.assertEqual(0.00004, merged[NetCoupleKey('B', 'C')])
+
+    def test_small_capacitances_between_many_nodes_go_to_the_largest_one_on_their_nodes_quickly(self):
+        # NOTE: comparing each small one with every large one between the same nets is quadratic,
+        #       and the netlists of a large design would take minutes (#1020)
+        n = 10000
+        net_by_node = {**{f'A.${i}': 'A' for i in range(n)}, **{f'B.${i}': 'B' for i in range(n)}}
+        # the large one of each pair of nodes A.$i, B.$i, larger with i, and a small one between A.$i and B.$i+1,
+        # which goes to the larger of its two neighbors: the one on B.$i+1, but the one on A.$i for the last
+        large = {NetCoupleKey(f'A.${i}', f'B.${i}'): 1.0 + i / n for i in range(n)}
+        small = {NetCoupleKey(f'A.${i}', f'B.${(i + 1) % n}'): 0.00001 for i in range(n)}
+
+        start = time.perf_counter()
+        merged = merged_small_capacitances({**large, **small}, net_by_node, min_capacitance=1e-4)
+        self.assertLess(time.perf_counter() - start, 1.0)
+
+        expected = {key: capacitance + 0.00001 for key, capacitance in large.items()}
+        expected[NetCoupleKey('A.$0', 'B.$0')] = 1.0
+        expected[NetCoupleKey(f'A.${n - 1}', f'B.${n - 1}')] += 0.00001
+        self.assertEqual(expected, merged)
 
     def test_small_capacitances_are_merged_within_the_parts_of_the_networks(self):
         # the node n3 of the net A on a part of its own, which a resistor or a model join can join to the net

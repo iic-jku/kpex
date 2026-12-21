@@ -124,10 +124,20 @@ def merged_small_capacitances(capacitances: Dict[NetCoupleKey, float],
         large = [k for k in keys if capacitances[k] >= min_capacitance] or [max(keys, key=capacitances.get)]
         for key in large:
             merged[key] = capacitances[key]
+        # NOTE: the largest one on each node, the first of equal ones, so that a small one finds the largest one
+        #       on its nodes without comparing all large ones, which is quadratic in the size of the parts
+        #       (e.g. the many nodes of a power net to the substrate)
+        largest_by_node: Dict[NetName, int] = {}
+        for index, key in enumerate(large):
+            for node in (key.net1, key.net2):
+                if node not in largest_by_node or capacitances[key] > capacitances[large[largest_by_node[node]]]:
+                    largest_by_node[node] = index
+        largest = max(large, key=capacitances.get)
         for key in keys:
             if key in merged:
                 continue
-            neighbors = [k for k in large if {k.net1, k.net2} & {key.net1, key.net2}] or large
+            indices = sorted({largest_by_node[node] for node in (key.net1, key.net2) if node in largest_by_node})
+            neighbors = [large[index] for index in indices] or [largest]
             merged[max(neighbors, key=capacitances.get)] += capacitances[key]
     return merged
 
