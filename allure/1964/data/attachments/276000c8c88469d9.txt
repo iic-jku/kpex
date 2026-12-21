@@ -1,0 +1,24 @@
+SUBPROCESS __kpex__:kpex_cli.py:4357 main extract --pdk ihp-sg13g2 --mode R --blackbox y --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\cut_inductor2_leads_in_top.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n --layout 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\cut_inductor2_leads_in_top.gds.gz' --exclusion-markers ignore --cut ind=xind
+INFO     __kpex__:kpex_cli.py:1623 No explicit top cell specified, using top cell 'cut_inductor2_leads_in_top'
+INFO     __kpex__:kpex_cli.py:1640 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_inductor2_leads_in_top__cut_inductor2_leads_in_top\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4649 Peak memory (resident set size) after preparing the LVSDB: 541.6 MiB
+INFO     __kpex__:kpex_cli.py:4668 (27, 2) -> (ind_pin)
+INFO     __kpex__:kpex_cli.py:4668 (46, 0) -> (pwell pwell_sub ind2_sub)
+INFO     __kpex__:kpex_cli.py:4668 (134, 0) -> (topmetal2_con)
+INFO     __kpex__:kpex_cli.py:4668 (134, 2) -> (topmetal2_pin_con)
+INFO     __kpex__:kpex_cli.py:2862 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_inductor2_leads_in_top__cut_inductor2_leads_in_top\cut_inductor2_leads_in_top_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2892 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_inductor2_leads_in_top__cut_inductor2_leads_in_top\cut_inductor2_leads_in_top_k25d_pex_geometry.pbi
+INFO     __kpex__:extractor.py:229 The netlist leaves out the 1 devices of the cut cells
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 3pins
+INFO     __kpex__:extractor.py:603 Peak memory (resident set size) after the resistance extraction: 541.6 MiB
+INFO     __kpex__:kpex_cli.py:3814 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_inductor2_leads_in_top__cut_inductor2_leads_in_top\cut_inductor2_leads_in_top_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3927 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3927 R1;A;xind__inductor_1;;0.275
+SUBPROCESS __kpex__:kpex_cli.py:3927 R2;B;xind__inductor_2;;0.275
+SUBPROCESS __kpex__:kpex_cli.py:3930 D:\a\kpex\kpex\output_ihp-sg13g2\cut_inductor2_leads_in_top__cut_inductor2_leads_in_top\cut_inductor2_leads_in_top_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3956 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_inductor2_leads_in_top__cut_inductor2_leads_in_top\cut_inductor2_leads_in_top_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3989 Peak memory (resident set size) after the netlist: 541.6 MiB
+INFO     __kpex__:kpex_cli.py:4474 Peak memory (resident set size) after the run: 541.6 MiB
