@@ -1,0 +1,4 @@
+SUBPROCESS __kpex__:kpex_cli.py:4317 kpex extract --pdk sky130A --fastercap --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_engine_output_link_cannot0 --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1909 Unsafe output file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_engine_output_link_cannot0/nfet_li1__nfet_li1/nfet_li1_FasterCap_Result_Matrix_Raw.csv, expected an unlinked regular file
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_engine_output_link_cannot0/nfet_li1__nfet_li1/kpex_result.json
