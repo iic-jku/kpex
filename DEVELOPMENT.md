@@ -1658,8 +1658,20 @@ exactly in series and in parallel with either algorithm. An explicit `wire_algor
 gives only one node to polygon terminals that overlap or abut. KLayout's triangulation fails on
 strips of 1 or 2 DBU width and 10⁶ DBU length, but not on those of 10⁵ DBU (KLayout 0.30.14).
 
-If KLayout fails during extraction, KPEX stops and reports the net and the layers selected
-for automatic tessellation. KLayout may not identify which layer failed.
+If KLayout fails to tessellate a net, KPEX tessellates each of its tessellated layers on its own to
+find the layers that fail. Where KPEX chose tessellation for them, it extracts the net again (#1022):
+
+- without the parts of those layers narrower than 2 DBU, such as the spikes that clipping a sloping
+  conductor can leave along an edge (`KLAYOUT_TESSELLATION_SPIKES` below). This applies only where
+  each sheet of metal stays one, with its holes and not only joined at a point, without touching another
+  sheet even at a point, every pin and terminal stays on the same sheet, and the metal under every cut
+  stays the same
+- by square counting where that does not apply or does not help, one layer after another
+
+A warning names the net, each such layer, what replaced its tessellation and KLayout's error. Where
+no layer fails alone, each layer of automatic tessellation counts as failing. Otherwise, as with an
+explicit `wire_algorithm` or `substrate_algorithm` of tessellation, KPEX stops and reports the net
+and the layers selected for automatic tessellation.
 
 Automatic tessellation keeps the center contact used for device terminals by square counting.
 If the center falls outside the overlap with metal, each separate overlap retains a contact.
@@ -1808,8 +1820,13 @@ Resistance extraction tessellates conductors with sloping edges by default. Befo
 internal triangulation errors stopped it in the cases of
 [KLayout #2111](https://github.com/KLayout/klayout/issues/2111),
 [#2429](https://github.com/KLayout/klayout/issues/2429) and
-[#2443](https://github.com/KLayout/klayout/issues/2443). With `0.30.14`, a sloping conductor with a
-clipped end can still stop it (#1022).
+[#2443](https://github.com/KLayout/klayout/issues/2443) (`KLAYOUT_TESSELLATION_FIXES`).
+
+`KLAYOUT_TESSELLATION_SPIKES`: with `0.30.14`, refining a thin triangle still fails
+([KLayout #2596](https://github.com/KLayout/klayout/issues/2596)). Clipping a sloping conductor can leave
+a spike narrower than 1 DBU along an edge, which KLayout's tessellation divides into such triangles
+(#1022). KPEX then extracts the net again without the spike, or by square counting (see the resistance
+extraction above). No KLayout release fixes it yet, so it has no version constraint (#1029).
 
 Extraction commands check the loaded `klayout` Python module separately from the
 KLayout executable used for LVS. With `--lvsdb`, the executable is not needed or
