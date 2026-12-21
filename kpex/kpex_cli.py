@@ -493,7 +493,7 @@ class KpexCLI:
                                    default=ProtobufEncoding.BINARY.value,
                                    help="Encoding of the saved extraction result of FasterCap and the 2.5D "
                                         "engine: 'pb' (binary protobuf, compact and fast to read; the 2.5D engine "
-                                        "extracts from its saved geometry a layer at a time) or 'json' "
+                                        "reads its saved geometry a layer at a time) or 'json' "
                                         "(protobuf JSON, readable, for small files kept under version control; "
                                         "the 2.5D engine keeps the whole geometry in memory) "
                                         "(default is %(default)s)")
@@ -2763,7 +2763,7 @@ class KpexCLI:
                           the run; None for a run that saves neither (--prepare-only, exclusions for field solvers)
         :return: the snapshot, its geometry, and the references to the files of both, if saved. A run with a binary
                  result saves both now, the geometry a layer at a time, and reads the saved geometry as it takes its
-                 shapes, so that it never holds them all in memory. Others have the geometry as one message, which
+                 shapes, instead of holding the whole geometry as one message. Others have that message, which
                  a JSON result saves after the PEX input (see run_kpex_2_5d_engine)
         """
         snapshot = export_connectivity_snapshot(netlist=pex_context.lvsdb.netlist(),

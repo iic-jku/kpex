@@ -446,9 +446,9 @@ kpex extract --pdk sky130A --2.5D --mode C --lvsdb inv.lvsdb.gz --out-pex-input 
 
 Before it writes any netlist, the 2.5D engine saves its result into the run directory as
 `<cell>_k25d_pex_result.pb`, or with `--pex-result-format json` as protobuf JSON, `<cell>_k25d_pex_result.pb.json`.
-With a binary result, the run saves the shapes of the layout as it prepares them, and extracts from the saved
-extraction geometry a layer at a time, so that it never holds all shapes in memory. A JSON result keeps them
-in memory, which suits small layouts.
+With a binary result, the run saves the extraction geometry a layer at a time as it exports it, and the 2.5D
+engine reads the shapes of a layer from the saved file when it converts them, instead of holding the whole
+geometry as one protobuf message. A JSON result and `--out-pex-input` keep that message in memory.
 
 ### Extraction from a prepared input
 
