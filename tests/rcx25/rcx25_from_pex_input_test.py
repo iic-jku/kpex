@@ -1156,6 +1156,55 @@ def test_request_has_no_pin_beyond_the_layout_bounds(tmp_path: Path, prepared_in
         assert_rejected(run, reason)
 
 
+def with_other_kind(shape: Shape):
+    """Give the shape the other kind than that of its coordinates"""
+    shape.kind = Shape.SHAPE_KIND_POLYGON if shape.kind == Shape.SHAPE_KIND_BOX else Shape.SHAPE_KIND_BOX
+
+
+def gate_pin_regions_of_other_kind(copies: str, offset: int) -> Callable[[PEXInput], None]:
+    """
+    :return: a change that gives the pins of the gate in the copies (see gate_pins_at_layout_bounds) a region of a box,
+             beyond the right side of the layout bounds by the offset, of the kind of a polygon
+    """
+    def change(message: PEXInput):
+        gate_pins_at_layout_bounds('region', copies, 'right', offset)(message)
+        for pin in gate_pins(message, of_net=copies != 'request', of_request=copies != 'net'):
+            with_other_kind(pin.pin_region.shapes[0])
+    return change
+
+
+def without_coordinates(message: PEXInput):
+    shape = net_shapes(message, 'G', 'li_con').region.shapes[0]
+    shape.ClearField('box' if shape.WhichOneof('shape') == 'box' else 'polygon')
+
+
+# NOTE: the kind of a shape selects its coordinates, a box or a polygon, so a check that reads those of its kind reads
+#       nothing of the others, which may be beyond the layout bounds (#1010): a pin region of a box beyond them by a
+#       grid unit of the kind of a polygon, which has no points, in either copy. So a replay rejects a shape of another
+#       kind than its coordinates, also within the bounds, and one without coordinates, of a pin region or the shapes of
+#       a net, which the same check reads
+@pytest.mark.parametrize('change,reason', [
+    pytest.param(gate_pin_regions_of_other_kind('net', 1),
+                 'the pin G among the pins of net G has its region of kind polygon with the coordinates of a box',
+                 id='net pin beyond'),
+    pytest.param(gate_pin_regions_of_other_kind('request', 1),
+                 'the pin G of net G has its region of kind polygon with the coordinates of a box',
+                 id='request pin beyond'),
+    pytest.param(gate_pin_regions_of_other_kind('both', -200),
+                 'the pin G of net G has its region of kind polygon with the coordinates of a box', id='pins within'),
+    pytest.param(gate_shapes(lambda entry, m: with_other_kind(entry.region.shapes[0])),
+                 'it has the shapes of net G on LVS layer li_con of kind box with the coordinates of a polygon',
+                 id='net shapes of other kind'),
+    pytest.param(without_coordinates,
+                 'it has the shapes of net G on LVS layer li_con of kind polygon with no coordinates',
+                 id='net shapes without coordinates'),
+])
+def test_request_has_shapes_of_their_kind(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                          change: Callable[[PEXInput], None], reason: str):
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, prepared_inputs(NFET, ('--mode', 'R')), change))
+    assert_rejected(run, reason)
+
+
 PTAP = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz'))
 
 

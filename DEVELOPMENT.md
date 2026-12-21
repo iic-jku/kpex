@@ -1224,7 +1224,8 @@ It repeats the shapes of the geometry on the conductor layers, as the resistance
 its pins and the names of the nets in LVS from the LVS database, which the replay doesn't read.
 Before extracting, the replay checks that the request agrees with the geometry and technology:
 its layers, the shapes of each net, the regions of the device terminals on a net
-(see [physical inputs](#physical-inputs)) and the pins, all within the layout bounds of the geometry.
+(see [physical inputs](#physical-inputs)) and the pins, all within the layout bounds of the geometry,
+each shape with the coordinates of its kind, a box or a polygon.
 The geometry records no pins or labels, so the replay checks only the layers and bounds of the pins.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,

@@ -142,18 +142,26 @@ def _check_region_within_bounds(region: Region, bounds: kdb.Box, what: str):
     """
     :param bounds: see _check_points_within_bounds
     :param what: the words that name the region in a message, e.g. 'it has the shapes of net A on LVS layer li_con'
-    :raise ArtifactError: for shapes of no known kind, or a point beyond the bounds
+    :raise ArtifactError: for shapes of no known kind or with the coordinates of another, which the conversion to
+                          KLayout would leave out for those of its kind, or a point beyond the bounds
     """
     from kpex_protobuf.kpex.geometry.shapes_pb2 import Shape
 
     for shape in region.shapes:
+        # NOTE: the kind selects the coordinates, so those of another kind, which no check reads, mustn't be there
         match shape.kind:
             case Shape.Kind.SHAPE_KIND_BOX:
+                coordinates = 'box'
                 points = [shape.box.lower_left, shape.box.upper_right]
             case Shape.Kind.SHAPE_KIND_POLYGON:
+                coordinates = 'polygon'
                 points = list(shape.polygon.hull_points)
             case _:
                 raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} of no known kind")
+        present = shape.WhichOneof('shape')
+        if present != coordinates:
+            raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} of kind {coordinates} with "
+                                f"{'the coordinates of a ' + present if present else 'no coordinates'}")
         _check_points_within_bounds(points, bounds, what)
 
 
@@ -223,9 +231,9 @@ def _check_pins_and_terminals(request: RExtractionRequest, tech: TechInfo, layer
     none. A terminal on a layer that the request lacks, e.g. a well without sheet resistance, has no shapes to attach to,
     on its ID in the annotated layout of the preparation, which only the layout tells, so its region may be on any ID
     that no layer of the request has. A preparation takes the labels on pin shapes and metal as pins, so their label
-    points are within the layout bounds, as are their regions, which it leaves empty. The extraction and its report
-    convert both to the coordinates of KLayout. This holds for each copy: those of the nets, which the extraction
-    takes, and those of the request.
+    points are within the layout bounds, which the extraction and the report of the request convert to the coordinates
+    of KLayout. Their regions, which it leaves empty and nothing converts, are within the bounds as well. This holds
+    for each copy: those of the nets, which the extraction takes, and those of the request.
 
     :param layer_ids: of the layers of the request, its conductors, vias, tap layers and shapes of nets
     :param bounds: see _check_points_within_bounds
