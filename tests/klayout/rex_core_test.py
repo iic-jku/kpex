@@ -973,23 +973,40 @@ def test_square_counting_separates_a_contact_from_the_join_of_an_end_piece(shape
 
 
 @pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['R0', 'R90'])
-@pytest.mark.parametrize('shift', [-1, 0, 1])
-@pytest.mark.parametrize('unloaded', [False, True], ids=['two pins', 'unloaded pin'])
-def test_square_counting_separates_a_contact_from_a_join_on_a_side(unloaded: bool, shift: int, trans: kdb.Trans):
+@pytest.mark.parametrize('far', [(299, 300), (300, 300), (301, 300), (300, 299), (300, 298), (249, 299)],
+                         ids=lambda far: f'far pin at {far[0]},{far[1]}')
+@pytest.mark.parametrize('unloaded', [None, (50, 100), (100, 100), (101, 100), (150, 99), (248, 1), (352, 1)],
+                         ids=lambda pin: f'unloaded pin at {pin[0]},{pin[1]}' if pin else 'two pins')
+@pytest.mark.parametrize('terminals', [False, True], ids=['pins', 'terminals'])
+def test_square_counting_separates_a_contact_from_a_join_on_a_side(terminals: bool,
+                                                                    unloaded: Optional[Tuple[int, int]],
+                                                                    far: Tuple[int, int], trans: kdb.Trans):
     # A 100 nm wide wire ends at the middle of the bottom of a 600 × 300 nm pad, between a pin just below the join
-    # and one at the middle of the top of the pad, or a nanometer beside it. A pin near the left end of the pad
-    # carries no current, but as it does not face the join, the pad counts along its longer side. There, the join
-    # on its bottom side and the pin on its top shared a cross-section, or lay 1/300 square apart (#922). Taking the
-    # bottom and the top of the pad for perfect conductors can only lower the resistance, to the squares of the
-    # wire and the pad between them, which square counting across the join gives without the unloaded pin.
+    # and one at or near the middle of the top of the pad. Taking the join and the line through the far pin across
+    # the pad for perfect conductors can only lower the resistance, to the squares of the wire and of the pad between
+    # them. Square counting across the join gives these squares where the far pin faces it.
+    # - A pin elsewhere in the pad carries no current, but the pad then counts along its longer side, where the join
+    #   on its bottom side and the far pin shared a cross-section, or lay 1/300 square apart (#922)
+    # - Within the pad, the far pin took its cross-section down to the grid line next to the join, which an unloaded
+    #   pin at y = 1 placed a nanometer above it, on either side of the far pin
+    # - The far pin 1 nm beside the end of the join took its cross-section down to beside the join
+    # - The unloaded pin at (100, 100) lies just outside the group of the far pin at (300, 299), and at (101, 100) just
+    #   within it. Those at (150, 99) and (248, 1) lie just farther from the join along the axis than across it
+    # Device terminals 2 nm wide in place of the far and the unloaded pin, which square counting locates at the centers
+    # of their boxes, at these pins, take their lines of contact in the same way
     metal = kdb.Region([kdb.Box(250, -1000, 350, 0), kdb.Box(0, 0, 600, 300)])
-    pins = [kdb.Point(300, -1), kdb.Point(300 + shift, 300)] + ([kdb.Point(50, 100)] if unloaded else [])
-    squares = wire_squares(metal.transformed(trans), [trans * pin for pin in pins])
-    strips = 1 / 100 + 300 / 600
-    if unloaded:
-        assert squares >= strips
+    others = [kdb.Point(*far)] + ([kdb.Point(*unloaded)] if unloaded else [])
+    if terminals:
+        boxes = [kdb.Box(point, point).enlarged(1, 1) for point in others]
+        squares = wire_squares(metal.transformed(trans), [trans * kdb.Point(300, -1)],
+                               [kdb.Polygon(box).transformed(trans) for box in boxes])
     else:
+        squares = wire_squares(metal.transformed(trans), [trans * pin for pin in [kdb.Point(300, -1), *others]])
+    strips = 1 / 100 + far[1] / 600
+    if unloaded is None and 250 <= far[0] <= 350:
         assert squares == approx(strips, rel=1e-12)
+    else:
+        assert squares >= strips * (1 - 1e-12)
 
 
 def test_square_counting_keeps_the_joins_beside_a_via_apart():

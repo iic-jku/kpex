@@ -1735,9 +1735,16 @@ On rectilinear wires, square counting separates contacts by three rules:
   Each node stands for the part of the rectangle nearest to it, and it joins its neighbors by the
   squares between them over the width of that part. Vias and joins take the nodes they cover. A node
   where two joins meet, as at the inner corner of a bend, stands for both, so the current can turn
-  around the corner there. A point or polygon contact also takes the nodes of its cross-section that no
-  other contact takes, along the side it lies on or else across the axis, so it contacts the conductor
-  across it, as in square counting. Distinct contacts share a node only if they touch
+  around the corner there. A point or polygon contact, such as a pin or a device terminal at the center
+  of its box, also takes the nodes of a line through it that no other contact takes, as square counting
+  contacts it across the conductor. The line runs across the current that leaves the contact: across the
+  axis if, to every other contact and join of the rectangle, it keeps at least as many squares along the
+  axis as it bridges across it, counting over the width and the length of the rectangle. It runs along
+  the axis if it keeps more squares across the axis than it bridges along it, as for a pin near the far
+  side of the pad above, across from the join. Otherwise the contact takes only the nodes it covers. A
+  line that bridges more squares than it keeps can fall below the strip bound: that pin, 1 nm within the
+  far side, took its cross-section down to a grid line that an unloaded pin had placed 1 nm above the
+  join, 0.013 squares from it. Distinct contacts share a node only if they touch
 - **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections, through
   each point and polygon contact, each edge of a via and each join. A cross-section next to a zone joins
   each node of the zone's nearest line. Between contacts on no common cross-section, such as along a
@@ -1774,10 +1781,15 @@ Known limitations:
 - A contact brings in a grid even when it carries no current, and the grid counts the squares around it
   otherwise than square counting. With a pin at the center of the corner square of a bend between
   150 nm wires, the bend counts 4/7 rather than half a square there, where the current in two
-  dimensions counts 0.559 squares
+  dimensions counts 0.559 squares. Such a pin can also leave another without a line of contact. In the
+  pad above, a pin 1 nm within its far side and 1 nm beside the end of the join counts up to 0.83
+  rather than 0.51 squares from the wire, depending on where the unloaded pin lies
 - Device terminals stay points at the center of their box. The terminal of the top plate `TOP2` above
   is a point between two vias, so the resistance to it depends on the vias next to that point rather
   than on the plate as a whole
+- The lines of a grid are only the coordinates of its contacts and joins. Where the current spreads
+  through it, the grid counts less than finer ones, and the spreading resistance of a point or polygon
+  contact that keeps no line of contact grows with each refinement (#1027)
 
 #### Numerical settings of the KLayout solver
 

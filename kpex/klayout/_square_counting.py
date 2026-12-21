@@ -485,6 +485,9 @@ def _touching(tree: kdb.Shapes, box: kdb.Box) -> List[int]:
 # nodes of the grid of a rectangle with contacts that are none of these
 _Port = Tuple[int, int]  # (kind, index)
 _INTERNAL, _POINT, _POLYGON, _AREA, _GRID = 0, 1, 2, 3, 4
+# The kinds of ports located at a point: point ports, and polygon ports at the center of their box, as KLayout
+# locates them
+_AT_POINT = (_POINT, _POLYGON)
 
 
 def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
@@ -816,10 +819,9 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     meet, such as at the inner corner of a bend, stands for each of them that has other nodes of its own: a link from it
     shares its conductance among them, and a link to a node of one of them joins the others to it. A join without a node
     of its own gets a line through its center, and if that node belongs to a contact too, the join joins that contact,
-    e.g. under a via that covers it. A point or polygon port in a zone also takes the nodes of its cross-section that no
-    other port takes, up to the nearest other port on it: along each side it lies on, or else across the axis. As in
-    square counting, it contacts the conductor across it, while it stays apart from other contacts. Distinct contacts
-    thus never share a node, unless they touch.
+    e.g. under a via that covers it. A point or polygon port in a zone also takes the nodes of its line of contact that
+    no other port takes, so that it contacts the conductor across the current that leaves it, as square counting does,
+    while it stays apart from other contacts. Distinct contacts thus never share a node, unless they touch.
 
     :param ports: with their locations, those of joins on the sides of the rectangle
     :param along_y: the axis of the rectangle
@@ -840,6 +842,25 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     groups = _contact_groups(grouped, width, box.width() == box.height())
     if not groups and all(port[0] != _AREA for port, _, _ in items):
         return None
+
+    # Square counting contacts a point or polygon port across the axis, along which the current leaves it. Each
+    # one in a zone contacts the conductor along a line through it, across the current: across the axis if, to
+    # every other port, that line keeps at least as many squares along the axis as it bridges across it, and along
+    # the axis if the line along it keeps more squares across the axis than it bridges along it. Else the current
+    # leaves the port both ways, and it contacts the conductor only where it lies. The squares across the axis
+    # count over the length of the rectangle, as those along it count over its width.
+    length = along_bounds[1] - along_bounds[0]
+    lines_of_contact: Dict[_Port, int] = {}
+    for port, along, between in items:
+        if port[0] not in _AT_POINT:
+            continue
+        # A port it touches shares its node, which no line brings closer
+        gaps = [gap for other, other_along, other_between in items if other != port
+                for gap in [(_gap(along, other_along), _gap(between, other_between))] if gap != (0, 0)]
+        if all(along_gap * length >= across_gap * width for along_gap, across_gap in gaps):
+            lines_of_contact[port] = 0
+        elif all(across_gap * width > along_gap * length for along_gap, across_gap in gaps):
+            lines_of_contact[port] = 1
 
     # The zones along the axis, which take in the ports that reach them
     zones = [(min(grouped[index][1][0] for index in members), max(grouped[index][1][1] for index in members))
@@ -918,8 +939,8 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
             continue
         before = stations[position_index - 1][0] if position_index > 0 else None
         after = stations[position_index + 1][0] if position_index + 1 < len(stations) else None
-        first, last, entry, exit_ = _zone_grid(members[zone_index], along_bounds, across_bounds, before, after,
-                                               links, grid_port)
+        first, last, entry, exit_ = _zone_grid(members[zone_index], lines_of_contact, along_bounds, across_bounds,
+                                               before, after, links, grid_port)
         faces.append((first, last, entry, exit_))
     for (_, last, _, exit_), (first, _, entry, _) in zip(faces, faces[1:]):
         length = first - last
@@ -932,7 +953,7 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     return links, locations
 
 
-def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
+def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]], lines_of_contact: Dict[_Port, int],
                along_bounds: Tuple[int, int], across_bounds: Tuple[int, int],
                before: Optional[float], after: Optional[float],
                links: List[Tuple[_Port, _Port, float]], grid_port: Callable[[float, float], _Port]
@@ -941,6 +962,8 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
     The finite-volume grid of a zone of a rectangle (see _contact_network)
 
     :param items: the ports of the zone, with their doubled extents along the axis and across it
+    :param lines_of_contact: of the point and polygon ports, the line along which each one contacts the conductor,
+                             0 across the axis or 1 along it
     :param before: the position of the cross-section before the zone, if any
     :param after: the position of the cross-section after the zone, if any
     :param links: to which the squares between the nodes of the zone are added
@@ -1015,24 +1038,21 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
             del meeting[node]
             owner[node] = kept[0] if kept else None
 
-    # A point or polygon port takes the nodes of its cross-section up to the nearest other port, unless another
-    # point or polygon port takes them too
+    # A point or polygon port takes the nodes of its line of contact up to the nearest other port, unless another one
+    # takes them too
     claims: Dict[Tuple[int, int], Set[_Port]] = defaultdict(set)
     for port, ((along, _), (across, _)) in contacts:
         i, j = bisect_left(columns, along), bisect_left(rows, across)
-        if port[0] == _AREA or owner.get((i, j)) != port:
+        axis = lines_of_contact.get(port)
+        if axis is None or owner.get((i, j)) != port:
             continue
-        on_sides = (along in along_bounds, across in across_bounds)
-        axes = [axis for axis, on_side in enumerate(on_sides) if on_side] or [0]
-        for axis in axes:
-            # Along each side a port lies on, or else across the axis through it
-            for step in (-1, 1):
-                node = (i, j)
-                while True:
-                    node = (node[0] + step, node[1]) if axis == 1 else (node[0], node[1] + step)
-                    if not (0 <= node[0] < len(columns) and 0 <= node[1] < len(rows)) or node in owner:
-                        break
-                    claims[node].add(port)
+        for step in (-1, 1):
+            node = (i, j)
+            while True:
+                node = (node[0] + step, node[1]) if axis == 1 else (node[0], node[1] + step)
+                if not (0 <= node[0] < len(columns) and 0 <= node[1] < len(rows)) or node in owner:
+                    break
+                claims[node].add(port)
     for node, claimants in claims.items():
         if len(claimants) == 1:
             owner[node] = next(iter(claimants))
