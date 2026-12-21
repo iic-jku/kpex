@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:4359 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reduction_needs_an_input_0\input.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reduction_needs_an_input_0\out' --reduce floating
+ERROR    __kpex__:kpex_cli.py:1515 --from-pex-input C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reduction_needs_an_input_0\input.pb: --reduce floating needs an input of --mode R or RC, a CC netlist has no nodes to reduce
