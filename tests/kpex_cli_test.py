@@ -168,10 +168,12 @@ def test_written_netlist_csv_is_logged_as_written(tmp_path):
 @pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
 def test_extraction_summary_is_computed_once_for_all_netlist_outputs(mode: str, tmp_path: Path):
     summaries: List[ExtractionSummary] = []
+    net_names: List[Collection[str]] = []
 
-    def record_summary(result: PEXResult) -> ExtractionSummary:
-        summary = rcx25_result_summary(result)
+    def record_summary(result: PEXResult, circuit_net_names: Collection[str]) -> ExtractionSummary:
+        summary = rcx25_result_summary(result, circuit_net_names)
         summaries.append(summary)
+        net_names.append(circuit_net_names)
         return summary
 
     cli = KpexCLI()
@@ -184,7 +186,7 @@ def test_extraction_summary_is_computed_once_for_all_netlist_outputs(mode: str, 
     # NOTE: CSV writing, expansion and checks leave the shared summary's values unchanged, bit for bit,
     #       which is that of the result as saved
     saved = read_pex_result(tmp_path / 'nfet_li1__nfet_li1' / 'nfet_li1_k25d_pex_result.pb')
-    assert summaries[0] == rcx25_result_summary(saved)
+    assert summaries[0] == rcx25_result_summary(saved, net_names[0])
 
 
 @allure.parent_suite("Unit Tests")

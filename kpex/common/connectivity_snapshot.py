@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Collection, Dict, Final, List, Optional, Set, TYPE_CHECKING
+from typing import Collection, Dict, Final, FrozenSet, List, Optional, Set, TYPE_CHECKING
 
 from .artifacts import ArtifactError, ProtobufEncoding, read_message, write_message_artifact
 from .pex_result import pex_result_max_bytes
@@ -84,6 +84,15 @@ def snapshot_substrate_net_name(snapshot: ExtractionConnectivity) -> str:
     if snapshot.HasField('substrate_net_id'):
         return next(net.name for net in snapshot_top_circuit(snapshot).nets if net.id == snapshot.substrate_net_id)
     return snapshot.new_substrate_net_name
+
+
+def snapshot_net_names(snapshot: ExtractionConnectivity) -> FrozenSet[NetName]:
+    """
+    The names of the nets of the top circuit, in a validated snapshot, and of the substrate net, which the netlists
+    create if the circuit lacks it: no other node of the netlists may take them (see node_names_by_network)
+    """
+    return frozenset({*(net.name for net in snapshot_top_circuit(snapshot).nets),
+                      snapshot_substrate_net_name(snapshot)} - {''})
 
 
 def snapshot_labels_by_net_name(snapshot: ExtractionConnectivity) -> Dict[NetName, Set[Label]]:

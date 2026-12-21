@@ -68,8 +68,8 @@ from tests.common.saved_pex_result import rewrite_result
 from tests.common.vacask import requires_vacask, vacask_port_admittance
 from tests.rcx25.rcx25_coupling_test import PLATES, network_of
 from tests.rcx25.rcx25_from_result_test import (
-    A21O, A21O_SCHEMATIC, NFET, VARACTOR, Design, Run, assert_same_netlists, extract, extract_with_its_lvs,
-    text_without_date,
+    A21O, A21O_SCHEMATIC, FLOATING_METAL, NFET, VARACTOR, Design, Run, assert_same_netlists, extract,
+    extract_with_its_lvs, text_without_date,
 )
 from tests.rcx25.rcx25_simulation_test import SIMULATORS
 
@@ -77,7 +77,6 @@ pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX',
 
 PLATE = Design(PDKName.SKY130A, ('test_patterns', PLATES))
 DEVICE = Design(PDKName.SKY130A, ('test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire.gds.gz'))
-FLOATING_METAL = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_and_floating_m1_m2.gds.gz'))
 MIM_CAP = Design(PDKName.GF180MCUD, ('test_patterns', 'cap_mim_m4m5.gds.gz'))
 # NOTE: the bulk of the varactor, without a ptap ring, is unconnected
 UNCONNECTED_BULK = Design(PDKName.SKY130A, ('test_patterns', 'cap_var_lvt_without_ptap_ring.gds.gz'))

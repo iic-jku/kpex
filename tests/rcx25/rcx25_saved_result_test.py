@@ -33,14 +33,16 @@ import math
 import os
 from pathlib import Path
 import re
-from typing import Callable, List, Sequence, Union
+from typing import Callable, List, Sequence, Tuple, Union
 
 import allure
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
 import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding
-from kpex.common.connectivity_snapshot import read_connectivity_snapshot, validate_connectivity_snapshot
+from kpex.common.connectivity_snapshot import (
+    read_connectivity_snapshot, snapshot_net_names, validate_connectivity_snapshot,
+)
 from kpex.common.pex_result import read_pex_result, stale_result_problems
 from kpex.rcx25.extraction_result import FEMTOFARADS_PER_FARAD, node_name_of, node_names_by_network, \
     rcx25_result_summary
@@ -266,6 +268,28 @@ def _node_on_net_without_network(result: PEXResult):
     capacitances(result)[1].node_b.node_id = 1
 
 
+def _node_kinds_and_names(*kinds_and_names: Tuple[RNode.Kind, str]) -> Callable[[PEXResult], None]:
+    """
+    :return: a change of the kinds and names of the nodes 1 and 2 of A, which a resistor joins
+    """
+    def change(result: PEXResult):
+        for node, (kind, name) in zip(network(result, 'A').nodes, kinds_and_names):
+            node.node_kind, node.node_name = kind, name
+            if kind == RNode.KIND_DEVICE_TERMINAL:
+                node.device_terminal.SetInParent()
+    return change
+
+
+def _model_joins(*joins: Sequence[int]) -> Callable[[PEXResult], None]:
+    """
+    :return: a change that adds these model joins to A, each of these node IDs
+    """
+    def change(result: PEXResult):
+        for node_ids in joins:
+            network(result, 'A').model_joins.add(node_ids=node_ids)
+    return change
+
+
 def _changed_mode(mode: Settings.Mode) -> Callable[[PEXResult], None]:
     return _set('mode', mode)
 
@@ -325,6 +349,16 @@ def _white_boxed(*device_ids: int, removed: Sequence[int] = ()) -> Callable[[PEX
      "the resistor network of 'A' joins the node 3, which it lacks"),
     (lambda result: network(result, 'B').model_joins.add(node_ids=[5, 7]),
      "the resistor network of 'B' joins the node 7, which it lacks"),
+    # The parts of a network (#974): the netlists join the nodes of one name, so only ports may share one,
+    # and a model join needs 2 nodes, each node once in the joins
+    (_node_kinds_and_names((RNode.KIND_WIRE_JUNCTION, 'n'), (RNode.KIND_VIA_JUNCTION, 'n')),
+     "the nodes 1 and 2 of the resistor network of 'A' are no ports, but have the same name 'n'"),
+    (_model_joins([]), "a model join of the resistor network of 'A' has fewer than 2 nodes"),
+    (_model_joins([1]), "a model join of the resistor network of 'A' has fewer than 2 nodes"),
+    (_model_joins([1, 1]), "the model joins of the resistor network of 'A' have the node 1 twice"),
+    (_model_joins([1, 2], [2, 1]), "the model joins of the resistor network of 'A' have the node 1 twice"),
+    (lambda result: network(result, 'A').substrate_joined_node_ids.extend([2, 1, 2]),
+     "the substrate joins of the resistor network of 'A' have the node 2 twice"),
     # Capacitances
     (lambda result: setattr(result.top_cell_extraction_result.c_result.analytical_result, 'substrate_net_name', ''),
      'the net of the capacitances to the substrate is missing'),
@@ -377,6 +411,13 @@ def test_invalid_result_is_rejected(saved: SavedRCX25Result, change: Callable[[P
     _resistance(0.0),
     _resistance(-0.0),
     _resistance(1.7976931348623157e308),
+    # Ports of one name, a port of the name of a node that is no port, a model join of 2 nodes, each node once
+    _node_kinds_and_names((RNode.KIND_PIN, 'n'), (RNode.KIND_PIN, 'n')),
+    _node_kinds_and_names((RNode.KIND_EXCLUSION_PORT, 'n'), (RNode.KIND_EXCLUSION_PORT, 'n')),
+    _node_kinds_and_names((RNode.KIND_PIN, 'n'), (RNode.KIND_EXCLUSION_PORT, 'n')),
+    _node_kinds_and_names((RNode.KIND_PIN, 'n'), (RNode.KIND_DEVICE_TERMINAL, 'n')),
+    _model_joins([1, 2]),
+    lambda result: network(result, 'A').substrate_joined_node_ids.extend([2, 1]),
     _capacitance(0.0),
     _capacitance(1.7976931348623157e308),
     lambda result: setattr(result.inputs.layout, 'sha256', '0' * 64),
@@ -390,7 +431,7 @@ def test_values_at_their_bounds_are_accepted(saved: SavedRCX25Result, change: Ca
 def test_summary_keeps_the_resistors_of_the_networks(saved: SavedRCX25Result):
     # Each node of the networks is a netlist node of its own, the first of a network that of its net:
     # none of their resistors is shorted
-    summary = rcx25_result_summary(read_pex_result(saved.path))
+    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names())
     assert summary.resistances == {NetCoupleKey('A', 'A.n2').normed(): 1.5, NetCoupleKey('B', 'B.n6').normed(): 1.5}
 
 
@@ -427,14 +468,15 @@ import sys
 sys.modules['klayout'] = None
 from pathlib import Path
 from tests.rcx25.rcx25_saved_result_test import _check_saved_summary
-_check_saved_summary(Path({str(saved.path)!r}))
+_check_saved_summary(Path({str(saved.path)!r}), Path({str(saved.connectivity_snapshot)!r}))
 """)
     assert check.returncode == 0, check.stderr
 
 
-def _check_saved_summary(path: Path):
+def _check_saved_summary(path: Path, snapshot_path: Path):
     result = read_pex_result(path)
-    summary = rcx25_result_summary(result)
+    net_names = snapshot_net_names(read_connectivity_snapshot(snapshot_path))
+    summary = rcx25_result_summary(result, net_names)
     reference = result.top_cell_extraction_result.c_result.analytical_result.substrate_net_name
     assert apply_coupling_policy(summary, CouplingPolicy.COUPLED, reference) is summary
     # Declared ports protect A even if the caller considers it floating.
@@ -459,7 +501,7 @@ def _check_saved_summary(path: Path):
         apply_coupling_policy(summary, CouplingPolicy.GROUNDED, reference, floating_net_names=['B'])
     capacitances(result)[0].node_a.node_id = 3
     with pytest.raises(ArtifactError, match='on the netlist node Q as A, node 3, not as A, node 1'):
-        rcx25_result_summary(result)
+        rcx25_result_summary(result, net_names)
 
 
 def _joined_nodes_of_a(result: PEXResult):
@@ -482,12 +524,12 @@ def test_capacitance_the_netlist_cannot_have_is_rejected(saved: SavedRCX25Result
     rewrite_result(saved.path, change)
     result = read_pex_result(saved.path)
     with pytest.raises(ArtifactError, match=message):
-        rcx25_result_summary(result)
+        rcx25_result_summary(result, saved.net_names())
 
 
 def test_largest_capacitance_finite_in_ff_is_accepted(saved: SavedRCX25Result):
     rewrite_result(saved.path, _capacitance(1.7976931348623157e+293))
-    summary = rcx25_result_summary(read_pex_result(saved.path))
+    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names())
     assert math.isfinite(max(summary.capacitances.values()))
 
 
@@ -531,8 +573,14 @@ def test_netlists_derive_from_the_saved_result(pex_mode: PEXMode):
     # A cell with device terminals of several network nodes and nets coupled to the substrate
     extraction = RCX25Extraction(PDKTestConfig(PDKName.IHP_SG13G2), pex_mode, blackbox=True)
     cli = extraction.run_kpex('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
-    result = read_pex_result(Path(cli.rcx25_result_path))
-    from_result = rcx25_result_summary(result)
+    result_path = Path(cli.rcx25_result_path)
+    result = read_pex_result(result_path)
+    cell_results, = cli.rcx25_extraction_results.cell_extraction_results.values()
+    # NOTE: the netlists of the saved result name the nodes as the extraction does, avoiding the same names
+    net_names = snapshot_net_names(read_connectivity_snapshot(result_path.parent
+                                                              / result.inputs.connectivity_snapshot.path))
+    assert cell_results.net_names() == net_names
+    from_result = rcx25_result_summary(result, net_names)
     from_extraction = cli.rcx25_extraction_results.summarize()
 
     for field in fields(from_result):
@@ -543,9 +591,8 @@ def test_netlists_derive_from_the_saved_result(pex_mode: PEXMode):
 
     # Each saved capacitance (F) differs from the extraction's (fF) by the rounding of the conversion only:
     # at most one unit in the last place
-    cell_results, = cli.rcx25_extraction_results.cell_extraction_results.values()
     extracted = cell_results.distributed_capacitances()
-    names = node_names_by_network(result.top_cell_extraction_result.r_result.networks)
+    names = node_names_by_network(result.top_cell_extraction_result.r_result.networks, net_names)
     saved = {NetCoupleKey(node_name_of(c.node_a, names), node_name_of(c.node_b, names)).normed():
              c.capacitance * FEMTOFARADS_PER_FARAD for c in capacitances(result)}
     assert saved.keys() == extracted.keys()

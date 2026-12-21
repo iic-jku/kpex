@@ -107,6 +107,7 @@ NFET_BESIDE_CUT = Design(PDKName.SKY130A, ('test_patterns', 'cut_nfet_finger_bes
 NFET = Design(PDKName.SKY130A, ('test_patterns', 'nfet_li1.gds.gz'))
 MIM_CAP = Design(PDKName.SKY130A, ('cap_mim_m3_w18p9_l5p1', 'cap_mim_m3_w18p9_l5p1.gds.gz'))
 VARACTOR = Design(PDKName.SKY130A, ('test_patterns', 'cap_var_lvt_w1_l2_hvt_w2_l0p5.gds.gz'))
+FLOATING_METAL = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_and_floating_m1_m2.gds.gz'))
 
 
 @dataclass(frozen=True)
@@ -523,6 +524,16 @@ def test_netlists_written_again_are_those_of_the_extraction(tmp_path: Path, plai
     read_snapshot.assert_called_once()
     # NOTE: the netlist options leave the result unchanged
     assert_same_result(direct.result_path, plain.result_path)
+
+
+def test_netlists_written_again_report_the_part_of_a_network_cut_off_from_its_net(tmp_path: Path):
+    # NOTE: the result keeps the part of the network of A, of met1 and met2, that only labels join to its net in LVS,
+    #       as it is on no tap, and the netlists written from it report that part as the extraction does (#974)
+    arguments = ('--mode', 'RC', '--check', 'n')
+    direct = extract(tmp_path / 'direct', FLOATING_METAL, *arguments)
+    again = extract_again(tmp_path / 'again', FLOATING_METAL, direct.result_path, *arguments)
+    assert_same_netlists(direct, again)
+    assert again.cli.rcx25_netlist_problems == ['resistors of the nodes A.$11.met2, A.$5.met1 touch no net']
 
 
 # NOTE: KLayout's object IDs of the nodes and elements of a resistor network are addresses, and the order it creates

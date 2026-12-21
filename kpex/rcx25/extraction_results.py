@@ -162,6 +162,10 @@ class CellExtractionResults:
     # NOTE: the capacitances that a model of what they mark has are left out (see exclusion.py)
     exclusions: Optional[Exclusions] = None
 
+    # NOTE: the names of the nets of the circuit, also of those without resistor networks or capacitances,
+    #       which the netlist has too (see snapshot_net_names and net_names)
+    circuit_net_names: FrozenSet[NetName] = frozenset()
+
     overlap_table: Dict[OverlapKey, List[OverlapCap]] = field(default_factory=lambda: defaultdict(list))
     sidewall_table: Dict[SidewallKey, List[SidewallCap]] = field(default_factory=lambda: defaultdict(list))
     sideoverlap_table: Dict[SideOverlapKey, List[SideOverlapCap]] = field(default_factory=lambda: defaultdict(list))
@@ -339,22 +343,33 @@ class CellExtractionResults:
                 part.profile = None
             self.sideoverlap_table[part.key].append(part)
 
+    def net_names(self) -> FrozenSet[NetName]:
+        """
+        :return: the names of the nets of the circuit, which no other node of the netlist takes
+                 (see node_names_by_network): those of circuit_net_names, and of the nets that the
+                 capacitances name, as they are nodes of the summary
+        """
+        capacitance_nets = {net for keys in (((k.net_bot, k.net_top) for k in self.overlap_table),
+                                             ((k.net1, k.net2) for k in self.sidewall_table),
+                                             ((k.net_inside, k.net_outside) for k in self.sideoverlap_table))
+                            for key in keys for net in key}
+        return frozenset({*self.circuit_net_names, *capacitance_nets, self.substrate_net_name} - {None})
+
     def label_port_names(self) -> Dict[NetName, Dict[str, NetName]]:
         """
         The port names of the nets of several labels, by label (see label_port_names)
         """
-        return label_port_names(self.r_extraction_result.networks)
+        return label_port_names(self.r_extraction_result.networks, self.net_names())
 
     def nets_joined_by_substrate(self) -> List[NetName]:
         """
         :return: the nets with pieces of their resistor networks that only the substrate, a well or a tap joins
         """
-        port_names_by_net = self.label_port_names()
+        networks = self.r_extraction_result.networks
+        names_by_net = node_names_by_network(networks, self.net_names(), self.label_port_names())
         return sorted(network.net_name
-                      for network in self.r_extraction_result.networks
-                      if network.substrate_joined_node_ids
-                      and NetworkNodeNames.from_network(network,
-                                                        port_names_by_net.get(network.net_name, {})).joined_by_substrate)
+                      for network in networks
+                      if network.substrate_joined_node_ids and names_by_net[network.net_name].joined_by_substrate)
 
     def add_distributed_capacitance(self,
                                     capacitance_table: Dict[NetCoupleKey, float],
@@ -377,7 +392,7 @@ class CellExtractionResults:
                  (#211 §8), otherwise on the net
         """
         networks = self.r_extraction_result.networks
-        node_names_by_net = node_names_by_network(networks)
+        node_names_by_net = node_names_by_network(networks, self.net_names())
 
         distributor = CapacitanceDistributor.from_networks(
             ((network, node_names_by_net[network.net_name].by_node_id) for network in networks),
@@ -430,7 +445,8 @@ class CellExtractionResults:
         ]).capacitances
 
     def summarize(self) -> ExtractionSummary:
-        return summarize_networks(self.r_extraction_result.networks, self.distributed_capacitances())
+        return summarize_networks(self.r_extraction_result.networks, self.distributed_capacitances(),
+                                  self.net_names())
 
 
 @dataclass

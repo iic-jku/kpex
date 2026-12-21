@@ -131,8 +131,14 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
 
     problems: List[str] = []
 
+    # NOTE: a node of a resistor network with neither resistor, capacitance nor device terminal, which the netlist
+    #       lacks, is a piece of its own, after the nets
+    lacking_names = sorted(name for name, net_name in summary.net_by_node.items()
+                           if name != net_name and rc_circuit.net_by_name(name) is None)
+    lacking_ids = {name: len(nets) + index for index, name in enumerate(lacking_names)}
+
     # the pieces of the netlist, DC-connected by the parasitic resistors, by net ID
-    pieces = DisjointSets(range(len(nets)))
+    pieces = DisjointSets(range(len(nets) + len(lacking_names)))
     piece_of = pieces.find
 
     has_resistor: Set[int] = set()
@@ -142,6 +148,18 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
         net_a, net_b = device.net_for_terminal('A'), device.net_for_terminal('B')
         has_resistor.update((id_of(net_a), id_of(net_b)))
         pieces.union(id_of(net_a), id_of(net_b))
+
+    # NOTE: the model of an exclusion block joins the pieces of a net at the nodes of a model join, and only there:
+    #       a port at an exclusion block that no model join has is no path to its net
+    def piece_id(name: NetName) -> Optional[int]:
+        # NOTE: None for the node of a net that the netlist lacks, which is reported below
+        net = rc_circuit.net_by_name(name)
+        return lacking_ids.get(name) if net is None else id_of(net)
+
+    for join in summary.model_joins:
+        join_ids = [net_id for net_id in map(piece_id, join) if net_id is not None]
+        for net_id in join_ids[1:]:
+            pieces.union(join_ids[0], net_id)
 
     # NOTE: each LVS net keeps its net in the RC netlist, which its resistor network hangs off
     lvs_net_by_piece: Dict[int, NetName] = {}
@@ -155,24 +173,29 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
         if other != lvs_net.expanded_name():
             problems.append(f"resistors join the nets {other} and {lvs_net.expanded_name()}")
 
-    # NOTE: the model of what an exclusion marker stands for joins the pieces of a net at their ports there
-    for lvs_net_name_of_ports, port_names in sorted(summary.exclusion_ports.items()):
-        for port_name in port_names:
-            port_net = rc_circuit.net_by_name(port_name)
-            if port_net is not None:
-                lvs_net_by_piece.setdefault(piece_of(id_of(port_net)), lvs_net_name_of_ports)
-
     def lvs_net_name(rc_net: kdb.Net) -> NetName:
         # NOTE: a net of no LVS net, e.g. the substrate of the capacitances
         return lvs_net_by_piece.get(piece_of(id_of(rc_net)), rc_net.expanded_name())
 
-    floating_pieces = {piece_of(net_id) for net_id in has_resistor} - set(lvs_net_by_piece)
+    # NOTE: a part of a resistor network that nothing joins to the node of its net is cut off from it,
+    #       of several nodes or of one, whose capacitances float, with no resistor to tell it
+    network_node_ids = {net_id for net_id, net in enumerate(nets) if net.expanded_name() in summary.net_by_node}
+    floating_pieces = {piece_of(net_id) for net_id in has_resistor | network_node_ids | {*lacking_ids.values()}} \
+        - set(lvs_net_by_piece)
     names_by_floating_piece: Dict[int, List[NetName]] = defaultdict(list)
-    for net_id, net in enumerate(nets):
+    for name, net_id in [*((net.expanded_name(), net_id) for net_id, net in enumerate(nets)), *lacking_ids.items()]:
         if piece_of(net_id) in floating_pieces:
-            names_by_floating_piece[piece_of(net_id)].append(net.expanded_name())
-    for names in sorted(sorted(names) for names in names_by_floating_piece.values()):
-        problems.append(f"resistors of the nodes {first_names(names)} touch no net")
+            names_by_floating_piece[piece_of(net_id)].append(name)
+    resistive_pieces = {piece_of(net_id) for net_id in has_resistor}
+    for piece, names in sorted(names_by_floating_piece.items(), key=lambda item: sorted(item[1])):
+        names = sorted(names)
+        if len(names) == 1:
+            problems.append(f"the node {names[0]} touches no net")
+        elif piece in resistive_pieces:
+            problems.append(f"resistors of the nodes {first_names(names)} touch no net")
+        else:
+            # NOTE: nodes that only a model joins
+            problems.append(f"the nodes {first_names(names)} touch no net")
 
     # the RC netlist has the devices of the LVS netlist, but the whiteboxed ones,
     # whose capacitances are extracted from their plates and fingers instead, so they'd count twice

@@ -30,7 +30,7 @@ and the summary that the netlists derive from it, also when they are written aga
 from __future__ import annotations
 
 import math
-from typing import Dict, Final, List, Optional, Sequence, TYPE_CHECKING
+from typing import Collection, Dict, Final, List, Optional, Sequence, TYPE_CHECKING
 
 from ._summary import (
     ExtractionSummary, NetCoupleKey, NetworkNodeNames, node_names_by_network, summarize_networks,
@@ -141,13 +141,15 @@ def exclusion_outcome(exclusions: Optional[Exclusions]) -> ExclusionOutcome:
                                             if exclusions.is_only_named_by_cut_cells(net_name)))
 
 
-def node_references(networks: Sequence[r_network_pb2.RNetwork]) -> Dict[NetName, NodeReference]:
+def node_references(networks: Sequence[r_network_pb2.RNetwork],
+                    circuit_net_names: Collection[NetName]) -> Dict[NetName, NodeReference]:
     """
+    :param circuit_net_names: see node_names_by_network
     :return: the reference of each node of the netlist that the resistor networks have:
              of the nodes it is, that of the lowest node ID
     """
     references: Dict[NetName, NodeReference] = {}
-    for net_name, names in node_names_by_network(networks).items():
+    for net_name, names in node_names_by_network(networks, circuit_net_names).items():
         for node_id in sorted(names.by_node_id):
             references.setdefault(names.by_node_id[node_id], NodeReference(net_name=net_name, node_id=node_id))
     return references
@@ -157,6 +159,7 @@ def rcx25_pex_result(*,
                      cell_name: str,
                      r_result: RExtractionResult,
                      capacitances: Optional[Dict[NetCoupleKey, float]],
+                     circuit_net_names: Collection[NetName],
                      substrate_net_name: Optional[NetName],
                      settings: RCX25ExtractionSettings,
                      exclusions: Optional[Exclusions],
@@ -167,6 +170,7 @@ def rcx25_pex_result(*,
     :param r_result: the resistor networks, empty without resistances (C and CC modes)
     :param capacitances: on the nodes of the netlist (in fF), before small ones are merged
                          (see CellExtractionResults.distributed_capacitances), None without capacitances (R mode)
+    :param circuit_net_names: that the capacitances name their nodes with (see CellExtractionResults.net_names)
     :param substrate_net_name: the net of the capacitances to the substrate
     :param white_boxed_device_ids: see RCX25NetlistExpander.white_boxed_device_ids
     :param database_unit_um: of the locations of the nodes of the resistor networks (the DBU)
@@ -181,7 +185,7 @@ def rcx25_pex_result(*,
     extraction.white_boxed_device_ids.extend(white_boxed_device_ids)
     extraction.database_unit_um = database_unit_um
     if capacitances is not None:
-        references = node_references(r_result.networks)
+        references = node_references(r_result.networks, circuit_net_names)
 
         def reference(node_name: NetName) -> NodeReference:
             return references.get(node_name, None) or NodeReference(net_name=node_name)
@@ -203,18 +207,19 @@ def node_name_of(reference: NodeReference, names: Dict[NetName, NetworkNodeNames
     return names[reference.net_name].by_node_id[reference.node_id]
 
 
-def rcx25_result_summary(result: PEXResult) -> ExtractionSummary:
+def rcx25_result_summary(result: PEXResult, circuit_net_names: Collection[NetName]) -> ExtractionSummary:
     """
     The summary of a saved result of the 2.5D engine, which its netlists derive from
 
     :param result: as read_pex_result validated it
+    :param circuit_net_names: of its connectivity snapshot (see snapshot_net_names)
     :raise ArtifactError: for a capacitance of a reference other than its netlist node's (see node_references),
                           or too large to be finite in fF
     """
     cell = result.top_cell_extraction_result
     networks = cell.r_result.networks
-    names = node_names_by_network(networks)
-    references = node_references(networks)
+    names = node_names_by_network(networks, circuit_net_names)
+    references = node_references(networks, circuit_net_names)
 
     def netlist_node(reference: NodeReference) -> NetName:
         # NOTE: the reader can't name the nodes of the netlist, as several network nodes may form one
@@ -235,7 +240,7 @@ def rcx25_result_summary(result: PEXResult) -> ExtractionSummary:
             raise ArtifactError(f"Invalid extraction result: the capacitance between the netlist nodes "
                                 f"{key.net1} and {key.net2} of {capacitance.capacitance} F is not finite in fF")
         capacitances[key] = value
-    return summarize_networks(networks, capacitances)
+    return summarize_networks(networks, capacitances, circuit_net_names)
 
 
 def _shown(reference: NodeReference) -> str:

@@ -176,6 +176,22 @@ class ConnectedShapesWithin:
                 box = via.bbox().enlarged(1, 1)
         return self.set_at(layer_name, box)
 
+    def sets_interacting(self, layer_name: LayerName, region: kdb.Region) -> Set[int]:
+        """
+        :return: the IDs of what is joined to the shapes on the layer that interact with the region
+        """
+        return {self.polygon_sets.find(shape.property('id'))
+                for shape in self.shapes_by_layer[layer_name].each()
+                if not kdb.Region(shape.polygon).interacting(region).is_empty()}
+
+    def sets_on_layers(self, layer_names: Collection[LayerName]) -> Set[int]:
+        """
+        :return: the IDs of what is joined to the shapes on the layers
+        """
+        return {self.polygon_sets.find(shape.property('id'))
+                for layer_name in layer_names
+                for shape in self.shapes_by_layer[layer_name].each()}
+
 
 @dataclass
 class NetSplit:
@@ -1141,9 +1157,15 @@ class RExtractor:
                     # NOTE: by name, as an ideal layer has the one of its conductor
                     point_contact_layers_by_net[result_network.net_name].update(
                         layer_names[layer_id] for layer_id in point_contact_layer_ids)
+            # NOTE: a port of an exclusion block is a part of its own (see add_nodes_within_markers), which a tap or
+            #       a well within the block joins to the net too, as the substrate under the block is the same
+            joined_within = set() if connected_shapes is None else \
+                self.substrate_joined_node_ids_within(connected_shapes, node_ids_by_set, regions, layer_names,
+                                                      well_layer_ids, rex_request.tap_connections)
+            if len(retained) > 1 or joined_within:
                 node_ids = self.substrate_joined_node_ids(result_network, regions, layer_names, well_layer_ids,
                                                           rex_request.tap_connections)
-                result_network.substrate_joined_node_ids.extend(sorted(node_ids))
+                result_network.substrate_joined_node_ids.extend(sorted(node_ids | joined_within))
 
             for _, node_ids in sorted(node_ids_by_set.items()):
                 if len(node_ids) > 1:
@@ -1527,6 +1549,29 @@ class RExtractor:
             node_ids |= self.node_ids_at(nodes=[n for n in network.nodes if n.layer_name == layer_names[conductor_layer_id]],
                                          polygons=conductor.interacting(regions[tap_layer_id]))
         return node_ids
+
+    @staticmethod
+    def substrate_joined_node_ids_within(
+            connected_shapes: ConnectedShapesWithin,
+            node_ids_by_set: Mapping[int, List[int]],
+            regions: Dict[int, kdb.Region],
+            layer_names: Dict[int, LayerName],
+            well_layer_ids: Set[int],
+            tap_connections: Iterable[pex_request_pb2.RExtractionRequest.TapConnection]) -> Set[int]:
+        """
+        :param node_ids_by_set: the ports at the exclusion blocks, by what is joined to them within the blocks
+                                (see add_nodes_within_markers)
+        :param regions: the shapes of the net outside the blocks by layer ID, of its tap layers within them too
+        :return: the ports that the substrate or a well joins to the net of the network within the blocks,
+                 as LVS does (see substrate_joined_node_ids): the shapes joined to them are on a well,
+                 or on a conductor joined to a tap layer
+        """
+        joined_sets = connected_shapes.sets_on_layers([layer_names[layer_id] for layer_id in well_layer_ids])
+        for connection in tap_connections:
+            taps = regions.get(connection.tap_layer.id, None)
+            if taps is not None:
+                joined_sets |= connected_shapes.sets_interacting(layer_names[connection.conductor.id], taps)
+        return {node_id for joined_set in joined_sets for node_id in node_ids_by_set.get(joined_set, [])}
 
     @staticmethod
     def node_box(node: r_network_pb2.RNode) -> kdb.Box:
