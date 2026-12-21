@@ -24,6 +24,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 import os
 import tempfile
 from typing import *
@@ -45,9 +46,11 @@ from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.types import LVSLayerName, NetName
 from kpex.tech_info import TechInfo
+import kpex_protobuf.kpex.layout.device_pb2 as device_pb2
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.klayout.extraction_geometry_test import prepared
 
 
 @allure.parent_suite("Unit Tests")
@@ -742,6 +745,41 @@ class ShapesOfLVSLayersTest(unittest.TestCase):
                          [(p.property('net'), p.bbox())
                           for p in pex_context.shapes_of_layer((70, 20), lvs_layer_names=['met3_ncap']).each()])
         self.assertEqual(3, pex_context.shapes_of_layer((70, 20)).count())
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "LVSDB", "Devices")
+class MOSFETGateTest(unittest.TestCase):
+    def test_gates_of_mosfets_alone_are_mosfet_gates(self):
+        # NOTE: the device class doesn't tell a MOSFET gate (see is_mosfet_gate): the sky130A LVS deck extracts some VPP
+        #       capacitors and the RF inductors as MOS4, whose terminals G are on metal, and varactors as capacitors,
+        #       whose terminals A are on the poly. Only the gates of MOSFETs are on the gate poly, of each PDK
+        gate = device_pb2.Device.Terminal.KIND_MOSFET_GATE
+        for pdk, design, gates, others in [
+            (PDKName.SKY130A, ('inv', 'inv.gds.gz'),
+             {('sky130_fd_pr__nfet_01v8_lvt', 'G'), ('sky130_fd_pr__pfet_01v8_lvt', 'G')},
+             {('sky130_fd_pr__nfet_01v8_lvt', 'S'), ('sky130_fd_pr__pfet_01v8_lvt', 'B')}),
+            (PDKName.SKY130A, ('cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5', 'cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5.gds.gz'),
+             set(), {('sky130_fd_pr__cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5', 'G')}),
+            (PDKName.SKY130A, ('test_patterns', 'rf_inductors_03_90_05_125_05_220.gds.gz'),
+             set(), {('sky130_fd_pr__rf_ind_03_90', 'G'), ('sky130_fd_pr__rf_ind_05_220', 'G')}),
+            (PDKName.SKY130A, ('varactor_hierarchy', 'sky130_cap_var_lvt.gds.gz'),
+             set(), {('sky130_fd_pr__cap_var_lvt', 'A')}),
+            (PDKName.IHP_SG13G2, ('sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz'),
+             {('sg13_lv_nmos', 'G'), ('sg13_lv_pmos', 'G')}, {('sg13_lv_nmos', 'D')}),
+            (PDKName.GF180MCUD, ('test_patterns', 'nfet_10v0_asym_pair_m1.gds.gz'),
+             {('nfet_10v0_asym', 'G')}, {('nfet_10v0_asym', 'S')}),
+        ]:
+            with self.subTest(design=design[-1]):
+                with mock.patch('kpex.klayout.lvsdb_extractor.warning'):
+                    context = prepared(pdk, design, blackbox=False)
+                kinds: Dict[Tuple[str, str], Set[int]] = defaultdict(set)
+                for device in context.devices_by_name.values():
+                    for terminal in device.terminals:
+                        kinds[(device.device_class_name, terminal.name)].add(terminal.kind)
+                self.assertLessEqual(gates | others, kinds.keys())
+                self.assertEqual(gates, {key for key, values in kinds.items() if gate in values})
+                self.assertTrue(all(values == {gate} for key, values in kinds.items() if key in gates))
 
 
 @allure.parent_suite("Unit Tests")

@@ -119,6 +119,7 @@ class _DeviceTerminal:
     device_name: str
     name: str
     net_name: NetName
+    gate_of_mosfet: bool  # the gate terminal of a device of KLayout's MOS3 or MOS4 classes
     # each with the words that name it in a message
     copies: List[Tuple[Device.Terminal, str]] = field(default_factory=list)
 
@@ -492,6 +493,9 @@ class PEXInputReplay:
 
         :return: the device terminals of the top circuit, each with its copies in the request
         """
+        from .klayout.extraction_geometry import MOSFET_GATE_TERMINAL_INDEX
+        from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import DeviceClass
+
         request = self.message.r_extraction_request
         circuit = snapshot_top_circuit(self.message.connectivity)
         classes = {device_class.id: device_class for device_class in self.message.connectivity.device_classes}
@@ -499,7 +503,10 @@ class PEXInputReplay:
         devices = {device.id: device for device in circuit.devices}
         expected = {(device.id, index): _DeviceTerminal(device.id, index, snapshot_device_name(device),
                                                         classes[device.device_class_id].terminal_names[index],
-                                                        net_names[net_id])
+                                                        net_names[net_id],
+                                                        classes[device.device_class_id].type in
+                                                        (DeviceClass.MOSFET_3, DeviceClass.MOSFET_4) and
+                                                        index == MOSFET_GATE_TERMINAL_INDEX)
                     for device in circuit.devices for index, net_id in enumerate(device.terminal_net_ids)
                     if net_id != 0}
 
@@ -558,17 +565,19 @@ class PEXInputReplay:
     def _check_terminal_regions(self, tech: TechInfo, geometry: ExtractionGeometryRegions,
                                 terminals: List[_DeviceTerminal], layer_ids: _LayerIDs):
         """
-        Compare the regions of each copy of each device terminal (see _device_terminals) with those that a preparation
-        gives from the shapes of the terminal in the saved geometry (see device_terminal_regions), by their area on
+        Compare the kind of each copy of each device terminal (see _device_terminals) with the one that a preparation
+        gives from the shapes of the terminal in the saved geometry (see is_mosfet_gate), and its regions with those
+        that a preparation gives from them (see device_terminal_regions), by their area on
         each GDS pair, whatever the order of the regions or the polygons they split the area into. The layer ID of a GDS
         pair that no layer of the request has is any other (see _check_pins_and_terminals), so the regions on these
         GDS pairs, to which the extraction attaches nothing, are compared by their canonical layer name alone.
 
         :param layer_ids: of the layers of the request (see _check_r_extraction_request)
         """
-        from .klayout.lvsdb_extractor import device_terminal_regions, terminal_region_on_conductor
+        from .klayout.lvsdb_extractor import device_terminal_regions, is_mosfet_gate, terminal_region_on_conductor
         from .klayout.shapes_pb2_converter import ShapesConverter
         import klayout.db as kdb
+        from kpex_protobuf.kpex.layout.device_pb2 import Device
         import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
         # NOTE: like a preparation (see terminal_region_on_net), the conductors of the process stack with shapes, from
@@ -605,9 +614,23 @@ class PEXInputReplay:
 
         converter = ShapesConverter(dbu=self.message.r_extraction_request.database_unit_um)
         bounds = geometry.layout_bounds
+
+        def kind_name(kind: int) -> str:
+            return Device.Terminal.Kind.Name(kind) if kind in Device.Terminal.Kind.values() else str(kind)
+
         for terminal in terminals:
+            terminal_shapes = geometry.terminal_shapes(terminal.device_id, terminal.terminal_index)
+            gate = is_mosfet_gate(terminal.gate_of_mosfet,
+                                  [tech.gds_pair_for_computed_layer_name.get(name)
+                                   for name, shapes in terminal_shapes if not shapes.is_empty()],
+                                  tech)
+            kind = Device.Terminal.KIND_MOSFET_GATE if gate else Device.Terminal.KIND_UNSPECIFIED
+            for copy, what in terminal.copies:
+                if copy.kind != kind:
+                    raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is of kind {kind_name(copy.kind)} rather than "
+                                        f"{kind_name(kind)}")
             gds_pairs_and_regions, _ = device_terminal_regions(
-                terminal_shapes=geometry.terminal_shapes(terminal.device_id, terminal.terminal_index),
+                terminal_shapes=terminal_shapes,
                 region_on_net=partial(region_on_net, terminal.net_name),
                 tech=tech,
                 blackbox_devices=geometry.blackbox_devices,

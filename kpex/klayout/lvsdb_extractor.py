@@ -228,6 +228,23 @@ def terminal_region_on_conductor(terminal_shapes: kdb.Region,
     return largest_overlap(terminal_shapes) or largest_overlap(terminal_shapes.sized(1))
 
 
+def is_mosfet_gate(gate_of_mosfet: bool, gds_pairs: Sequence[Optional[GDSPair]], tech: TechInfo) -> bool:
+    """
+    Whether a device terminal is the gate of a MOSFET, with its shapes on the gate poly alone: its channels, as a
+    preparation marks it (see device_pb2.Device.Terminal.KIND_MOSFET_GATE)
+
+    NOTE: by the shapes on the gate poly, as the device class doesn't tell
+          (e.g. sky130A reads VPP caps and inductors as MOS4, whose terminals are on the metal)
+
+    :param gate_of_mosfet: whether it is the gate terminal of a device of KLayout's MOS3 or MOS4 classes
+    :param gds_pairs: of the LVS layers with shapes of the terminal, None for one that the tech info lacks
+    """
+    if not gate_of_mosfet or not gds_pairs:
+        return False
+    gate_poly_gds_pair = tech.gds_pair(tech.gate_poly_layer.name)
+    return all(gds_pair == gate_poly_gds_pair for gds_pair in gds_pairs)
+
+
 def device_terminal_regions(terminal_shapes: Iterable[Tuple[LVSLayerName, kdb.Region]],
                             region_on_net: Callable[[kdb.Region], Optional[Tuple[GDSPair, kdb.Region]]],
                             tech: TechInfo,
@@ -997,26 +1014,36 @@ class KLayoutExtractionContext:
                 terminal_refs[(nt.device().id(), nt.terminal_id())].append(nt)
         return terminal_refs
 
+    def is_mosfet_gate_terminal(self, device_class: kdb.DeviceClass, terminal_id: int,
+                                shapes_by_layer_index: Dict[int, kdb.Region]) -> bool:
+        """
+        Whether a terminal is the gate of a MOSFET (see is_mosfet_gate)
+
+        :param shapes_by_layer_index: of the terminal, by LVS layer index (see shapes_of_terminal)
+        """
+        return is_mosfet_gate(
+            isinstance(device_class, kdb.DeviceClassMOS3Transistor) and terminal_id == device_class.terminal_id('G'),
+            [self.tech.gds_pair_for_computed_layer_name.get(self.lvsdb.layer_name(index))
+             for index, shapes in shapes_by_layer_index.items() if not shapes.is_empty()],
+            self.tech)
+
     @cached_property
     def mos_channels(self) -> kdb.Region:
         """
-        The channels of the MOS transistors, the shapes of their gate terminals on the gate poly
-        (over the active area), whose capacitances (of the gate oxide, the overlap and the fringe)
+        The channels of the MOS transistors, the shapes of their gate terminals (see is_mosfet_gate)
+        over the active area, whose capacitances (of the gate oxide, the overlap and the fringe)
         the transistor models have (#290)
-
-        NOTE: by the shapes on the gate poly, as the device class doesn't tell
-              (e.g. sky130A reads VPP caps with 4 terminals as MOS4, whose terminals are on the metal)
         """
-        gate_poly_gds_pair = self.tech.gds_pair(self.tech.gate_poly_layer.name)
         channels = kdb.Region()
         for device in self.top_circuit.each_device():
             device_class = device.device_class()
             if not isinstance(device_class, kdb.DeviceClassMOS3Transistor):
                 continue
-            for nt in self.terminal_refs[(device.id(), device_class.terminal_id('G'))]:
-                for layer_index, shapes in self.shapes_of_terminal(device, nt).items():
-                    if self.tech.gds_pair_for_computed_layer_name.get(self.lvsdb.layer_name(layer_index)) == \
-                            gate_poly_gds_pair:
+            terminal_id = device_class.terminal_id('G')
+            for nt in self.terminal_refs[(device.id(), terminal_id)]:
+                shapes_by_layer_index = self.shapes_of_terminal(device, nt)
+                if self.is_mosfet_gate_terminal(device_class, terminal_id, shapes_by_layer_index):
+                    for shapes in shapes_by_layer_index.values():
                         channels += shapes
         return channels.merged()
 
@@ -1094,6 +1121,9 @@ class KLayoutExtractionContext:
                     terminal.terminal_id = td.id()
                     terminal.name = td.name
                     terminal.net_name = net_name
+                    shapes_by_layer_index = self.shapes_of_terminal(d_kly, nt)
+                    if self.is_mosfet_gate_terminal(d_kly.device_class(), td.id(), shapes_by_layer_index):
+                        terminal.kind = device_pb2.Device.Terminal.KIND_MOSFET_GATE
 
                     # NOTE: where the tech info has no layer for the LVS layer of the terminal
                     #       (e.g. the ports of a MOM cap, the metal pins within its marker),
@@ -1101,7 +1131,7 @@ class KLayoutExtractionContext:
                     #       which LVS connected it to (e.g. the metal of the pins)
                     regions, unconnected_layers = device_terminal_regions(
                         terminal_shapes=((self.lvsdb.layer_name(idx), shapes)
-                                         for idx, shapes in self.shapes_of_terminal(d_kly, nt).items()),
+                                         for idx, shapes in shapes_by_layer_index.items()),
                         region_on_net=partial(self.terminal_region_on_net, net_name=net_name),
                         tech=self.tech,
                         blackbox_devices=self.blackbox_devices,

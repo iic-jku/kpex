@@ -1715,7 +1715,7 @@ So does a contact on the cross-section of a join (#922). Examples:
 - **`licon` and `mcon` across `li1`:** in standard cells, a `licon` and an `mcon` often sit side by side
   across a piece of `li1`, e.g. 210 nm apart at the same position along it. They were one node
 
-On rectilinear wires, square counting separates contacts by three rules:
+On rectilinear wires, square counting locates and separates contacts by four rules:
 
 - **Vias as areas:** a via whose cut is a rectangle contacts a rectangle of the conductor across its
   area. Along the axis, it covers the cross-sections between its edges, so the squares count from its
@@ -1723,6 +1723,15 @@ On rectilinear wires, square counting separates contacts by three rules:
   stay at the center of their box. A 150 nm wire between two 60 nm vias counts 0.4 squares less. The
   gate `poly` of the `sky130A` `nfet_li1_redux` counts from the edge of the `licon` that covers its
   170 nm pad: 273.133 Ω rather than 275.969 Ω
+- **MOSFET gates as lines:** a MOSFET gate, the gate poly over a rectangular channel, contacts it
+  along the line from the source edge to the drain edge at half the channel width rather than at the
+  center of its box. Beyond the ends of the channel width, the gate poly continues to its contact and
+  its end cap or another gate, and beyond at most one of the source and drain edges, as over the drift
+  region of an LDMOS. A gate of width `W` and length `L` thus counts `W/(2L)` squares over its channel
+  when contacted on one side, the Elmore resistance to the far end of the gate, and `W/(4L)` when
+  contacted on both. Unlike a point at the center of the channel, the line does not depend on the grid
+  around it. A gate whose channel is not a rectangle, or whose poly continues beyond both its source
+  and drain edges, stays a point at the center of its box, as do all other device terminals
 - **A grid where contacts share a cross-section:** contacts of a rectangle closer to each other along
   the axis than across it form a group, and so do all contacts of a square. A join on a side of the
   rectangle, which square counting locates at its center, joins the group of a contact in the same way.
@@ -1731,24 +1740,25 @@ On rectilinear wires, square counting separates contacts by three rules:
   cross-section of the join once a pin near an end of the pad kept it along its longer side: 0.01 rather
   than at least 0.51 squares from just within the wire. Each group gets a zone along the axis, which
   takes in the contacts and joins that reach into it, with a finite-volume grid through their
-  coordinates: each point and polygon contact, each edge of a via within the rectangle and each join.
-  Each node stands for the part of the rectangle nearest to it, and it joins its neighbors by the
-  squares between them over the width of that part. Vias and joins take the nodes they cover. A node
-  where two joins meet, as at the inner corner of a bend, stands for both, so the current can turn
-  around the corner there. A point or polygon contact, such as a pin or a device terminal at the center
-  of its box, also takes the nodes of a line through it that no other contact takes, as square counting
-  contacts it across the conductor. The line runs across the current that leaves the contact: across the
-  axis if, to every other contact and join of the rectangle, it keeps at least as many squares along the
-  axis as it bridges across it, counting over the width and the length of the rectangle. It runs along
-  the axis if it keeps more squares across the axis than it bridges along it, as for a pin near the far
-  side of the pad above, across from the join. Otherwise the contact takes only the nodes it covers. A
-  line that bridges more squares than it keeps can fall below the strip bound: that pin, 1 nm within the
-  far side, took its cross-section down to a grid line that an unloaded pin had placed 1 nm above the
-  join, 0.013 squares from it. Distinct contacts share a node only if they touch
-- **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections, through
-  each point and polygon contact, each edge of a via and each join. A cross-section next to a zone joins
-  each node of the zone's nearest line. Between contacts on no common cross-section, such as along a
-  wire, the squares are those of square counting
+  coordinates: each point and polygon contact, each edge of a via or a gate line within the rectangle
+  and each join. Each node stands for the part of the rectangle nearest to it, and it joins its
+  neighbors by the squares between them over the width of that part. Vias, gate lines and joins take
+  the nodes they cover. A node where two joins meet, as at the inner corner of a bend, stands for both,
+  so the current can turn around the corner there. A point or polygon contact, such as a pin or a device
+  terminal at the center of its box, also takes the nodes of a line through it that no other contact
+  takes, as square counting contacts it across the conductor. The line runs across the current that
+  leaves the contact: across the axis if, to every other contact and join of the rectangle, it keeps at
+  least as many squares along the axis as it bridges across it, counting over the width and the length
+  of the rectangle. It runs along the axis if it keeps more squares across the axis than it bridges
+  along it, as for a pin near the far side of the pad above, across from the join. Otherwise the contact
+  takes only the nodes it covers. A line that bridges more squares than it keeps can fall below the
+  strip bound: that pin, 1 nm within the far side, took its cross-section down to a grid line that an
+  unloaded pin had placed 1 nm above the join, 0.013 squares from it. Distinct contacts share a node
+  only if they touch
+- **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections,
+  through each point and polygon contact, each edge of a via or a gate line and each join. A
+  cross-section next to a zone joins each node of the zone's nearest line. Between contacts on no
+  common cross-section, such as along a wire, the squares are those of square counting
 
 One more rule chooses the axis of a rectangle with contacts:
 
@@ -1786,10 +1796,16 @@ Known limitations:
   rather than 0.51 squares from the wire, depending on where the unloaded pin lies
 - Device terminals stay points at the center of their box. The terminal of the top plate `TOP2` above
   is a point between two vias, so the resistance to it depends on the vias next to that point rather
-  than on the plate as a whole
+  than on the plate as a whole, whose distributed resistance #1025 covers
 - The lines of a grid are only the coordinates of its contacts and joins. Where the current spreads
   through it, the grid counts less than finer ones, and the spreading resistance of a point or polygon
   contact that keeps no line of contact grows with each refinement (#1027)
+- A MOSFET sees the mean potential of its gate over the channel, whose low-frequency resistance is
+  `R_sh·W/(3L)` contacted on one side and `R_sh·W/(12L)` on both, as BSIM4 models it (B. Razavi, R.-H.
+  Yan and K. F. Lee, IEEE Trans. Circuits Syst. I 41(11), 1994). The gate line thus gives
+  `R_sh·W/(6L)` too much in both cases, which a series resistor of `−R_sh·W/(6L)` at the gate corrects
+  (#1025). On a conductor that is not rectilinear, tessellation contacts a gate at the center of its
+  box
 
 #### Numerical settings of the KLayout solver
 

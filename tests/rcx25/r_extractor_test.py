@@ -49,6 +49,7 @@ from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.rcx25.r.r_extractor import (
     RExtractionTechError,
     RExtractor,
+    channel_line,
     ideal_layer_id,
     keep_pins_of_top_circuit,
     label_names_net
@@ -59,6 +60,7 @@ from kpex.rcx25.r.resistance_solver import (
 from kpex.tech_info import TechInfo
 from kpex.util.number_range import DELAUNAY_B_MAX
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
+from kpex_protobuf.kpex.layout.device_pb2 import Device
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
@@ -573,16 +575,21 @@ def test_invalid_requests_are_rejected_before_extraction(changes: Dict[str, Any]
     solver.solve.assert_not_called()
 
 
-# The layer reference of a pin or device terminal of net A, in each copy: of the net, which the extraction takes,
-# and of the request
+# A device terminal of net A, in each copy: of the net, which the extraction takes, and of the request
+TERMINALS: Dict[str, Callable[[RExtractionRequest], Device.Terminal]] = {
+    'terminal': lambda request: request.net_extraction_requests[0].device_terminals.add(
+        device_id=1, name='S', net_name='A'),
+    'terminal of the request': lambda request: request.devices.add(id=1).terminals.add(
+        device_id=1, name='S', net_name='A'),
+}
+
+# The layer reference of a pin or device terminal of net A, in each copy
 PIN_AND_TERMINAL_LAYERS: Dict[str, Callable[[RExtractionRequest], Any]] = {
     'pin': lambda request: request.net_extraction_requests[0].pins[0].layer,
     'subcell pin': lambda request: request.net_extraction_requests[0].subcell_pins.add(label='B', net_name='A').layer,
     'pin of the request': lambda request: request.pins.add(label='A', net_name='A').layer,
-    'terminal': lambda request: request.net_extraction_requests[0].device_terminals.add(
-        device_id=1, name='S', net_name='A').region_by_layer.add().layer,
-    'terminal of the request': lambda request: request.devices.add(id=1).terminals.add(
-        device_id=1, name='S', net_name='A').region_by_layer.add().layer,
+    **{name: (lambda request, terminal=terminal: terminal(request).region_by_layer.add().layer)
+       for name, terminal in TERMINALS.items()},
 }
 
 
@@ -601,6 +608,63 @@ def test_pins_and_terminals_are_below_the_ideal_layers(reference: str, layer_id:
     else:
         with pytest.raises(RExtractionTechError, match=message):
             check_request(request)
+
+
+# NOTE: the kinds are an open enum, so a request of a newer schema can have a terminal of a kind that the extraction
+#       doesn't know, which it must not take as one of no particular kind: just above the last kind it knows
+@pytest.mark.parametrize('reference', TERMINALS)
+@pytest.mark.parametrize('kind,message', [
+    (Device.Terminal.KIND_UNSPECIFIED, None),
+    (Device.Terminal.KIND_MOSFET_GATE, None),
+    (Device.Terminal.KIND_MOSFET_GATE + 1,
+     r"^terminal 'S' of device 1: unsupported kind 2, supported: KIND_UNSPECIFIED, KIND_MOSFET_GATE$"),
+])
+def test_terminal_kinds(reference: str, kind: int, message: Optional[str]):
+    _, request = tap_connection_request()
+    TERMINALS[reference](request).kind = kind
+    request = RExtractionRequest.FromString(request.SerializeToString())
+    if message is None:
+        check_request(request)
+        return
+    with pytest.raises(RExtractionTechError, match=message):
+        check_request(request)
+    solver = mock.Mock()
+    with pytest.raises(RExtractionTechError, match=message):
+        RExtractor(solver).extract(request)
+    solver.solve.assert_not_called()
+
+
+# NOTE: the gate poly continues beyond both ends of the channel width, along which the gate current flows, and beyond
+#       at most one of the source and drain edges, over the drift region of an LDMOS: the line runs between these
+#       edges, through the middle of the channel width, down to the database unit (101 DBU wide). Where the poly
+#       continues beyond both sides of each pair, or of neither, the ends of the channel width are ambiguous. Poly
+#       that touches the channel only at a corner continues beyond no side
+@pytest.mark.parametrize('sides, line', [
+    pytest.param(('left', 'right'), ((1050, 0), (1050, 500)), id='width along x'),
+    pytest.param(('bottom', 'top'), ((1000, 250), (1101, 250)), id='width along y'),
+    pytest.param(('left', 'right', 'top'), ((1050, 0), (1050, 500)), id='drift region above'),
+    pytest.param(('left', 'right', 'bottom'), ((1050, 0), (1050, 500)), id='drift region below'),
+    pytest.param(('bottom', 'top', 'left'), ((1000, 250), (1101, 250)), id='drift region left'),
+    pytest.param(('left', 'right', 'corner'), ((1050, 0), (1050, 500)), id='poly at a corner'),
+    pytest.param(('left', 'right', 'bottom', 'top'), None, id='poly beyond all sides'),
+    pytest.param(('left', 'corner'), None, id='poly beyond one side'),
+    pytest.param((), None, id='poly beyond no side'),
+])
+def test_channel_line(sides: Tuple[str, ...], line: Optional[Tuple[Tuple[int, int], Tuple[int, int]]]):
+    channel = kdb.Box(1000, 0, 1101, 500)
+    poly = {'left': kdb.Box(0, 0, 1000, 500), 'right': kdb.Box(1101, 0, 2000, 500),
+            'bottom': kdb.Box(1000, -300, 1101, 0), 'top': kdb.Box(1000, 500, 1101, 800),
+            'corner': kdb.Box(1101, 500, 1200, 600)}
+    conductor = kdb.Region([channel, *(poly[side] for side in sides)])
+    assert channel_line(kdb.Polygon(channel), conductor) == (GridBox(*line) if line else None)
+
+
+def test_channel_line_of_a_channel_of_another_shape():
+    # NOTE: e.g. the star-shaped gate of the sky130A sonosfet_star, whose source and drain edges are not two opposite
+    #       sides of a rectangle, so that it contacts the poly at the center of its box, as other terminals do
+    channel = next(kdb.Region([kdb.Box(1000, 0, 1100, 500), kdb.Box(1000, 0, 1300, 100)]).each_merged())
+    conductor = kdb.Region(channel.bbox().enlarged(500, 0)) - kdb.Region(kdb.Box(1100, 100, 1300, 500))
+    assert channel_line(channel, conductor) is None
 
 
 @allure.parent_suite("Unit Tests")

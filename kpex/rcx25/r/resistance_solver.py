@@ -54,6 +54,10 @@ class ResistanceProblem:
     shapes: Mapping[int, Sequence[GridPolygon]]  # of the conductors and vias of layers, which can overlap
     point_terminals: Mapping[int, Sequence[GridPoint]]
     polygon_terminals: Mapping[int, Sequence[GridPolygon]]
+    # NOTE: of polygon terminals, by layer and index: the segment along which each contacts its conductor instead of
+    #       at the center of its box, a box of zero width or height within the polygon, e.g. the line of a MOSFET gate
+    #       across its channel (see RExtractor.lines_of_contact)
+    lines_of_contact: Mapping[int, Mapping[int, GridBox]]
 
 
 class ResistanceNodeKind(enum.Enum):

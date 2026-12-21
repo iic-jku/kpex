@@ -40,6 +40,7 @@ from kpex.types import DeviceID, Label, LayerName, NetName, TerminalID
 
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.klayout.lvsdb_extractor import PortLabelKey, pin_label_key
+from kpex.common.planar_geometry import GridBox
 from kpex.klayout.planar_geometry import grid_area, grid_polygon
 from kpex.rcx25.exclusion import (
     BlockKind,
@@ -100,6 +101,37 @@ PolygonPortKey = Tuple[int, int]  # (layer ID, port index)
 
 # what the polygon ports of each layer ID are of, None for the ones at a cut (see split_at_exclusions)
 PolygonPortTerminals = Dict[int, List[Optional[device_pb2.Device.Terminal]]]
+
+
+def channel_line(channel: kdb.Polygon, conductor: kdb.Region) -> Optional[GridBox]:
+    """
+    The line of contact of a MOSFET gate across one of its channels (see RExtractor.lines_of_contact)
+
+    The gate poly continues beyond both ends of the channel width, to its contact and to its end cap or another gate,
+    and beyond at most one of the source and drain edges, as over the drift region of an LDMOS.
+
+    :param conductor: the gate poly of the net
+    :return: the line from the source edge to the drain edge of a rectangular channel, at half its channel width,
+             or None for a channel of another shape, or one whose ends of the channel width are ambiguous: where the
+             poly continues beyond both sides of each pair of opposite sides, or of neither
+    """
+    if not channel.is_box():
+        return None
+    box = channel.bbox()
+
+    def continues(outside: kdb.Box) -> bool:
+        return not (conductor & kdb.Region(outside)).is_empty()
+
+    width_along_x = all(continues(kdb.Box(x, box.bottom, x + 1, box.top)) for x in (box.left - 1, box.right))
+    width_along_y = all(continues(kdb.Box(box.left, y, box.right, y + 1)) for y in (box.bottom - 1, box.top))
+    # NOTE: at half the channel width, down to the database unit
+    if width_along_x and not width_along_y:
+        x = (box.left + box.right) // 2
+        return GridBox((x, box.bottom), (x, box.top))
+    if width_along_y and not width_along_x:
+        y = (box.bottom + box.top) // 2
+        return GridBox((box.left, y), (box.right, y))
+    return None
 
 
 @dataclass
@@ -362,6 +394,44 @@ class RExtractor:
             case _:
                 raise NotImplementedError(f"Naming a resistance node of kind {node.kind!r}")
         return f"{prefix}{index}.{layer_name}"
+
+    @staticmethod
+    def lines_of_contact(polygon_ports: Dict[int, List[kdb.Polygon]],
+                         polygon_port_device_terminals: PolygonPortTerminals,
+                         regions: Dict[int, kdb.Region]) -> Dict[int, Dict[int, GridBox]]:
+        """
+        The polygon ports that contact their conductor along a line rather than at the center of their box: the
+        channels of MOSFET gates, along the line from the source edge to the drain edge at half the channel width
+        (see channel_line)
+
+        Along the channel width, the gate poly carries the current that charges the gate. The resistance to the line is
+        the far-end Elmore value of the poly over the channel, `R_sh·W/(2L)` for a gate contacted on one side and
+        `R_sh·W/(4L)` on both. The device sees the mean potential of its gate, `R_sh·W/(3L)` and `R_sh·W/(12L)`,
+        `R_sh·W/(6L)` below the line in either case (#1025). Unlike a point at the center of the channel, whose
+        spreading resistance grows where the grid around it is refined (#1027), the line converges. A channel of
+        another shape stays a point at the center of its box, as all other device terminals.
+
+        :param polygon_ports: by layer ID
+        :param polygon_port_device_terminals: what the polygon ports are of, None for the ones at a cut
+        :param regions: the shapes of the net, by layer ID
+        :return: the lines, by layer ID and port index
+        """
+        lines: Dict[int, Dict[int, GridBox]] = {}
+        for layer_id, ports in polygon_ports.items():
+            for index, (port, terminal) in enumerate(zip(ports, polygon_port_device_terminals[layer_id])):
+                if terminal is None:
+                    continue
+                match terminal.kind:
+                    case device_pb2.Device.Terminal.KIND_UNSPECIFIED:
+                        continue
+                    case device_pb2.Device.Terminal.KIND_MOSFET_GATE:
+                        line = channel_line(port, regions[layer_id])
+                        if line is not None:
+                            lines.setdefault(layer_id, {})[index] = line
+                    case _:
+                        raise NotImplementedError(f"Contacting device terminal {terminal.name} of device "
+                                                  f"{terminal.device_id} of kind {terminal.kind}")
+        return lines
 
     def split_at_exclusions(self,
                             layers: RExtractionLayers,
@@ -984,6 +1054,7 @@ class RExtractor:
                                  for layer_id, points in vertex_ports.items()},
                 polygon_terminals={layer_id: tuple(grid_polygon(polygon) for polygon in polygons)
                                    for layer_id, polygons in polygon_ports.items()},
+                lines_of_contact=self.lines_of_contact(polygon_ports, polygon_port_device_terminals, regions),
             )
             resistor_network = self.solver.solve(problem)
             check_network(problem, resistor_network)

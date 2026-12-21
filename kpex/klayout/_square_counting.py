@@ -45,8 +45,8 @@ Located at their centers, contacts closer to each other along the axis than acro
 cross-section, which shorts them, and so can a contact and a join on a side of the rectangle (#922).
 Each group of such contacts and joins therefore counts its squares on a finite-volume grid through
 their coordinates, between the cross-sections of square counting, and each via contacts the rectangle
-across its area (see _contact_network). A rectangle with one join, such as at the end of a wire,
-counts across it if its contacts face the join.
+across its area, as a given line of contact does along its length (see _contact_network). A rectangle
+with one join, such as at the end of a wire, counts across it if its contacts face the join.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -61,7 +61,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import count
-from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
@@ -481,13 +481,17 @@ def _touching(tree: kdb.Shapes, box: kdb.Box) -> List[int]:
     return sorted(shape.prop_id for shape in tree.each_touching(box))
 
 
-# The keys of the ports of a polygon: joins between rectangles, point ports, polygon ports, via areas, and the
-# nodes of the grid of a rectangle with contacts that are none of these
+# The keys of the ports of a polygon: joins between rectangles, point ports, polygon ports, the given lines of
+# contact of other polygon ports, via areas, and the nodes of the grid of a rectangle with contacts that are none of
+# these
 _Port = Tuple[int, int]  # (kind, index)
-_INTERNAL, _POINT, _POLYGON, _AREA, _GRID = 0, 1, 2, 3, 4
+_INTERNAL, _POINT, _POLYGON, _LINE, _AREA, _GRID = 0, 1, 2, 3, 4, 5
 # The kinds of ports located at a point: point ports, and polygon ports at the center of their box, as KLayout
 # locates them
 _AT_POINT = (_POINT, _POLYGON)
+# The kinds of ports that contact a rectangle across the part of their box within it: given lines of contact, a box
+# of zero width or height, and vias
+_ACROSS_AREA = (_LINE, _AREA)
 
 
 def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
@@ -633,11 +637,11 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
     beyond a notch or on a square pad at the end of a wire (#922). Else, as at the corner of a bend, the current
     turns from the join along the longer side.
 
-    A rectangle with more joins and a point or polygon port keeps the longer side unless that misses the bounds
-    between two of its joins, as at a pad that holds a contact beside a narrower wire. It then takes the other
-    axis if that misses fewer squares between its joins, and between them and a point port. A polygon port,
-    located at the center of its whole box, has no bounds. Rectangles with a via, or with contacts that this
-    would short, count otherwise along the axis (see _contact_network).
+    A rectangle with more joins and a contact keeps the longer side unless that misses the bounds between two of
+    its joins, as at a pad that holds a contact beside a narrower wire. It then takes the other axis if that misses
+    fewer squares between its joins, and between them and a point port. A polygon port, located at the center of its
+    whole box, and a given line of contact have no bounds. Rectangles with a via or a given line of contact, or with
+    contacts that this would short, count otherwise along the axis (see _contact_network).
 
     :param ports: with their locations
     :param sections: of the polygon
@@ -733,12 +737,13 @@ _Extents = Tuple[Tuple[int, int], Tuple[int, int]]  # along x and along y
 
 def _extents(box: kdb.Box, port: _Port, location: kdb.Box) -> _Extents:
     """
-    The doubled extents of a port within a rectangle along x and y: of a via, the part of its box within the
-    rectangle, of a join, its edge, and of another contact, the center of its box, as KLayout locates it
+    The doubled extents of a port within a rectangle along x and y: of a via or a given line of contact, the part of
+    its box within the rectangle, of a join, its edge, and of another contact, the center of its box, as KLayout
+    locates it
     """
     bounds = ((2 * box.left, 2 * box.right), (2 * box.bottom, 2 * box.top))
     extents = ((2 * location.left, 2 * location.right), (2 * location.bottom, 2 * location.top))
-    if port[0] in (_INTERNAL, _AREA):
+    if port[0] == _INTERNAL or port[0] in _ACROSS_AREA:
         return tuple((max(low, side_low), min(high, side_high))
                      for (low, high), (side_low, side_high) in zip(extents, bounds))
     return tuple((center, center) for center in (min(max((low + high) // 2, side_low), side_high)
@@ -808,20 +813,22 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
 
     Along the axis, the rectangle consists of cross-sections, as in square counting, and of zones around each group of
     contacts, and joins on the sides of the rectangle, that it would short (see _contact_groups). A cross-section
-    through a point or polygon port, as KLayout locates it, through each edge of a via along the axis, or through a
-    join, is a node of its own. A zone is a finite-volume grid through the coordinates of its contacts and joins:
-    through each point and polygon port, through the edges of each via within the rectangle, and along each side that
-    joins another rectangle. Each node stands for the part of the rectangle closer to it than to the neighboring lines,
-    cross-sections and zones, and it is joined to its neighbors by the squares between them over the width of that part.
-    A cross-section next to a zone thus joins each node of the zone's nearest line.
+    through a point or polygon port, as KLayout locates it, through each edge of a via or a given line of contact along
+    the axis, or through a join, is a node of its own. A zone is a finite-volume grid through the coordinates of its
+    contacts and joins: through each point and polygon port, through the edges of each via and given line of contact
+    within the rectangle, and along each side that joins another rectangle. Each node stands for the part of the
+    rectangle closer to it than to the neighboring lines, cross-sections and zones, and it is joined to its neighbors by
+    the squares between them over the width of that part. A cross-section next to a zone thus joins each node of the
+    zone's nearest line.
 
-    Each node within a via belongs to the via, and each node within a join belongs to that join. A node where joins
-    meet, such as at the inner corner of a bend, stands for each of them that has other nodes of its own: a link from it
-    shares its conductance among them, and a link to a node of one of them joins the others to it. A join without a node
-    of its own gets a line through its center, and if that node belongs to a contact too, the join joins that contact,
-    e.g. under a via that covers it. A point or polygon port in a zone also takes the nodes of its line of contact that
-    no other port takes, so that it contacts the conductor across the current that leaves it, as square counting does,
-    while it stays apart from other contacts. Distinct contacts thus never share a node, unless they touch.
+    Each node within a via or a given line of contact belongs to it, and each node within a join belongs to that join. A
+    node where joins meet, such as at the inner corner of a bend, stands for each of them that has other nodes of its
+    own: a link from it shares its conductance among them, and a link to a node of one of them joins the others to it. A
+    join without a node of its own gets a line through its center, and if that node belongs to a contact too, the join
+    joins that contact, e.g. under a via that covers it. A point or polygon port in a zone also takes the nodes of its
+    line of contact that no other port takes, so that it contacts the conductor across the current that leaves it, as
+    square counting does, while it stays apart from other contacts. Distinct contacts thus never share a node, unless
+    they touch.
 
     :param ports: with their locations, those of joins on the sides of the rectangle
     :param along_y: the axis of the rectangle
@@ -840,7 +847,7 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     # The contacts and the joins on the sides of the rectangle
     grouped = [item for item in items if item[0][0] != _INTERNAL or item[2][0] == item[2][1]]
     groups = _contact_groups(grouped, width, box.width() == box.height())
-    if not groups and all(port[0] != _AREA for port, _, _ in items):
+    if not groups and all(port[0] not in _ACROSS_AREA for port, _, _ in items):
         return None
 
     # Square counting contacts a point or polygon port across the axis, along which the current leaves it. Each
@@ -888,8 +895,8 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
         zone_index = next((index for index, zone in enumerate(zones) if _in_zone(port, along, between, zone)), None)
         if zone_index is not None:
             members[zone_index].append((port, along, between))
-        elif port[0] == _AREA:
-            # A via contacts across its extent along the axis
+        elif port[0] in _ACROSS_AREA:
+            # A via or a given line of contact reaches across its extent along the axis
             sections[along[0]].append(port)
             sections[along[1]].append(port)
             covering.append((port, along))
@@ -984,7 +991,8 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]], 
             continue
         for axis, bounds in ((0, along_bounds), (1, across_bounds)):
             # An edge of a via on a side adds no line, as the parts of the nodes next to the side reach it
-            lines[axis].update(edge for edge in extents[axis] if port[0] != _AREA or bounds[0] < edge < bounds[1])
+            lines[axis].update(edge for edge in extents[axis]
+                               if port[0] not in _ACROSS_AREA or bounds[0] < edge < bounds[1])
         contacts.append((port, extents))
     for axis, bounds in ((0, along_bounds), (1, across_bounds)):
         if not lines[axis]:
@@ -1113,10 +1121,12 @@ class _LocalNode:
 def _polygon_network(polygon: kdb.Polygon,
                      points: Sequence[Tuple[int, kdb.Point]],
                      terminals: Sequence[Tuple[int, kdb.Polygon]],
+                     lines: Sequence[Tuple[int, kdb.Box]],
                      areas: Sequence[Tuple[int, kdb.Box]]) -> Tuple[klp.RNetwork, Dict[int, _LocalNode]]:
     """
     :param points: point ports, by index, which can lie outside the polygon
     :param terminals: polygon ports, by index, which can lie outside the polygon
+    :param lines: of the other polygon ports, by the index of the port, which contact the polygon where they touch it
     :param areas: vias, by index, which contact the polygon where their boxes touch it
     :return: the simplified network of the polygon, in squares, with the ports and locations of its nodes
              by object ID (as KLayout's SquareCountingRExtractor::extract)
@@ -1145,6 +1155,11 @@ def _polygon_network(polygon: kdb.Polygon,
                 # KLayout locates a polygon port at the center of its whole box
                 locations[port] = terminal.bbox()
                 ports_of_box[box_index].append(port)
+    for index, line in lines:
+        for box_index in _touching(pieces, line):
+            port = (_LINE, index)
+            locations[port] = line
+            ports_of_box[box_index].append(port)
     for index, area in areas:
         for box_index in _touching(pieces, area):
             port = (_AREA, index)
@@ -1218,7 +1233,7 @@ def _polygon_network(polygon: kdb.Polygon,
         if port[0] in (_INTERNAL, _GRID):
             nodes[port] = network.create_node(klp.RNodeType.Internal, port[1])
         else:
-            port_type = klp.RNodeType.PolygonPort if port[0] == _POLYGON else klp.RNodeType.VertexPort
+            port_type = klp.RNodeType.PolygonPort if port[0] in (_POLYGON, _LINE) else klp.RNodeType.VertexPort
             nodes[port] = network.create_node(port_type, next(port_indexes))
     for a, b, squares in elements:
         network.create_element(squares, nodes[a], nodes[b])
@@ -1235,7 +1250,8 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
                                   points: Sequence[Tuple[kdb.Point, Callable[[], klp.RNode]]],
                                   terminals: Sequence[Tuple[kdb.Polygon, Callable[[], klp.RNode]]],
                                   areas: Sequence[Tuple[kdb.Box, Callable[[], klp.RNode]]],
-                                  dbu: float) -> Dict[int, kdb.DBox]:
+                                  dbu: float,
+                                  lines: Mapping[int, kdb.Box]) -> Dict[int, kdb.DBox]:
     """
     Add the square counting networks of the polygons of a rectilinear conductor to the network of its net,
     as KLayout's RNetExtractor::extract_conductor does for its own square counting
@@ -1245,6 +1261,8 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
     :param terminals: the polygon ports, with their nodes
     :param areas: the via contacts across their boxes, with their nodes
     :param dbu: in µm
+    :param lines: of polygon ports, by index: the segment along which each contacts the conductor instead of at the
+                  center of its box, a box of zero width or height (see ResistanceProblem.lines_of_contact)
     :return: the locations, in µm, of the nodes it creates, by object ID, as KLayout's API cannot set them
     """
     locations: Dict[int, kdb.DBox] = {}
@@ -1257,13 +1275,17 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
             node = network.create_node(klp.RNodeType.Internal, next(internal_indexes), layer)
             locations[node.object_id()] = local.location.to_dtype(dbu)
             return node
+        location = local.location
+        if kind == _LINE:
+            # As the box of the polygon port, which KLayout locates by it
+            location = location + terminals[index][0].bbox()
         node = created.get(local.port)
         if node is None:
-            node = {_POINT: points, _POLYGON: terminals, _AREA: areas}[kind][index][1]()
+            node = {_POINT: points, _POLYGON: terminals, _LINE: terminals, _AREA: areas}[kind][index][1]()
             created[local.port] = node
             # The first polygon of a port gives its location, unless KLayout located it (a via)
             if node.location().empty():
-                locations.setdefault(node.object_id(), local.location.to_dtype(dbu))
+                locations.setdefault(node.object_id(), location.to_dtype(dbu))
         return node
 
     polygons = list(region.each_merged())
@@ -1273,15 +1295,21 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
     for index, (point, _) in enumerate(points):
         for polygon_index in _touching(tree, kdb.Box(point, point)):
             points_of[polygon_index].append((index, point))
+    lines_of: List[List[Tuple[int, kdb.Box]]] = [[] for _ in polygons]
     areas_of: List[List[Tuple[int, kdb.Box]]] = [[] for _ in polygons]
     for index, (terminal, _) in enumerate(terminals):
-        for polygon_index in _touching(tree, terminal.bbox()):
-            terminals_of[polygon_index].append((index, terminal))
+        line = lines.get(index)
+        for polygon_index in _touching(tree, terminal.bbox() if line is None else line):
+            if line is None:
+                terminals_of[polygon_index].append((index, terminal))
+            else:
+                lines_of[polygon_index].append((index, line))
     for index, (area, _) in enumerate(areas):
         for polygon_index in _touching(tree, area):
             areas_of[polygon_index].append((index, area))
-    for polygon, local_points, local_terminals, local_areas in zip(polygons, points_of, terminals_of, areas_of):
-        local, local_nodes = _polygon_network(polygon, local_points, local_terminals, local_areas)
+    for polygon, local_points, local_terminals, local_lines, local_areas in zip(polygons, points_of, terminals_of,
+                                                                                 lines_of, areas_of):
+        local, local_nodes = _polygon_network(polygon, local_points, local_terminals, local_lines, local_areas)
         mapped = {object_id: global_node(node) for object_id, node in local_nodes.items()}
         for element in local.each_element():
             resistance = element.resistance() * sheet_resistance if sheet_resistance >= 1e-10 else 0.0
