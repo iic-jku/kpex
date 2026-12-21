@@ -40,6 +40,7 @@ import klayout.db as kdb
 import pytest
 
 from kpex import pex25d
+from kpex.klayout.planar_geometry import region_covered
 from kpex.plugin_api.v1 import (
     ExportError, OccupiedPrism, OccupiedSceneSolids, SolidKind, occupied_scene_solids, scene_solids,
 )
@@ -383,3 +384,50 @@ def test_slab_beside_a_pad_occupies_the_same_wedge(pad: str):
     slab = kdb.Polygon([kdb.Point(200, 0), kdb.Point(2940, 0), kdb.Point(200, 7)])
     assert (prism.footprint ^ kdb.Region(slab)).is_empty()
     assert prism.preceding == (trace_prism,)
+
+
+def slab_and_copper(slab: str, copper: Sequence[str]) -> str:
+    """The sloped trace's scene with a 294 µm slab and the given copper, each as a list of OUTER rings"""
+    return (SLOPED_TRACE_IN_SLAB
+            .replace('POLYGON CONDUCTOR A LAYER copper OUTER 0 0 3 0 0 0.7\n',
+                     ''.join(f'POLYGON CONDUCTOR A LAYER copper OUTER {ring}\n' for ring in copper))
+            .replace('OUTER 0 0 1 0 1 1 0 1', slab))
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("PEX25D", "Plugin API")
+@pytest.mark.parametrize('pad', ['', '20', '42', '279'])
+def test_slab_drawn_like_the_copper_occupies_nothing(pad: str):
+    # Copper and slab share the triangle and pad, so the copper covers all of the slab. The pad
+    # crosses the sloped edge between grid points unless it ends at x = 42 µm: rounding the
+    # slab's union there would turn its edge above the copper's and leave a wedge (20).
+    rings = ['0 0 294 0 0 0.7'] + ([f'0 0 {pad} 0 {pad} 0.7 0 0.7'] if pad else [])
+    text = slab_and_copper(' '.join(f'OUTER {ring}' for ring in rings), rings)
+    trace, core, background = occupied_scene_solids(resolve(text), field_margin_um=0).solids
+    assert len(trace.prisms) == 1
+    assert core.prisms == ()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("PEX25D", "Plugin API")
+@pytest.mark.parametrize('covered, pad', [
+    (279, ''), (279, '252'), (279, '279'),  # 15 µm of the tip beyond the copper box
+    (294, ''), (294, '252'), (294, '279'),  # all covered
+])
+def test_slab_keeps_its_tip_beyond_copper_whatever_its_pad(covered: int, pad: str):
+    # The slab's triangle ends 15 µm beyond the copper box at 279 µm: 0.7 × 15² / (2 × 294) µm².
+    # Its pad crosses the sloped edge at a grid point (252) or between grid points (279), where
+    # rounding the slab's union would turn the edge onto the box's corner and lose the tip.
+    slab = 'OUTER 0 0 294 0 0 0.7' + (f' OUTER 0 0 {pad} 0 {pad} 0.7 0 0.7' if pad else '')
+    text = slab_and_copper(slab, [f'0 0 {covered} 0 {covered} 0.7 0 0.7'])
+    trace, core, background = occupied_scene_solids(resolve(text), field_margin_um=0).solids
+    if covered == 294:
+        assert core.prisms == ()
+        return
+    (prism,) = core.prisms
+    drawn = kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(2940, 0), kdb.Point(0, 7)]))
+    if pad:
+        drawn.insert(kdb.Box(0, 0, int(pad) * 10, 7))
+    assert region_covered(prism.footprint, drawn) and region_covered(drawn, prism.footprint)
+    assert prism.preceding == trace.prisms
+    assert any(prism in beside.preceding for beside in background.prisms)

@@ -265,9 +265,9 @@ class _SceneSolidsBuilder:
             warning(f"Simple dielectric '{dielectric.name}' has no height; skipping")
             return []
         if dielectric.HasField('footprint'):
+            # As drawn: merging would round where the polygons cross between grid points
             occupied = kdb.Region()
             insert_polygons(occupied, dielectric.footprint.polygons)
-            occupied.merge()
             if occupied.is_empty() or not (occupied - self.field_region).is_empty():
                 raise ExportError(f"Slab '{dielectric.name}' has an empty footprint or extends outside the physical window")
             return [(occupied, dielectric.zlow, dielectric.zhigh)]
