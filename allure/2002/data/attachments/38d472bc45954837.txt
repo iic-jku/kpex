@@ -1,0 +1,47 @@
+SUBPROCESS __kpex__:kpex_cli.py:4391 kpex extract --pdk ihp-sg13g2 --2.5D --lvsdb /tmp/pytest-of-runner/pytest-0/prepare13/original.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/prepare13/out --halo 10000 --scale n --mode CC --layout /home/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/cut_block_with_mos.gds.gz --cut block=X --prepare-only --out-pex-input /tmp/pytest-of-runner/pytest-0/prepare13/input.pb
+INFO     __kpex__:kpex_cli.py:1585 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1641 No explicit top cell specified, using top cell 'cut_block_with_mos'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/prepare13/out/original__cut_block_with_mos/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:824 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - cont_drw (Cont): 1 of 5 shapes are not within cont_nsd_con, cont_psd_con, cont_poly_con, cont_ntap_con, cont_ptap_con, cont_bjt_con, schottcky_p, schottcky_n_con, diodevdd_4kv_te, diodevss_4kv_te
+INFO     __kpex__:kpex_cli.py:4683 Peak memory (resident set size) after preparing the LVSDB: 954.6 MiB
+INFO     __kpex__:extractor.py:231 The netlist leaves out the 1 devices of the cut cells
+INFO     __kpex__:kpex_cli.py:2871 Wrote PEX input to: /tmp/pytest-of-runner/pytest-0/prepare13/input.pb
+INFO     __kpex__:kpex_cli.py:4508 Peak memory (resident set size) after the run: 954.6 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4391 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/input.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/first
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:extractor.py:231 The netlist leaves out the 1 devices of the cut cells
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/first/input__cut_block_with_mos/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2630 Sidewall halo: 10000 µm (--from-pex-input)
+WARNING  __kpex__:extractor.py:341 --mode CC has one node per net, so the netlist has no ports where nets enter what is left out, use --mode R or RC of the 2.5D engine to connect a model
+INFO     __kpex__:extractor.py:676 Peak memory (resident set size) after the capacitance extraction: 954.6 MiB
+INFO     __kpex__:kpex_cli.py:3834 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/first/input__cut_block_with_mos/cut_block_with_mos_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3894 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3894 C1;A;B;1.204;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C2;A;R;0.08;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C3;A;sub!;0.371;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C4;B;R;0.215;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C5;B;sub!;0.396;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C6;R;sub!;1.438;
+SUBPROCESS __kpex__:kpex_cli.py:3963 /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/first/input__cut_block_with_mos/cut_block_with_mos_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3989 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/first/input__cut_block_with_mos/cut_block_with_mos_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4022 Peak memory (resident set size) after the netlist: 954.6 MiB
+INFO     __kpex__:kpex_cli.py:4508 Peak memory (resident set size) after the run: 954.6 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4391 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/input.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/rewritten --from-result /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/first/input__cut_block_with_mos/cut_block_with_mos_k25d_pex_result.pb
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/rewritten/input__cut_block_with_mos/kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:3894 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3894 C1;A;B;1.204;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C2;A;R;0.08;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C3;A;sub!;0.371;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C4;B;R;0.215;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C5;B;sub!;0.396;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C6;R;sub!;1.438;
+SUBPROCESS __kpex__:kpex_cli.py:3963 /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/rewritten/input__cut_block_with_mos/cut_block_with_mos_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3989 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_result_removes_exactly_th0/rewritten/input__cut_block_with_mos/cut_block_with_mos_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4022 Peak memory (resident set size) after the netlist: 954.6 MiB
+INFO     __kpex__:kpex_cli.py:4508 Peak memory (resident set size) after the run: 954.6 MiB
