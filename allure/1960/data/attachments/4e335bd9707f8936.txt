@@ -1,0 +1,7 @@
+SUBPROCESS __kpex__:kpex_cli.py:4323 kpex extract --pdk ihp-sg13g2 --out-dir /tmp/pytest-of-runner/pytest-0/test_marker_layer_needs_the_op0 --2.5D --layout /home/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/exclusion_wire_end.gds.gz --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/exclusion_wire_end.lvsdb.gz --exclusion-marker-layer Metal3.noqrc
+ERROR    __kpex__:kpex_cli.py:1442 --exclusion-marker-layer Metal3.noqrc needs --exclusion-markers tie or ports
+INFO     __kpex__:kpex_cli.py:1580 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1636 No explicit top cell specified, using top cell 'exclusion_wire_end'
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_marker_layer_needs_the_op0/exclusion_wire_end__exclusion_wire_end/kpex_result.json
