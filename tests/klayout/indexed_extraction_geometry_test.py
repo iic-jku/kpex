@@ -28,7 +28,8 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 import re
-from typing import Tuple
+from typing import List, Tuple
+import weakref
 
 import allure
 from google.protobuf import text_format
@@ -44,7 +45,7 @@ from kpex.klayout.extraction_geometry import ExtractionGeometryExport, Extractio
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from tests.common.connectivity_snapshot_test import REPO_DIR
 from tests.common.indexed_files import ReadLog
-from tests.common.indexed_geometry import IndexedGeometryFile, canonical, selected
+from tests.common.indexed_geometry import IndexedGeometryFile, WeaklyReferencedList, canonical, selected
 from tests.common.pdk_test_config import PDKName
 from tests.klayout.extraction_geometry_test import exported, prepared, tech_info
 
@@ -134,6 +135,28 @@ def test_export_written_a_layer_at_a_time_is_the_file_of_its_message(tmp_path: P
     # NOTE: the polygons are released as they are written
     with pytest.raises(ValueError, match='the export has written and released its shapes'):
         export.message()
+
+
+def test_export_makes_the_messages_of_a_layer_once_those_of_the_one_before_are_gone(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # NOTE: the export and its writer hold the messages of one layer at a time: the net shapes of each layer after
+    #       the first are made once those of the layer before are released, which a weak reference tells
+    context = prepared(PDKName.IHP_SG13G2, A21O, blackbox=False)
+    snapshot, snapshot_sha256, geometry = exported(context)
+    net_shapes = ExtractionGeometryExport._net_shapes
+    made: List[weakref.ref] = []
+    released: List[bool] = []
+
+    def tracked(export: ExtractionGeometryExport, layer_id: int) -> List[ExtractionGeometry.NetShapes]:
+        released.extend(reference() is None for reference in made)
+        shapes = WeaklyReferencedList(net_shapes(export, layer_id))
+        made[:] = [weakref.ref(shapes)]
+        return shapes
+
+    monkeypatch.setattr(ExtractionGeometryExport, '_net_shapes', tracked)
+    export = ExtractionGeometryExport(context, snapshot, snapshot_sha256, '0.0.0')
+    export.write(tmp_path / 'geometry.pbi', tmp_path, snapshot, snapshot_sha256)
+    assert len(released) == len(geometry.layers) - 1 and all(released), released
 
 
 def test_regions_read_only_the_chunks_of_what_they_convert(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

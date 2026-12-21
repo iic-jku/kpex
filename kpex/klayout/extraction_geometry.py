@@ -248,6 +248,8 @@ class ExtractionGeometryExport:
             self._polygons_by_net_by_layer.pop(layer.id, None)
             self._polygons_by_terminal_by_layer.pop(layer.id, None)
             yield shapes
+            # NOTE: released before the messages of the next layer are made, as the writer releases them too
+            del shapes
 
 
 def _terminal_region(terminal: Terminal, layer_id: int,

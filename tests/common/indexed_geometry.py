@@ -47,6 +47,12 @@ from kpex_protobuf.kpex.result.indexed_file_pb2 import IndexedFileRecordReferenc
 from tests.common.indexed_files import IndexedFileParts
 
 
+class WeaklyReferencedList(list):
+    """
+    A list, of protobuf messages for example, whose release a weak reference tells, as the messages take none
+    """
+
+
 @dataclass
 class ChunkEntry:
     """A chunk, as the index has it"""

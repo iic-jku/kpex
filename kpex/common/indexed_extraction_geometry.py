@@ -136,7 +136,8 @@ def write_indexed_extraction_geometry_layers(path: Path,
                  an earlier file there is replaced, once the whole geometry is written
     :param header: the metadata and layers of the geometry, without their shapes
     :param layers: the shapes of the layers of the header, each once at most, taken one after another;
-                   a layer without any may be left out
+                   a layer without any may be left out. The writer keeps a layer no longer once written,
+                   before it takes the next
     :param snapshot: the connectivity snapshot whose IDs the geometry refers to, valid
     :param snapshot_sha256: the digest of the bytes of the snapshot
     :param chunk_bytes: the size of a chunk's message that the writer aims at: a polygon or a terminal region
@@ -197,17 +198,25 @@ def write_indexed_extraction_geometry_layers(path: Path,
 
     origin = (header.layout_bounds.lower_left.x, header.layout_bounds.lower_left.y)
 
+    def write_layer(writer: IndexedExtractionGeometryWriter, layer: LayerShapes):
+        """
+        Writes the chunks of a layer, whose messages it keeps no longer
+        """
+        try:
+            nets, regions = checked(layer)
+        except ValueError as exc:
+            raise invalid(str(exc)) from exc
+        for chunk, bounds in _chunks_of_layer(layer.layer_id, nets, regions, chunk_bytes, origin):
+            framed(writer._write_chunk, chunk, bounds)
+
     def write(stream: BinaryIO):
         # NOTE: called once, as the file replaces an earlier one (see write_file_artifact)
         writer = IndexedExtractionGeometryWriter(stream)
         framed(writer.write_header, header)
         for layer in layers:
-            try:
-                nets, regions = checked(layer)
-            except ValueError as exc:
-                raise invalid(str(exc)) from exc
-            for chunk, bounds in _chunks_of_layer(layer.layer_id, nets, regions, chunk_bytes, origin):
-                framed(writer._write_chunk, chunk, bounds)
+            write_layer(writer, layer)
+            # NOTE: released before the producer makes the next layer, so that one layer at a time is in memory
+            del layer
         framed(writer.close)
 
     return write_file_artifact(path, root, write, replace=True)

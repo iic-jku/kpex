@@ -31,7 +31,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Callable, Dict, Final, Iterable, List, Optional, Tuple
+from typing import Callable, Dict, Final, Iterable, Iterator, List, Optional, Tuple
+import weakref
 
 from google.protobuf.message import Message
 
@@ -61,7 +62,7 @@ from tests.common.connectivity_snapshot_test import REPO_DIR, snapshot as base_s
 from tests.common.extraction_geometry_test import polygon, ring
 from tests.common.indexed_files import ReadLog, varint
 from tests.common.indexed_geometry import (
-    ChunkEntry, IndexedGeometryFile, box_of, canonical, selected, terminal_net_ids, touch,
+    ChunkEntry, IndexedGeometryFile, WeaklyReferencedList, box_of, canonical, selected, terminal_net_ids, touch,
 )
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -479,6 +480,27 @@ def test_invalid_layers_do_not_replace_the_earlier_file(tmp_path: Path, change: 
         write_layers(path, change(layers_of(shapes())))
     assert path.read_bytes() == before
     assert sorted(tmp_path.iterdir()) == [path]
+
+
+def test_writer_releases_a_layer_before_it_takes_the_next(tmp_path: Path):
+    # NOTE: so that a producer that releases its layers too has one at a time in memory: when the producer makes
+    #       each layer after the first, the net shapes and terminal regions of the one before it are gone
+    released: List[bool] = []
+
+    def produce() -> Iterator[LayerShapes]:
+        before: List[weakref.ref] = []
+        for layer in layers_of(shapes()):
+            released.extend(reference() is None for reference in before)
+            net_shapes = WeaklyReferencedList(layer.net_shapes)
+            regions = WeaklyReferencedList(layer.terminal_regions)
+            before = [weakref.ref(net_shapes), weakref.ref(regions)]
+            yield LayerShapes(layer.layer_id, net_shapes, regions)
+            del net_shapes, regions
+
+    path = write_layers(tmp_path / 'geometry.pbi', produce())
+    assert released == [True] * 4
+    with open_reader(path) as reader:
+        assert canonical(reader.read()) == canonical(shapes())
 
 
 def test_header_with_shapes_is_rejected_before_writing(tmp_path: Path):
