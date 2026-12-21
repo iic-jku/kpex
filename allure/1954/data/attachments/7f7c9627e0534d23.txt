@@ -1,0 +1,6 @@
+SUBPROCESS __kpex__:solver_runner.py:274 Capacitance matrix is:
+SUBPROCESS __kpex__:solver_runner.py:274 Dimension 2 x 2
+SUBPROCESS __kpex__:solver_runner.py:274 g1_A 2e-15 -1e-15
+SUBPROCESS __kpex__:solver_runner.py:274 g2_B -1e-15 2e-15
+SUBPROCESS __kpex__:kpex_cli.py:4338 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_result_of_a_field_solver_0/again --mode RC --from-result /tmp/pytest-of-runner/pytest-0/test_result_of_a_field_solver_0/run/cell_FasterCap_Result.pb
+ERROR    __kpex__:kpex_cli.py:1524 --from-result /tmp/pytest-of-runner/pytest-0/test_result_of_a_field_solver_0/run/cell_FasterCap_Result.pb: the result is of a field solver, not of the 2.5D engine, collect it with --field-solver fastercap
