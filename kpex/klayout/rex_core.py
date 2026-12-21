@@ -374,17 +374,20 @@ def _opened_keeping_topology(metal: kdb.Region, distance: int, points: Sequence[
     :param points: the ports on the layer, including the contacts of the terminals on a layer of automatic
                    tessellation (see extract_resistor_network)
     :param cuts: of the vias on the layer
-    :return: None if that changes the topology: if a sheet of metal falls apart, loses a hole or touches another,
-             even at a point, if a port is no longer on the same sheet, or if the metal under a cut changes
+    :return: None if that changes the topology: if a sheet of metal falls apart, also into parts that touch only at a
+             point, loses a hole or touches another, even at a point, if a port is no longer on the same sheet, or if
+             the metal under a cut changes
     """
     sheets = list(metal.each_merged() if metal.merged_semantics else metal.each())
-    # Sheets that touch, at a point at least, can't be told apart after opening
-    if kdb.Region(sheets).merged(False, 0).count() != len(sheets):
+    # Parts that touch only at a point don't conduct into each other: sheets must neither touch each other, nor
+    # consist of such parts, to be told apart after opening
+    all_sheets = kdb.Region(sheets)
+    if not all_sheets.merged(False, 0).count() == all_sheets.merged(True, 0).count() == len(sheets):
         return None
     opened_sheets: List[kdb.Polygon] = []
     changed = kdb.Region()
     for sheet in sheets:
-        pieces = list(kdb.Region(sheet).sized(-distance).sized(distance).each_merged())
+        pieces = list(kdb.Region(sheet).sized(-distance).sized(distance).merged(True, 0).each())
         if len(pieces) != 1 or pieces[0].holes() != sheet.holes():
             return None
         opened_sheets.append(pieces[0])

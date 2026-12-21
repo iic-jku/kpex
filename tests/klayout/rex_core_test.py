@@ -730,6 +730,25 @@ def test_tessellation_retry_keeps_polygons_apart(gap: int, opened: bool, caplog:
     assert ('without its spikes' in message) == opened and ('counts its squares' in message) == (not opened)
 
 
+# Parts of a sheet that touch only at a point don't conduct into each other. Removing a bridge narrower than 2 DBU
+# between two pads would leave only their shared corner, between pins on them or on vias to them. A bridge of 3 DBU
+# stays.
+@pytest.mark.parametrize('vias', [False, True], ids=['pins on pads', 'vias to pads'])
+@pytest.mark.parametrize('width, opened', [(1, False), (2, False), (3, True)])
+def test_tessellation_retry_keeps_sheets_whole(width: int, opened: bool, vias: bool, caplog: pytest.LogCaptureFixture):
+    pads = kdb.Region([kdb.Box(-100, -100, 0, 0), kdb.Box(0, 0, 100, 100), kdb.Box(-width, 0, 0, width)])
+    strip, _ = clipped_strip(1)
+    regions = {0: pads.merged() + strip.moved(0, 1000)}
+    if vias:
+        regions[1] = kdb.Region([kdb.Box(-90, -90, -10, -10), kdb.Box(10, 10, 90, 90)])
+        regions[3] = kdb.Region([kdb.Box(-60, -60, -40, -40), kdb.Box(40, 40, 60, 60)])
+    layer = 1 if vias else 0
+    with caplog.at_level(logging.WARNING):
+        assert pins_conduct(regions, [(layer, -70, -70, 'A'), (layer, 70, 70, 'B')])
+    message, = fallback_warnings(caplog)
+    assert ('without its spikes' in message) == opened and ('counts its squares' in message) == (not opened)
+
+
 def test_tessellation_falls_back_to_square_counting_where_removing_spikes_does_not_help(
         caplog: pytest.LogCaptureFixture):
     # No geometry is known on which KLayout's tessellation still fails without the spikes. Let it fail on any
