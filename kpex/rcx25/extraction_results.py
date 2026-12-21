@@ -23,6 +23,7 @@
 #
 
 from __future__ import annotations
+from array import array
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from typing import *
@@ -144,14 +145,82 @@ class SideOverlapCap:
         return f"(Side Overlap): {self.key} = {round(self.cap_value, 6)}fF"
 
 
+def _node_names_by_id(networks: Sequence[r_network_pb2.RNetwork],
+                      net_names: Collection[NetName]) -> Dict[NetName, Dict[int, NetName]]:
+    """
+    :param net_names: see node_names_by_network
+    :return: the names of the nodes of each network in the netlist, by node ID
+    """
+    return {net_name: names.by_node_id for net_name, names in node_names_by_network(networks, net_names).items()}
+
+
+class CapacitanceContributions:
+    """
+    The contributions to the capacitance between two plates (see OverlapKey, SidewallKey and SideOverlapKey),
+    in arrays rather than as an object each, as a large layout has millions of them:
+    their values in fF, in the order they were added, and with a plate on nodes of a resistor network,
+    the parts of each on the pairs of nodes nearest to it (see CapacitanceDistribution)
+    """
+    __slots__ = ('values', 'node_pair_indexes', 'node_pair_values')
+
+    def __init__(self):
+        self.values = array('d')
+        self.node_pair_indexes: Optional[array] = None  # NOTE: into CapacitanceDistribution.node_pairs
+        self.node_pair_values: Optional[array] = None  # NOTE: in fF
+
+    def __repr__(self) -> str:
+        return f"CapacitanceContributions({list(self.values)})"
+
+    def total(self) -> float:
+        """
+        :return: the capacitance between the plates, in fF
+        """
+        return sum(self.values)
+
+
+class CapacitanceDistribution:
+    """
+    Where the capacitances go on the resistor networks, decided as each one is added, so that its geometry
+    isn't kept: the nodes of the networks, by their names in the netlist, and the pairs of nodes the parts of
+    the capacitances are on, each once
+    """
+
+    def __init__(self,
+                 r_extraction_result: pex_result_pb2.RExtractionResult,
+                 net_names: FrozenSet[NetName],
+                 node_names_by_id: Dict[NetName, Dict[int, NetName]],
+                 distributor: CapacitanceDistributor):
+        """
+        :param r_extraction_result: the resistor networks whose nodes the distributor has
+        :param net_names: that the names of the nodes avoid (see CellExtractionResults.net_names)
+        :param node_names_by_id: the names of the nodes of each network, by node ID (see node_names_by_network)
+        """
+        self.r_extraction_result = r_extraction_result
+        self.net_names = net_names
+        self.node_names_by_id = node_names_by_id
+        self.distributor = distributor
+        self.node_pairs: List[NodePair] = []
+        self._index_by_node_pair: Dict[NodePair, int] = {}
+
+    def node_pair_index(self, node_pair: NodePair) -> int:
+        """
+        :return: the index of the pair of nodes in node_pairs, which it joins the first time
+        """
+        index = self._index_by_node_pair.get(node_pair, None)
+        if index is None:
+            index = self._index_by_node_pair[node_pair] = len(self.node_pairs)
+            self.node_pairs.append(node_pair)
+        return index
+
+
 @dataclass
 class CellExtractionResults:
     cell_name: CellName
 
-    # NOTE: the capacitances keep their geometry (OverlapCap.area, SidewallCap.inside_edge, ...) only if asked to,
-    #       e.g. to place them on the resistor network (RC mode), as it takes memory on large layouts.
-    #       The geometry is in the database units of the extraction, in the coordinates of the layout
-    keep_capacitance_geometry: bool = False
+    # NOTE: whether the capacitances go onto the nodes of the resistor networks by their geometry (RC mode),
+    #       which the extractors then hand over with each capacitance (OverlapCap.area, SidewallCap.inside_edge, ...),
+    #       in the database units of the extraction, in the coordinates of the layout
+    distribute_by_geometry: bool = False
 
     # NOTE: the substrate has no nodes of its own, so its side of a capacitance goes to the nodes of its wells
     #       (see CapacitanceDistributor.sites), the rest of it, on the substrate net, to the node of the net
@@ -166,18 +235,22 @@ class CellExtractionResults:
     #       which the netlist has too (see snapshot_net_names and net_names)
     circuit_net_names: FrozenSet[NetName] = frozenset()
 
-    overlap_table: Dict[OverlapKey, List[OverlapCap]] = field(default_factory=lambda: defaultdict(list))
-    sidewall_table: Dict[SidewallKey, List[SidewallCap]] = field(default_factory=lambda: defaultdict(list))
-    sideoverlap_table: Dict[SideOverlapKey, List[SideOverlapCap]] = field(default_factory=lambda: defaultdict(list))
+    overlap_table: Dict[OverlapKey, CapacitanceContributions] = field(default_factory=dict)
+    sidewall_table: Dict[SidewallKey, CapacitanceContributions] = field(default_factory=dict)
+    sideoverlap_table: Dict[SideOverlapKey, CapacitanceContributions] = field(default_factory=dict)
 
+    # NOTE: set before the first capacitance, which goes onto the nodes of its networks as it's added
     r_extraction_result: pex_result_pb2.RExtractionResult = field(default_factory=lambda: pex_result_pb2.RExtractionResult())
+
+    _distribution: Optional[CapacitanceDistribution] = field(default=None, init=False, repr=False, compare=False)
 
     @property
     def needs_capacitance_geometry(self) -> bool:
         """
-        :return: whether the capacitances need their geometry: to keep it, or to clip them at the exclusion markers
+        :return: whether the capacitances need their geometry: to distribute them by it,
+                 or to clip them at the exclusion markers
         """
-        return self.keep_capacitance_geometry or self.exclusions is not None
+        return self.distribute_by_geometry or self.exclusions is not None
 
     def net_of_capacitance(self, net_name: NetName) -> NetName:
         """
@@ -262,11 +335,108 @@ class CellExtractionResults:
         cap.cap_value = sum(part.cap_value for part in parts)  # NOTE: also for the report, which has the capacitance
         return parts
 
+    def _capacitance_distribution(self, net_a: NetName, net_b: NetName) -> CapacitanceDistribution:
+        """
+        :param net_a: of a plate of the capacitance about to be added, or its part (see NetPiece)
+        :param net_b: of its other plate
+        :return: where the capacitances go on the resistor networks, made of them for the first capacitance,
+                 with the names of their nodes in the netlist, which avoid the names of the nets so far
+                 and of all the pieces of nets (see net_names), as the netlist names them,
+                 and named again for a capacitance on another net
+        :raise RuntimeError: if the resistor networks were replaced after the first capacitance,
+                             or a capacitance on another net renames nodes that capacitances went onto
+        """
+        distribution = self._distribution
+        if distribution is not None:
+            self._check_distribution(distribution)
+            if net_a in distribution.net_names and net_b in distribution.net_names:
+                return distribution
+        net_names = frozenset({*self.circuit_net_names, *self._piece_names(), self.substrate_net_name,
+                               net_a, net_b} - {None})
+        if distribution is not None:
+            net_names |= distribution.net_names
+        networks = self.r_extraction_result.networks
+        node_names_by_id = _node_names_by_id(networks, net_names)
+        if distribution is not None and node_names_by_id == distribution.node_names_by_id:
+            distribution.net_names = net_names
+            return distribution
+        if distribution is not None and distribution.node_pairs:
+            raise RuntimeError(f"Cell {self.cell_name}: a capacitance on net "
+                               f"'{net_a if net_a not in distribution.net_names else net_b}' renames the nodes of "
+                               f"the resistor networks that capacitances went onto: name the nets of the circuit "
+                               f"before (see circuit_net_names)")
+        distributor = CapacitanceDistributor.from_networks(
+            ((network, node_names_by_id[network.net_name]) for network in networks),
+            substrate_layer_name=self.substrate_layer_name,
+            substrate_net_name=self.substrate_net_name,
+            substrate_well_layer_names=self.substrate_well_layer_names
+        )
+        self._distribution = CapacitanceDistribution(self.r_extraction_result, net_names, node_names_by_id,
+                                                     distributor)
+        return self._distribution
+
+    def _piece_names(self) -> FrozenSet[NetName]:
+        """
+        :return: the names of the pieces of nets (see NetPiece), which the capacitances name until they go to
+                 the nodes of the pieces: all known with the resistor networks, so before the first capacitance
+        """
+        if self.exclusions is None:
+            return frozenset()
+        return frozenset(piece.name for pieces in self.exclusions.pieces_by_net.values() for piece in pieces)
+
+    def _check_distribution(self, distribution: CapacitanceDistribution):
+        """
+        :raise RuntimeError: if the resistor networks were replaced after capacitances went onto their nodes
+        """
+        if distribution.r_extraction_result is not self.r_extraction_result:
+            raise RuntimeError(f"Cell {self.cell_name}: the resistor networks were replaced after capacitances "
+                               f"went onto their nodes")
+
+    def _add_contribution(self,
+                         table: Dict[Any, CapacitanceContributions],
+                         key: OverlapKey | SidewallKey | SideOverlapKey,
+                         cap_value: float,
+                         net_a: NetName,
+                         net_b: NetName,
+                         fractions: Callable[[CapacitanceDistributor], Dict[NodePair, float]]):
+        """
+        :param table: of the kind of the capacitance
+        :param cap_value: in fF
+        :param net_a: the net of a plate, or its part (see NetPiece)
+        :param net_b: the net of the other plate, or its part
+        :param fractions: of the capacitance, by the pairs of nodes they go to (see CapacitanceDistributor),
+                          only asked for if a plate has nodes
+        """
+        distribution = self._capacitance_distribution(net_a, net_b)
+        contributions = table.get(key, None)
+        if contributions is None:
+            contributions = table[key] = CapacitanceContributions()
+        contributions.values.append(cap_value)
+
+        distributor = distribution.distributor
+        if not (distributor.has_nodes(net_a) or distributor.has_nodes(net_b)):
+            return
+        if contributions.node_pair_indexes is None:
+            contributions.node_pair_indexes, contributions.node_pair_values = array('I'), array('d')
+        # NOTE: in the order they're summed up in (see distributed_capacitances),
+        #       as the sum of floating-point numbers depends on it
+        for node_pair, fraction in fractions(distributor).items():
+            contributions.node_pair_indexes.append(distribution.node_pair_index(node_pair))
+            contributions.node_pair_values.append(cap_value * fraction)
+
     def add_overlap_cap(self, cap: OverlapCap):
         for part in self.kept_overlap_caps(cap):
-            if not self.keep_capacitance_geometry:
-                part.area = None
-            self.overlap_table[part.key].append(part)
+            self.add_overlap_part(part)
+
+    def add_overlap_part(self, part: OverlapCap):
+        """
+        :param part: of an overlap capacitance that the exclusion markers don't leave out (see kept_overlap_caps)
+        """
+        key = part.key
+        area = part.area if self.distribute_by_geometry else None
+        self._add_contribution(self.overlap_table, key, part.cap_value, key.net_bot, key.net_top,
+                               lambda distributor: distributor.area_fractions(key.net_bot, key.layer_bot,
+                                                                              key.net_top, key.layer_top, area))
 
     def kept_edge_caps(self,
                        cap: SidewallCap | SideOverlapCap,
@@ -325,10 +495,20 @@ class CellExtractionResults:
                                                       cap.outside_edge):
             if self.exclusions is not None:
                 part.key = replace(part.key, net1=part1, net2=part2)
-            if not self.keep_capacitance_geometry:
-                part.inside_edge = part.outside_edge = None
-                part.profile = None
-            self.sidewall_table[part.key].append(part)
+            self.add_sidewall_part(part)
+
+    def add_sidewall_part(self, part: SidewallCap):
+        """
+        :param part: of a sidewall capacitance that the exclusion markers don't leave out, on its parts of the nets
+                     (see kept_edge_caps)
+        """
+        key = part.key
+        geometry = (part.inside_edge, part.outside_edge, part.profile) if self.distribute_by_geometry else \
+            (None, None, None)
+        self._add_contribution(self.sidewall_table, key, part.cap_value, key.net1, key.net2,
+                               lambda distributor: distributor.edge_fractions(key.net1, key.layer, geometry[0],
+                                                                              key.net2, key.layer, geometry[1],
+                                                                              geometry[2]))
 
     def add_sideoverlap_cap(self, cap: SideOverlapCap, fringe_span: Optional[FringeExclusionSpan] = None):
         for part, part_inside, part_outside in self.kept_edge_caps(cap,
@@ -337,23 +517,36 @@ class CellExtractionResults:
                                                                    cap.near_edge, fringe_span):
             if self.exclusions is not None:
                 part.key = replace(part.key, net_inside=part_inside, net_outside=part_outside)
-            part.near_edge = None
-            if not self.keep_capacitance_geometry:
-                part.inside_edge = part.outside_edge = None
-                part.profile = None
-            self.sideoverlap_table[part.key].append(part)
+            self.add_sideoverlap_part(part)
+
+    def add_sideoverlap_part(self, part: SideOverlapCap):
+        """
+        :param part: of a fringe capacitance that the exclusion markers don't leave out, on its parts of the nets
+                     (see kept_edge_caps)
+        """
+        key = part.key
+        geometry = (part.inside_edge, part.outside_edge, part.profile) if self.distribute_by_geometry else \
+            (None, None, None)
+        self._add_contribution(self.sideoverlap_table, key, part.cap_value, key.net_inside, key.net_outside,
+                               lambda distributor: distributor.edge_fractions(key.net_inside, key.layer_inside,
+                                                                              geometry[0],
+                                                                              key.net_outside, key.layer_outside,
+                                                                              geometry[1], geometry[2]))
 
     def net_names(self) -> FrozenSet[NetName]:
         """
         :return: the names of the nets of the circuit, which no other node of the netlist takes
-                 (see node_names_by_network): those of circuit_net_names, and of the nets that the
-                 capacitances name, as they are nodes of the summary
+                 (see node_names_by_network): those of circuit_net_names, of the nets that the
+                 capacitances name, as they are nodes of the summary, and of all the pieces of nets,
+                 also those without capacitances, as the capacitances went onto the nodes named
+                 avoiding them (see _capacitance_distribution)
         """
         capacitance_nets = {net for keys in (((k.net_bot, k.net_top) for k in self.overlap_table),
                                              ((k.net1, k.net2) for k in self.sidewall_table),
                                              ((k.net_inside, k.net_outside) for k in self.sideoverlap_table))
                             for key in keys for net in key}
-        return frozenset({*self.circuit_net_names, *capacitance_nets, self.substrate_net_name} - {None})
+        return frozenset({*self.circuit_net_names, *capacitance_nets, *self._piece_names(),
+                          self.substrate_net_name} - {None})
 
     def label_port_names(self) -> Dict[NetName, Dict[str, NetName]]:
         """
@@ -390,58 +583,36 @@ class CellExtractionResults:
         :return: the capacitances on the nodes of the netlist (in fF), one per pair of nodes, before small ones
                  are merged (see summarize_networks): of a net with a resistor network on its nodes nearest to them
                  (#211 §8), otherwise on the net
+        :raise RuntimeError: if the resistor networks were replaced after capacitances went onto their nodes
         """
-        networks = self.r_extraction_result.networks
-        node_names_by_net = node_names_by_network(networks, self.net_names())
+        # NOTE: the parts went onto the nodes by the names that the netlist gives them, as the distribution
+        #       has the nets of all capacitances (see net_names and _capacitance_distribution)
+        distribution = self._distribution
+        if distribution is not None:
+            self._check_distribution(distribution)
 
-        distributor = CapacitanceDistributor.from_networks(
-            ((network, node_names_by_net[network.net_name].by_node_id) for network in networks),
-            substrate_layer_name=self.substrate_layer_name,
-            substrate_net_name=self.substrate_net_name,
-            substrate_well_layer_names=self.substrate_well_layer_names
-        )
-
-        normalized_overlap_table: Dict[NetCoupleKey, float] = defaultdict(float)
-        for key, entries in self.overlap_table.items():
-            if distributor.has_nodes(key.net_bot) or distributor.has_nodes(key.net_top):
-                for e in entries:
-                    self.add_distributed_capacitance(normalized_overlap_table, e.cap_value,
-                                                     distributor.area_fractions(key.net_bot, key.layer_bot,
-                                                                                key.net_top, key.layer_top,
-                                                                                e.area))
-                continue
-            self.add_distributed_capacitance(normalized_overlap_table, sum((e.cap_value for e in entries)),
-                                             {(key.net_bot, key.net_top): 1.0})
-
-        normalized_sidewall_table: Dict[NetCoupleKey, float] = defaultdict(float)
-        for key, entries in self.sidewall_table.items():
-            if distributor.has_nodes(key.net1) or distributor.has_nodes(key.net2):
-                for e in entries:
-                    self.add_distributed_capacitance(normalized_sidewall_table, e.cap_value,
-                                                     distributor.edge_fractions(key.net1, key.layer, e.inside_edge,
-                                                                                key.net2, key.layer, e.outside_edge,
-                                                                                e.profile))
-                continue
-            self.add_distributed_capacitance(normalized_sidewall_table, sum((e.cap_value for e in entries)),
-                                             {(key.net1, key.net2): 1.0})
-
-        normalized_sideoverlap_table: Dict[NetCoupleKey, float] = defaultdict(float)
-        for key, entries in self.sideoverlap_table.items():
-            if distributor.has_nodes(key.net_inside) or distributor.has_nodes(key.net_outside):
-                for e in entries:
-                    self.add_distributed_capacitance(normalized_sideoverlap_table, e.cap_value,
-                                                     distributor.edge_fractions(key.net_inside, key.layer_inside,
-                                                                                e.inside_edge,
-                                                                                key.net_outside, key.layer_outside,
-                                                                                e.outside_edge, e.profile))
-                continue
-            self.add_distributed_capacitance(normalized_sideoverlap_table, sum((e.cap_value for e in entries)),
-                                             {(key.net_inside, key.net_outside): 1.0})
+        def distributed(table: Dict[Any, CapacitanceContributions],
+                        plates: Callable[[Any], NodePair]) -> Dict[NetCoupleKey, float]:
+            """
+            :param plates: the nets of the plates of a key, or their parts
+            """
+            capacitances: Dict[NetCoupleKey, float] = defaultdict(float)
+            for key, contributions in table.items():
+                if contributions.node_pair_indexes is None:
+                    self.add_distributed_capacitance(capacitances, contributions.total(), {plates(key): 1.0})
+                    continue
+                for index, value in zip(contributions.node_pair_indexes, contributions.node_pair_values):
+                    node_a, node_b = distribution.node_pairs[index]
+                    add_capacitance(capacitances, self.net_of_capacitance(node_a), self.net_of_capacitance(node_b),
+                                    value)
+            return capacitances
 
         # NOTE: each kind summed up on its own first, as the sum of floating-point numbers depends on their order
         return ExtractionSummary.merged([
             ExtractionSummary(capacitances=table, resistances={})
-            for table in (normalized_overlap_table, normalized_sidewall_table, normalized_sideoverlap_table)
+            for table in (distributed(self.overlap_table, lambda key: (key.net_bot, key.net_top)),
+                          distributed(self.sidewall_table, lambda key: (key.net1, key.net2)),
+                          distributed(self.sideoverlap_table, lambda key: (key.net_inside, key.net_outside)))
         ]).capacitances
 
     def summarize(self) -> ExtractionSummary:

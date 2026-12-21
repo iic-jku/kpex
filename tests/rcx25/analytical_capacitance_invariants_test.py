@@ -36,6 +36,7 @@ import klayout.db as kdb
 import pytest
 
 from kpex.rcx25.extraction_results import NetCoupleKey
+import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 from tests.common.analytical_capacitance import (
     CapacitanceKey, Conductor, analytical_technology, box, by_kind, capacitances,
     extract_analytical, renamed,
@@ -160,12 +161,14 @@ def placed_capacitances(conductors: Sequence[Conductor], technology,
     """
     The capacitances of the conductors on the nodes of resistor networks at both ends of A, B, C and D
     """
-    results = extract_analytical([c.moved(dx, dy) for c in conductors], technology, keep_capacitance_geometry=True)
     ends: Dict[str, Tuple[str, Tuple[int, int], Tuple[int, int]]] = {
         'A': ('m1', (0, 500), (4000, 500)), 'B': ('m1', (0, 2000), (4000, 2000)),
         'C': ('m2', (2000, -500), (2000, 3000)), 'D': ('m3', (500, 1250), (3500, 1250))}
+    r_result = pex_result_pb2.RExtractionResult()
     for net, (layer, (x1, y1), (x2, y2)) in ends.items():
-        add_wire_network(results, net, layer, [(x1 + dx, y1 + dy, net), (x2 + dx, y2 + dy, '1')])
+        add_wire_network(r_result, net, layer, [(x1 + dx, y1 + dy, net), (x2 + dx, y2 + dy, '1')])
+    results = extract_analytical([c.moved(dx, dy) for c in conductors], technology,
+                                 distribute_by_geometry=True, r_result=r_result)
     return results.distributed_capacitances()
 
 

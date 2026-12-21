@@ -258,14 +258,15 @@ class FringeCapTest(unittest.TestCase):
             for points, near, far in shapes:
                 with self.subTest(scale=scale, points=points):
                     visitor = fringe_visitor(30.0, scale)
-                    visitor.results.keep_capacitance_geometry = True
+                    visitor.results.distribute_by_geometry = True
                     polygon = kdb.Polygon([kdb.Point(x, y) for x, y in points])
                     contribution = lambda x: rectangular_reference(1, near(x), far(x), scale=scale)
                     expected = integrate_strips(contribution, 0, 4000)
                     with self.assertNoLogs('__kpex__', level='WARNING'):
                         actual = emitted_fringe(visitor, polygon)
                     self.assertAlmostEqual(actual, expected, delta=expected * 1e-11)
-                    cap, = [cap for caps in visitor.results.sideoverlap_table.values() for cap in caps]
+                    (cap, _), = reported_fringes(visitor)
+                    self.assertEqual(list(visitor.results.sideoverlap_table[cap.key].values), [cap.cap_value])
                     self.assertAlmostEqual(cap.profile.between(0.0, 0.5),
                                            integrate_strips(contribution, 0, 2000), delta=expected * 1e-11)
 
@@ -275,7 +276,7 @@ class FringeCapTest(unittest.TestCase):
         for near, far in ((0, 7999), (0, 8000), (0, 8001), (8000, 9000), (8001, 9000)):
             with self.subTest(near=near, far=far):
                 visitor = fringe_visitor(30.0, False)
-                visitor.results.keep_capacitance_geometry = True
+                visitor.results.distribute_by_geometry = True
                 actual = emitted_fringe(visitor, kdb.Polygon(kdb.Box(0, near, 4000, far)))
                 if near >= 8000:
                     self.assertEqual(actual, 0.0)
@@ -294,7 +295,7 @@ class FringeCapTest(unittest.TestCase):
         polygon = kdb.Polygon([kdb.Point(0, 4000), kdb.Point(0, 7000),
                                kdb.Point(4000, 13000), kdb.Point(4000, 10000)])
         visitor = fringe_visitor(30.0, True)
-        visitor.results.keep_capacitance_geometry = True
+        visitor.results.distribute_by_geometry = True
 
         def strip(x: float) -> float:
             near = 4 + 1.5 * x
@@ -427,7 +428,7 @@ class FringeCapTest(unittest.TestCase):
             with self.subTest(angle=angle, source=source, receiver=receiver):
                 visitor = fringe_visitor(30.0, True)
                 visitor.all_layer_names = ['inside', 'shield', 'outside']
-                visitor.results.keep_capacitance_geometry = True
+                visitor.results.distribute_by_geometry = True
                 visitor.diagnostics = diagnostics_spy()
                 transform = kdb.Trans(angle, False, dx, dy)
                 edge = kdb.Edge(0, 0, 4000, 0).transformed(transform)
@@ -436,8 +437,10 @@ class FringeCapTest(unittest.TestCase):
                     2: [kdb.PolygonWithProperties(kdb.Box(0, 0, 4000, 8001), {'net': receiver})],
                 })]
                 visitor.on_edge(layout, cell, kdb.EdgeWithProperties(edge, {'net': source}), neighborhood)
-                (key, caps), = visitor.results.sideoverlap_table.items()
+                (key, contributions), = visitor.results.sideoverlap_table.items()
                 self.assertEqual((key.net_inside, key.net_outside), (source, receiver))
+                caps = [cap for cap, _ in reported_fringes(visitor)]
+                self.assertEqual(list(contributions.values), [cap.cap_value for cap in caps])
                 self.assertEqual(len(caps), 2)
                 for cap, (near, far) in zip(caps, [(0, 1000), (3000, 8000)]):
                     fraction = (math.atan(0.6 * far * DBU) - math.atan(0.6 * near * DBU)) / math.atan(4.8)
@@ -616,26 +619,25 @@ class SidewallSeparationTest(unittest.TestCase):
                                          gap: int, expected: float):
         wires = [('A', kdb.Box(0, 0, 50000, 500)),
                  ('B', kdb.Box(0, 500 + gap, 50000, 1000 + gap))]
-        for rotation, reverse, keep_geometry in ((0, False, False), (0, True, True),
-                                                  (1, False, True), (1, True, False)):
-            with self.subTest(rotation=rotation, reverse=reverse, keep_geometry=keep_geometry):
+        for rotation, reverse, distribute_by_geometry in ((0, False, False), (0, True, True),
+                                                           (1, False, True), (1, True, False)):
+            with self.subTest(rotation=rotation, reverse=reverse, distribute_by_geometry=distribute_by_geometry):
                 region = kdb.Region()
                 region.enable_properties()
                 for net, box in reversed(wires) if reverse else wires:
                     polygon = kdb.Polygon(box.transformed(kdb.Trans(rotation, False, 1000, 2000)))
                     region.insert(kdb.PolygonWithProperties(polygon, {'net': net}))
-                results = CellExtractionResults(cell_name='TOP', keep_capacitance_geometry=keep_geometry)
+                results = CellExtractionResults(cell_name='TOP', distribute_by_geometry=distribute_by_geometry)
                 extractor = SidewallAndFringeExtractor(
                     [layer], {layer: region}, DBU, False, tech_info,
                     DeviceCapacitorPlates(), kdb.Region(), results,
                     CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False))
                 extractor.extract()
-                contributions = [cap for caps in results.sidewall_table.values() for cap in caps]
-                self.assertEqual({('A', 'B'), ('B', 'A')},
-                                 {(cap.key.net1, cap.key.net2) for cap in contributions})
-                self.assertEqual(2, len(contributions))
-                for cap in contributions:
-                    self.assertAlmostEqual(cap.cap_value, expected / 2, delta=expected * 1e-12)
+                self.assertEqual({('A', 'B'), ('B', 'A')}, {(key.net1, key.net2) for key in results.sidewall_table})
+                values = [value for contributions in results.sidewall_table.values() for value in contributions.values]
+                self.assertEqual(2, len(values))
+                for value in values:
+                    self.assertAlmostEqual(value, expected / 2, delta=expected * 1e-12)
                 total, = results.summarize().capacitances.values()
                 self.assertAlmostEqual(total, expected, delta=expected * 1e-12)
 
@@ -682,7 +684,7 @@ class SidewallSeparationTest(unittest.TestCase):
             for start, end in ((first, last), (last, first)):
                 with self.subTest(offset=offset, start=start, end=end):
                     visitor = fringe_visitor(30.0, True)
-                    visitor.results.keep_capacitance_geometry = True
+                    visitor.results.distribute_by_geometry = True
                     visitor.tech_info.tech.process_parasitics.capacitance.sidewalls.add(
                         layer_name='inside', capacitance=50.0, offset=offset)
                     visitor.diagnostics = diagnostics_spy()
@@ -702,9 +704,9 @@ class SidewallSeparationTest(unittest.TestCase):
                             intervals.insert(1, boundary)
                     expected = math.fsum(integrate_strips(contribution, a, b)
                                          for a, b in zip(intervals, intervals[1:]))
-                    actual = visitor.diagnostics.add_sidewall.call_args.kwargs['cap'].cap_value
-                    self.assertAlmostEqual(actual, expected, delta=expected * 1e-11)
-                    cap, = [cap for caps in visitor.results.sidewall_table.values() for cap in caps]
+                    cap = visitor.diagnostics.add_sidewall.call_args.kwargs['cap']
+                    self.assertAlmostEqual(cap.cap_value, expected, delta=expected * 1e-11)
+                    self.assertEqual(list(visitor.results.sidewall_table[cap.key].values), [cap.cap_value])
                     if start == end:
                         self.assertIsNone(cap.profile)
                     else:

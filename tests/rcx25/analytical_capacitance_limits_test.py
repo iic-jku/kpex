@@ -180,7 +180,7 @@ def test_slanted_sidewall_couples_up_to_the_halo(technology, near: int):
     slanted = Conductor('m1', 'B', kdb.Polygon([kdb.Point(0, 1000 + near), kdb.Point(LENGTH, 1000 + far),
                                                  kdb.Point(LENGTH, 6000 + far), kdb.Point(0, 6000 + far)]))
     results = extract_analytical([box('m1', 'A', 0, 0, LENGTH, 1000), slanted], technology,
-                                 keep_capacitance_geometry=True)
+                                 distribute_by_geometry=True, recording=True)
     expected = slanted_sidewall_reference(near, far, LENGTH)
     key = SidewallKey('m1', 'A', 'B')
     # One DBU below the halo, the difference of the distances keeps only about 13 of 16 digits
@@ -188,7 +188,7 @@ def test_slanted_sidewall_couples_up_to_the_halo(technology, near: int):
            ({key: approx(expected, rel=1e-12)} if expected > 0.0 else {})
     if expected > 0.0:
         # The facing edges end where B reaches the halo
-        [cap] = results.sidewall_table[key]
+        [cap] = [part for part in results.sidewall_parts if part.key == key]
         end = (HALO - near) * LENGTH // (far - near)
         assert (cap.inside_edge, cap.outside_edge) == ((0, 1000, end, 1000), (0, 1000 + near, end, 1000 + HALO))
 

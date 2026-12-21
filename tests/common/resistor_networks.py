@@ -34,20 +34,21 @@ import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 
 if TYPE_CHECKING:
-    from kpex.rcx25.extraction_results import CellExtractionResults
+    import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 
 
-def add_wire_network(results: CellExtractionResults,
+def add_wire_network(r_result: pex_result_pb2.RExtractionResult,
                      net_name: str,
                      layer_name: str,
                      nodes: List[Tuple[int, int, str]]):
     """
     The resistor network of a wire, each node joined to the one before
 
+    :param r_result: of extraction results, before their first capacitance (see CellExtractionResults)
     :param nodes: (x, y, node name) of a pin (the first node) and wire junctions
     """
     K = r_network_pb2.RNode.Kind
-    network = results.r_extraction_result.networks.add(net_name=net_name)
+    network = r_result.networks.add(net_name=net_name)
     for node_id, (x, y, node_name) in enumerate(nodes, start=1):
         node = network.nodes.add(node_id=node_id, node_name=node_name, layer_name=layer_name,
                                  node_kind=K.KIND_PIN if node_id == 1 else K.KIND_WIRE_JUNCTION)
