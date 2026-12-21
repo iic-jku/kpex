@@ -26,6 +26,7 @@ from __future__ import annotations
 import dataclasses
 import math
 import os
+from pathlib import Path
 import sys
 from typing import *
 import unittest
@@ -36,6 +37,7 @@ import klayout.db as kdb
 import klayout.pex as klp
 import pytest
 
+from kpex.common.artifacts import ProtobufEncoding, read_message, write_message
 from kpex.common.planar_geometry import GridBox, GridPolygon
 from kpex.klayout._resistance_tech import KLayoutResistanceOptions
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
@@ -843,12 +845,20 @@ def test_network_with_two_nodes_of_a_terminal_is_rejected(duplicate: ResistanceN
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("R", "Solver")
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
 @pytest.mark.parametrize('device_id', [2 ** 32 - 1, 2 ** 32, 2 ** 64 - 1])
-def test_node_of_a_device_terminal_keeps_its_device_id(device_id: int):
+def test_node_of_a_device_terminal_keeps_its_device_id(tmp_path: Path, device_id: int, encoding: ProtobufEncoding):
     # NOTE: requests and results refer to devices by the IDs of the connectivity snapshot, any positive 64-bit ID:
-    #       the largest of 32 bits, the next one, and the largest of 64 bits
+    #       the largest of 32 bits, the next one, and the largest of 64 bits, in the device of a saved request
+    #       and its terminal, as well as in the copy of the terminal of its net
     request = strip_with_device_terminal()
-    request.net_extraction_requests[0].device_terminals[0].device_id = device_id
+    terminal = request.net_extraction_requests[0].device_terminals[0]
+    terminal.device_id = device_id
+    request.devices.add(id=device_id, terminals=[terminal])
+    path = write_message(tmp_path / f'request{encoding.suffix}', request, encoding=encoding)
+    request = read_message(path, RExtractionRequest(), encoding=encoding)
+    assert [(device.id, [t.device_id for t in device.terminals]) for device in request.devices] == \
+        [(device_id, [device_id])]
     solver = FixedSolver(ResistanceNetwork((PIN_A, PIN_B, GATE),
                                            (resistor(PIN_A, GATE, 5.0), resistor(GATE, PIN_B, 5.0))))
     network, = RExtractor(solver).extract(request).networks
