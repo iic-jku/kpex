@@ -1,0 +1,17 @@
+SUBPROCESS __kpex__:kpex_cli.py:4315 kpex pex25d --pdk sky130A --layout /Users/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --cache-lvs n --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_rechecks_links_cre0 --out-file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_rechecks_links_cre0/file.pex25d.pb --out-scene /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_rechecks_links_cre0/scene.pex25d.scene.pb
+INFO     __kpex__:kpex_cli.py:1584 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1622 No explicit top cell specified, using top cell 'nfet_li1'
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_rechecks_links_cre0/nfet_li1__nfet_li1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4473 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4473 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4473 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4473 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4473 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4473 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE subs: z -4300 … -1000
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=2.94
+INFO     __kpex__:pex25d_builder.py:296 3 conductor(s), 9 shape record(s)
+INFO     __kpex__:pex25d_builder.py:486 6 terminal record(s)
+INFO     __kpex__:pex25d_builder.py:548 11 metal and 11 via resistance record(s)
+ERROR    __kpex__:kpex_cli.py:4414 --out-file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_rechecks_links_cre0/file.pex25d.pb: Unsafe output file /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_pex25d_rechecks_links_cre0/file.pex25d.pb, expected an unlinked regular file
+INFO     __kpex__:kpex_cli.py:4432 Peak memory (resident set size) after the run: 588.4 MiB
