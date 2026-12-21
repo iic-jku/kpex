@@ -40,6 +40,7 @@ import shutil
 import sys
 from typing import *
 from unittest import mock
+import weakref
 
 import allure
 import pytest
@@ -214,6 +215,38 @@ def test_log_names_the_peak_memory_after_each_stage(tmp_path):
     assert logged_peak_memory_stages(output) == ['preparing the LVSDB', 'the resistance extraction',
                                                  'the capacitance extraction', 'the netlist', 'the netlist reduction',
                                                  'the run'], output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Memory")
+def test_netlists_are_written_without_report_databases_in_memory(tmp_path, monkeypatch):
+    # NOTE: #1035: the report of a large layout, loaded to check it, took hundreds of MiB that the netlists had to
+    #       fit beside. Checked by whether any report database is alive, as the resident memory depends on the
+    #       platform and its allocator, and on the layout being large
+    created: List[Tuple] = []
+    alive: weakref.WeakSet = weakref.WeakSet()
+
+    class TrackedReportDatabase(rdb.ReportDatabase):
+        def __init__(self, *args):
+            super().__init__(*args)
+            created.append(args)
+            alive.add(self)
+
+    alive_while_writing: List[str] = []
+    write_netlists = KpexCLI.write_kpex_2_5d_netlists
+
+    def write_netlists_checked(cli: KpexCLI, *args, **kwargs):
+        alive_while_writing.extend(report.filename() or report.name() for report in alive)
+        write_netlists(cli, *args, **kwargs)
+
+    monkeypatch.setattr(rdb, 'ReportDatabase', TrackedReportDatabase)
+    monkeypatch.setattr(KpexCLI, 'write_kpex_2_5d_netlists', write_netlists_checked)
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'R',
+                                            '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
+                                            '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    assert len(created) >= 2, created  # NOTE: the one written, and the one loaded to check it
+    assert alive_while_writing == []
 
 
 @allure.parent_suite("Unit Tests")
