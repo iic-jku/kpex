@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/klayout/shapes_pb2_converter.py: 92%</title>
+    <title>Coverage for kpex/klayout/shapes_pb2_converter.py: 89%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>klayout<span class="sep">/</span>shapes_pb2_converter.py</b>:
-            <span class="pc_cov">92%</span>
+            <span class="pc_cov">89%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">62 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">57<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">5<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">55<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">7<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">5<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_2a6b66cd9c831353_via_geometry_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-21 05:11 +0000
+            created at 2026-12-21 05:22 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -190,8 +190,8 @@
     <p class="run"><span class="n"><a id="t108" href="#t108">108</a></span><span class="t">            <span class="key">match</span> <span class="nam">shape</span><span class="op">.</span><span class="nam">kind</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">                <span class="key">case</span> <span class="nam">shapes_pb2</span><span class="op">.</span><span class="nam">Shape</span><span class="op">.</span><span class="nam">Kind</span><span class="op">.</span><span class="nam">SHAPE_KIND_POLYGON</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">                    <span class="nam">region_kly</span><span class="op">.</span><span class="nam">insert</span><span class="op">(</span><span class="nam">self</span><span class="op">.</span><span class="nam">klayout_polygon</span><span class="op">(</span><span class="nam">shape</span><span class="op">.</span><span class="nam">polygon</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">                <span class="key">case</span> <span class="nam">shapes_pb2</span><span class="op">.</span><span class="nam">Shape</span><span class="op">.</span><span class="nam">Kind</span><span class="op">.</span><span class="nam">SHAPE_KIND_BOX</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">                    <span class="nam">region_kly</span><span class="op">.</span><span class="nam">insert</span><span class="op">(</span><span class="nam">self</span><span class="op">.</span><span class="nam">klayout_box</span><span class="op">(</span><span class="nam">shape</span><span class="op">.</span><span class="nam">box</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">                <span class="key">case</span> <span class="nam">shapes_pb2</span><span class="op">.</span><span class="nam">Shape</span><span class="op">.</span><span class="nam">Kind</span><span class="op">.</span><span class="nam">SHAPE_KIND_BOX</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">                    <span class="nam">region_kly</span><span class="op">.</span><span class="nam">insert</span><span class="op">(</span><span class="nam">self</span><span class="op">.</span><span class="nam">klayout_box</span><span class="op">(</span><span class="nam">shape</span><span class="op">.</span><span class="nam">box</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="exc show_exc"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t">                <span class="key">case</span> <span class="nam">_</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="exc show_exc"><span class="n"><a id="t114" href="#t114">114</a></span><span class="t">                    <span class="key">raise</span> <span class="nam">NotImplementedError</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t115" href="#t115">115</a></span><span class="t">        <span class="key">return</span> <span class="nam">region_kly</span>&nbsp;</span><span class="r"></span></p>
@@ -210,7 +210,7 @@
             <a class="nav" href="z_2a6b66cd9c831353_via_geometry_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-21 05:11 +0000
+            created at 2026-12-21 05:22 +0000
         </p>
     </div>
 </footer>
