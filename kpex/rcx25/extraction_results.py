@@ -349,12 +349,11 @@ class CellExtractionResults:
         """
         :return: the nets with pieces of their resistor networks that only the substrate, a well or a tap joins
         """
-        port_names_by_net = self.label_port_names()
+        networks = self.r_extraction_result.networks
+        names_by_net = node_names_by_network(networks, self.label_port_names())
         return sorted(network.net_name
-                      for network in self.r_extraction_result.networks
-                      if network.substrate_joined_node_ids
-                      and NetworkNodeNames.from_network(network,
-                                                        port_names_by_net.get(network.net_name, {})).joined_by_substrate)
+                      for network in networks
+                      if network.substrate_joined_node_ids and names_by_net[network.net_name].joined_by_substrate)
 
     def add_distributed_capacitance(self,
                                     capacitance_table: Dict[NetCoupleKey, float],

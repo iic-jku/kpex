@@ -513,6 +513,37 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
                           NetCoupleKey('D$1', 'X'): 0.6,
                           NetCoupleKey('D$1', 'D,X'): LABEL_TIE_RESISTANCE}, summary.resistances)
 
+    def test_summarize_a_node_that_is_no_port_has_a_name_of_no_other_node(self):
+        # the names of the wire junctions n3, b.c and n5 of the net A are those of the pin A.n3 of A,
+        # of the wire junction c of the net A.b and, but for the case, of the net a.n5, which the netlist would join
+        K = r_network_pb2.RNode.Kind
+        results = CellExtractionResults(cell_name='Cell')
+        self.add_network(results, 'A',
+                         nodes=[(1, K.KIND_PIN, 'A'),
+                                (2, K.KIND_PIN, 'A.n3'),
+                                (3, K.KIND_WIRE_JUNCTION, 'n3'),
+                                (4, K.KIND_WIRE_JUNCTION, 'b.c'),
+                                (5, K.KIND_WIRE_JUNCTION, 'n5')],
+                         elements=[(1, 2, 1.0), (1, 3, 2.0), (1, 4, 3.0), (1, 5, 4.0)])
+        self.add_network(results, 'A.b',
+                         nodes=[(1, K.KIND_PIN, 'A.b'),
+                                (2, K.KIND_WIRE_JUNCTION, 'c')],
+                         elements=[(1, 2, 5.0)])
+        self.add_network(results, 'a.n5',
+                         nodes=[(1, K.KIND_PIN, 'a.n5'),
+                                (2, K.KIND_WIRE_JUNCTION, 'x')],
+                         elements=[(1, 2, 6.0)])
+
+        summary = results.summarize()
+
+        # NOTE: numbered like the ports (see unique_name), the networks in the order of their names
+        self.assertEqual({NetCoupleKey('A', 'A.n3'): 1.0,
+                          NetCoupleKey('A', 'A.n3$1'): 2.0,
+                          NetCoupleKey('A', 'A.b.c'): 3.0,
+                          NetCoupleKey('A', 'A.n5$1'): 4.0,
+                          NetCoupleKey('A.b', 'A.b.c$1'): 5.0,
+                          NetCoupleKey('a.n5', 'a.n5.x'): 6.0}, summary.resistances)
+
     def test_summarize_the_port_of_a_label_is_unique_regardless_of_case(self):
         # the label D is the name of the net d too, for SPICE, which reads names case-insensitively
         K = r_network_pb2.RNode.Kind

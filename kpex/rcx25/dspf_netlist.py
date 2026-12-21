@@ -37,7 +37,7 @@ from typing import *
 import klayout.db as kdb
 
 from .capacitance_distributor import NodeSite
-from .extraction_results import DeviceTerminalKey, ExtractionSummary, NetworkNodeNames, label_port_names
+from .extraction_results import DeviceTerminalKey, ExtractionSummary, node_names_by_network
 from ..device_models import DeviceModels
 from ..klayout.netlist_printer import mapped_device_line
 from ..klayout import parasitic_device_classes
@@ -240,9 +240,9 @@ class NodeLocations:
 
         by_node_name: Dict[NetName, DSPFLocation] = {}
         by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation] = {}
-        port_names_by_net = label_port_names(networks)
+        names_by_net = node_names_by_network(networks)
         for network in networks:
-            names = NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
+            names = names_by_net[network.net_name]
             nodes_by_id = {node.node_id: node for node in network.nodes}
             for node in sorted(network.nodes,
                                key=lambda n: (n.node_kind not in (K.KIND_PIN, K.KIND_EXCLUSION_PORT),

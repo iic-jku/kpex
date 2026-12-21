@@ -205,12 +205,15 @@ class NetworkNodeNames:
     @classmethod
     def from_network(cls,
                      network: r_network_pb2.RNetwork,
-                     port_names: Optional[Dict[str, NetName]] = None) -> NetworkNodeNames:
+                     port_names: Dict[str, NetName],
+                     taken_names: Set[NetName]) -> NetworkNodeNames:
         """
         Nodes that are one electrical node get one name: the ports of a device terminal,
         and nodes joined by an element without resistance (which a simulator can't solve for).
 
         :param port_names: the port name of each label, for a net of several labels
+        :param taken_names: the names of the nets, the ports and the nodes of other networks, case-folded,
+                            to which this adds the names of its nodes that are no ports (see node_names_by_network)
         """
         K = r_network_pb2.RNode.Kind
 
@@ -235,6 +238,7 @@ class NetworkNodeNames:
                 return (port_names or {}).get(node.node_name, node.node_name)
             # NOTE: after its name, which only ports share within a network (see read_pex_result), so that no name
             #       joins parts of the network, with the network prefix, as the name is only unique per network
+            #       (made unique among all, see node_names_by_network)
             return f"{network.net_name}.{node.node_name}"
 
         # NOTE: ordered by name, so that the names of the netlist nodes don't depend on the order of the nodes
@@ -275,6 +279,13 @@ class NetworkNodeNames:
             return default_name((ports or groups[root])[0])
 
         name_by_root: Dict[int, NetName] = {root: group_name(root) for root in groups}
+
+        # NOTE: a node that is no port can have the name of a net, a port or a node of another network
+        #       (e.g. A.n3 of the pin A.n3 and the node n3 of the net A), which would join them,
+        #       so it gets a number then, regardless of case, as SPICE reads names (see unique_name)
+        for root in sorted((root for root in groups if not has_pin(root)), key=lambda r: (name_by_root[r], r)):
+            name_by_root[root] = unique_name(name_by_root[root], taken_names)
+            taken_names.add(name_by_root[root].casefold())
 
         # NOTE: one node carries the name of the net, so that what stays connected to the net
         #       (its capacitances, device terminals without a port, e.g. a MOS bulk) is on the resistor network:
@@ -371,10 +382,22 @@ def label_port_names(networks: Iterable[r_network_pb2.RNetwork]) -> Dict[NetName
 def node_names_by_network(networks: Sequence[r_network_pb2.RNetwork],
                           port_names_by_net: Optional[Dict[NetName, Dict[str, NetName]]] = None
                           ) -> Dict[NetName, NetworkNodeNames]:
+    """
+    The names of the netlist nodes of the resistor networks, which each netlist of them names its nodes with:
+    unique among the networks, as the same name is one node of the netlist
+
+    :param port_names_by_net: see label_port_names
+    """
     if port_names_by_net is None:
         port_names_by_net = label_port_names(networks)
-    return {network.net_name: NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
-            for network in networks}
+    # NOTE: case-folded, like in label_port_names
+    taken_names: Set[NetName] = {network.net_name.casefold() for network in networks}
+    taken_names.update(name.casefold() for port_names in port_names_by_net.values() for name in port_names.values())
+    names_by_net = {network.net_name: NetworkNodeNames.from_network(network,
+                                                                    port_names_by_net.get(network.net_name, {}),
+                                                                    taken_names)
+                    for network in sorted(networks, key=lambda n: n.net_name)}
+    return {network.net_name: names_by_net[network.net_name] for network in networks}
 
 
 def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],

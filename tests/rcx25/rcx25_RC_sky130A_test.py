@@ -33,7 +33,7 @@ from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction
 from kpex.kpex_cli import KpexCLI
-from kpex.rcx25.extraction_results import NetCoupleKey, NetworkNodeNames
+from kpex.rcx25.extraction_results import NetCoupleKey, node_names_by_network
 
 
 parent_suite = "kpex/2.5D Extraction Tests [PDK sky130A | mode RC]"
@@ -76,11 +76,9 @@ def capacitances_by_net_pair(pex_mode: PEXMode, *path_components) -> Dict[NetCou
     results = list(cli.rcx25_extraction_results.cell_extraction_results.values())[0]
 
     net_by_node: Dict[str, str] = {}
-    port_names_by_net = results.label_port_names()
-    for network in results.r_extraction_result.networks:
-        node_names = NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
+    for net_name, node_names in node_names_by_network(results.r_extraction_result.networks).items():
         for node_name in node_names.by_node_id.values():
-            net_by_node[node_name] = network.net_name
+            net_by_node[node_name] = net_name
 
     capacitances: Dict[NetCoupleKey, float] = defaultdict(float)
     for key, capacitance in results.summarize().capacitances.items():

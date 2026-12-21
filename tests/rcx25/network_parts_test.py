@@ -124,6 +124,9 @@ def _netlist_problems(saved: SavedRCX25Result) -> List[str]:
     pytest.param(_network_of_a([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3'), (4, W, 'n4')], [(1, 2), (3, 4)], (1, 4),
                                net_names={3: 'A.n2'}),
                  ['resistors of the nodes A.n3, A.n4 touch no net'], id='part of a net name of another part'),
+    # A node that is no port, of the name of a port of another part, which the netlist would join
+    pytest.param(_network_of_a([(1, P, 'A'), (2, P, 'A.n3'), (3, W, 'n3'), (4, W, 'n4')], [(1, 2), (3, 4)], (1, 4)),
+                 ['resistors of the nodes A.n3$1, A.n4 touch no net'], id='part of the name of a port of another part'),
 ])
 def test_netlist_checks_report_the_parts_of_a_network_cut_off_from_its_net(tmp_path: Path,
                                                                            change: Callable[[PEXResult], None],
