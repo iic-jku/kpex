@@ -23,6 +23,8 @@
 # --------------------------------------------------------------------------------
 #
 
+from typing import Tuple
+
 import klayout.db as kdb
 
 from kpex.klayout.planar_geometry import grid_area, grid_polygon
@@ -33,6 +35,15 @@ from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.types import PolygonNeighborhood
 from kpex.rcx25.extraction_results import *
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
+
+
+def polygon_order(polygon: kdb.PolygonWithProperties) -> Tuple[str, str]:
+    """
+    :return: a key of the points and the properties of the polygon, which orders polygons the same way,
+             whatever the order they come in
+    """
+    properties = sorted((repr(name), repr(value)) for name, value in polygon.properties().items())
+    return str(polygon.downcast()), repr(properties)
 
 
 class OverlapExtractor:
@@ -113,16 +124,26 @@ class OverlapExtractor:
             #       So only the shields near a polygon above are subtracted (found by their boxes),
             #       rather than all shields before it, which is quadratic in the size of the neighborhood
             #       (e.g. the whole layout above the substrate)
+            # NOTE: the polygons above in an order of their points and properties, rather than in the order of
+            #       the shapes: of the area that overlapping shapes of a net share, the first one takes the overlap
+            #       with the bottom polygon, so the parts of the capacitances, and by their rounding the sums, would
+            #       depend on the order of the shapes, e.g. of a saved indexed geometry and of the layout (#1023)
+            polygons_above_by_layer = {
+                other_layer_index: sorted(neighborhood[other_layer_index], key=polygon_order)
+                for other_layer_index in range(self.inside_layer_index + 1, len(self.layer_names))
+                if other_layer_index in neighborhood
+            }
+
             shields = kdb.Shapes()
             shield_count = 0
             for other_layer_index in range(self.inside_layer_index + 1, len(self.layer_names)):
-                for polygon_above in neighborhood.get(other_layer_index, []):
+                for polygon_above in polygons_above_by_layer.get(other_layer_index, []):
                     shields.insert(kdb.PolygonWithProperties(polygon_above, {'shield_index': shield_count}))
                     shield_count += 1
             shield_count = 0
 
             for other_layer_index in range(self.inside_layer_index + 1, len(self.layer_names)):
-                polygons_above = neighborhood.get(other_layer_index, None)
+                polygons_above = polygons_above_by_layer.get(other_layer_index, None)
                 if polygons_above is None:
                     continue
 
