@@ -2665,15 +2665,7 @@ class KpexCLI:
                     info(message)
             self.run_result.check_problems = device_capacitance_problems
         self.run_result.add_file(FileKind.REPORT, report_path, engine=ExtractionEngine.K25D)
-        # NOTE: there was a KLayout bug that some of the categories were lost,
-        #       so that the marker browser could not load the report file
-        try:
-            report = rdb.ReportDatabase('')
-            report.load(report_path)  # try loading rdb
-        except Exception as e:
-            rule("Repair broken marker DB")
-            warning(f"Detected KLayout bug: RDB can't be loaded due to exception {e}")
-            repair_rdb(report_path)
+        self.repair_unloadable_report(report_path)
 
         result = self.save_kpex_2_5d_result(args, connectivity, geometry.header.database_unit_um,
                                              extraction_results, exclusions, settings, tech_info.device_models)
@@ -2685,6 +2677,23 @@ class KpexCLI:
                                       expanded_netlist_path=expanded_netlist_path,
                                       device_capacitance_problems=device_capacitance_problems)
         return extraction_results
+
+    @staticmethod
+    def repair_unloadable_report(report_path: str):
+        """
+        Repairs the report file if the marker browser can't load it
+
+        NOTE: the loaded report is released on return, as the netlists are written after it (#1035)
+        """
+        # NOTE: there was a KLayout bug that some of the categories were lost,
+        #       so that the marker browser could not load the report file
+        try:
+            report = rdb.ReportDatabase('')
+            report.load(report_path)  # try loading rdb
+        except Exception as e:
+            rule("Repair broken marker DB")
+            warning(f"Detected KLayout bug: RDB can't be loaded due to exception {e}")
+            repair_rdb(report_path)
 
     @staticmethod
     def check_coupling_policy(args: argparse.Namespace,
