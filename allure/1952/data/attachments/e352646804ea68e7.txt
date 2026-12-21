@@ -1,0 +1,9 @@
+SUBPROCESS __kpex__:kpex_cli.py:4317 kpex extract --pdk ihp-sg13g2 --out-dir /tmp/pytest-of-runner/pytest-0/test_invalid_cut_is_an_error_l7 --2.5D --layout /home/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/cut_coil.gds.gz --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/cut_coil.lvsdb.gz --cut coil --magic
+ERROR    __kpex__:kpex_cli.py:1457 --cut coil applies to the 2.5D engine, FasterCap and FastCap2, not to MAGIC
+ERROR    __kpex__:kpex_cli.py:1531 Set PDK_ROOT for the selected --pdk or pass --magicrc
+INFO     __kpex__:kpex_cli.py:1580 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1636 No explicit top cell specified, using top cell 'cut_coil'
+ERROR    __kpex__:kpex_cli.py:1960 Can't locate MAGIC executable at magic (see KPEX_MAGIC_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_invalid_cut_is_an_error_l7/cut_coil__cut_coil/kpex_result.json
