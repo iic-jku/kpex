@@ -33,14 +33,15 @@ message Device {
     }
 
     message Terminal {
-        uint32 device_id = 1;
+        uint64 device_id = 1;  // as Device.id
         uint32 terminal_id = 10;
         string name = 20;
         string net_name = 21;
         repeated kpex.layout.LayerRegion region_by_layer = 30;
     }
 
-    uint32 id = 1;
+    // of the top circuit, as the connectivity snapshot numbers its devices
+    uint64 id = 1;
     string device_name = 10;
     string device_class_name = 20;
     string device_abstract_name = 30;

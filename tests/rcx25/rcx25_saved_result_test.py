@@ -49,6 +49,7 @@ from kpex.rcx25._summary import DeviceTerminalKey, NetCoupleKey
 from kpex.rcx25.pex_mode import PEXMode
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import DeviceClass
 from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
+from kpex_protobuf.kpex.layout.device_pb2 import Device
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeCapacitance, NodeReference, PEXResult, \
     RCX25ExtractionSettings as Settings
@@ -175,6 +176,32 @@ def test_terminal_must_connect_to_network_in_top_circuit(saved: SavedRCX25Result
     else:
         assert problems == ['the device 7 of the connectivity snapshot has no terminal '
                             f'{node.device_terminal.name} on the net {net_name}']
+
+
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+@pytest.mark.parametrize('device_id', [2 ** 32 - 1, 2 ** 32, 2 ** 64 - 1])
+def test_result_refers_to_devices_by_any_id_of_its_snapshot(tmp_path: Path, device_id: int,
+                                                            encoding: ProtobufEncoding):
+    # NOTE: a snapshot gives its devices any positive 64-bit ID: the largest of 32 bits, the next one,
+    #       and the largest of 64 bits
+    saved = save_rcx25_result(tmp_path / 'run', encoding=encoding)
+
+    def terminal_of_device(result: PEXResult):
+        node = network(result, 'A').nodes[0]
+        node.node_kind = RNode.KIND_DEVICE_TERMINAL
+        node.device_terminal.CopyFrom(Device.Terminal(device_id=device_id, terminal_id=0, name='P'))
+
+    rewrite_result(saved.path, terminal_of_device)
+    result = read_pex_result(saved.path)
+    snapshot = read_connectivity_snapshot(saved.connectivity_snapshot)
+    snapshot.device_classes.add(id=1, name='R', type=DeviceClass.RESISTOR, terminal_names=['P', 'N'])
+    snapshot.circuits[0].devices.add(id=device_id, device_class_id=1, terminal_net_ids=[1, 2])
+    validate_connectivity_snapshot(snapshot)
+    assert network(result, 'A').nodes[0].device_terminal.device_id == device_id
+    assert stale_result_problems(result, snapshot, NO_METAL_CAPACITORS) == []
+    if encoding == ProtobufEncoding.JSON:
+        # NOTE: protobuf JSON writes 64-bit integers as strings
+        assert f'"device_id": "{device_id}"' in saved.path.read_text(encoding='utf-8')
 
 
 def test_substrate_id_selects_top_net_by_id(saved: SavedRCX25Result):

@@ -843,6 +843,21 @@ def test_network_with_two_nodes_of_a_terminal_is_rejected(duplicate: ResistanceN
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("R", "Solver")
+@pytest.mark.parametrize('device_id', [2 ** 32 - 1, 2 ** 32, 2 ** 64 - 1])
+def test_node_of_a_device_terminal_keeps_its_device_id(device_id: int):
+    # NOTE: requests and results refer to devices by the IDs of the connectivity snapshot, any positive 64-bit ID:
+    #       the largest of 32 bits, the next one, and the largest of 64 bits
+    request = strip_with_device_terminal()
+    request.net_extraction_requests[0].device_terminals[0].device_id = device_id
+    solver = FixedSolver(ResistanceNetwork((PIN_A, PIN_B, GATE),
+                                           (resistor(PIN_A, GATE, 5.0), resistor(GATE, PIN_B, 5.0))))
+    network, = RExtractor(solver).extract(request).networks
+    assert [node.device_terminal.device_id for node in network.nodes
+            if node.node_kind == r_network_pb2.RNode.KIND_DEVICE_TERMINAL] == [device_id]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("R", "Solver")
 def test_terminals_of_the_same_index_or_label_have_nodes_of_their_own():
     # NOTE: the pin A and the device terminal are terminals 0 of layer 0, of either kind.
     #       Pins of the same label at different points are separate point terminals
