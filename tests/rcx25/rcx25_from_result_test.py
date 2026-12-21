@@ -52,7 +52,10 @@ import klayout.pex as klp
 import pytest
 
 from kpex.common.artifacts import ProtobufEncoding, serialize_message, sha256_file
-from kpex.common.connectivity_snapshot import read_connectivity_snapshot, write_connectivity_snapshot
+from kpex.common.connectivity_snapshot import (
+    read_connectivity_snapshot, snapshot_device_name, snapshot_subcircuit_instance_name, snapshot_top_circuit,
+    write_connectivity_snapshot,
+)
 from kpex.common.extraction_geometry import read_extraction_geometry, write_extraction_geometry
 from kpex.common.indexed_extraction_geometry import IndexedExtractionGeometryReader, write_indexed_extraction_geometry
 from kpex.common.indexed_file import INDEXED_FILE_SUFFIX
@@ -357,6 +360,72 @@ def test_result_without_extraction_geometry_writes_the_same_netlists(tmp_path: P
     (copy.parent / 'nfet_li1_k25d_pex_geometry.pbi').unlink()
     assert_same_netlists(plain_extraction(NFET, '--mode', 'RC'),
                          extract_again(tmp_path / 'again', NFET, copy, '--mode', 'RC'))
+
+
+def renumbered_devices(tmp_path: Path, result_path: Path) -> Path:
+    """
+    :return: a copy of the result whose connectivity snapshot numbers the devices and subcircuit instances
+             of its top circuit as another producer may: from other than 1, with gaps, in descending order
+             in the snapshot, and with the names that KLayout's numbering gives them
+    """
+    def renumbered(object_id: int) -> int:
+        return 10 * object_id + 3
+
+    copy = saved_copy(tmp_path, result_path, lambda result: None)
+    inputs = read_pex_result(copy).inputs
+    # NOTE: the extraction geometry refers to the devices and the snapshot as well, the netlists don't need it
+    (copy.parent / inputs.extraction_geometry.path).unlink()
+    snapshot_path = copy.parent / inputs.connectivity_snapshot.path
+    snapshot = read_connectivity_snapshot(snapshot_path)
+    top = snapshot_top_circuit(snapshot)
+    assert top.devices
+    for objects, name in ((top.devices, snapshot_device_name),
+                          (top.subcircuit_instances, snapshot_subcircuit_instance_name)):
+        changed = [type(message)() for message in objects]
+        for message, copied in zip(objects, changed, strict=True):
+            copied.CopyFrom(message)
+            copied.id = renumbered(message.id)
+            copied.name = name(message)
+        del objects[:]
+        objects.extend(reversed(changed))
+    reference = write_connectivity_snapshot(snapshot_path, copy.parent, snapshot)
+    assert reference.path == inputs.connectivity_snapshot.path
+
+    def change(result: PEXResult):
+        result.inputs.ClearField('extraction_geometry')
+        result.inputs.connectivity_snapshot.sha256 = reference.sha256
+        for network in result.top_cell_extraction_result.r_result.networks:
+            for node in network.nodes:
+                if node.HasField('device_terminal'):
+                    node.device_terminal.device_id = renumbered(node.device_terminal.device_id)
+        extraction = result.top_cell_extraction_result.rcx25_extraction
+        for device_ids in (extraction.exclusion_outcome.removed_device_ids, extraction.white_boxed_device_ids):
+            changed_ids = [renumbered(device_id) for device_id in device_ids]
+            del device_ids[:]
+            device_ids.extend(changed_ids)
+
+    rewrite_result(copy, change)
+    return copy
+
+
+# NOTE: KLayout numbers the devices of a netlist itself, from 1 (#931). The cases: device terminals of resistor networks
+#       and devices of schematic names, in every netlist that names them, a device within an exclusion marker,
+#       a device that a cut removes, and a metal capacitor that white-box mode removes
+@pytest.mark.parametrize('design,extraction_arguments,netlist_arguments', [
+    (A21O, ('--mode', 'RC', '--schematic', A21O_SCHEMATIC), ()),
+    (A21O, ('--mode', 'RC', '--schematic', A21O_SCHEMATIC), ('--netlist-format', 'dspf')),
+    (NMOS_DIODE, ('--mode', 'RC', '--layout', NMOS_DIODE.gds_path, '--exclusion-markers', 'ports'), ()),
+    (NFET_BESIDE_CUT, ('--mode', 'R', '--blackbox', 'y', '--layout', NFET_BESIDE_CUT.gds_path, '--cut', 'block=X'), ()),
+    (MIM_CAP, ('--mode', 'CC'), ()),
+], ids=lambda value: ' '.join(value) if isinstance(value, tuple) else None)
+def test_snapshot_of_other_device_ids_writes_the_same_netlists(tmp_path: Path, plain_extraction: Callable[..., Run],
+                                                               design: Design, extraction_arguments: Sequence[str],
+                                                               netlist_arguments: Sequence[str]):
+    result_path = plain_extraction(design, *extraction_arguments).result_path
+    arguments = (*extraction_arguments, *netlist_arguments)
+    assert_same_netlists(extract_again(tmp_path / 'again', design, result_path, *arguments),
+                         extract_again(tmp_path / 'renumbered', design, renumbered_devices(tmp_path, result_path),
+                                       *arguments))
 
 
 def assert_geometry_of_its_snapshot(result_path: Path):

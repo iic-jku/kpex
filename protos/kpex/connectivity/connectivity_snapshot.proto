@@ -30,8 +30,9 @@ package kpex.connectivity;
 // IDs are positive and assigned by the producer. Those of device classes and circuits are unique within
 // the snapshot, those of nets, ports, devices and subcircuit instances within their circuit.
 // References are IDs, 0 refers to nothing (e.g. an unconnected terminal).
-// Names are for display, except net names: unique within their circuit regardless of case,
-// as SPICE reads them, as extraction results refer to nets by name.
+// Names are for display, a device or subcircuit instance without one by its ID (e.g. $3), except net names:
+// unique within their circuit regardless of case, as SPICE reads them, as extraction results refer to nets
+// by name.
 message ExtractionConnectivity {
     uint32 schema_version = 1; // Currently 2; other versions are rejected.
     string kpex_version = 2;   // of the producer

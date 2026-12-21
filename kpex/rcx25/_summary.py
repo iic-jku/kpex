@@ -31,8 +31,8 @@ identifies their endpoints. Both use the same node names, ties and branch reduct
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
-from typing import Dict, Final, Iterable, List, Optional, Sequence, Set
+from dataclasses import dataclass, field, replace
+from typing import Dict, Final, Iterable, List, Mapping, Optional, Sequence, Set, TypeVar
 
 from ..log import debug
 from ..netlist._names import unique_name
@@ -138,6 +138,19 @@ class DeviceTerminalKey:
     terminal_id: int
 
 
+_Value = TypeVar('_Value')
+
+
+def renumbered_device_terminals(values: Mapping[DeviceTerminalKey, _Value],
+                                device_ids: Mapping[int, int]) -> Dict[DeviceTerminalKey, _Value]:
+    """
+    :param device_ids: the new ID of each device of the device terminals, e.g. in a netlist that numbers its devices
+                       itself (see ConnectivityNetlist.device_ids)
+    :return: the values by the device terminals of the new IDs
+    """
+    return {DeviceTerminalKey(device_ids[key.device_id], key.terminal_id): value for key, value in values.items()}
+
+
 # NOTE: ties the port of a label to the node of another label it's on (#211 §11),
 #       or a net of labels only to the node of its first label (see NetworkNodeNames.net_tie_node_id),
 #       not 0 Ω, which a simulator can't solve for
@@ -192,6 +205,13 @@ class ExtractionSummary:
                                  exclusion_ports=merged_exclusion_ports,
                                  net_by_node=merged_net_by_node,
                                  model_joins=merged_model_joins)
+
+    def with_device_ids(self, device_ids: Mapping[int, int]) -> ExtractionSummary:
+        """
+        :param device_ids: see renumbered_device_terminals
+        :return: the summary with the device terminals of the new IDs
+        """
+        return replace(self, device_terminal_nodes=renumbered_device_terminals(self.device_terminal_nodes, device_ids))
 
 
 @dataclass

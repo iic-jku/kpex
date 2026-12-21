@@ -137,7 +137,8 @@ message RCX25ExtractionSettings {
 
 // What the exclusions of the extraction left to models or to the substrate, as the netlists from it need it
 message ExclusionOutcome {
-    repeated uint64 removed_device_ids = 10; // of the LVS netlist, the devices the netlist leaves out (of cut cells)
+    // of the top circuit of the connectivity snapshot, the devices the netlist leaves out (of cut cells)
+    repeated uint64 removed_device_ids = 10;
     repeated string floating_net_names = 20; // the nets within the blocks that nothing connects to the netlist
     repeated string nets_only_named_by_cut_cells = 30; // nets whose labels are all labels of the cut cells
 }
@@ -148,8 +149,9 @@ message RCX25Extraction {
     ExclusionOutcome exclusion_outcome = 20;
     double database_unit_um = 30; // of the locations of the nodes of the resistor networks
 
-    // Of the LVS netlist, the metal capacitors (e.g. MIM and MOM capacitors) that white-box mode (--blackbox n)
-    // removes from the netlists, as the capacitances of the result have them from their plates.
+    // Of the top circuit of the connectivity snapshot, the metal capacitors (e.g. MIM and MOM capacitors)
+    // that white-box mode (--blackbox n) removes from the netlists, as the capacitances of the result have them
+    // from their plates.
     // The other devices keep their models, but those that the exclusions removed (see ExclusionOutcome)
     repeated uint64 white_boxed_device_ids = 40;
 }

@@ -53,7 +53,16 @@ def snapshot_top_circuit(snapshot: ExtractionConnectivity) -> Circuit:
 
 def snapshot_device_name(device: Circuit.Device) -> str:
     """The name of a device, or else one of its ID, as KLayout's Device.expanded_name gives it, e.g. $3."""
-    return device.name or f"${device.id}"
+    return _name_or_id(device.name, device.id)
+
+
+def snapshot_subcircuit_instance_name(instance: Circuit.SubcircuitInstance) -> str:
+    """The name of a subcircuit instance, or else one of its ID, as KLayout's SubCircuit.expanded_name gives it."""
+    return _name_or_id(instance.name, instance.id)
+
+
+def _name_or_id(name: str, object_id: int) -> str:
+    return name or f"${object_id}"
 
 
 def snapshot_device_parameter(device_class: DeviceClass, device: Circuit.Device, name: str) -> float:
