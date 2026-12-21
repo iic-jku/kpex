@@ -39,7 +39,7 @@ import pytest
 import unittest
 
 from kpex.common.planar_geometry import (
-    GridPolygon, GridSegment, polygon_covered, polygons_overlap, ring_is_collinear, ring_is_simple,
+    GridPolygon, GridSegment, polygon_covered, polygons_meet, polygons_overlap, ring_is_collinear, ring_is_simple,
     ring_strictly_inside, rings_meet,
 )
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
@@ -186,6 +186,28 @@ class PlanarGeometryTest(unittest.TestCase):
         for first, second in pairs:
             with self.subTest(first=first.outer, second=second.outer):
                 assert polygons_overlap(first, second) == polygons_overlap(second, first)
+
+    # ------------------------------------------------------------- contact
+
+    def test_polygons_meet_where_they_overlap_or_touch(self):
+        box = GridPolygon(square(0, 0, 4))
+        assert polygons_meet(box, GridPolygon(square(2, 2, 4)))
+        assert polygons_meet(box, GridPolygon(square(4, 0, 4)))              # along an edge
+        assert polygons_meet(box, GridPolygon(square(4, 4, 4)))              # at a corner
+        assert polygons_meet(GridPolygon(square(0, 0, 8)), GridPolygon(square(2, 2, 2)))  # nested
+        assert not polygons_meet(box, GridPolygon(square(5, 0, 4)))
+
+    def test_a_corner_on_a_sloped_edge_meets_it_and_a_grid_unit_off_does_not(self):
+        # The edge from (0, 7) to (2940, 0) passes (420, 6) and (421, 5.9976)
+        trace = GridPolygon([(0, 0), (2940, 0), (0, 7)])
+        assert polygons_meet(trace, GridPolygon([(420, 6), (620, 6), (620, 7), (420, 7)]))
+        assert not polygons_meet(trace, GridPolygon([(421, 6), (620, 6), (620, 7), (421, 7)]))
+
+    def test_holes_separate_unless_their_boundary_is_touched(self):
+        donut = GridPolygon(square(0, 0, 8), [square(2, 2, 4)])
+        assert not polygons_meet(donut, GridPolygon(square(3, 3, 2)))
+        assert polygons_meet(donut, GridPolygon(square(2, 3, 2)))
+        assert polygons_meet(GridPolygon(square(3, 3, 2)), GridPolygon(square(0, 0, 8)))
 
     # ------------------------------------------------------------- coverage
 

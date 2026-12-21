@@ -149,7 +149,10 @@ class OccupiedPrism:
     zlow: int
     zhigh: int
     footprint: kdb.Region
-    """The solid's own claim, the same over the whole height of the prism."""
+    """
+    The solid's own claim, the same over the whole height of the prism: its
+    shapes as drawn, which can overlap one another where they are inexact.
+    """
 
     preceding: Tuple[OccupiedPrism, ...] = ()
 

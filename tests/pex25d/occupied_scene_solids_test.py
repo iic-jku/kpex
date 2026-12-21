@@ -84,6 +84,11 @@ def resolve(text: str) -> Any:
     return pex25d.resolve(pex25d.read_text(text.encode('utf-8')))
 
 
+def hulls(polygons: Iterable[kdb.Polygon]) -> List[Tuple[Tuple[int, int], ...]]:
+    """The hulls of the polygons as drawn, in order"""
+    return sorted(tuple((point.x, point.y) for point in polygon.each_point_hull()) for polygon in polygons)
+
+
 def occupied_at(occupied: OccupiedSceneSolids, x: int, y: int, z: int) -> List[str]:
     """The solids occupying the grid cell at (x, y, z)."""
     cell = kdb.Region(kdb.Box(x, y, x + 1, y + 1))
@@ -224,30 +229,42 @@ def test_overlapping_conductors_of_different_bodies_are_rejected():
         occupied_scene_solids(scene, field_margin_um=8.0)
 
 
-# Without an electrical reference, nothing else rejects conductors that touch: only an
-# overlap with area shorts them. The sloped edge of SIG falls 0.0023 µm per µm to its tip at x = 300 µm.
+# Without an electrical reference, nothing else rejects conductors that touch: only an overlap
+# with area shorts them. The sloped edge of SIG falls from y = 0.7 µm at x = 0 to its tip at
+# x = 294 µm, through the grid point y = 0.6 µm at x = 42 µm. A pad of SIG along the edge's
+# upper end crosses it between grid points unless it ends at x = 42 or 252 µm: rounding their
+# union there would turn the whole edge about the rounded crossing.
 SLOPED_NETS = '''PEX25D 1.0-rc1
 UNITS LENGTH um GRID 0.1
 GROUND_PLANE subs Z_OFFSETS -1 0
 METAL copper Z_OFFSETS 2 3
 DIELECTRIC_BACKGROUND air PERMITTIVITY 1
 CONDUCTOR A SIG
-POLYGON CONDUCTOR A LAYER copper OUTER 0 0 300 0 0 0.7
+POLYGON CONDUCTOR A LAYER copper OUTER 0 0 294 0 0 0.7
 CONDUCTOR B REF
 '''
 
 
+def sloped_nets(ref: str, pad: str = '') -> str:
+    return SLOPED_NETS + ref + '\n' + (f'BOX CONDUCTOR A LAYER copper LL 0 0 UR {pad} 0.7\n' if pad else '')
+
+
 @allure.parent_suite("Unit Tests")
 @allure.tag("PEX25D", "Plugin API")
-@pytest.mark.parametrize('ref, overlap', [
-    ('BOX CONDUCTOR B LAYER copper LL 270 0 UR 320 0.7', True),   # 0.7 grid units high: rounds up
-    ('BOX CONDUCTOR B LAYER copper LL 280 0 UR 320 0.7', True),   # 0.47 grid units: rounds away
-    ('BOX CONDUCTOR B LAYER copper LL 300 0 UR 320 0.7', False),  # the tip only
-    ('BOX CONDUCTOR B LAYER copper LL 300.1 0 UR 320 0.7', False),
-    ('POLYGON CONDUCTOR B LAYER copper OUTER 0 0.7 300 0 300 0.7', False),  # along the sloped edge
+@pytest.mark.parametrize('pad, ref, overlap', [
+    ('', 'BOX CONDUCTOR B LAYER copper LL 270 0 UR 320 0.7', True),   # 0.57 grid units high: rounds up
+    ('', 'BOX CONDUCTOR B LAYER copper LL 280 0 UR 320 0.7', True),   # 0.33 grid units: rounds away
+    ('', 'BOX CONDUCTOR B LAYER copper LL 294 0 UR 320 0.7', False),  # the tip only
+    ('', 'BOX CONDUCTOR B LAYER copper LL 294.1 0 UR 320 0.7', False),
+    ('', 'POLYGON CONDUCTOR B LAYER copper OUTER 0 0.7 294 0 294 0.7', False),  # along the sloped edge
+    ('252', 'BOX CONDUCTOR B LAYER copper LL 280 0 UR 320 0.7', True),
+    ('279', 'BOX CONDUCTOR B LAYER copper LL 280 0 UR 320 0.7', True),   # the rounded union has no tip
+    *[(pad, f'BOX CONDUCTOR B LAYER copper LL {left} 0.6 UR 62 0.7', False)
+      for pad in ('', '20', '42') for left in ('42', '42.1', '59.2')],  # a corner on the edge, or a gap
 ])
-def test_conductors_of_different_bodies_overlap_by_area_even_below_the_grid(ref: str, overlap: bool):
-    scene = resolve(SLOPED_NETS + ref + '\n')
+def test_conductors_of_different_bodies_overlap_by_area_of_their_shapes_as_drawn(pad: str, ref: str,
+                                                                                 overlap: bool):
+    scene = resolve(sloped_nets(ref, pad))
     if overlap:
         with pytest.raises(ExportError, match="Conductors 'SIG' and 'REF' overlap from z 20 to 30"):
             occupied_scene_solids(scene, field_margin_um=1.0)
@@ -255,6 +272,27 @@ def test_conductors_of_different_bodies_overlap_by_area_even_below_the_grid(ref:
         sig, ref_solid = [s for s in occupied_scene_solids(scene, field_margin_um=1.0).solids
                           if s.solid.kind is SolidKind.CONDUCTOR]
         assert len(sig.prisms) == len(ref_solid.prisms) == 1
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("PEX25D", "Plugin API")
+@pytest.mark.parametrize('pad, ref, contact', [
+    ('', 'BOX CONDUCTOR B LAYER copper LL 280 0 UR 320 0.7', True),
+    ('20', 'BOX CONDUCTOR B LAYER copper LL 42 0.6 UR 62 0.7', True),     # a corner on the edge
+    ('20', 'BOX CONDUCTOR B LAYER copper LL 42.1 0.6 UR 62 0.7', False),
+    ('42', 'BOX CONDUCTOR B LAYER copper LL 42.1 0.6 UR 62 0.7', False),
+])
+def test_finite_conductors_touch_by_their_shapes_as_drawn(pad: str, ref: str, contact: bool):
+    # Finite conductors short where they only touch, before any occupancy
+    text = sloped_nets(ref, pad).replace(
+        'PEX25D 1.0-rc1\n', 'PEX25D 1.0 REQUIRES CAPABILITIES FINITE_REFERENCE\n').replace(
+        'GROUND_PLANE subs Z_OFFSETS -1 0\n', 'ELECTRICAL_REFERENCE EXTERIOR OPEN\n')
+    scene = resolve(text)
+    if contact:
+        with pytest.raises(ExportError, match="Conductors 'SIG' and 'REF' touch or overlap"):
+            scene_solids(scene, field_margin_um=1.0)
+    else:
+        scene_solids(scene, field_margin_um=1.0)
 
 
 @allure.parent_suite("Unit Tests")
@@ -322,3 +360,26 @@ def test_slab_occupies_what_the_trace_leaves_even_below_the_grid(width: str, hei
     assert prism.preceding == trace.prisms
     assert prism.region.is_empty() != on_grid
     assert any(prism in beside.preceding for beside in background.prisms)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("PEX25D", "Plugin API")
+@pytest.mark.parametrize('pad', ['', '20'])
+def test_slab_beside_a_pad_occupies_the_same_wedge(pad: str):
+    # The slab begins where the pad ends, at x = 20 µm. Between the edges of slab and trace, both
+    # from y = 0.7 µm to the tip at x = 294 µm, lies the same 6.52 µm² wedge with and without the
+    # pad: the slab's footprint minus the trace and pad as drawn, which share no area with it.
+    box = f'BOX CONDUCTOR A LAYER copper LL 0 0 UR {pad} 0.7\n' if pad else ''
+    text = (SLOPED_TRACE_IN_SLAB.replace('OUTER 0 0 3 0 0 0.7', 'OUTER 0 0 294 0 0 0.7')
+            .replace('DIELECTRIC_SLAB core', box + 'DIELECTRIC_SLAB core')
+            .replace('OUTER 0 0 1 0 1 1 0 1', 'OUTER 20 0 294 0 20 0.7'))
+    trace, core, background = occupied_scene_solids(resolve(text), field_margin_um=0).solids
+    drawn = [kdb.Polygon([kdb.Point(0, 0), kdb.Point(2940, 0), kdb.Point(0, 7)])]
+    if pad:
+        drawn.append(kdb.Polygon(kdb.Box(0, 0, 200, 7)))
+    (trace_prism,) = trace.prisms
+    assert hulls(trace_prism.footprint.each()) == hulls(drawn)
+    (prism,) = core.prisms
+    slab = kdb.Polygon([kdb.Point(200, 0), kdb.Point(2940, 0), kdb.Point(200, 7)])
+    assert (prism.footprint ^ kdb.Region(slab)).is_empty()
+    assert prism.preceding == (trace_prism,)

@@ -342,6 +342,15 @@ def polygons_overlap(first: GridPolygon, second: GridPolygon) -> bool:
     return any(_intervals_overlap(iter(a), iter(b)) for a, b in _column_intervals(candidates, cuts))
 
 
+def polygons_meet(first: GridPolygon, second: GridPolygon) -> bool:
+    """Whether two filled polygons share a point, touching included, with exact grid arithmetic."""
+    if any(segments_meet(a.left, a.right, b.left, b.right)
+           for a, b in _candidate_edge_pairs(first._sweep_edges, second._sweep_edges)):
+        return True
+    # With disjoint boundaries, each outer ring lies wholly inside, in a hole of, or outside the other
+    return point_in_polygon(*first.outer[0], second) == 1 or point_in_polygon(*second.outer[0], first) == 1
+
+
 def polygon_covered(polygon: GridPolygon, covers: Sequence[GridPolygon]) -> bool:
     """Whether the covers leave no positive area of the filled polygon, with exact grid arithmetic.
 

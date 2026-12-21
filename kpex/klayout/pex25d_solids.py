@@ -35,6 +35,7 @@ rule leaves the inner films visible where they overlap.
 
 from __future__ import annotations
 
+from collections import Counter
 from fractions import Fraction
 from functools import cached_property
 import math
@@ -53,7 +54,7 @@ from ..plugin_api.v1.pex25d_scene_solids import (
 )
 from ..plugin_api.v1.pex25d_scene_tools import GroundGeometryError
 from .pex25d_ground import check_native_ground_coordinate, insert_polygons, region_of, retained_ground_region
-from .planar_geometry import region_covered, regions_overlap
+from .planar_geometry import grid_area, region_covered, regions_meet, regions_overlap
 
 
 def scene_solids(scene: Any, *, field_margin_um: float) -> SceneSolids:
@@ -156,7 +157,7 @@ class _SceneSolidsBuilder:
             for net, other in active:
                 if net == body or other.zhigh < prism.zlow or prism.zhigh < other.zlow:
                     continue
-                if box.touches(other.region.bbox()) and not prism.region.interacting(other.region).is_empty():
+                if box.touches(other.region.bbox()) and regions_meet(prism.region, other.region):
                     raise ExportError(f"Conductors '{names[net]}' and '{names[body]}' touch or overlap")
             active.append((body, prism))
         for body, label in names.items():
@@ -351,19 +352,21 @@ class _Run:
 
     def extends(self, region: kdb.Region, footprint: kdb.Region, zlow: int, exact: bool) -> bool:
         return (self.zhigh == zlow and self.exact == exact and (self.region ^ region).is_empty()
-                and (exact or (self.footprint ^ footprint).is_empty()))
+                and (exact or Counter(grid_area(self.footprint)) == Counter(grid_area(footprint))))
 
 
 class _Occupancy:
     """
     The occupancy rule, slab by slab between consecutive solid heights.
 
-    A cross-section is exact where neither the solid's own claim nor any
-    earlier claim it touches has an edge off the grid axes: the boolean then
-    only creates grid points. Elsewhere, the prism keeps its claim and the
-    earlier prisms touching it, so that a mesher can form the interface exactly,
-    and whether the solid occupies anything, or two conductors overlap, is
-    decided on the claims as they are rather than on their rounded boolean.
+    A claim is the solid's shapes as drawn: merging them would round their
+    union where their edges cross between grid points. A cross-section is exact
+    where neither the claim nor any earlier shape it touches has an edge off the
+    grid axes: the boolean then only creates grid points. Elsewhere, the prism
+    keeps its claim and the earlier prisms touching it, so that a mesher can
+    form the interface exactly. All decisions, which solid occupies anything and
+    whether conductors overlap or touch it included, are made on the shapes as
+    drawn; the rounded boolean only gives the cross-section on the grid.
     """
 
     def __init__(self, scene: Any, solids: Tuple[SceneSolid, ...], zlow: int, zhigh: int):
@@ -378,6 +381,7 @@ class _Occupancy:
 
     def occupy_slab(self, z0: int, z1: int):
         claimed = kdb.Region()
+        claimed_on_axes = kdb.Region()
         claimed_off_axes = kdb.Region()
         conductors: Dict[ElectricalBody, kdb.Region] = {}
         slab_runs: List[_Run] = []
@@ -386,18 +390,23 @@ class _Occupancy:
             for prism in solid.prisms:
                 if prism.zlow <= z0 and z1 <= prism.zhigh:
                     claim += prism.region
-            claim.merge()
             if claim.is_empty():
                 continue
             if solid.kind in (SolidKind.GROUND_PLANE, SolidKind.CONDUCTOR):
                 self.check_short(solid.body, claim, conductors, z0, z1)
-            off_axes = not claim.non_rectilinear().is_empty()
-            exact = not off_axes and claimed_off_axes.interacting(claim).is_empty()
-            region = claim - claimed
-            occupies = not region.is_empty() if exact else not region_covered(claim, claimed)
+            on_axes, off_axes = kdb.Region(), kdb.Region()
+            for polygon in claim.each():
+                (on_axes if polygon.is_rectilinear() else off_axes).insert(polygon)
+            exact = off_axes.is_empty() and not regions_meet(claimed_off_axes, claim)
+            if exact:
+                region = claim - claimed_on_axes
+                occupies = not region.is_empty()
+            else:
+                region = claim - claimed
+                occupies = not region_covered(claim, claimed)
             claimed += claim
-            if off_axes:
-                claimed_off_axes += claim
+            claimed_on_axes += on_axes
+            claimed_off_axes += off_axes
             if not occupies:
                 continue
             runs = self.runs[index]
@@ -407,9 +416,8 @@ class _Occupancy:
                 runs.append(run)
             run.zhigh = z1
             if not exact:
-                box = claim.bbox()
                 for other in slab_runs:
-                    if other.footprint.bbox().touches(box) and not other.footprint.interacting(claim).is_empty():
+                    if regions_meet(other.footprint, claim):
                         run.preceding.setdefault(id(other), other)
             slab_runs.append(run)
 
