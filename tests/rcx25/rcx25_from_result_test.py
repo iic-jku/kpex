@@ -74,7 +74,9 @@ from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Extraction
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
 from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
-from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult, RCX25ExtractionSettings
+from kpex_protobuf.kpex.result.pex_result_pb2 import (
+    ExclusionOutcome, ExtractionInputProvenance, PEXResult, RCX25ExtractionSettings,
+)
 from tests.common.cli_runner import run_cli, run_cli_process
 from tests.common.file_system import LISTING_CAN_BE_DENIED, directory_the_os_creates, file_tree, without_listing
 from tests.common.klayout_resistor_networks import Resistor, ResistorNetwork
@@ -458,11 +460,7 @@ def renumbered_devices(tmp_path: Path, result_path: Path) -> Path:
     for region in geometry.terminal_regions:
         region.device_id = renumbered(region.device_id)
     geometry.connectivity_snapshot_sha256 = reference.sha256
-    geometry_path = copy.parent / inputs.extraction_geometry.path
-    write = write_indexed_extraction_geometry if geometry_path.name.endswith(INDEXED_FILE_SUFFIX) else \
-        write_extraction_geometry
-    geometry_reference = write(geometry_path, copy.parent, geometry, snapshot, reference.sha256)
-    assert geometry_reference.path == inputs.extraction_geometry.path
+    geometry_reference = write_saved_geometry(copy, inputs, geometry)
 
     def change(result: PEXResult):
         result.inputs.extraction_geometry.sha256 = geometry_reference.sha256
@@ -516,6 +514,24 @@ def saved_geometry(result_path: Path) -> ExtractionGeometry:
             return reader.read()
     return read_extraction_geometry(path, sha256=inputs.extraction_geometry.sha256, snapshot=snapshot,
                                     snapshot_sha256=inputs.connectivity_snapshot.sha256)
+
+
+def write_saved_geometry(result_path: Path, inputs: ExtractionInputProvenance,
+                         geometry: ExtractionGeometry) -> ArtifactReference:
+    """
+    Writes the extraction geometry in place of the one that the result refers to, in its encoding, for the connectivity
+    snapshot of the result, which the geometry names
+
+    :param inputs: of the result, as read before its artifacts changed
+    :return: the reference to the geometry, for the result
+    """
+    snapshot = read_connectivity_snapshot(result_path.parent / inputs.connectivity_snapshot.path,
+                                          sha256=geometry.connectivity_snapshot_sha256)
+    path = result_path.parent / inputs.extraction_geometry.path
+    write = write_indexed_extraction_geometry if path.name.endswith(INDEXED_FILE_SUFFIX) else write_extraction_geometry
+    reference = write(path, result_path.parent, geometry, snapshot, geometry.connectivity_snapshot_sha256)
+    assert reference.path == inputs.extraction_geometry.path
+    return reference
 
 
 def assert_geometry_of_its_snapshot(result_path: Path):
@@ -1887,6 +1903,46 @@ def test_result_removes_exactly_the_devices_of_its_cut_cells(tmp_path: Path, pla
         assert_rejected_before_netlists(
             tmp_path, NFET_BESIDE_CUT, copy,
             [message.format(cut=cut, kept=kept, unknown=unknown) for message in messages], *arguments)
+
+
+# NOTE: a result and its geometry come from one extraction, on one grid. The run scales the blocks of the cut cells
+#       from the layout to the grid of the geometry, but the netlists take that of the result: with the geometry on a
+#       twice as coarse grid, it would find no device in the cut cell and accept a result that keeps it, the transistor
+#       beside the model of the cell, and with the result on it, the coordinates of a DSPF netlist would double.
+#       So either is rejected before any netlist, whether the result removes the device of the cell or not, of a binary
+#       and a JSON result. The unchanged results are the controls of
+#       test_result_removes_exactly_the_devices_of_its_cut_cells
+@pytest.mark.parametrize('encoding,changed,missing', [
+    ('pb', 'geometry', False),
+    ('pb', 'geometry', True),
+    ('json', 'geometry', True),
+    ('pb', 'result', False),
+])
+def test_result_and_its_geometry_are_on_one_grid(tmp_path: Path, plain_extraction: Callable[..., Run], encoding: str,
+                                                 changed: str, missing: bool):
+    arguments = CUT_NFET_ARGUMENTS if encoding == 'pb' else (*CUT_NFET_ARGUMENTS, '--pex-result-format', encoding)
+    direct = plain_extraction(NFET_BESIDE_CUT, *arguments)
+    unit = read_pex_result(direct.result_path).top_cell_extraction_result.rcx25_extraction.database_unit_um
+    copy = saved_copy(tmp_path, direct.result_path, lambda result: None)
+    geometry_reference: Optional[ArtifactReference] = None
+    if changed == 'geometry':
+        geometry = saved_geometry(copy)
+        geometry.database_unit_um = 2 * unit
+        geometry_reference = write_saved_geometry(copy, read_pex_result(copy).inputs, geometry)
+
+    def change(result: PEXResult):
+        if geometry_reference is None:
+            result.top_cell_extraction_result.rcx25_extraction.database_unit_um = 2 * unit
+        else:
+            result.inputs.extraction_geometry.CopyFrom(geometry_reference)
+        if missing:
+            del removed_device_ids(result)[:]
+
+    rewrite_result(copy, change)
+    geometry_unit, result_unit = (2 * unit, unit) if changed == 'geometry' else (unit, 2 * unit)
+    assert_rejected_before_netlists(tmp_path, NFET_BESIDE_CUT, copy,
+                                    [f'the database unit of its extraction geometry, {geometry_unit} µm, differs from '
+                                     f'that of the result, {result_unit} µm'], *arguments)
 
 
 # NOTE: without cut cells, a result removes no device (#1036), else the netlists would lack it: here the only

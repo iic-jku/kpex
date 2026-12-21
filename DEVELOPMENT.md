@@ -1123,16 +1123,16 @@ For a layout-based result it checks the following before reading the layout.
 - the SHA256 of `--lvsdb`, `--layout` and `--schematic`, and that the run has the same inputs as the result
 - the cell, once the inputs name it
 
-It writes the netlists from the result's connectivity snapshot, without reading or preparing the
-LVS database. It checks the SHA256 of the extraction geometry, and reads it only for the cut cells of
-`--cut`. A result without extraction geometry is accepted without cut cells. A result is inconsistent
-with its snapshot if the snapshot is of another cell or substrate net, or lacks a net of its resistor
-networks or capacitances, a device or device terminal of its nodes, or a device that the exclusions
-removed. It is inconsistent with the device models of the technology if it white-boxes a device that
-is no metal capacitor, or in white-box mode keeps a metal capacitor that the exclusions did not remove.
-Its netlists leave out the devices that it removes, which must be those of its cut cells, each once.
-Like an extraction, the run finds them in the layout, at the device terminals of the extraction
-geometry. Otherwise it writes no netlist.
+It writes the netlists from the result's connectivity snapshot, without reading or preparing the LVS
+database. It checks the SHA256 of the extraction geometry, and reads it only for the cut cells of
+`--cut`, which needs it on the grid of the result. A result without extraction geometry is accepted
+without cut cells. A result is inconsistent with its snapshot if the snapshot is of another cell or
+substrate net, or lacks a net of its resistor networks or capacitances, a device or device terminal
+of its nodes, or a device that the exclusions removed. It is inconsistent with the device models of
+the technology if it white-boxes a device that is no metal capacitor, or in white-box mode keeps a
+metal capacitor that the exclusions did not remove. Its netlists leave out the devices that it
+removes, which must be those of its cut cells, each once. Like an extraction, the run finds them in
+the layout, at the device terminals of the extraction geometry. Otherwise it writes no netlist.
 It skips the layer dumps, the exclusions, the extraction and the report, and keeps the result.
 
 `read_pex_result` rejects a result of the 2.5D engine:

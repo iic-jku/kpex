@@ -3793,7 +3793,8 @@ class KpexCLI:
         """Check the files used in this run again before publishing its result or replayed netlists."""
         KpexCLI.verify_live_sources(args, inputs, artifact_dir)
         verify_artifacts(artifact_dir, [inputs.connectivity_snapshot])
-        # NOTE: the replay of netlists doesn't read the geometry, but keeps a result consistent with what it refers to
+        # NOTE: the replay of netlists reads the geometry only for the cut cells (see verify_removed_devices), but keeps
+        #       a result consistent with what it refers to
         if inputs.HasField('extraction_geometry'):
             verify_artifacts(artifact_dir, [inputs.extraction_geometry])
 
@@ -3918,9 +3919,11 @@ class KpexCLI:
         :param result: of a layout-based extraction, with the cut cells of this run (see saved_result_problems)
         :param snapshot: of the result, consistent with it (see stale_result_problems)
         :param result_dir: which the artifacts of the result are relative to
-        :raise ArtifactError: if they differ, or if the result of cut cells has no geometry to find their devices in
+        :raise ArtifactError: if they differ, or if the result of cut cells has no geometry to find their devices in,
+                              or one of another database unit
         """
         path = args.from_result_path
+        extraction = result.top_cell_extraction_result.rcx25_extraction
         cut_device_ids: Collection[int] = ()
         if args.cut_requests:
             if not result.inputs.HasField('extraction_geometry'):
@@ -3928,9 +3931,14 @@ class KpexCLI:
                                     f"terminals the run finds the devices of its cut cells")
             with cls.saved_extraction_geometry(result_dir, result.inputs, snapshot) as geometry:
                 regions = ExtractionGeometryRegions(geometry, snapshot, tech_info)
+                # NOTE: the blocks of the cut cells are scaled from the layout to the grid of the geometry, the netlists
+                #       take that of the result: one extraction gives both the same
+                if regions.dbu != extraction.database_unit_um:
+                    raise ArtifactError(f"--from-result {path}: the database unit of its extraction geometry, "
+                                        f"{regions.dbu} µm, differs from that of the result, "
+                                        f"{extraction.database_unit_um} µm")
                 cut_device_ids = set(devices_of_cut_cells(cls.exclusion_blocks_of(args, regions), regions))
-        problems = removed_device_problems(
-            result.top_cell_extraction_result.rcx25_extraction.exclusion_outcome.removed_device_ids, cut_device_ids)
+        problems = removed_device_problems(extraction.exclusion_outcome.removed_device_ids, cut_device_ids)
         if problems:
             raise ArtifactError(f"--from-result {path}: the devices the result removes differ from those of its "
                                 f"cut cells: {'; '.join(problems)}")
