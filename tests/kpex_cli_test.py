@@ -49,7 +49,9 @@ import klayout.rdb as rdb
 
 from kpex.common.pex_result import read_pex_result
 from kpex.fastercap.fastercap_error import FasterCapError
+from kpex.klayout.netlist_csv import NetlistCSVWriter
 from kpex.kpex_cli import ArgumentValidationError, KpexCLI, halo_default_help, side_halo_by_pdk
+from kpex.log import LogLevel
 from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.pex25d.diagnostics import ExitCode
@@ -363,6 +365,58 @@ def test_invalid_dielectric_filter_is_a_usage_error(command_args: List[str], pat
             "e.g. '-name1,-name2'") in output
     assert 'Traceback' not in output
     assert list(tmp_path.iterdir()) == []  # NOTE: before the run, which writes its logs into --out-dir
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
+# The console and the log show a CSV netlist of at most 100 lines, its header included, a line at a time (#1020):
+# one without elements, and just below, at and just above the limit
+@pytest.mark.parametrize('line_count', [1, 99, 100, 101])
+def test_csv_netlist_is_printed_up_to_100_lines(tmp_path: Path, caplog: pytest.LogCaptureFixture, line_count: int):
+    resistor_count = (line_count - 1) // 3
+    capacitor_count = line_count - 1 - resistor_count
+    lines = (['Device;Net1;Net2;Capacitance [fF];Resistance [Ω]']
+             + [f'C{i};A;B.{i};0.5;' for i in range(1, capacitor_count + 1)]
+             + [f'R{i};B.{i};B.{i + 1};;2.5' for i in range(1, resistor_count + 1)])
+    path = tmp_path / 'netlist.csv'
+    path.write_text(''.join(f'{line}\n' for line in lines), encoding='utf-8')
+
+    with caplog.at_level(LogLevel.SUBPROCESS):
+        KpexCLI.print_netlist_csv(str(path), capacitor_count, resistor_count)
+
+    printed = [record.getMessage() for record in caplog.records if record.levelno == LogLevel.SUBPROCESS]
+    if line_count <= 100:
+        assert printed == lines
+    else:
+        assert printed == [f'Not shown, as it has more than 100 lines: 67 capacitors and 33 resistors, in {path}']
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver")
+def test_csv_netlist_of_field_solver_tells_its_number_of_capacitors(tmp_path: Path):
+    # NOTE: the number the console shows for a CSV netlist of more than 100 lines (#1020), which has the capacitors
+    #       of the field solver, but not the capacitors of the devices
+    netlist = kdb.Netlist()
+    circuit = kdb.Circuit()
+    circuit.name = 'TOP'
+    netlist.add(circuit)
+    pex_capacitor, device_capacitor = kdb.DeviceClassCapacitor(), kdb.DeviceClassCapacitor()
+    pex_capacitor.name, device_capacitor.name = 'PEX_CAP', 'cap_cmim'
+    netlist.add(pex_capacitor)
+    netlist.add(device_capacitor)
+    a, b = circuit.create_net('A'), circuit.create_net('B')
+    for name, device_class in (('C1', pex_capacitor), ('C2', pex_capacitor), ('C3', device_capacitor)):
+        device = circuit.create_device(device_class, name)
+        device.connect_terminal('A', a)
+        device.connect_terminal('B', b)
+        device.set_parameter('C', 1e-15)
+    path = tmp_path / 'netlist.csv'
+
+    count = NetlistCSVWriter.write_csv(netlist, 'TOP', str(path))
+
+    assert path.read_text(encoding='utf-8').splitlines() == ['Device;Net1;Net2;Capacitance [fF]',
+                                                           'C1;A;B;1.0', 'C2;A;B;1.0']
+    assert count == 2
 
 
 @allure.parent_suite("Unit Tests")

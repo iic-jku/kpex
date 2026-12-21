@@ -34,7 +34,11 @@ class NetlistCSVWriter:
     @staticmethod
     def write_csv(netlist: kdb.Netlist,
                   top_cell_name: str,
-                  output_path: str):
+                  output_path: str) -> int:
+        """
+        :return: the number of capacitors written
+        """
+        capacitor_count = 0
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write('Device;Net1;Net2;Capacitance [fF]\n')
 
@@ -57,3 +61,5 @@ class NetlistCSVWriter:
                     cap = params['C']
                     cap_femto = round(cap * 1e15, 2)
                     f.write(f"{dn};{net1.name};{net2.name};{cap_femto}\n")
+                    capacitor_count += 1
+        return capacitor_count

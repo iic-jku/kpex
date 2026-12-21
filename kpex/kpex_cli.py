@@ -31,6 +31,7 @@ from datetime import datetime
 from enum import StrEnum
 import functools
 import gzip
+import itertools
 import logging
 import os
 import os.path
@@ -251,6 +252,9 @@ from .version import __version__
 PROGRAM_NAME = "kpex"
 CLI_LOG_NAMES: Final[Tuple[str, str]] = ('kpex_plain.log', 'kpex.log')
 _MAGIC_DIRECTORY_PREFIX: Final[str] = 'magic_'
+# NOTE: a CSV netlist of more lines is not printed, as a large design has many thousands,
+#       which take a minute on the console (#1020)
+MAX_PRINTED_NETLIST_CSV_LINES: Final[int] = 100
 # The input of FastCap2, in the format of FasterCap, and the STL preview of its geometry
 _SOLVER_INPUT_DIRECTORY: Final[str] = 'FasterCap_Input_Files'
 _GEOMETRY_DIRECTORY: Final[str] = 'Geometries'
@@ -2264,14 +2268,12 @@ class KpexCLI:
 
         # create a nice CSV for reports, useful for spreadsheets
         netlist_csv_writer = NetlistCSVWriter()
-        netlist_csv_writer.write_csv(netlist=expanded_netlist,
-                                     top_cell_name=pex_context.annotated_top_cell.name,
-                                     output_path=expanded_netlist_csv_path)
+        capacitor_count = netlist_csv_writer.write_csv(netlist=expanded_netlist,
+                                                       top_cell_name=pex_context.annotated_top_cell.name,
+                                                       output_path=expanded_netlist_csv_path)
 
         rule("Extended netlist (CSV format):")
-        with open(expanded_netlist_csv_path, 'r', encoding='utf-8') as f:
-            for line in f.readlines():
-                subproc(line[:-1])  # abusing subproc, simply want verbatim
+        self.print_netlist_csv(expanded_netlist_csv_path, capacitor_count, resistor_count=0)
         rule()
 
         info(f"Wrote expanded netlist CSV to: {expanded_netlist_csv_path}")
@@ -3870,6 +3872,21 @@ class KpexCLI:
             expanded_netlist_path=self.kpex_2_5d_output_path(args, 'netlist.spice'),
             device_capacitance_problems=[])
 
+    @staticmethod
+    def print_netlist_csv(path: str, capacitor_count: int, resistor_count: int):
+        """
+        Prints a CSV netlist on the console and into the log a line at a time, if it has at most
+        MAX_PRINTED_NETLIST_CSV_LINES lines, otherwise the numbers of its capacitors and resistors and its path
+        """
+        with open(path, 'r', encoding='utf-8') as f:
+            lines = list(itertools.islice(f, MAX_PRINTED_NETLIST_CSV_LINES + 1))
+        if len(lines) <= MAX_PRINTED_NETLIST_CSV_LINES:
+            for line in lines:
+                subproc(line.removesuffix('\n'))  # abusing subproc, simply want verbatim
+        else:
+            subproc(f"Not shown, as it has more than {MAX_PRINTED_NETLIST_CSV_LINES} lines: "
+                    f"{capacitor_count} capacitors and {resistor_count} resistors, in {path}")
+
     def write_kpex_2_5d_netlists(self,
                                  args: argparse.Namespace,
                                  connectivity: ConnectivityNetlist,
@@ -3931,9 +3948,7 @@ class KpexCLI:
             self.run_result.add_file(FileKind.NETLIST_CSV, netlist_csv_path, engine=ExtractionEngine.K25D)
 
             rule('kpex/2.5D extracted netlist (CSV format)')
-            with open(netlist_csv_path, 'r', encoding='utf-8') as f:
-                for line in f.readlines():
-                    subproc(line[:-1])  # abusing subproc, simply want verbatim
+            self.print_netlist_csv(netlist_csv_path, len(summary.capacitances), len(summary.resistances))
 
             rule('Extracted netlist CSV')
             subproc(f"{netlist_csv_path}")
