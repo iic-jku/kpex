@@ -66,7 +66,7 @@ class Test(unittest.TestCase):
 
     def test_constraints_compile_to_one_effective_range(self):
         required = effective_version_range(Tool.KLAYOUT, severity=Severity.ERROR)
-        assert required == SpecifierSet('>=0.30.1,>=0.30.2,>=0.30.3,>=0.30.14')
+        assert required == SpecifierSet('>=0.30.1,>=0.30.2,>=0.30.3,>=0.30.13,>=0.30.14')
         assert required.contains(Version('0.30.14'))
         assert not required.contains(Version('0.30.13'))
         assert effective_version_range(Tool.KLAYOUT, severity=Severity.WARNING) == SpecifierSet('>=0.30.13')
@@ -166,11 +166,12 @@ def test_terminal_polygon_minimum_checks_executable_and_module_independently(
 
 
 @pytest.mark.parametrize('version,missing_features', [
-    ('0.30.0', ('KLAYOUT_NEIGHBORHOOD_VISITOR', 'KLAYOUT_PEX_MODULE', 'KLAYOUT_RESISTANCE_FIXES')),
-    ('0.30.1', ('KLAYOUT_PEX_MODULE', 'KLAYOUT_RESISTANCE_FIXES')),
-    ('0.30.2', ('KLAYOUT_RESISTANCE_FIXES',)),
-    ('0.30.3', ()),
-    ('0.30.12', ()),
+    ('0.30.0', ('KLAYOUT_NEIGHBORHOOD_VISITOR', 'KLAYOUT_PEX_MODULE', 'KLAYOUT_RESISTANCE_FIXES',
+                'KLAYOUT_TESSELLATION_FIXES')),
+    ('0.30.1', ('KLAYOUT_PEX_MODULE', 'KLAYOUT_RESISTANCE_FIXES', 'KLAYOUT_TESSELLATION_FIXES')),
+    ('0.30.2', ('KLAYOUT_RESISTANCE_FIXES', 'KLAYOUT_TESSELLATION_FIXES')),
+    ('0.30.3', ('KLAYOUT_TESSELLATION_FIXES',)),
+    ('0.30.12', ('KLAYOUT_TESSELLATION_FIXES',)),
     ('0.30.13', ()),
     ('0.30.14', ()),
 ])
