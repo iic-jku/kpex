@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/_pex_input_replay.py: 95%</title>
+    <title>Coverage for kpex/_pex_input_replay.py: 96%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>_pex_input_replay.py</b>:
-            <span class="pc_cov">95%</span>
+            <span class="pc_cov">96%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">392 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">374<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">18<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">377<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">15<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">14<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_f77042217cd15748___init___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-21 22:56 +0000
+            created at 2026-12-21 23:14 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -404,9 +404,9 @@
     <p class="run"><span class="n"><a id="t322" href="#t322">322</a></span><span class="t">            <span class="key">if</span> <span class="key">not</span> <span class="nam">self</span><span class="op">.</span><span class="nam">message</span><span class="op">.</span><span class="nam">HasField</span><span class="op">(</span><span class="str">&#x27;device_layer_shapes&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t323" href="#t323">323</a></span><span class="t">                <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="str">&#x27;--check-device-caps needs the device layer shapes of the layout, &#x27;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t324" href="#t324">324</a></span><span class="t">                                    <span class="str">&#x27;which an input prepared from --layout with --blackbox y has&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t325" href="#t325">325</a></span><span class="t">            <span class="key">if</span> <span class="key">not</span> <span class="nam">args</span><span class="op">.</span><span class="nam">device_capacitance_reference_path</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t326" href="#t326">326</a></span><span class="t">                <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t327" href="#t327">327</a></span><span class="t">                    <span class="nam">tech</span><span class="op">.</span><span class="nam">selection</span><span class="op">.</span><span class="nam">require_device_references</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t325" href="#t325">325</a></span><span class="t">            <span class="key">if</span> <span class="key">not</span> <span class="nam">args</span><span class="op">.</span><span class="nam">device_capacitance_reference_path</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t326" href="#t326">326</a></span><span class="t">                <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t327" href="#t327">327</a></span><span class="t">                    <span class="nam">tech</span><span class="op">.</span><span class="nam">selection</span><span class="op">.</span><span class="nam">require_device_references</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t328" href="#t328">328</a></span><span class="t">                <span class="key">except</span> <span class="nam">TechDefError</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t329" href="#t329">329</a></span><span class="t">                    <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="nam">str</span><span class="op">(</span><span class="nam">exc</span><span class="op">)</span><span class="op">)</span> <span class="key">from</span> <span class="nam">exc</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t330" href="#t330">330</a></span><span class="t">        <span class="com"># Like live extraction, both CLI replay paths require a selected layer with shapes.</span>&nbsp;</span><span class="r"></span></p>
@@ -744,7 +744,7 @@
     <p class="pln"><span class="n"><a id="t662" href="#t662">662</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t663" href="#t663">663</a></span><span class="t"><span class="str">        :param device_models: of the technology of the input, which tell the devices that white-box mode removes</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t664" href="#t664">664</a></span><span class="t"><span class="str">        &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t665" href="#t665">665</a></span><span class="t">        <span class="key">from</span> <span class="op">.</span><span class="nam">common</span><span class="op">.</span><span class="nam">pex_result</span> <span class="key">import</span> <span class="nam">stale_result_problems</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t665" href="#t665">665</a></span><span class="t">        <span class="key">from</span> <span class="op">.</span><span class="nam">common</span><span class="op">.</span><span class="nam">pex_result</span> <span class="key">import</span> <span class="nam">removed_device_problems</span><span class="op">,</span> <span class="nam">stale_result_problems</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t666" href="#t666">666</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t667" href="#t667">667</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">result</span><span class="op">.</span><span class="nam">inputs</span><span class="op">.</span><span class="nam">HasField</span><span class="op">(</span><span class="str">&#x27;pex_input&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t668" href="#t668">668</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="str">&#x27;The result was not extracted from a PEX input&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -759,13 +759,14 @@
     <p class="run"><span class="n"><a id="t677" href="#t677">677</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="str">&#x27;The database unit of the result differs from the PEX input&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t678" href="#t678">678</a></span><span class="t">        <span class="key">if</span> <span class="nam">extraction</span><span class="op">.</span><span class="nam">exclusion_outcome</span><span class="op">.</span><span class="nam">ListFields</span><span class="op">(</span><span class="op">)</span> <span class="key">and</span> <span class="key">not</span> <span class="nam">self</span><span class="op">.</span><span class="nam">message</span><span class="op">.</span><span class="nam">HasField</span><span class="op">(</span><span class="str">&#x27;exclusions&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t679" href="#t679">679</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="str">&#x27;The result records exclusions absent from the PEX input&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t680" href="#t680">680</a></span><span class="t">        <span class="com"># NOTE: the netlists of a result leave out the devices it removes, so they must be those of the cut cells</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t681" href="#t681">681</a></span><span class="t">        <span class="nam">cut_device_ids</span> <span class="op">=</span> <span class="nam">sorted</span><span class="op">(</span><span class="nam">removed</span><span class="op">.</span><span class="nam">device_id</span> <span class="key">for</span> <span class="nam">removed</span> <span class="key">in</span> <span class="nam">self</span><span class="op">.</span><span class="nam">message</span><span class="op">.</span><span class="nam">exclusions</span><span class="op">.</span><span class="nam">removed_devices</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t682" href="#t682">682</a></span><span class="t">        <span class="key">if</span> <span class="nam">sorted</span><span class="op">(</span><span class="nam">extraction</span><span class="op">.</span><span class="nam">exclusion_outcome</span><span class="op">.</span><span class="nam">removed_device_ids</span><span class="op">)</span> <span class="op">!=</span> <span class="nam">cut_device_ids</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t683" href="#t683">683</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="str">&#x27;The devices the result removes differ from those of the cut cells of the PEX input&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t684" href="#t684">684</a></span><span class="t">        <span class="nam">problems</span> <span class="op">=</span> <span class="nam">stale_result_problems</span><span class="op">(</span><span class="nam">result</span><span class="op">,</span> <span class="nam">self</span><span class="op">.</span><span class="nam">message</span><span class="op">.</span><span class="nam">connectivity</span><span class="op">,</span> <span class="nam">device_models</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t685" href="#t685">685</a></span><span class="t">        <span class="key">if</span> <span class="nam">problems</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t686" href="#t686">686</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="str">&#x27;The result differs from the PEX input: &#x27;</span> <span class="op">+</span> <span class="str">&#x27;, &#x27;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="nam">problems</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t680" href="#t680">680</a></span><span class="t">        <span class="nam">problems</span> <span class="op">=</span> <span class="nam">removed_device_problems</span><span class="op">(</span><span class="nam">extraction</span><span class="op">.</span><span class="nam">exclusion_outcome</span><span class="op">.</span><span class="nam">removed_device_ids</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t681" href="#t681">681</a></span><span class="t">                                           <span class="op">[</span><span class="nam">removed</span><span class="op">.</span><span class="nam">device_id</span> <span class="key">for</span> <span class="nam">removed</span> <span class="key">in</span> <span class="nam">self</span><span class="op">.</span><span class="nam">message</span><span class="op">.</span><span class="nam">exclusions</span><span class="op">.</span><span class="nam">removed_devices</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t682" href="#t682">682</a></span><span class="t">        <span class="key">if</span> <span class="nam">problems</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t683" href="#t683">683</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="str">&#x27;The devices the result removes differ from those of the cut cells of the PEX input: &#x27;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t684" href="#t684">684</a></span><span class="t">                                <span class="op">+</span> <span class="str">&#x27;; &#x27;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="nam">problems</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t685" href="#t685">685</a></span><span class="t">        <span class="nam">problems</span> <span class="op">=</span> <span class="nam">stale_result_problems</span><span class="op">(</span><span class="nam">result</span><span class="op">,</span> <span class="nam">self</span><span class="op">.</span><span class="nam">message</span><span class="op">.</span><span class="nam">connectivity</span><span class="op">,</span> <span class="nam">device_models</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t686" href="#t686">686</a></span><span class="t">        <span class="key">if</span> <span class="nam">problems</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t687" href="#t687">687</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ArtifactError</span><span class="op">(</span><span class="str">&#x27;The result differs from the PEX input: &#x27;</span> <span class="op">+</span> <span class="str">&#x27;, &#x27;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="nam">problems</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -775,7 +776,7 @@
             <a class="nav" href="z_f77042217cd15748___init___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-21 22:56 +0000
+            created at 2026-12-21 23:14 +0000
         </p>
     </div>
 </footer>
