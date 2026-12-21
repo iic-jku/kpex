@@ -28,9 +28,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import FrozenSet, Sequence
 
 from kpex.common.artifacts import ProtobufEncoding, artifact_reference, write_message
-from kpex.common.connectivity_snapshot import CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, write_connectivity_snapshot
+from kpex.common.connectivity_snapshot import (
+    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, snapshot_net_names, write_connectivity_snapshot,
+)
 from kpex.common.extraction_geometry import EXTRACTION_GEOMETRY_SCHEMA_VERSION, write_extraction_geometry
 from kpex.common.indexed_extraction_geometry import write_indexed_extraction_geometry
 from kpex.common.indexed_file import INDEXED_FILE_SUFFIX
@@ -39,6 +42,7 @@ from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Extraction
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.r.r_network_pb2 import RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeReference, PEXResult, RCX25ExtractionSettings as Settings
+from kpex.types import NetName
 from tests.common.saved_pex_result import TECHNOLOGY_SHA256
 
 CELL_NAME = 'cell'
@@ -53,15 +57,24 @@ class SavedRCX25Result:
     connectivity_snapshot: Path
     extraction_geometry: Path
 
+    def net_names(self) -> FrozenSet[NetName]:
+        """
+        :return: the names of the nets of the circuit of its connectivity snapshot, which the netlists of the result
+                 name no other node with (see snapshot_net_names)
+        """
+        return snapshot_net_names(read_connectivity_snapshot(self.connectivity_snapshot))
 
-def connectivity_snapshot() -> ExtractionConnectivity:
+
+def connectivity_snapshot(other_net_names: Sequence[NetName] = ()) -> ExtractionConnectivity:
     """
     The circuit of rcx25_result: the nets A and B, without devices, and the substrate net, which it lacks
+
+    :param other_net_names: of nets of the circuit without shapes, each with a port of its name
     """
     snapshot = ExtractionConnectivity(schema_version=CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, kpex_version='0.0.0',
                                     top_circuit_id=1, new_substrate_net_name=SUBSTRATE_NET_NAME)
     circuit = snapshot.circuits.add(id=1, name=CELL_NAME)
-    for net_id, net_name in enumerate(('A', 'B'), start=1):
+    for net_id, net_name in enumerate(('A', 'B', *other_net_names), start=1):
         circuit.nets.add(id=net_id, name=net_name)
         circuit.ports.add(id=net_id, name=net_name, net_id=net_id)
     return snapshot
@@ -134,15 +147,18 @@ def rcx25_result(root: Path, lvs_database: Path, snapshot: Path, geometry: Path,
 
 def save_rcx25_result(directory: Path, *,
                       mode: Settings.Mode = Settings.MODE_RC,
-                      encoding: ProtobufEncoding = ProtobufEncoding.BINARY) -> SavedRCX25Result:
+                      encoding: ProtobufEncoding = ProtobufEncoding.BINARY,
+                      other_net_names: Sequence[NetName] = ()) -> SavedRCX25Result:
     """
     The result of rcx25_result, saved with the LVS database, the connectivity snapshot and the extraction geometry
     it derives from
+
+    :param other_net_names: see connectivity_snapshot
     """
     directory.mkdir(parents=True)
     lvs_database = directory / f'{CELL_NAME}.lvsdb.gz'
     lvs_database.write_bytes(b'LVS database of the run')
-    snapshot = connectivity_snapshot()
+    snapshot = connectivity_snapshot(other_net_names)
     snapshot_reference = write_connectivity_snapshot(
         directory / f'{CELL_NAME}_k25d_pex_connectivity{encoding.suffix}', directory, snapshot)
     # NOTE: as a run saves it: indexed for a binary result

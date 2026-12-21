@@ -1498,7 +1498,11 @@ def test_label_without_a_pin_shape_stays_a_port_beside_those_of_a_cut():
 def test_net_of_a_pin_and_a_port_only_the_substrate_joins_stays_on_the_pin(cell_name: str):
     cut = Extraction(cell_name, PEXMode.R, blackbox=True, pdk_name=PDKName.GF180MCUD) \
         .run(ExclusionMarkerMode.IGNORE, '--cut', 'block=X')
+    # NOTE: the port of the label within the block is on a p-tap there, which the p-substrate joins to the p-tap of
+    #       the pin, as LVS does: the substrate under the block is the same, so it is a substrate join, not a part
+    #       cut off from its net
     assert cut.rcx25_netlist_problems == []
+    assert {pair('A,B', 'A'), pair('A,B', 'B')} <= set(resistances(cut))
 
 
 @allure.parent_suite(parent_suite)

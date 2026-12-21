@@ -45,6 +45,9 @@ message RNode {
 
     // Unique within the network, and the same in identical extractions
     uint64 node_id = 10;
+
+    // Unique within the network but for ports: the pins of one label, and the exclusion ports of one name,
+    // are one netlist node (see RNetwork)
     string node_name = 20;
     Kind node_kind = 30;
     string layer_name = 40;
@@ -52,7 +55,7 @@ message RNode {
     kpex.layout.Location location = 60;
 
     // Of a net that only the model of an exclusion block joins:
-    // the parts of the net this node stands for, whose capacitances go to their nodes (see NetPiece).
+    // the pieces of the net this node stands for, whose capacitances go to their nodes (see NetPiece).
     // A node at a cut has the conductor on each side of it
     repeated string piece_names = 70;
 
@@ -76,18 +79,32 @@ message RElement {
     double resistance = 40; // in ohm
 }
 
+// The resistor network of a net. Its parts are the sets of nodes that its resistors connect, at any resistance,
+// so that they don't depend on the resistance values, e.g. of a process corner. A network can have several parts,
+// e.g. of metal that LVS joins only through a tap, a well, a label or the model of an exclusion block.
+// Only these join parts, without resistance:
+//   - the ports of one name (see RNode.node_name)
+//   - the nodes of one device terminal, which are one netlist node
+//   - the substrate joins (substrate_joined_node_ids)
+//   - a model join (model_joins)
+// The netlists put one part on the node of the net, with the parts that these join to it.
+// Any other part is cut off from its net: the netlists keep its nodes, its capacitances float,
+// and the netlist checks report it. Ports in parts that nothing joins are separate netlist nodes,
+// without finite resistance between them.
 message RNetwork {
     string net_name = 1;
     repeated RNode nodes = 20;
     repeated RElement elements = 30;
 
-    // Of a network of several pieces (nodes no resistors join), the nodes at what joins their piece to the taps,
-    // the substrate or a well: LVS has them on one net, and these are no conductors of the network.
-    // A piece without such a node has no path to its net
+    // Of a network of several parts, the nodes at what joins their part to the taps, the substrate or a well,
+    // also within an exclusion block, at its ports:
+    // LVS has them on one net, and these are no conductors of the network. Of each part with such nodes,
+    // one of them goes on the node of the net, without resistance, as that through the substrate is unknown.
+    // Each node once
     repeated uint64 substrate_joined_node_ids = 40;
 
     // The nodes at the cuts of an exclusion block that the shapes within it join, so that the model of the block does:
-    // each list is one of these, the taps and wells don't join them then
+    // each list is one of these, the taps and wells don't join them then. Of at least 2 nodes, each node in one list
     message ModelJoin {
         repeated uint64 node_ids = 1;
     }

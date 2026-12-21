@@ -998,6 +998,25 @@ before writing any netlist, and their netlists derive from the result as saved (
 The netlists are derived when they are written, not saved. The result keeps the names of the nets and of
 the resistor network's nodes. The netlist writer chooses the format and the final spelling of the names.
 
+A resistor network (`kpex.r.RNetwork`) is that of one net. Its parts are the sets of nodes that its resistors
+connect, at any resistance, so they don't depend on resistance values, e.g. of a process corner. A network can
+have several parts, e.g. of metal that LVS joins only through a tap, a well, a label or the model of an
+exclusion block. Only these join parts, without resistance:
+- the ports of one name: the pins of one label, and the exclusion ports of one name, are one netlist node
+- the nodes of one device terminal, which are one netlist node
+- the substrate joins: of each part with such nodes, one of them goes on the node of the net. No resistance
+  is written, as that through the tap, the well or the substrate is unknown. A port of an exclusion block
+  whose shapes within the block are on a tap or a well has one too
+- a model join: the model of the exclusion block joins its nodes
+
+Within a network, only ports share a name, so that no name joins parts. The netlists name a node that is no
+port `<net>.<node name>`, numbered if a net of the circuit, a port or a node of another network has that name
+regardless of case, e.g. `A.n3$1`. Nets without a resistor network count too. They put one part on the node of
+the net, with the parts that these join to it. Any other part is cut off from its net: the netlists keep its
+nodes, its capacitances float, and the netlist checks (`--check`) report it, also a part of nodes without
+resistors or capacitances, which the netlists leave out. Ports in parts that nothing joins are separate netlist
+nodes, without finite resistance between them.
+
 A native matrix of all conductors has a row and a column for each conductor of the solver input, in the
 order of its conductor IDs, which the conductor map follows. Every conductor is retained and excited, the
 floating bodies (metal on no net) too. None is grounded: the reference potential is at infinity, and the
@@ -1120,6 +1139,8 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
   or none in the other modes
 - with two networks of a net, a node ID twice in a network, a resistor or join on a node its network
   lacks, or a resistance that is not finite and ≥ 0
+- with two nodes of the same name in a network that are no ports, a model join of fewer than 2 nodes,
+  or a node twice in the substrate joins or the model joins of a network
 - with a capacitance on a node that the network of its net lacks, between a node and itself,
   twice between the same nodes, or not finite and ≥ 0
 - with white-boxed devices in black-box mode, a white-boxed device twice, or one that the exclusions removed
@@ -1201,6 +1222,9 @@ For `--mode R` and `RC`, it also contains the `RExtractionRequest` of the resist
 as prepared from the LVS database: its conductors and vias, pins, devices and the shapes of each net.
 It repeats the shapes of the geometry on the conductor layers, as the resistance extraction takes
 its pins and the names of the nets in LVS from the LVS database, which the replay doesn't read.
+Before extracting, the replay checks that the request agrees with the geometry and technology:
+its layers, the shapes of each net and the regions of the device terminals on a net
+(see [physical inputs](#physical-inputs)), all within the layout bounds of the geometry.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
 schematic, LVS database and catalog paths record provenance only, as do the inputs of the LVS run
@@ -1522,6 +1546,17 @@ The request holds everything the extraction reads of the layout, so it runs with
   within exclusion markers
 - Per net, its shapes on the conductors, vias and tap layers of the request, which rejects those on other
   layers, e.g. on a well without sheet resistance or on the diffusion of a tap
+- Per device terminal on a net, among the devices and again among the device terminals of the net:
+  its region on each layer
+
+The region of a device terminal follows from its shapes on each LVS layer, which the extraction
+geometry records as well:
+
+- On an LVS layer of the tech info, the region is these shapes, on the layer's GDS pair. With `--blackbox`,
+  the layers of device resistors and capacitors are excluded, as the device models have them
+- On any other LVS layer, the region is the part of the shapes on the conductor of the net that they
+  overlap most, the lowest in the process stack of equal ones. Shapes that only abut the net get the
+  strip of one database unit where they abut. Shapes apart from the net get no region
 
 #### Solver contract
 

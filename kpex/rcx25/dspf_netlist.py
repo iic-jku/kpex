@@ -38,7 +38,7 @@ import klayout.db as kdb
 
 from .capacitance_distributor import NodeSite
 from .extraction_results import (
-    DeviceTerminalKey, ExtractionSummary, NetworkNodeNames, label_port_names, renumbered_device_terminals,
+    DeviceTerminalKey, ExtractionSummary, node_names_by_network, renumbered_device_terminals,
 )
 from ..device_models import DeviceModels
 from ..klayout.netlist_printer import mapped_device_line
@@ -227,9 +227,11 @@ class NodeLocations:
     by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation]
 
     @classmethod
-    def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], database_unit_um: float) -> NodeLocations:
+    def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], database_unit_um: float,
+                      circuit_net_names: Collection[NetName]) -> NodeLocations:
         """
         :param database_unit_um: of the locations of the nodes (the DBU of the extraction)
+        :param circuit_net_names: see node_names_by_network
 
         NOTE: a node of the netlist that is several nodes of the resistor network (e.g. the ports of a device terminal)
               is at its pin if it has one, otherwise at its first node by name
@@ -242,9 +244,9 @@ class NodeLocations:
 
         by_node_name: Dict[NetName, DSPFLocation] = {}
         by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation] = {}
-        port_names_by_net = label_port_names(networks)
+        names_by_net = node_names_by_network(networks, circuit_net_names)
         for network in networks:
-            names = NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
+            names = names_by_net[network.net_name]
             nodes_by_id = {node.node_id: node for node in network.nodes}
             for node in sorted(network.nodes,
                                key=lambda n: (n.node_kind not in (K.KIND_PIN, K.KIND_EXCLUSION_PORT),

@@ -221,6 +221,32 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
         self.assertAlmostEqual(0.00005, merged[NetCoupleKey('A.$1', 'C')], places=15)
         self.assertEqual(0.00004, merged[NetCoupleKey('B', 'C')])
 
+    def test_small_capacitances_are_merged_within_the_parts_of_the_networks(self):
+        # the node n3 of the net A on a part of its own, which a resistor or a model join can join to the net
+        # (see RNetwork): a capacitance stays on a part that nothing joins, so that the checks find the part
+        K = r_network_pb2.RNode.Kind
+        cut_off = {NetCoupleKey('A', 'B'): 1.0, NetCoupleKey('A.n3', 'B'): 0.0005}
+        joined = {NetCoupleKey('A', 'B'): 1.0005}
+        for case, elements, model_joins, expected in (('cut off', [(1, 2)], [], cut_off),
+                                                      ('joined by a resistor', [(1, 2), (2, 3)], [], joined),
+                                                      ('joined by a model', [(1, 2)], [[2, 3]], joined)):
+            with self.subTest(case):
+                network = r_network_pb2.RNetwork(net_name='A')
+                for node_id in (1, 2, 3):
+                    network.nodes.add(node_id=node_id, node_kind=K.KIND_WIRE_JUNCTION, node_name=f'n{node_id}')
+                for node_a, node_b in elements:
+                    network.elements.add(node_a=r_network_pb2.RNodeRef(node_id=node_a),
+                                         node_b=r_network_pb2.RNodeRef(node_id=node_b), resistance=1.0)
+                for node_ids in model_joins:
+                    network.model_joins.add(node_ids=node_ids)
+
+                summary = summarize_networks([network], {NetCoupleKey('A', 'B'): 1.0,
+                                                         NetCoupleKey('A.n3', 'B'): 0.0005}, {'A', 'B'})
+
+                self.assertEqual(set(expected), set(summary.capacitances))
+                for key, capacitance in expected.items():
+                    self.assertAlmostEqual(capacitance, summary.capacitances[key], delta=1e-15 * capacitance)
+
     def test_summarize_overlap(self):
         results = CellExtractionResults(cell_name='Cell')
 
@@ -512,6 +538,61 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
         self.assertEqual({NetCoupleKey('D', 'D.$1.Metal1'): 0.5,
                           NetCoupleKey('D$1', 'X'): 0.6,
                           NetCoupleKey('D$1', 'D,X'): LABEL_TIE_RESISTANCE}, summary.resistances)
+
+    def test_summarize_a_node_that_is_no_port_has_a_name_of_no_other_node(self):
+        # the names of the wire junctions n3, b.c and n5 of the net A are those of the pin A.n3 of A,
+        # of the wire junction c of the net A.b and, but for the case, of the net a.n5, which the netlist would join
+        K = r_network_pb2.RNode.Kind
+        results = CellExtractionResults(cell_name='Cell')
+        self.add_network(results, 'A',
+                         nodes=[(1, K.KIND_PIN, 'A'),
+                                (2, K.KIND_PIN, 'A.n3'),
+                                (3, K.KIND_WIRE_JUNCTION, 'n3'),
+                                (4, K.KIND_WIRE_JUNCTION, 'b.c'),
+                                (5, K.KIND_WIRE_JUNCTION, 'n5')],
+                         elements=[(1, 2, 1.0), (1, 3, 2.0), (1, 4, 3.0), (1, 5, 4.0)])
+        self.add_network(results, 'A.b',
+                         nodes=[(1, K.KIND_PIN, 'A.b'),
+                                (2, K.KIND_WIRE_JUNCTION, 'c')],
+                         elements=[(1, 2, 5.0)])
+        self.add_network(results, 'a.n5',
+                         nodes=[(1, K.KIND_PIN, 'a.n5'),
+                                (2, K.KIND_WIRE_JUNCTION, 'x')],
+                         elements=[(1, 2, 6.0)])
+
+        summary = results.summarize()
+
+        # NOTE: numbered like the ports (see unique_name), the networks in the order of their names
+        self.assertEqual({NetCoupleKey('A', 'A.n3'): 1.0,
+                          NetCoupleKey('A', 'A.n3$1'): 2.0,
+                          NetCoupleKey('A', 'A.b.c'): 3.0,
+                          NetCoupleKey('A', 'A.n5$1'): 4.0,
+                          NetCoupleKey('A.b', 'A.b.c$1'): 5.0,
+                          NetCoupleKey('a.n5', 'a.n5.x'): 6.0}, summary.resistances)
+
+    def test_summarize_a_node_takes_no_name_of_a_net_without_resistor_network(self):
+        # the wire junction $1.met1 of W would be W.$1.met1, the name of a net without resistor network, also but
+        # for the case: of a net beside W, whose half of the sidewall capacitance the summary would drop as one of
+        # a node to itself, and of a net of the circuit alone, which the netlist would join to W
+        for net_name, of_capacitance in [('W.$1.met1', True), ('w.$1.MET1', True),
+                                         ('W.$1.met1', False), ('w.$1.MET1', False)]:
+            with self.subTest(net_name=net_name, of_capacitance=of_capacitance):
+                # NOTE: the nets that the capacitances name are nets of the circuit, which it needn't name
+                other = net_name if of_capacitance else 'V'
+                results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True,
+                                                circuit_net_names=frozenset() if of_capacitance
+                                                else frozenset({'W', 'V', net_name}))
+                add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+                results.add_sidewall_cap(SidewallCap(key=SidewallKey('met1', 'W', other),
+                                                     cap_value=2.0, distance=2.0, length=100.0, tech_spec=None,
+                                                     inside_edge=GridSegment(0, 1000, 100000, 1000),
+                                                     outside_edge=GridSegment(0, 3000, 100000, 3000)))
+
+                summary = results.summarize()
+
+                self.assertEqual({NetCoupleKey('W', 'W.$1.met1$1'): 10.0}, summary.resistances)
+                self.assertEqual({NetCoupleKey(other, 'W').normed(): 1.0,
+                                  NetCoupleKey(other, 'W.$1.met1$1').normed(): 1.0}, summary.capacitances)
 
     def test_summarize_the_port_of_a_label_is_unique_regardless_of_case(self):
         # the label D is the name of the net d too, for SPICE, which reads names case-insensitively

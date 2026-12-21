@@ -30,14 +30,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Collection, Dict, Final, Iterable, List, Mapping, Optional, Set, Type
+from typing import Collection, Dict, Final, FrozenSet, Iterable, List, Mapping, Optional, Set, Type
 
 import klayout.db as kdb
 
 from ..common.artifacts import ArtifactError
 from ..common.connectivity_snapshot import (
     CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, snapshot_device_name, snapshot_subcircuit_instance_name,
-    snapshot_substrate_net_name, snapshot_top_circuit,
+    snapshot_net_names, snapshot_substrate_net_name, snapshot_top_circuit,
 )
 from ..schematic_names import SchematicNames
 from ..types import Label, NetName
@@ -74,6 +74,8 @@ class ConnectivityNetlist:
     schematic_names: SchematicNames
     # the KLayout IDs of the devices of the top circuit, by their IDs in the snapshot
     device_ids: Mapping[int, int]
+    # the names of the nets of the top circuit and of the substrate net (see snapshot_net_names)
+    net_names: FrozenSet[NetName]
 
     @property
     def top_circuit(self) -> kdb.Circuit:
@@ -255,4 +257,5 @@ def connectivity_netlist(snapshot: ExtractionConnectivity) -> ConnectivityNetlis
                                      port_names=list(snapshot.schematic_port_names))
     return ConnectivityNetlist(netlist=netlist, top_cell_name=top.name,
                                substrate_net_name=snapshot_substrate_net_name(snapshot),
-                               schematic_names=schematic_names, device_ids=MappingProxyType(device_ids))
+                               schematic_names=schematic_names, device_ids=MappingProxyType(device_ids),
+                               net_names=snapshot_net_names(snapshot))

@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from typing import Dict, Final, Iterable, List, Mapping, Optional, Sequence, Set, TypeVar
+from typing import Collection, Dict, Final, Iterable, List, Mapping, Optional, Sequence, Set, TypeVar
 
 from ..log import debug
 from ..netlist._names import unique_name
@@ -97,24 +97,26 @@ def add_capacitance(capacitance_table: Dict[NetCoupleKey, float],
         capacitance_table[NetCoupleKey(node_a, node_b).normed()] += cap_value
 
 
-# NOTE: a capacitance between nodes of resistor networks below this goes to a larger one between the same nets,
-#       to keep the netlist small (like the minimum of the fringe capacitances, but keeping the sum)
+# NOTE: a capacitance between nodes of resistor networks below this goes to a larger one between the same parts
+#       of the nets, to keep the netlist small (like the minimum of the fringe capacitances, but keeping the sum)
 MIN_NODE_CAPACITANCE: Final[float] = 1e-3  # fF
 
 
 def merged_small_capacitances(capacitances: Dict[NetCoupleKey, float],
-                              net_by_node: Dict[NetName, NetName],
+                              part_by_node: Dict[NetName, NetName],
                               min_capacitance: float) -> Dict[NetCoupleKey, float]:
     """
-    Each capacitance below the minimum goes to a larger one between the same nets,
-    preferably one on a node of it, so that the capacitance between each pair of nets stays the same
+    Each capacitance below the minimum goes to a larger one between the same parts of the nets,
+    preferably one on a node of it, so that the capacitance between each pair of parts stays the same,
+    also on a part cut off from its net (see RNetwork)
 
-    :param net_by_node: the net of each node of the resistor networks
+    :param part_by_node: a node that stands for the part of each node of the resistor networks,
+                         which the other nets are a part of their own
     """
     keys_by_nets: Dict[NetCoupleKey, List[NetCoupleKey]] = defaultdict(list)
     for key in sorted(capacitances):
-        nets = NetCoupleKey(net_by_node.get(key.net1, key.net1), net_by_node.get(key.net2, key.net2)).normed()
-        keys_by_nets[nets].append(key)
+        parts = NetCoupleKey(part_by_node.get(key.net1, key.net1), part_by_node.get(key.net2, key.net2)).normed()
+        keys_by_nets[parts].append(key)
 
     merged: Dict[NetCoupleKey, float] = {}
     for keys in keys_by_nets.values():
@@ -173,6 +175,10 @@ class ExtractionSummary:
     # the net of each node of the resistor networks, which have the capacitances of their nets (#211 §8)
     net_by_node: Dict[NetName, NetName] = field(default_factory=dict)
 
+    # the nodes that the model of an exclusion block joins, each list those of one model join (see RNetwork),
+    # which the netlist has as separate nodes
+    model_joins: List[List[NetName]] = field(default_factory=list)
+
     @classmethod
     def merged(cls, summaries: List[ExtractionSummary]) -> ExtractionSummary:
         merged_capacitances = defaultdict(float)
@@ -181,6 +187,7 @@ class ExtractionSummary:
         merged_label_ports: Dict[NetName, List[NetName]] = {}
         merged_exclusion_ports: Dict[NetName, List[NetName]] = {}
         merged_net_by_node: Dict[NetName, NetName] = {}
+        merged_model_joins: List[List[NetName]] = []
         for s in summaries:
             for couple_key, cap in s.capacitances.items():
                 merged_capacitances[couple_key.normed()] += cap
@@ -190,12 +197,14 @@ class ExtractionSummary:
             merged_label_ports.update(s.label_ports)
             merged_exclusion_ports.update(s.exclusion_ports)
             merged_net_by_node.update(s.net_by_node)
+            merged_model_joins.extend(s.model_joins)
         return ExtractionSummary(capacitances=merged_capacitances,
                                  resistances=merged_resistances,
                                  device_terminal_nodes=merged_device_terminal_nodes,
                                  label_ports=merged_label_ports,
                                  exclusion_ports=merged_exclusion_ports,
-                                 net_by_node=merged_net_by_node)
+                                 net_by_node=merged_net_by_node,
+                                 model_joins=merged_model_joins)
 
     def with_device_ids(self, device_ids: Mapping[int, int]) -> ExtractionSummary:
         """
@@ -225,12 +234,15 @@ class NetworkNodeNames:
     @classmethod
     def from_network(cls,
                      network: r_network_pb2.RNetwork,
-                     port_names: Optional[Dict[str, NetName]] = None) -> NetworkNodeNames:
+                     port_names: Dict[str, NetName],
+                     taken_names: Set[NetName]) -> NetworkNodeNames:
         """
         Nodes that are one electrical node get one name: the ports of a device terminal,
         and nodes joined by an element without resistance (which a simulator can't solve for).
 
         :param port_names: the port name of each label, for a net of several labels
+        :param taken_names: the names of the nets, the ports and the nodes of other networks, case-folded,
+                            to which this adds the names of its nodes that are no ports (see node_names_by_network)
         """
         K = r_network_pb2.RNode.Kind
 
@@ -253,10 +265,10 @@ class NetworkNodeNames:
                 #       KLayout will call the net of both pins "A,B"
                 #       but we really want the pin as the node, a port of its own (#211 §11)
                 return (port_names or {}).get(node.node_name, node.node_name)
-            if not node.net_name or ',' in node.net_name:
-                # NOTE: network prefix, as node name is only unique per network
-                return f"{network.net_name}.{node.node_name}"
-            return node.net_name
+            # NOTE: after its name, which only ports share within a network (see read_pex_result), so that no name
+            #       joins parts of the network, with the network prefix, as the name is only unique per network
+            #       (made unique among all, see node_names_by_network)
+            return f"{network.net_name}.{node.node_name}"
 
         # NOTE: ordered by name, so that the names of the netlist nodes don't depend on the order of the nodes
         nodes = sorted(network.nodes, key=lambda n: n.node_name)
@@ -296,6 +308,13 @@ class NetworkNodeNames:
             return default_name((ports or groups[root])[0])
 
         name_by_root: Dict[int, NetName] = {root: group_name(root) for root in groups}
+
+        # NOTE: a node that is no port can have the name of a net, a port or a node of another network
+        #       (e.g. A.n3 of the pin A.n3 and the node n3 of the net A), which would join them,
+        #       so it gets a number then, regardless of case, as SPICE reads names (see unique_name)
+        for root in sorted((root for root in groups if not has_pin(root)), key=lambda r: (name_by_root[r], r)):
+            name_by_root[root] = unique_name(name_by_root[root], taken_names)
+            taken_names.add(name_by_root[root].casefold())
 
         # NOTE: one node carries the name of the net, so that what stays connected to the net
         #       (its capacitances, device terminals without a port, e.g. a MOS bulk) is on the resistor network:
@@ -360,17 +379,21 @@ class NetworkNodeNames:
                    joined_by_substrate=joined_by_substrate)
 
 
-def label_port_names(networks: Iterable[r_network_pb2.RNetwork]) -> Dict[NetName, Dict[str, NetName]]:
+def label_port_names(networks: Iterable[r_network_pb2.RNetwork],
+                     circuit_net_names: Collection[NetName]) -> Dict[NetName, Dict[str, NetName]]:
     """
     The port names of the nets of several labels, by label
 
     NOTE: KLayout names a net of several labels after all of them (e.g. "A,B"),
           but each label is a port of its own (#211 §11), named after the label,
           unless a net or another port is, regardless of case (e.g. A$1, like KLayout's SPICE writer)
+
+    :param circuit_net_names: see node_names_by_network
     """
     K = r_network_pb2.RNode.Kind
     networks = sorted(networks, key=lambda n: n.net_name)
-    taken_names: Set[NetName] = {network.net_name.casefold() for network in networks}  # NOTE: case-folded
+    # NOTE: case-folded
+    taken_names: Set[NetName] = {name.casefold() for name in (*circuit_net_names, *(n.net_name for n in networks))}
     port_names_by_net: Dict[NetName, Dict[str, NetName]] = {}
     for network in networks:
         labels = {n.node_name for n in network.nodes if n.node_kind == K.KIND_PIN}
@@ -390,16 +413,53 @@ def label_port_names(networks: Iterable[r_network_pb2.RNetwork]) -> Dict[NetName
 
 
 def node_names_by_network(networks: Sequence[r_network_pb2.RNetwork],
+                          circuit_net_names: Collection[NetName],
                           port_names_by_net: Optional[Dict[NetName, Dict[str, NetName]]] = None
                           ) -> Dict[NetName, NetworkNodeNames]:
+    """
+    The names of the netlist nodes of the resistor networks, which each netlist of them names its nodes with:
+    unique among the networks and the nets of the circuit, as the same name is one node of the netlist
+
+    :param circuit_net_names: of all the nets of the circuit, also those without a resistor network,
+                              which the netlist has (see snapshot_net_names)
+    :param port_names_by_net: see label_port_names
+    """
     if port_names_by_net is None:
-        port_names_by_net = label_port_names(networks)
-    return {network.net_name: NetworkNodeNames.from_network(network, port_names_by_net.get(network.net_name, {}))
-            for network in networks}
+        port_names_by_net = label_port_names(networks, circuit_net_names)
+    # NOTE: case-folded, like in label_port_names
+    taken_names: Set[NetName] = {name.casefold() for name in (*circuit_net_names, *(n.net_name for n in networks))}
+    taken_names.update(name.casefold() for port_names in port_names_by_net.values() for name in port_names.values())
+    names_by_net = {network.net_name: NetworkNodeNames.from_network(network,
+                                                                    port_names_by_net.get(network.net_name, {}),
+                                                                    taken_names)
+                    for network in sorted(networks, key=lambda n: n.net_name)}
+    return {network.net_name: names_by_net[network.net_name] for network in networks}
+
+
+def network_parts(net_by_node: Dict[NetName, NetName],
+                  resistances: Dict[NetCoupleKey, float],
+                  model_joins: List[List[NetName]]) -> Dict[NetName, NetName]:
+    """
+    :param net_by_node: the net of each node of the resistor networks
+    :param resistances: between the nodes of the netlist, also those of the ties of ports
+    :param model_joins: see ExtractionSummary.model_joins
+    :return: a node that stands for the part of each node of the resistor networks (see RNetwork),
+             which the resistances and the model joins join, as do the names (e.g. of the node on the net)
+    """
+    names = sorted({*net_by_node, *(name for key in resistances for name in (key.net1, key.net2))})
+    index_by_name = {name: index for index, name in enumerate(names)}
+    parts = DisjointSets(range(len(names)))
+    for key in resistances:
+        parts.union(index_by_name[key.net1], index_by_name[key.net2])
+    for join in model_joins:
+        for name in join[1:]:
+            parts.union(index_by_name[join[0]], index_by_name[name])
+    return {name: names[parts.find(index_by_name[name])] for name in names}
 
 
 def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
-                       capacitances: Dict[NetCoupleKey, float]) -> ExtractionSummary:
+                       capacitances: Dict[NetCoupleKey, float],
+                       circuit_net_names: Collection[NetName]) -> ExtractionSummary:
     """
     The netlist of the resistor networks and the capacitances on their nodes, which needs no geometry:
     the resistances between the nodes, the ties of the labels and the ports, and the small capacitances
@@ -407,12 +467,13 @@ def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
 
     :param capacitances: on the nodes of the netlist (in fF), one per pair of nodes (see distributed_capacitances)
     """
-    port_names_by_net = label_port_names(networks)
-    node_names_by_net = node_names_by_network(networks, port_names_by_net)
+    port_names_by_net = label_port_names(networks, circuit_net_names)
+    node_names_by_net = node_names_by_network(networks, circuit_net_names, port_names_by_net)
 
     normalized_resistance_table: Dict[NetCoupleKey, float] = {}
     device_terminal_nodes: Dict[DeviceTerminalKey, NetName] = {}
     exclusion_ports: Dict[NetName, List[NetName]] = {}
+    model_joins: List[List[NetName]] = []
 
     for network in networks:
         port_names = port_names_by_net.get(network.net_name, {})
@@ -425,6 +486,8 @@ def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
                                       if n.node_kind == K.KIND_EXCLUSION_PORT})
         if net_exclusion_ports:
             exclusion_ports[network.net_name] = net_exclusion_ports
+        model_joins.extend(sorted({node_names.by_node_id[node_id] for node_id in join.node_ids})
+                           for join in network.model_joins)
 
         # NOTE: the port of a label on the node of another label (e.g. both on one via) is tied to it
         ties = {NetCoupleKey(port_names[n.node_name], node_names.by_node_id[n.node_id]).normed()
@@ -455,7 +518,8 @@ def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
                                            device_terminal_nodes=device_terminal_nodes,
                                            label_ports={net_name: [port_names[label] for label in sorted(port_names)]
                                                         for net_name, port_names in port_names_by_net.items()},
-                                           exclusion_ports=exclusion_ports)
+                                           exclusion_ports=exclusion_ports,
+                                           model_joins=model_joins)
 
     summary = ExtractionSummary.merged([
         ExtractionSummary(capacitances=capacitances, resistances={}),
@@ -466,7 +530,10 @@ def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
         net_by_node = {node_name: net_name
                        for net_name, node_names in node_names_by_net.items()
                        for node_name in node_names.by_node_id.values()}
-        summary.capacitances = merged_small_capacitances(summary.capacitances, net_by_node, MIN_NODE_CAPACITANCE)
+        summary.capacitances = merged_small_capacitances(summary.capacitances,
+                                                         network_parts(net_by_node, normalized_resistance_table,
+                                                                       model_joins),
+                                                         MIN_NODE_CAPACITANCE)
         summary.net_by_node = net_by_node
 
     return summary
