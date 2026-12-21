@@ -582,7 +582,7 @@ def test_polygon_divided_where_its_holes_touch_keeps_its_overlap_capacitances(tm
     cell_results, = results.cell_extraction_results.values()
     overlap_ff = defaultdict(float)
     for key, caps in cell_results.overlap_table.items():
-        overlap_ff[key.net_top, key.net_bot] += sum(cap.cap_value for cap in caps)
+        overlap_ff[key.net_top, key.net_bot] += caps.total()
     ff = 0.001 ** 2 / 2 / 1000  # NOTE: of twice the area in square grid units, with capacitances per µm² in aF
     below_met2 = tech.overlap_cap_by_layer_names['met2']
     assert overlap_ff['B', 'A'] == approx(a.area2() * ff * below_met2['met1'].capacitance)

@@ -98,8 +98,8 @@ def test_basis_matches_actual_extractor_with_rotation(scaled: bool, offset: floa
             CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False))
         extractor.extract()
         for layer, weight, coefficient in zip(('M1', 'M2'), weights[:2], (40, 70)):
-            actual = sum(cap.cap_value for caps in results.sideoverlap_table.values() for cap in caps
-                         if cap.key.layer_inside == layer) * 1e-15
+            actual = sum(caps.total() for key, caps in results.sideoverlap_table.items()
+                         if key.layer_inside == layer) * 1e-15
             expected = weight * coefficient * 1e-18 * 20
             # Extraction drops individual contributions <=0.1 aF. The selected
             # boundary samples either vanish or exceed that threshold.

@@ -45,7 +45,10 @@ from kpex.rcx25.exclusion import Exclusions
 from kpex.rcx25.extraction_results import CellExtractionResults, OverlapKey, SideOverlapKey, SidewallKey
 from kpex.rcx25.side_halo import side_halo_grid, substrate_margin
 from kpex.tech_info import TechInfo
+import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
+
+from tests.common.recorded_capacitances import RecordingCellExtractionResults
 
 DBU = 0.001  # µm
 SUBSTRATE_LAYER = 'VSUBS'
@@ -118,16 +121,25 @@ def extract_analytical(conductors: Sequence[Conductor],
                        technology: TechInfo,
                        *,
                        exclusions: Optional[Exclusions] = None,
-                       keep_capacitance_geometry: bool = False) -> CellExtractionResults:
+                       distribute_by_geometry: bool = False,
+                       r_result: Optional[pex_result_pb2.RExtractionResult] = None,
+                       recording: bool = False) -> CellExtractionResults:
     """
     The overlap, sidewall and fringe contributions of the conductors, as RCX25Extractor extracts them
+
+    :param distribute_by_geometry: see CellExtractionResults, as in RC mode
+    :param r_result: the resistor networks, which the capacitances go onto
+    :param recording: whether the results record the parts of the capacitances (see RecordingCellExtractionResults)
     """
     regions = layer_regions(conductors, technology)
-    results = CellExtractionResults(cell_name='TOP',
-                                    keep_capacitance_geometry=keep_capacitance_geometry,
-                                    substrate_layer_name=SUBSTRATE_LAYER,
-                                    substrate_net_name=SUBSTRATE_NET,
-                                    exclusions=exclusions)
+    results = (RecordingCellExtractionResults if recording else CellExtractionResults)(
+        cell_name='TOP',
+        distribute_by_geometry=distribute_by_geometry,
+        substrate_layer_name=SUBSTRATE_LAYER,
+        substrate_net_name=SUBSTRATE_NET,
+        exclusions=exclusions)
+    if r_result is not None:
+        results.r_extraction_result = r_result
     diagnostics = CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False)
     common = dict(all_layer_names=list(regions), layer_regions_by_name=regions, dbu=DBU, tech_info=technology,
                   device_capacitor_plates=DeviceCapacitorPlates(), results=results, diagnostics=diagnostics)
@@ -143,7 +155,7 @@ def capacitances(results: CellExtractionResults) -> Dict[CapacitanceKey, float]:
     totals: Dict[CapacitanceKey, float] = defaultdict(float)
     for table in (results.overlap_table, results.sidewall_table, results.sideoverlap_table):
         for key, entries in table.items():
-            totals[key] += math.fsum(entry.cap_value for entry in entries)
+            totals[key] += math.fsum(entries.values)
     return dict(totals)
 
 

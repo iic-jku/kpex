@@ -22,10 +22,11 @@
 # --------------------------------------------------------------------------------
 #
 import allure
-import dataclasses
+import gc
 import pytest
 import random
 import unittest
+import weakref
 
 from kpex.common.planar_geometry import GridSegment
 from kpex.rcx25.extraction_results import *
@@ -51,39 +52,88 @@ class NetCoupleKeyTest(unittest.TestCase):
 
 @allure.parent_suite("Unit Tests")
 class CellExtractionResultsTest(unittest.TestCase):
-    def test_capacitances_keep_their_geometry_only_if_asked_to(self):
-        # NOTE: the geometry places each capacitance on the resistor network (RC mode), and takes memory otherwise
-        def add_capacitances(results: CellExtractionResults):
-            results.add_overlap_cap(OverlapCap(key=OverlapKey('met1', 'A', 'li1', 'B'), cap_value=1.0,
-                                               shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
-                                               area=box_area(0, 0, 100, 100)))
-            results.add_sidewall_cap(SidewallCap(key=SidewallKey('li1', 'A', 'B'), cap_value=1.0,
-                                                 distance=0.2, length=0.1, tech_spec=None,
-                                                 inside_edge=GridSegment(0, 0, 100, 0),
-                                                 outside_edge=GridSegment(0, 200, 100, 200)))
-            results.add_sideoverlap_cap(SideOverlapCap(key=SideOverlapKey('li1', 'A', 'met1', 'B'), cap_value=1.0,
-                                                       inside_edge=GridSegment(0, 0, 100, 0),
-                                                       outside_edge=GridSegment(0, 300, 100, 300)))
+    def test_capacitances_are_kept_as_their_values_alone(self):
+        # NOTE: a large layout has millions of capacitances, whose objects and geometry took most of the memory of
+        #       an extraction (#995). Onto a resistor network (RC mode) or not, and also on a net without one (B),
+        #       the results keep only their values, and those of their parts on the nodes
+        for distribute_by_geometry in (False, True):
+            with self.subTest(distribute_by_geometry=distribute_by_geometry):
+                results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=distribute_by_geometry)
+                add_wire_network(results.r_extraction_result, 'A', 'li1', [(0, 0, 'A'), (100, 0, '$1.li1')])
+                profile = EdgeCapacitanceProfile(lambda start, stop: 2.0 * (stop - start))
+                caps = [OverlapCap(key=OverlapKey('met1', 'A', 'li1', 'B'), cap_value=1.0,
+                                   shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
+                                   area=box_area(0, 0, 100, 100)),
+                        SidewallCap(key=SidewallKey('li1', 'A', 'B'), cap_value=2.0,
+                                    distance=0.2, length=0.1, tech_spec=None,
+                                    inside_edge=GridSegment(0, 0, 100, 0),
+                                    outside_edge=GridSegment(0, 200, 100, 200), profile=profile),
+                        SideOverlapCap(key=SideOverlapKey('li1', 'B', 'met1', 'B2'), cap_value=4.0,
+                                       inside_edge=GridSegment(0, 0, 100, 0),
+                                       outside_edge=GridSegment(0, 300, 100, 300))]
+                references = [weakref.ref(o) for o in (*caps, profile)]
+                results.add_overlap_cap(caps[0])
+                results.add_sidewall_cap(caps[1])
+                results.add_sideoverlap_cap(caps[2])
+                del caps, profile
+                gc.collect()
 
-        def geometries(results: CellExtractionResults) -> List[Any]:
-            o, = [c for caps in results.overlap_table.values() for c in caps]
-            s, = [c for caps in results.sidewall_table.values() for c in caps]
-            f, = [c for caps in results.sideoverlap_table.values() for c in caps]
-            return [o.area, s.inside_edge, s.outside_edge, f.inside_edge, f.outside_edge]
+                self.assertEqual([None] * 4, [reference() for reference in references])
+                self.assertEqual([1.0, 2.0, 4.0], [table[key].total() for table, key in (
+                    (results.overlap_table, OverlapKey('met1', 'A', 'li1', 'B')),
+                    (results.sidewall_table, SidewallKey('li1', 'A', 'B')),
+                    (results.sideoverlap_table, SideOverlapKey('li1', 'B', 'met1', 'B2')))])
+                self.assertAlmostEqual(7.0, sum(results.summarize().capacitances.values()), places=12)
 
-        kept = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
-        add_capacitances(kept)
-        self.assertTrue(all(g is not None for g in geometries(kept)))
+    def test_resistor_networks_replaced_after_the_first_capacitance_are_refused(self):
+        # NOTE: the capacitances go onto the nodes of the networks as they're added, without their geometry,
+        #       so the results can't put them onto other networks afterwards
+        results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=True)
+        add_wire_network(results.r_extraction_result, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+        results.add_sidewall_cap(SidewallCap(key=SidewallKey(layer='met1', net1='W', net2='V'),
+                                             cap_value=2.0, distance=2.0, length=100.0, tech_spec=None,
+                                             inside_edge=GridSegment(0, 1000, 100000, 1000),
+                                             outside_edge=GridSegment(0, 3000, 100000, 3000)))
+        results.r_extraction_result = pex_result_pb2.RExtractionResult()
+        with self.assertRaisesRegex(RuntimeError, 'resistor networks were replaced after capacitances'):
+            results.summarize()
 
-        dropped = CellExtractionResults(cell_name='Cell')
-        add_capacitances(dropped)
-        self.assertEqual([None] * 5, geometries(dropped))
+    def test_a_later_net_renames_the_nodes_only_before_capacitances_go_onto_them(self):
+        # NOTE: a capacitance on the net W.$1.met1 renames the wire junction $1.met1 of W W.$1.met1$1
+        #       (see test_summarize_a_node_takes_no_name_of_a_net_without_resistor_network). The capacitances
+        #       go onto the nodes by their names as they're added: a later one on that net may rename the nodes
+        #       after capacitances between nets without nodes, not after one on the nodes
+        def sidewall(net1: str, net2: str) -> SidewallCap:
+            return SidewallCap(key=SidewallKey('met1', net1, net2), cap_value=2.0, distance=2.0, length=100.0,
+                               tech_spec=None,
+                               inside_edge=GridSegment(0, 1000, 100000, 1000),
+                               outside_edge=GridSegment(0, 3000, 100000, 3000))
+
+        for first, renamed in ((sidewall('U', 'V'), True), (sidewall('W', 'V'), False)):
+            with self.subTest(first=first.key):
+                results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=True)
+                add_wire_network(results.r_extraction_result, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+                results.add_sidewall_cap(first)
+                later = sidewall('W', 'W.$1.met1')
+                if not renamed:
+                    with self.assertRaisesRegex(RuntimeError, "net 'W.\\$1.met1' renames the nodes"):
+                        results.add_sidewall_cap(later)
+                    self.assertEqual([first.key], list(results.sidewall_table))
+                    continue
+                results.add_sidewall_cap(later)
+
+                summary = results.summarize()
+
+                self.assertEqual({NetCoupleKey('W', 'W.$1.met1$1'): 10.0}, summary.resistances)
+                self.assertEqual({NetCoupleKey('U', 'V'): 2.0,
+                                  NetCoupleKey('W.$1.met1', 'W').normed(): 1.0,
+                                  NetCoupleKey('W.$1.met1', 'W.$1.met1$1').normed(): 1.0}, summary.capacitances)
 
     def test_summarize_distributes_the_capacitances_onto_the_nodes_of_the_resistor_network(self):
         # a wire W of 100 µm x 1 µm (DBU 1 nm) with its pin at the left end and a junction at the right end,
         # 2 µm beside it a wire V without resistor network (#211 §8)
-        results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
-        add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+        results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=True)
+        add_wire_network(results.r_extraction_result, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
         results.add_overlap_cap(OverlapCap(key=OverlapKey(layer_top='met1', net_top='W',
                                                           layer_bot='VSUBS', net_bot='VSUBS'),
                                            cap_value=4.0, shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
@@ -114,8 +164,8 @@ class CellExtractionResultsTest(unittest.TestCase):
     def test_summarize_uses_nonuniform_edge_profiles(self):
         # Equal lengths need not carry equal capacitance beside a slanted edge.
         # Both sidewall and fringe contributions must use their integrated share.
-        results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
-        add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+        results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=True)
+        add_wire_network(results.r_extraction_result, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
         results.add_sidewall_cap(SidewallCap(
             key=SidewallKey('met1', 'W', 'V'), cap_value=4.0,
             distance=2.0, length=100.0, tech_spec=None,
@@ -161,32 +211,36 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
             return GridSegment(left, bottom, right, bottom), GridSegment(left, top, right, top)
 
         layer_by_net = {'A': 'met1', 'B': 'met1', 'C': 'met2', 'D': 'met2'}
-        results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True)
+        results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=True)
+        lumped_results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=True)
         for net_name in ('A', 'B', 'C'):  # NOTE: D has no resistor network
-            add_wire_network(results, net_name, layer_by_net[net_name],
-                                  [(rng.randrange(0, 70000), rng.randrange(0, 70000), f"$n{i}")
-                                   for i in range(rng.randrange(1, 8))])
+            add_wire_network(results.r_extraction_result, net_name, layer_by_net[net_name],
+                             [(rng.randrange(0, 70000), rng.randrange(0, 70000), f"$n{i}")
+                              for i in range(rng.randrange(1, 8))])
         for _ in range(100):
             net1, net2 = rng.sample(sorted(layer_by_net), 2)
             layer1, layer2 = layer_by_net[net1], layer_by_net[net2]
             area = box_polygon(*box()), box_polygon(*box())
-            results.add_overlap_cap(OverlapCap(key=OverlapKey(layer_top=layer2, net_top=net2,
-                                                              layer_bot=layer1, net_bot=net1),
-                                               cap_value=rng.uniform(0.001, 10.0),
-                                               shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
-                                               area=area))
+            overlap = OverlapCap(key=OverlapKey(layer_top=layer2, net_top=net2, layer_bot=layer1, net_bot=net1),
+                                 cap_value=rng.uniform(0.001, 10.0),
+                                 shielded_area=0.0, unshielded_area=0.0, tech_spec=None,
+                                 area=area)
             edge1, edge2 = edges()
-            results.add_sidewall_cap(SidewallCap(key=SidewallKey(layer=layer1, net1=net1, net2=net2),
-                                                 cap_value=rng.uniform(0.001, 10.0), distance=1.0, length=1.0,
-                                                 tech_spec=None, inside_edge=edge1, outside_edge=edge2))
+            sidewall = SidewallCap(key=SidewallKey(layer=layer1, net1=net1, net2=net2),
+                                   cap_value=rng.uniform(0.001, 10.0), distance=1.0, length=1.0,
+                                   tech_spec=None, inside_edge=edge1, outside_edge=edge2)
             edge1, edge2 = edges()
-            results.add_sideoverlap_cap(SideOverlapCap(key=SideOverlapKey(layer_inside=layer1, net_inside=net1,
-                                                                          layer_outside=layer2, net_outside=net2),
-                                                       cap_value=rng.uniform(0.001, 10.0),
-                                                       inside_edge=edge1, outside_edge=edge2))
+            fringe = SideOverlapCap(key=SideOverlapKey(layer_inside=layer1, net_inside=net1,
+                                                       layer_outside=layer2, net_outside=net2),
+                                    cap_value=rng.uniform(0.001, 10.0),
+                                    inside_edge=edge1, outside_edge=edge2)
+            for r in (results, lumped_results):
+                r.add_overlap_cap(overlap)
+                r.add_sidewall_cap(sidewall)
+                r.add_sideoverlap_cap(fringe)
 
         distributed = results.summarize()
-        lumped = dataclasses.replace(results, r_extraction_result=pex_result_pb2.RExtractionResult()).summarize()
+        lumped = lumped_results.summarize()
 
         def net_of(node_name: str) -> str:
             return node_name.split('.')[0]
@@ -579,10 +633,10 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
             with self.subTest(net_name=net_name, of_capacitance=of_capacitance):
                 # NOTE: the nets that the capacitances name are nets of the circuit, which it needn't name
                 other = net_name if of_capacitance else 'V'
-                results = CellExtractionResults(cell_name='Cell', keep_capacitance_geometry=True,
+                results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=True,
                                                 circuit_net_names=frozenset() if of_capacitance
                                                 else frozenset({'W', 'V', net_name}))
-                add_wire_network(results, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
+                add_wire_network(results.r_extraction_result, 'W', 'met1', [(0, 500, 'W'), (100000, 500, '$1.met1')])
                 results.add_sidewall_cap(SidewallCap(key=SidewallKey('met1', 'W', other),
                                                      cap_value=2.0, distance=2.0, length=100.0, tech_spec=None,
                                                      inside_edge=GridSegment(0, 1000, 100000, 1000),

@@ -460,7 +460,7 @@ class RCX25Extractor:
         # NOTE: in RC mode, the capacitances go onto the resistor network, by their geometry
         cell_extraction_results = CellExtractionResults(
             cell_name=cell_name,
-            keep_capacitance_geometry=self.pex_mode == PEXMode.RC,
+            distribute_by_geometry=self.pex_mode == PEXMode.RC,
             substrate_layer_name=self.tech_info.internal_substrate_layer_name,
             substrate_net_name=self.substrate_net_name,
             substrate_well_layer_names=self.tech_info.substrate_well_layer_names,

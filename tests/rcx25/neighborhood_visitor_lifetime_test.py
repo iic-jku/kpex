@@ -46,12 +46,13 @@ import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 @pytest.mark.parametrize('kind', ['overlap', 'edge'])
 @pytest.mark.parametrize('case', ['empty', 'normal', 'callback_error'])
 @pytest.mark.parametrize('runs', [1, 3])
-@pytest.mark.parametrize('keep_geometry', [False, True])
+@pytest.mark.parametrize('distribute_by_geometry', [False, True])
 def test_completed_extractions_release_visitors_and_results(
-        kind: str, case: str, runs: int, keep_geometry: bool, monkeypatch: pytest.MonkeyPatch):
+        kind: str, case: str, runs: int, distribute_by_geometry: bool, monkeypatch: pytest.MonkeyPatch):
     # Empty regions still construct nodes. A callback failure must release them
-    # too. Repeated calls expose accumulating ownership, in both C-only and RC
-    # storage modes. Weak references observe collection without retaining data.
+    # too. Repeated calls expose accumulating ownership, both without and with
+    # the geometry of the capacitances (C and RC modes). Weak references observe
+    # collection without retaining data.
     extractor_class = OverlapExtractor if kind == 'overlap' else SidewallAndFringeExtractor
     visitor_class = (OverlapExtractor.PEXPolygonNeighborhoodVisitor if kind == 'overlap'
                      else SidewallAndFringeExtractor.PEXEdgeNeighborhoodVisitor)
@@ -100,7 +101,7 @@ def test_completed_extractions_release_visitors_and_results(
         regions[name] = region
 
     for _ in range(runs):
-        results = CellExtractionResults(cell_name='TOP', keep_capacitance_geometry=keep_geometry)
+        results = CellExtractionResults(cell_name='TOP', distribute_by_geometry=distribute_by_geometry)
         diagnostics = CapacitanceDiagnostics(contributions=True, edge_neighborhoods=True)
         results_refs.append(weakref.ref(results))
         diagnostics_refs.append(weakref.ref(diagnostics))

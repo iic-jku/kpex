@@ -71,6 +71,7 @@ from kpex.rcx25.r.r_extractor import port_of_cut
 from kpex.tech_info import TechInfo
 from tests.common.grid_geometry import box_area
 from tests.common.numeric_assertions import approx
+from tests.common.recorded_capacitances import RecordingCellExtractionResults
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 
@@ -173,12 +174,16 @@ def test_from_layout_flattens_and_merges_markers_of_child_cells():
     assert [b.name for b in m.blocks] == ['m0']
 
 
-def results(*boxes: kdb.Box, keep_capacitance_geometry: bool = True) -> CellExtractionResults:
-    return CellExtractionResults(cell_name='TOP',
-                                 keep_capacitance_geometry=keep_capacitance_geometry,
-                                 substrate_layer_name=SUBSTRATE_LAYER,
-                                 substrate_net_name=SUBSTRATE_NET,
-                                 exclusions=markers(*boxes))
+def results(*boxes: kdb.Box, distribute_by_geometry: bool = True, recording: bool = False) -> CellExtractionResults:
+    """
+    :param recording: whether the results record the parts of the capacitances, for the tests of their geometry
+    """
+    return (RecordingCellExtractionResults if recording else CellExtractionResults)(
+        cell_name='TOP',
+        distribute_by_geometry=distribute_by_geometry,
+        substrate_layer_name=SUBSTRATE_LAYER,
+        substrate_net_name=SUBSTRATE_NET,
+        exclusions=markers(*boxes))
 
 
 def overlap_cap(net_top: str, net_bot: str, layer_bot: str, area: kdb.Box, cap_value: float = 10.0) -> OverlapCap:
@@ -201,10 +206,11 @@ def test_overlap_within_a_marker_is_left_out():
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_overlap_keeps_its_part_outside_a_marker():
-    r = results(kdb.Box(0, 0, 100, 100))
+    r = results(kdb.Box(0, 0, 100, 100), recording=True)
     cap = overlap_cap('A', 'B', 'Metal2', kdb.Box(50, 0, 250, 100))
     r.add_overlap_cap(cap)
-    kept = r.overlap_table[cap.key][0]
+    kept, = r.overlap_parts
+    assert list(r.overlap_table[cap.key].values) == [kept.cap_value]
     assert kept.cap_value == pytest.approx(7.5)
     assert klayout_region(kept.area).area() == 150 * 100
     assert klayout_region(kept.area).bbox() == kdb.Box(100, 0, 250, 100)
@@ -214,13 +220,13 @@ def test_overlap_keeps_its_part_outside_a_marker():
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_sidewall_keeps_clipped_part_outside_a_marker():
-    r = results(kdb.Box(0, 0, 100, 100))
+    r = results(kdb.Box(0, 0, 100, 100), recording=True)
     key = SidewallKey(layer='Metal3', net1='A', net2='B')
     r.add_sidewall_cap(SidewallCap(key=key, cap_value=4.0, distance=0.1, length=0.2, tech_spec=None,
                                    inside_edge=GridSegment(-100, 50, 100, 50),
                                    outside_edge=GridSegment(-100, 60, 100, 60)))
-    assert len(r.sidewall_table[key]) == 1
-    kept = r.sidewall_table[key][0]
+    kept, = r.sidewall_parts
+    assert list(r.sidewall_table[key].values) == [kept.cap_value]
     assert kept.cap_value == pytest.approx(2.0)
     assert (kept.inside_edge, kept.outside_edge) == (GridSegment(-100, 50, 0, 50), GridSegment(-100, 60, 0, 60))
 
@@ -228,9 +234,8 @@ def test_sidewall_keeps_clipped_part_outside_a_marker():
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 @pytest.mark.parametrize('sidewall', [True, False])
-@pytest.mark.parametrize('keep_geometry', [True, False])
-def test_exclusion_integrates_nonuniform_edge_capacitance(sidewall: bool, keep_geometry: bool):
-    r = results(kdb.Box(0, 0, 100, 100), keep_capacitance_geometry=keep_geometry)
+def test_exclusion_integrates_nonuniform_edge_capacitance(sidewall: bool):
+    r = results(kdb.Box(0, 0, 100, 100), recording=True)
     profile = EdgeCapacitanceProfile(lambda start, stop: 4.0 * (stop ** 2 - start ** 2))
     geometry = dict(cap_value=4.0, inside_edge=GridSegment(-100, 50, 100, 50),
                     outside_edge=GridSegment(-100, 60, 100, 60), profile=profile)
@@ -238,19 +243,16 @@ def test_exclusion_integrates_nonuniform_edge_capacitance(sidewall: bool, keep_g
         cap = SidewallCap(key=SidewallKey('Metal3', 'A', 'B'), distance=0.1, length=0.2,
                           tech_spec=None, **geometry)
         r.add_sidewall_cap(cap)
-        kept, = r.sidewall_table[cap.key]
+        kept, = r.sidewall_parts
     else:
         cap = SideOverlapCap(key=SideOverlapKey('Metal3', 'A', 'Metal2', 'B'),
                              near_edge=GridSegment(-100, 60, 100, 60), **geometry)
         r.add_sideoverlap_cap(cap)
-        kept, = r.sideoverlap_table[cap.key]
+        kept, = r.sideoverlap_parts
     # The marker removes the second half, which carries three quarters of C.
     assert kept.cap_value == pytest.approx(1.0)
     assert cap.cap_value == pytest.approx(1.0)
-    if keep_geometry:
-        assert kept.profile.between(0.5, 1.0) == pytest.approx(0.75)
-    else:
-        assert kept.profile is None
+    assert kept.profile.between(0.5, 1.0) == pytest.approx(0.75)
 
 
 @allure.parent_suite(parent_suite)
@@ -270,7 +272,7 @@ def test_sideoverlap_to_the_substrate_is_left_out_by_its_plate_alone():
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_capacitances_of_floating_nets_within_a_marker_go_to_the_substrate():
-    r = results(kdb.Box(0, 0, 100, 100), keep_capacitance_geometry=False)
+    r = results(kdb.Box(0, 0, 100, 100), distribute_by_geometry=False)
     r.exclusions.floating_net_names = {'F'}
 
     r.add_overlap_cap(overlap_cap('N', 'F', 'Metal2', kdb.Box(-100, 0, 0, 100)))
@@ -287,11 +289,13 @@ def test_capacitances_of_floating_nets_within_a_marker_go_to_the_substrate():
     assert r.summarize().capacitances == {NetCoupleKey('N', SUBSTRATE_NET).normed(): pytest.approx(12.0)}
 
 
-def results_with_pieces() -> CellExtractionResults:
+def results_with_pieces(recording: bool = False) -> CellExtractionResults:
     """
     The net N, with a piece left of the marker, a piece right of it, and a piece within it, on the layer Metal3
+
+    :param recording: see results
     """
-    r = results(kdb.Box(0, 0, 100, 100))
+    r = results(kdb.Box(0, 0, 100, 100), recording=recording)
     r.exclusions.pieces_by_net['N'] = [
         NetPiece('N#left', {'Metal3': kdb.Region(kdb.Box(-200, 0, 0, 100))}),
         NetPiece('N#right', {'Metal3': kdb.Region(kdb.Box(100, 0, 300, 100))}),
@@ -305,11 +309,12 @@ def results_with_pieces() -> CellExtractionResults:
 def test_overlap_keeps_distinct_pieces_at_the_original_capacitance_per_area():
     # The marker removes one quarter. The two retained pieces have twice
     # and once the area of that quarter, respectively.
-    r = results_with_pieces()
+    r = results_with_pieces(recording=True)
     cap = overlap_cap('N', 'B', 'Metal2', kdb.Box(-200, 0, 200, 100), cap_value=12.0)
     r.add_overlap_cap(cap)
-    parts = sorted((part.key.net_top, klayout_region(part.area).area(), part.cap_value)
-                   for entries in r.overlap_table.values() for part in entries)
+    parts = sorted((part.key.net_top, klayout_region(part.area).area(), part.cap_value) for part in r.overlap_parts)
+    assert {key: list(contributions.values) for key, contributions in r.overlap_table.items()} == \
+        {part.key: [part.cap_value] for part in r.overlap_parts}
     assert [(net, area) for net, area, _ in parts] == [('N#left', 20_000), ('N#right', 10_000)]
     assert [value for _, _, value in parts] == approx([6.0, 3.0])
     assert cap.cap_value == approx(9.0)  # The report counts only the two retained parts.
@@ -376,7 +381,7 @@ def test_sidewall_within_a_net_counts_between_its_pieces_only():
                                    outside_edge=GridSegment(-100, 200, 0, 200)))
     kept_key, = r.sidewall_table
     assert (kept_key.net1, kept_key.net2) == ('N#left', 'N#within')
-    assert sum(c.cap_value for c in r.sidewall_table[kept_key]) == pytest.approx(0.49, abs=0.01)
+    assert r.sidewall_table[kept_key].total() == pytest.approx(0.49, abs=0.01)
 
 
 def network(net_name: str, layer_name: str, nodes: Sequence[Tuple[int, int, Optional[str]]]) -> r_network_pb2.RNetwork:
@@ -458,9 +463,9 @@ def test_markers_leave_out_capacitances_of_the_substrate_net_to_the_substrate_on
     r.add_overlap_cap(overlap)
     r.add_sideoverlap_cap(fringe)
     kept = kept_length / 200
-    assert {key: sum(c.cap_value for c in caps) for key, caps in r.overlap_table.items()} == \
+    assert {key: caps.total() for key, caps in r.overlap_table.items()} == \
         ({overlap.key: approx(10.0 * kept)} if kept_length else {})
-    assert {key: sum(c.cap_value for c in caps) for key, caps in r.sideoverlap_table.items()} == \
+    assert {key: caps.total() for key, caps in r.sideoverlap_table.items()} == \
         ({fringe.key: approx(4.0 * kept ** 2)} if kept_length else {})
 
 
@@ -541,7 +546,7 @@ def test_overlap_of_a_piece_of_the_substrate_net_on_the_substrate_is_kept():
     r.exclusions.pieces_by_net[SUBSTRATE_NET] = [NetPiece('S#left', {'Metal3': kdb.Region(kdb.Box(-200, 0, 0, 100))})]
     r.add_overlap_cap(overlap_cap(SUBSTRATE_NET, SUBSTRATE_NET, SUBSTRATE_LAYER, kdb.Box(-100, 0, -50, 100)))
     kept_key = OverlapKey(layer_top='Metal3', net_top='S#left', layer_bot=SUBSTRATE_LAYER, net_bot=SUBSTRATE_NET)
-    assert {key: sum(c.cap_value for c in caps) for key, caps in r.overlap_table.items()} == {kept_key: approx(10.0)}
+    assert {key: caps.total() for key, caps in r.overlap_table.items()} == {kept_key: approx(10.0)}
 
 
 def per_layer_exclusions() -> Exclusions:
