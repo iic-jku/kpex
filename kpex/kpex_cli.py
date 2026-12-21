@@ -1554,24 +1554,12 @@ class KpexCLI:
                         "for 2.5D output. --check checks device classes, totals and top pins. "
                         "Use regular LVS for full verification")
 
-        # NOTE: of the engines that save a result, which records them
-        if (args.command == 'extract' and (args.run_2_5D or args.run_fastercap or args.run_field_solver)
-                and args.saved_result is None
-                and replay_path is None and not found_errors):
-            try:
-                args.extraction_inputs = extraction_input_provenance(
-                    technology=args.tech_info.selection.to_proto(),
-                    layout_path=args.layout_path or None,
-                    lvs_database_path=args.lvsdb_path or None,
-                    schematic_path=args.schematic_path or None)
-            except OSError as exc:
-                error(f"Cannot fingerprint extraction input: {exc}")
-                found_errors = True
-
         # input mode: LVS or existing LVSDB?
         export_gds = False
         # NOTE: the database unit and the cell of the input, which bound the halo (see check_side_halo)
         input_frame: Optional[Tuple[float, kdb.Cell]] = None
+        # NOTE: the inputs that exist, read after their fingerprints
+        read_layout = read_lvsdb = False
         if gerber_job:
             info(f"Gerber fabrication job passed, importing its artwork with the board stack")
             args.input_mode = InputMode.GERBER_JOB
@@ -1588,54 +1576,7 @@ class KpexCLI:
                 error(KpexCLI.unreadable_layout_message(args.layout_path))
                 found_errors = True
             else:
-                args.layout = kdb.Layout()
-                try:
-                    args.layout.read(args.layout_path)
-                except RuntimeError as exc:
-                    # NOTE: KLayout tells the stream formats apart by their content, e.g. not a Gerber file
-                    if 'unknown format' in str(exc):
-                        error(f"--layout {args.layout_path}: unknown layout format. {SUPPORTED_LAYOUT_FORMATS}")
-                    else:
-                        error(f"--layout {args.layout_path}: KLayout can't read it: {exc}")
-                    raise ArgumentValidationError(str(exc)) from exc
-
-                top_cells = args.layout.top_cells()
-
-                if args.cell_name:  # explicit user-specified cell name
-                    args.effective_cell_name = args.cell_name
-
-                    found_cell: Optional[kdb.Cell] = None
-                    for cell in args.layout.cells('*'):
-                        if cell.name == args.effective_cell_name:
-                            found_cell = cell
-                            break
-                    if not found_cell:
-                        error(f"Could not find cell {args.cell_name} in layout {args.layout_path}")
-                        found_errors = True
-
-                    export_gds = len(top_cells) != 1 or top_cells[0].name != args.cell_name
-                    if not export_gds:
-                        info(f"Found cell {args.cell_name} in layout {args.layout_path} (only top cell)")
-
-                else:  # find top cell
-                    if len(top_cells) == 1:
-                        args.effective_cell_name = top_cells[0].name
-                        info(f"No explicit top cell specified, using top cell '{args.effective_cell_name}'")
-                    else:
-                        args.effective_cell_name = 'TOP'
-                        error(f"Could not determine the default top cell in layout {args.layout_path}, "
-                              f"there are multiple: {', '.join([c.name for c in top_cells])}. "
-                              f"Use --cell to specify the cell")
-                        found_errors = True
-
-                if args.layout.cell(args.effective_cell_name) is not None:
-                    input_frame = (args.layout.dbu, args.layout.cell(args.effective_cell_name))
-
-                # MAGIC reads GDS2 only. Export the selected hierarchy just as for --cell.
-                # Explicit pre-flattening already writes its own GDS2 copy.
-                args.effective_layout_path = args.layout_path
-                if args.run_magic and not args.magic_pre_flatten and not export_gds:
-                    export_gds = not KpexCLI._is_gds2(args.layout_path)
+                read_layout = True
         if args.lvsdb_path is not None:
             info(f"LVSDB input file passed, bypassing LVS")
             args.input_mode = InputMode.LVSDB
@@ -1643,26 +1584,93 @@ class KpexCLI:
                 error(f"Can't read KLayout LVSDB file at path {args.lvsdb_path}")
                 found_errors = True
             else:
-                top_cell_name: Optional[str] = None
-                # NOTE: a field-solver result is collected again from the scene of the LVS database
-                if getattr(args, 'from_result_path', None) is None or args.run_field_solver:
-                    # NOTE: also for the extraction (see create_lvsdb): KLayout's reader retains memory
-                    #       with each read (#950)
-                    args.lvsdb = kdb.LayoutVsSchematic()
-                    args.lvsdb.read(args.lvsdb_path)
-                    top_cell_name = args.lvsdb.internal_top_cell().name
-                    input_frame = (args.lvsdb.internal_layout().dbu, args.lvsdb.internal_top_cell())
-                elif args.saved_result is not None:
-                    # NOTE: not read, as the connectivity snapshot of the result replaces it,
-                    #       which was extracted from it, as saved_result_problems compared its SHA256
-                    #       (the snapshot is compared with the cell of the result, see stale_result_problems)
-                    top_cell_name = args.saved_result.top_cell_extraction_result.cell_name
-                if top_cell_name is not None:
-                    if args.layout_path and not found_errors and args.effective_cell_name != top_cell_name:
-                        error(f"The LVS database {args.lvsdb_path} is of the cell {top_cell_name}, "
-                              f"not of the cell {args.effective_cell_name} of the layout {args.layout_path}")
-                        found_errors = True
-                    args.effective_cell_name = top_cell_name
+                read_lvsdb = True
+
+        # NOTE: of the engines that save a result, which records them: once they are known to exist,
+        #       before they are read
+        if (args.command == 'extract' and (args.run_2_5D or args.run_fastercap or args.run_field_solver)
+                and args.saved_result is None
+                and replay_path is None and not found_errors):
+            try:
+                args.extraction_inputs = extraction_input_provenance(
+                    technology=args.tech_info.selection.to_proto(),
+                    layout_path=args.layout_path or None,
+                    lvs_database_path=args.lvsdb_path or None,
+                    schematic_path=args.schematic_path or None)
+            except OSError as exc:
+                error(f"Cannot fingerprint extraction input: {exc}")
+                found_errors = True
+
+        if read_layout:
+            args.layout = kdb.Layout()
+            try:
+                args.layout.read(args.layout_path)
+            except RuntimeError as exc:
+                # NOTE: KLayout tells the stream formats apart by their content, e.g. not a Gerber file
+                if 'unknown format' in str(exc):
+                    error(f"--layout {args.layout_path}: unknown layout format. {SUPPORTED_LAYOUT_FORMATS}")
+                else:
+                    error(f"--layout {args.layout_path}: KLayout can't read it: {exc}")
+                raise ArgumentValidationError(str(exc)) from exc
+
+            top_cells = args.layout.top_cells()
+
+            if args.cell_name:  # explicit user-specified cell name
+                args.effective_cell_name = args.cell_name
+
+                found_cell: Optional[kdb.Cell] = None
+                for cell in args.layout.cells('*'):
+                    if cell.name == args.effective_cell_name:
+                        found_cell = cell
+                        break
+                if not found_cell:
+                    error(f"Could not find cell {args.cell_name} in layout {args.layout_path}")
+                    found_errors = True
+
+                export_gds = len(top_cells) != 1 or top_cells[0].name != args.cell_name
+                if not export_gds:
+                    info(f"Found cell {args.cell_name} in layout {args.layout_path} (only top cell)")
+
+            else:  # find top cell
+                if len(top_cells) == 1:
+                    args.effective_cell_name = top_cells[0].name
+                    info(f"No explicit top cell specified, using top cell '{args.effective_cell_name}'")
+                else:
+                    args.effective_cell_name = 'TOP'
+                    error(f"Could not determine the default top cell in layout {args.layout_path}, "
+                          f"there are multiple: {', '.join([c.name for c in top_cells])}. "
+                          f"Use --cell to specify the cell")
+                    found_errors = True
+
+            if args.layout.cell(args.effective_cell_name) is not None:
+                input_frame = (args.layout.dbu, args.layout.cell(args.effective_cell_name))
+
+            # MAGIC reads GDS2 only. Export the selected hierarchy just as for --cell.
+            # Explicit pre-flattening already writes its own GDS2 copy.
+            args.effective_layout_path = args.layout_path
+            if args.run_magic and not args.magic_pre_flatten and not export_gds:
+                export_gds = not KpexCLI._is_gds2(args.layout_path)
+        if read_lvsdb:
+            top_cell_name: Optional[str] = None
+            # NOTE: a field-solver result is collected again from the scene of the LVS database
+            if getattr(args, 'from_result_path', None) is None or args.run_field_solver:
+                # NOTE: also for the extraction (see create_lvsdb): KLayout's reader retains memory
+                #       with each read (#950)
+                args.lvsdb = kdb.LayoutVsSchematic()
+                args.lvsdb.read(args.lvsdb_path)
+                top_cell_name = args.lvsdb.internal_top_cell().name
+                input_frame = (args.lvsdb.internal_layout().dbu, args.lvsdb.internal_top_cell())
+            elif args.saved_result is not None:
+                # NOTE: not read, as the connectivity snapshot of the result replaces it,
+                #       which was extracted from it, as saved_result_problems compared its SHA256
+                #       (the snapshot is compared with the cell of the result, see stale_result_problems)
+                top_cell_name = args.saved_result.top_cell_extraction_result.cell_name
+            if top_cell_name is not None:
+                if args.layout_path and not found_errors and args.effective_cell_name != top_cell_name:
+                    error(f"The LVS database {args.lvsdb_path} is of the cell {top_cell_name}, "
+                          f"not of the cell {args.effective_cell_name} of the layout {args.layout_path}")
+                    found_errors = True
+                args.effective_cell_name = top_cell_name
 
         if args.cut_requests and getattr(args, 'layout', None) is not None and hasattr(args, 'effective_cell_name') \
                 and args.layout.cell(args.effective_cell_name) is not None:

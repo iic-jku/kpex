@@ -852,6 +852,39 @@ def test_missing_schematic_is_reported_before_the_input_is_read(tmp_path, caplog
 
 
 @allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Result File")
+@pytest.mark.parametrize('layout, lvsdb', [
+    ('missing', None),
+    (None, 'missing'),
+    ('existing', 'missing'),
+    ('missing', 'existing'),
+], ids=['layout', 'lvsdb', 'lvsdb of existing layout', 'layout of existing lvsdb'])
+def test_missing_input_is_reported_once_by_an_engine_that_saves_a_result(layout: Optional[str],
+                                                                        lvsdb: Optional[str],
+                                                                        tmp_path: Path, caplog,
+                                                                        monkeypatch: pytest.MonkeyPatch):
+    # NOTE: the inputs that the saved result records were fingerprinted before they were checked, which failed
+    #       first (#1003). Also next to an existing input, which the fingerprint reads before or after the missing one
+    no_klayout = str(tmp_path / 'no_klayout')
+    monkeypatch.setenv('KPEX_KLAYOUT_EXE', no_klayout)  # NOTE: as on CI, where the unit tests have none
+    missing_layout, missing_lvsdb = str(tmp_path / 'missing.gds'), str(tmp_path / 'missing.lvsdb.gz')
+    arguments: List[str] = []
+    if layout is not None:
+        arguments += ['--layout', missing_layout if layout == 'missing' else NFET_GDS_PATH]
+    if lvsdb is not None:
+        arguments += ['--lvsdb',
+                      missing_lvsdb if lvsdb == 'missing' else lvsdb_fixture_path('sky130A', NFET_GDS_PATH)]
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', *arguments,
+                                            '--out-dir', str(tmp_path)])
+    assert code == ExitCode.DIAGNOSTIC_ERRORS, output
+    expected = [f"Can't read layout file at path {missing_layout}" if layout == 'missing' else
+                f"Can't read KLayout LVSDB file at path {missing_lvsdb}"]
+    if lvsdb is None:  # NOTE: LVS of the layout needs the executable
+        expected.append(f"Can't locate KLayout executable at {no_klayout} (see KPEX_KLAYOUT_EXE)")
+    assert [message for _, level, message in caplog.record_tuples if level == logging.ERROR] == expected, output
+
+
+@allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic")
 def test_pins_of_the_schematic_other_than_the_ports_fail_the_rc_run(tmp_path):
     # NOTE: e.g. a label of the layout other than the pin of the schematic, by which a netlist that replaces
