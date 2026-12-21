@@ -1499,6 +1499,10 @@ def test_net_of_a_pin_and_a_port_only_the_substrate_joins_stays_on_the_pin(cell_
     cut = Extraction(cell_name, PEXMode.R, blackbox=True, pdk_name=PDKName.GF180MCUD) \
         .run(ExclusionMarkerMode.IGNORE, '--cut', 'block=X')
     assert cut.rcx25_netlist_problems == []
+    # NOTE: the port of the label within the block is on a p-tap there, which the p-substrate joins to the p-tap of
+    #       the pin, as LVS does: the substrate under the block is the same, so the netlist ties both to the net,
+    #       without resistance, rather than leave the port apart from it
+    assert {pair('A,B', 'A'), pair('A,B', 'B')} <= set(resistances(cut))
 
 
 @allure.parent_suite(parent_suite)

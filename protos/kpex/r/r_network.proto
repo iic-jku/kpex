@@ -82,8 +82,8 @@ message RNetwork {
     repeated RElement elements = 30;
 
     // Of a network of several pieces (nodes no resistors join), the nodes at what joins their piece to the taps,
-    // the substrate or a well: LVS has them on one net, and these are no conductors of the network.
-    // A piece without such a node has no path to its net
+    // the substrate or a well, also within an exclusion block, at its ports: LVS has them on one net, and these
+    // are no conductors of the network. A piece without such a node has no path to its net
     repeated uint64 substrate_joined_node_ids = 40;
 
     // The nodes at the cuts of an exclusion block that the shapes within it join, so that the model of the block does:
