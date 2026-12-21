@@ -1821,10 +1821,11 @@ internal triangulation errors stopped it in the cases of
 [#2429](https://github.com/KLayout/klayout/issues/2429) and
 [#2443](https://github.com/KLayout/klayout/issues/2443) (`KLAYOUT_TESSELLATION_FIXES`).
 
-`KLAYOUT_TESSELLATION_SPIKES`: with `0.30.14`, refining a thin triangle still fails. Clipping a sloping
-conductor can leave a spike narrower than 1 DBU along an edge, which KLayout's tessellation divides
-into such triangles (#1022). KPEX then extracts the net again without the spike, or by square counting
-(see the resistance extraction above). No KLayout release fixes it yet, so it has no version constraint.
+`KLAYOUT_TESSELLATION_SPIKES`: with `0.30.14`, refining a thin triangle still fails
+([KLayout #2596](https://github.com/KLayout/klayout/issues/2596)). Clipping a sloping conductor can leave
+a spike narrower than 1 DBU along an edge, which KLayout's tessellation divides into such triangles
+(#1022). KPEX then extracts the net again without the spike, or by square counting (see the resistance
+extraction above). No KLayout release fixes it yet, so it has no version constraint (#1029).
 
 Extraction commands check the loaded `klayout` Python module separately from the
 KLayout executable used for LVS. With `--lvsdb`, the executable is not needed or
