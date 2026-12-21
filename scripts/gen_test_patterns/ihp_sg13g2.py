@@ -1570,9 +1570,10 @@ def exclusion_substrate_pin_within() -> Pattern:
     return p
 
 
-def exclusion_wires_through_and_beside(name: str, label: str) -> Pattern:
+def exclusion_wires_through_and_beside(name: str, label: str, *other_labels: str) -> Pattern:
     """
     A Metal3 wire with the pin A through a marker, and a Metal3 wire beside it and the marker with the pin of the label
+    at its left end, and pins of the other labels from its right end to the left, 4 µm apart
     """
     p = pattern(name)
     p.box(METAL3, 0, 0, 20000, 1000)
@@ -1581,6 +1582,10 @@ def exclusion_wires_through_and_beside(name: str, label: str) -> Pattern:
     p.box(METAL3, 0, 2000, 20000, 3000)
     p.box(METAL3_PIN, 0, 2000, 200, 3000)
     p.label(METAL3, label, 100, 2500)
+    for index, other_label in enumerate(other_labels):
+        x = 19800 - 4000 * index
+        p.box(METAL3_PIN, x, 2000, x + 200, 3000)
+        p.label(METAL3, other_label, x + 100, 2500)
     p.box(NORCX, 8000, -1000, 12000, 1500)
     return p
 
@@ -1704,6 +1709,9 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
         lambda: exclusion_wires_through_and_beside('exclusion_wire_beside_label_of_other_net', 'B'),
     'exclusion_wire_beside_label_of_piece':
         lambda: exclusion_wires_through_and_beside('exclusion_wire_beside_label_of_piece', 'A#marker0'),
+    'exclusion_wire_beside_labels_of_pieces':
+        lambda: exclusion_wires_through_and_beside('exclusion_wire_beside_labels_of_pieces',
+                                                   'B', 'A#piece1', 'A#marker0'),
     'cut_two_strips': cut_two_strips,
     'cut_bend_beside_marker': cut_bend_beside_marker,
     'cut_rotated_cell': cut_rotated_cell,

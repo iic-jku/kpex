@@ -1360,6 +1360,45 @@ def test_net_labelled_like_a_piece_stays_apart_from_it():
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
+def test_labels_of_another_net_like_pieces_stay_apart_from_them():
+    # NOTE: the other labels of B are named like pieces of A, outside and within the marker (A#piece1, A#marker0),
+    #       whose names only avoid those of nets: the ports of the labels avoid them, also on the nodes that
+    #       capacitances go onto before those of the pieces
+    def extracted(cell_name: str) -> Tuple[List[str], Values, Values]:
+        """
+        :return: the ports of the netlist, its capacitances and resistances, the nodes of B as one, named B
+        """
+        cli = Extraction(cell_name, PEXMode.RC).run(ExclusionMarkerMode.PORTS)
+        assert cli.rcx25_netlist_problems == []
+        cell_results, = cli.rcx25_extraction_results.cell_extraction_results.values()
+        summary = cell_results.summarize()
+        net_b = summary.net_by_node['B']
+
+        def node(name: str) -> str:
+            # NOTE: also the node of the net, which the ports of its labels are tied to
+            return 'B' if name == net_b or summary.net_by_node.get(name, None) == net_b else name
+
+        capacitances_on_b: Values = {}
+        for key, value in summary.capacitances.items():
+            nodes = frozenset((node(key.net1), node(key.net2)))
+            capacitances_on_b[nodes] = capacitances_on_b.get(nodes, 0.0) + value
+        resistances_on_b = {frozenset((node(key.net1), node(key.net2))): value
+                            for key, value in summary.resistances.items()}
+        # NOTE: the resistances between the ports of B and its ties
+        resistances_on_b.pop(frozenset(('B',)), None)
+        return netlist_ports(cli), capacitances_on_b, resistances_on_b
+
+    ports, capacitances_on_b, resistances_on_b = extracted('exclusion_wire_beside_labels_of_pieces')
+    control_ports, control_capacitances, control_resistances = extracted('exclusion_wire_beside_label_of_other_net')
+    assert sorted(ports) == sorted([*control_ports, 'A#piece1', 'A#marker0'])
+    # NOTE: the same contributions, as the other labels are only other ports of B, on other nodes of it,
+    #       so they only add up in another order
+    assert capacitances_on_b == approx(control_capacitances, rel=1e-12)
+    assert resistances_on_b == approx(control_resistances, rel=1e-12)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
 @pytest.mark.parametrize('cell_name', ['cut_pfets_sharing_diffusion', 'cut_pfet_drain_with_contacts_in_top'])
 def test_diffusion_of_the_top_stays_extracted_beside_a_device_of_a_cut_cell(cell_name: str):
     extraction = Extraction(cell_name, PEXMode.R, blackbox=True, pdk_name=PDKName.SKY130A)

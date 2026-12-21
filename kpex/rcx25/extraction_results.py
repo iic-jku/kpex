@@ -341,7 +341,8 @@ class CellExtractionResults:
         :param net_b: of its other plate
         :return: where the capacitances go on the resistor networks, made of them for the first capacitance,
                  with the names of their nodes in the netlist, which avoid the names of the nets so far
-                 (see net_names), as the netlist names them, and named again for a capacitance on another net
+                 and of all the pieces of nets (see net_names), as the netlist names them,
+                 and named again for a capacitance on another net
         :raise RuntimeError: if the resistor networks were replaced after the first capacitance,
                              or a capacitance on another net renames nodes that capacitances went onto
         """
@@ -350,7 +351,8 @@ class CellExtractionResults:
             self._check_distribution(distribution)
             if net_a in distribution.net_names and net_b in distribution.net_names:
                 return distribution
-        net_names = frozenset({*self.circuit_net_names, self.substrate_net_name, net_a, net_b} - {None})
+        net_names = frozenset({*self.circuit_net_names, *self._piece_names(), self.substrate_net_name,
+                               net_a, net_b} - {None})
         if distribution is not None:
             net_names |= distribution.net_names
         networks = self.r_extraction_result.networks
@@ -372,6 +374,15 @@ class CellExtractionResults:
         self._distribution = CapacitanceDistribution(self.r_extraction_result, net_names, node_names_by_id,
                                                      distributor)
         return self._distribution
+
+    def _piece_names(self) -> FrozenSet[NetName]:
+        """
+        :return: the names of the pieces of nets (see NetPiece), which the capacitances name until they go to
+                 the nodes of the pieces: all known with the resistor networks, so before the first capacitance
+        """
+        if self.exclusions is None:
+            return frozenset()
+        return frozenset(piece.name for pieces in self.exclusions.pieces_by_net.values() for piece in pieces)
 
     def _check_distribution(self, distribution: CapacitanceDistribution):
         """
@@ -525,14 +536,17 @@ class CellExtractionResults:
     def net_names(self) -> FrozenSet[NetName]:
         """
         :return: the names of the nets of the circuit, which no other node of the netlist takes
-                 (see node_names_by_network): those of circuit_net_names, and of the nets that the
-                 capacitances name, as they are nodes of the summary
+                 (see node_names_by_network): those of circuit_net_names, of the nets that the
+                 capacitances name, as they are nodes of the summary, and of all the pieces of nets,
+                 also those without capacitances, as the capacitances went onto the nodes named
+                 avoiding them (see _capacitance_distribution)
         """
         capacitance_nets = {net for keys in (((k.net_bot, k.net_top) for k in self.overlap_table),
                                              ((k.net1, k.net2) for k in self.sidewall_table),
                                              ((k.net_inside, k.net_outside) for k in self.sideoverlap_table))
                             for key in keys for net in key}
-        return frozenset({*self.circuit_net_names, *capacitance_nets, self.substrate_net_name} - {None})
+        return frozenset({*self.circuit_net_names, *capacitance_nets, *self._piece_names(),
+                          self.substrate_net_name} - {None})
 
     def label_port_names(self) -> Dict[NetName, Dict[str, NetName]]:
         """
