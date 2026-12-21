@@ -801,6 +801,43 @@ def test_analytical_run_without_backend_options_extracts(tmp_path: Path):
     assert run_result(Path(cli.run_result.run_dir))['engines'] == ['KPEX/2.5D']
 
 
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Field Solver", "2.5D", "Result File")
+@pytest.mark.parametrize('result_format', ['pb', 'json'])
+@pytest.mark.parametrize('engine', [('--fastercap',), ('--field-solver', 'fastercap')], ids=['fastercap', 'backend'])
+def test_field_solver_beside_2_5d_engine_refers_to_inputs_of_its_own(tmp_path: Path, engine: Tuple[str, ...],
+                                                                       result_format: str):
+    # NOTE: a binary result's 2.5D engine saves its connectivity snapshot and geometry with the export, before the
+    #       field solvers run, a JSON result's after them; neither belongs to the field solver's result, which its
+    #       reader rejects with them. Both results share the sources of the run. FasterCap is simulated
+    from kpex.common.artifacts import verify_artifacts
+    from tests.common.saved_fastercap_result import simulated_fastercap, small_deck_export
+    cli = KpexCLI()
+    arguments = extract_arguments(tmp_path, *engine, '--2.5D', '--mode', 'CC', '--pex-result-format', result_format)
+    with mock.patch.dict(os.environ, KPEX_FASTERCAP_EXE=sys.executable), \
+            mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
+            small_deck_export(['PLATE', 'sky130_gnd']), simulated_fastercap() as launch:
+        code, output = run_cli(cli.main, ['kpex', *arguments])
+    assert code == 0, output
+    assert launch.called, output
+    paths = [Path(item.path) for item in cli.run_result.files if item.kind == FileKind.PEX_RESULT]
+    results = {read_pex_result(path).top_cell_extraction_result.HasField('rcx25_extraction'): path
+               for path in paths}
+    assert len(paths) == 2 and sorted(results) == [False, True], output
+    field_solver = read_pex_result(results[False])
+    analytical_path = results[True]
+    analytical = read_pex_result(analytical_path)
+    assert not field_solver.inputs.HasField('connectivity_snapshot')
+    assert not field_solver.inputs.HasField('extraction_geometry')
+    verify_artifacts(analytical_path.parent, [analytical.inputs.connectivity_snapshot,
+                                              analytical.inputs.extraction_geometry])
+    sources = type(analytical.inputs)()
+    sources.CopyFrom(analytical.inputs)
+    sources.ClearField('connectivity_snapshot')
+    sources.ClearField('extraction_geometry')
+    assert sources == field_solver.inputs
+
+
 # -------------------------------------------------------------------------------------------------------------------
 # --from-result: the saved result is collected again from the evidence that it records, without the solver
 
