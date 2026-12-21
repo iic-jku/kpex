@@ -221,6 +221,32 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
         self.assertAlmostEqual(0.00005, merged[NetCoupleKey('A.$1', 'C')], places=15)
         self.assertEqual(0.00004, merged[NetCoupleKey('B', 'C')])
 
+    def test_small_capacitances_are_merged_within_the_parts_of_the_networks(self):
+        # the node n3 of the net A on a part of its own, which a resistor or a model join can join to the net
+        # (see RNetwork): a capacitance stays on a part that nothing joins, so that the checks find the part
+        K = r_network_pb2.RNode.Kind
+        cut_off = {NetCoupleKey('A', 'B'): 1.0, NetCoupleKey('A.n3', 'B'): 0.0005}
+        joined = {NetCoupleKey('A', 'B'): 1.0005}
+        for case, elements, model_joins, expected in (('cut off', [(1, 2)], [], cut_off),
+                                                      ('joined by a resistor', [(1, 2), (2, 3)], [], joined),
+                                                      ('joined by a model', [(1, 2)], [[2, 3]], joined)):
+            with self.subTest(case):
+                network = r_network_pb2.RNetwork(net_name='A')
+                for node_id in (1, 2, 3):
+                    network.nodes.add(node_id=node_id, node_kind=K.KIND_WIRE_JUNCTION, node_name=f'n{node_id}')
+                for node_a, node_b in elements:
+                    network.elements.add(node_a=r_network_pb2.RNodeRef(node_id=node_a),
+                                         node_b=r_network_pb2.RNodeRef(node_id=node_b), resistance=1.0)
+                for node_ids in model_joins:
+                    network.model_joins.add(node_ids=node_ids)
+
+                summary = summarize_networks([network], {NetCoupleKey('A', 'B'): 1.0,
+                                                         NetCoupleKey('A.n3', 'B'): 0.0005})
+
+                self.assertEqual(set(expected), set(summary.capacitances))
+                for key, capacitance in expected.items():
+                    self.assertAlmostEqual(capacitance, summary.capacitances[key], delta=1e-15 * capacitance)
+
     def test_summarize_overlap(self):
         results = CellExtractionResults(cell_name='Cell')
 

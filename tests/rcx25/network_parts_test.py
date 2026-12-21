@@ -35,11 +35,13 @@ import pytest
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot
 from kpex.common.pex_result import read_pex_result
 from kpex.klayout.connectivity_snapshot import connectivity_netlist
-from kpex.rcx25.extraction_result import rcx25_result_summary
+from kpex.rcx25.extraction_result import FEMTOFARADS_PER_FARAD, rcx25_result_summary
+from kpex.rcx25.extraction_results import MIN_NODE_CAPACITANCE, NetCoupleKey
 from kpex.rcx25.netlist_checks import check_rc_netlist
 from kpex.rcx25.netlist_expander import RCX25NetlistExpander
 from kpex_protobuf.kpex.r.r_network_pb2 import RNode, RNodeRef
-from kpex_protobuf.kpex.result.pex_result_pb2 import NodeReference, PEXResult
+from kpex_protobuf.kpex.result.pex_result_pb2 import NodeReference, PEXResult, RCX25ExtractionSettings as Settings
+from tests.common.numeric_assertions import approx
 from tests.common.saved_pex_result import rewrite_result
 from tests.common.saved_rcx25_result import SavedRCX25Result, save_rcx25_result
 from tests.rcx25.rcx25_saved_result_test import capacitances, network
@@ -134,3 +136,35 @@ def test_netlist_checks_report_the_parts_of_a_network_cut_off_from_its_net(tmp_p
     saved = save_rcx25_result(tmp_path / 'run')
     rewrite_result(saved.path, change)
     assert _netlist_problems(saved) == problems
+
+
+# NOTE: a part of one node with neither resistor nor capacitance, which the netlist lacks:
+#       in R mode, without capacitances, and in RC mode, with capacitances on other nodes
+@pytest.mark.parametrize('mode', [Settings.MODE_R, Settings.MODE_RC], ids=['R', 'RC'])
+def test_netlist_checks_report_a_node_cut_off_from_its_net_that_the_netlist_lacks(tmp_path: Path,
+                                                                                  mode: Settings.Mode):
+    saved = save_rcx25_result(tmp_path / 'run', mode=mode)
+    rewrite_result(saved.path, _network_of_a([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3')], [(1, 2)], (1, 2)))
+    assert _netlist_problems(saved) == ['the node A.n3 touches no net']
+
+
+# NOTE: a small capacitance goes to a larger one between the same parts only (see merged_small_capacitances):
+#       on a part cut off from its net, it stays, rather than going to the net, which would hide the part,
+#       just below the minimum, which merges it, at it and just above
+@pytest.mark.parametrize('capacitance', [MIN_NODE_CAPACITANCE * (1 - 1e-3),
+                                         MIN_NODE_CAPACITANCE,
+                                         MIN_NODE_CAPACITANCE * (1 + 1e-3)], ids=['below', 'at', 'above'])
+def test_small_capacitance_stays_on_a_part_cut_off_from_its_net(tmp_path: Path, capacitance: float):
+    def change(result: PEXResult):
+        _network_of_a([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3')], [(1, 2)], (1, 3))(result)
+        to_b = capacitances(result)[1]
+        to_b.node_b.CopyFrom(NodeReference(net_name='B', node_id=5))
+        to_b.capacitance = capacitance / FEMTOFARADS_PER_FARAD
+
+    saved = save_rcx25_result(tmp_path / 'run')
+    rewrite_result(saved.path, change)
+    summary = rcx25_result_summary(read_pex_result(saved.path))
+    assert summary.capacitances == {NetCoupleKey('A', 'B'): approx(1.0),
+                                    NetCoupleKey('A.n3', 'B'): approx(capacitance),
+                                    NetCoupleKey('B.n6', 'VSUBS'): 0.0}
+    assert _netlist_problems(saved) == ['the node A.n3 touches no net']

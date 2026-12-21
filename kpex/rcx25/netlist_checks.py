@@ -174,7 +174,10 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
     for net_id, net in enumerate(nets):
         if piece_of(net_id) in floating_pieces:
             names_by_floating_piece[piece_of(net_id)].append(net.expanded_name())
-    for names in sorted(sorted(names) for names in names_by_floating_piece.values()):
+    # NOTE: and a node with neither resistor, capacitance nor device terminal, which the netlist lacks
+    lacking_names = [[name] for name, net_name in summary.net_by_node.items()
+                     if name != net_name and rc_circuit.net_by_name(name) is None]
+    for names in sorted([*(sorted(names) for names in names_by_floating_piece.values()), *lacking_names]):
         if len(names) > 1:
             problems.append(f"resistors of the nodes {first_names(names)} touch no net")
         else:
