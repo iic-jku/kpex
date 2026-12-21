@@ -1,0 +1,61 @@
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmp2emts17u/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmp2emts17u --mode RC
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmp2emts17u/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmp1bto86bg/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmp1bto86bg --mode R
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmp1bto86bg/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpc0o4ng02/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpc0o4ng02 --mode CC
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmpc0o4ng02/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpt9uhll5q/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpt9uhll5q --mode C
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmpt9uhll5q/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpffj9lvkj/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpffj9lvkj --mode RC --reduce none
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmpffj9lvkj/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpikk1th_2/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpikk1th_2 --mode RC --reduce floating
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmpikk1th_2/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpzq1lykzl/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpzq1lykzl --mode RC --reduce ticer
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmpzq1lykzl/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpgq9z9ggh/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpgq9z9ggh --mode R --reduce ticer
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmpgq9z9ggh/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpu9dmjf41/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpu9dmjf41 --mode RC --unmapped-devices error
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmpu9dmjf41/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex extract --pdk ihp-sg13g2 --layout /tmp/tmpicb1lfnx/x.gds --2.5D --netlist-format dspf --out-dir /tmp/tmpicb1lfnx --mode RC --unmapped-devices keep
+ERROR    __kpex__:kpex_cli.py:1489 --netlist-format dspf needs a device model mapping of every device, use --unmapped-devices error, not --unmapped-devices keep
+INFO     __kpex__:kpex_cli.py:1577 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1580 Can't read layout file at path /tmp/tmpicb1lfnx/x.gds
+ERROR    __kpex__:kpex_cli.py:1965 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
