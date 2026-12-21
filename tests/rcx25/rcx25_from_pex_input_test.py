@@ -52,11 +52,12 @@ from kpex.rcx25.extraction_results import ExtractionResults
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind, RESULT_FILE_NAME
 from kpex.tech_info import TechInfo
-from kpex_protobuf.kpex.geometry.shapes_pb2 import Shape
+from kpex_protobuf.kpex.geometry.shapes_pb2 import Region, Shape
 from kpex_protobuf.kpex.layout.device_pb2 import Device
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
 from kpex_protobuf.kpex.layout.layer_region_pb2 import LayerRegion
+from kpex_protobuf.kpex.layout.pin_pb2 import Pin
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RNetExtractionRequest
 from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult, RCX25ExtractionSettings
@@ -692,25 +693,31 @@ def shift(entry: LayerRegion):
         point.x += 1
 
 
-def at_layout_bounds(entry: LayerRegion, message: PEXInput, side: str, offset: int, polygon: bool):
+def at_layout_bounds(region: Region, message: PEXInput, side: str, offset: int, polygon: bool,
+                     heights: Optional[Tuple[int, int]] = None):
     """
-    Replace the shapes of the region with one rectangle, a box or a polygon, of their height and 100 grid units wide,
-    on the side ('left' or 'right') of the layout bounds of the saved geometry, beyond them by the offset
+    Replace the shapes of the region with one rectangle, a box or a polygon, 100 grid units wide, on the side ('left'
+    or 'right') of the layout bounds of the saved geometry, beyond them by the offset
+
+    :param heights: the bottom and top of the rectangle, those of the shapes of the region if None
     """
     bounds = message.extraction_geometry.layout_bounds
-    shapes = ShapesConverter(dbu=message.r_extraction_request.database_unit_um).klayout_region(entry.region).bbox()
+    if heights is None:
+        shapes = ShapesConverter(dbu=message.r_extraction_request.database_unit_um).klayout_region(region).bbox()
+        heights = shapes.bottom, shapes.top
+    bottom, top = heights
     left = bounds.lower_left.x - offset if side == 'left' else bounds.upper_right.x + offset - 100
     right = left + 100
-    entry.region.ClearField('shapes')
-    shape = entry.region.shapes.add()
+    region.ClearField('shapes')
+    shape = region.shapes.add()
     if polygon:
         shape.kind = Shape.SHAPE_KIND_POLYGON
-        for x, y in ((left, shapes.bottom), (left, shapes.top), (right, shapes.top), (right, shapes.bottom)):
+        for x, y in ((left, bottom), (left, top), (right, top), (right, bottom)):
             shape.polygon.hull_points.add(x=x, y=y)
     else:
         shape.kind = Shape.SHAPE_KIND_BOX
-        shape.box.lower_left.x, shape.box.lower_left.y = left, shapes.bottom
-        shape.box.upper_right.x, shape.box.upper_right.y = right, shapes.top
+        shape.box.lower_left.x, shape.box.lower_left.y = left, bottom
+        shape.box.upper_right.x, shape.box.upper_right.y = right, top
 
 
 def alone_on(net_name: str, lvs_layer_name: str, conductor_name: str) -> Callable[[PEXInput], None]:
@@ -751,9 +758,9 @@ def alone_on(net_name: str, lvs_layer_name: str, conductor_name: str) -> Callabl
      'it has the shapes of net G on LVS layer li_con on met1 rather than li1'),
     (gate_shapes(lambda entry, m: shift(entry)),
      'it has the shapes of net G on LVS layer li_con that differ from those of the saved geometry'),
-    (gate_shapes(lambda entry, m: at_layout_bounds(entry, m, 'right', 1, True)),
+    (gate_shapes(lambda entry, m: at_layout_bounds(entry.region, m, 'right', 1, True)),
      'it has the shapes of net G on LVS layer li_con outside the layout bounds of the saved geometry'),
-    (gate_shapes(lambda entry, m: at_layout_bounds(entry, m, 'left', 2 ** 32, False)),
+    (gate_shapes(lambda entry, m: at_layout_bounds(entry.region, m, 'left', 2 ** 32, False)),
      'it has the shapes of net G on LVS layer li_con outside the layout bounds of the saved geometry'),
 ])
 def test_request_has_the_shapes_of_the_saved_geometry(tmp_path: Path, prepared_inputs: Callable[..., bytes],
@@ -772,12 +779,17 @@ def gate_net(message: PEXInput) -> RNetExtractionRequest:
                 if request.net_name == 'G')
 
 
+def gate_pins(message: PEXInput, of_net: bool = True, of_request: bool = False) -> List[Pin]:
+    """The pins of the gate, among those of its net, which the extraction takes, and among those of the request"""
+    pins = list(gate_net(message).pins) if of_net else []
+    if of_request:
+        pins += [pin for pin in message.r_extraction_request.pins if pin.net_name == 'G']
+    return pins
+
+
 def gate_pin_layers(message: PEXInput, with_request: bool) -> List[LayerRef]:
-    """The layers of the pins of the gate, of its net, which the extraction takes, and those of the request too"""
-    layers = [pin.layer for pin in gate_net(message).pins]
-    if with_request:
-        layers += [pin.layer for pin in message.r_extraction_request.pins if pin.net_name == 'G']
-    return layers
+    """The layers of the pins of the gate, of its net, and those of the request too (see gate_pins)"""
+    return [pin.layer for pin in gate_pins(message, of_request=with_request)]
 
 
 def gate_terminal_layers(message: PEXInput, with_request: bool) -> List[LayerRef]:
@@ -816,11 +828,12 @@ def layer_id_of(name: Optional[str]) -> Callable[[LayerRef, PEXInput], None]:
 @pytest.mark.parametrize('change,reason', [
     (None, None),
     (lambda m: gate_net(m).region_by_layer.reverse(), None),
-    (on_gate(gate_pin_layers, False, layer_id_of(None)), 'the layer ID 50001 of the pin G of net G differs from'),
+    (on_gate(gate_pin_layers, False, layer_id_of(None)),
+     'the layer ID 50001 of the pin G among the pins of net G differs from'),
     (on_gate(gate_pin_layers, True, layer_id_of(None)), 'the layer ID 50001 of the pin G of net G differs from'),
-    (on_gate(gate_pin_layers, False, layer_id_of('poly')), 'of the pin G of net G differs from'),
+    (on_gate(gate_pin_layers, False, layer_id_of('poly')), 'of the pin G among the pins of net G differs from'),
     (on_gate(gate_pin_layers, False, lambda reference, m: setattr(reference, 'canonical_layer_name', 'met1')),
-     'the pin G of net G is on met1 (LVS li_vpp) rather than li1 (LVS li_vpp)'),
+     'the pin G among the pins of net G is on met1 (LVS li_vpp) rather than li1 (LVS li_vpp)'),
     (on_gate(gate_terminal_layers, False, layer_id_of(None)), 'has the layer ID 50001, which poly lacks'),
     (on_gate(gate_terminal_layers, True, layer_id_of(None)), 'has the layer ID 50001, which poly lacks'),
     (on_gate(gate_terminal_layers, False, layer_id_of('li1')), 'which is the one of li1'),
@@ -1062,7 +1075,7 @@ def terminal_at_layout_bounds(name: str, side: str, offset: int, polygon: bool) 
     def change(message: PEXInput):
         for terminal in terminal_copies(message, name):
             for entry in terminal.region_by_layer:
-                at_layout_bounds(entry, message, side, offset, polygon)
+                at_layout_bounds(entry.region, message, side, offset, polygon)
     return change
 
 
@@ -1087,6 +1100,60 @@ def test_request_has_no_terminal_beyond_the_layout_bounds(tmp_path: Path, prepar
     change = terminal_at_layout_bounds('G', side, offset, polygon)
     run = replay(tmp_path / 'out', rewritten_input(tmp_path, prepared_inputs(NFET, ('--mode', mode)), change))
     assert_rejected(run, reason)
+
+
+def gate_pins_at_layout_bounds(part: str, copies: str, side: str, offset: int) -> Callable[[PEXInput], None]:
+    """
+    :param part: 'label' to put the label point of each pin, 'region' to give each pin a region of one box of the height
+                 of the layout bounds, on the side ('left' or 'right') of the layout bounds, beyond them by the offset
+    :param copies: of the pins to change: 'net', those of the net, which the extraction takes, 'request', those of the
+                   request, or 'both'
+    """
+    def change(message: PEXInput):
+        bounds = message.extraction_geometry.layout_bounds
+        pins = gate_pins(message, of_net=copies != 'request', of_request=copies != 'net')
+        assert pins
+        for pin in pins:
+            if part == 'label':
+                pin.label_point.x = bounds.lower_left.x - offset if side == 'left' else bounds.upper_right.x + offset
+            else:
+                at_layout_bounds(pin.pin_region, message, side, offset, False,
+                                 (bounds.lower_left.y, bounds.upper_right.y))
+    return change
+
+
+# NOTE: a preparation takes the labels on pin shapes and metal as pins, so their label points are within the layout
+#       bounds, as are their regions, which it leaves empty. The extraction converts the pins of the nets, and the
+#       report of the request those of the request, to the coordinates of KLayout, which can't represent 2³¹ and more
+#       (#1010). So a replay rejects a label point or region a grid unit beyond the bounds, on either side, in either
+#       copy, which it checks in turn, also 2³² beyond them, rather than extracting with a pin elsewhere or failing in
+#       KLayout. On the bounds, it accepts them. The unchanged input is the control
+@pytest.mark.parametrize('part,copies,side,offset,reason', [
+    (None, None, None, None, None),
+    ('label', 'both', 'left', 0, None),
+    ('label', 'both', 'left', 1,
+     'the pin G of net G has its label point outside the layout bounds of the saved geometry'),
+    ('label', 'net', 'right', 0, None),
+    ('label', 'net', 'right', 1,
+     'the pin G among the pins of net G has its label point outside the layout bounds of the saved geometry'),
+    ('label', 'request', 'right', 1, 'the pin G of net G has its label point outside the layout bounds'),
+    ('label', 'both', 'right', 2 ** 32, 'the pin G of net G has its label point outside the layout bounds'),
+    ('region', 'both', 'left', 0, None),
+    ('region', 'net', 'left', 1,
+     'the pin G among the pins of net G has its region outside the layout bounds of the saved geometry'),
+    ('region', 'request', 'right', 1, 'the pin G of net G has its region outside the layout bounds'),
+    ('region', 'both', 'left', 2 ** 32, 'the pin G of net G has its region outside the layout bounds'),
+])
+def test_request_has_no_pin_beyond_the_layout_bounds(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                     part: Optional[str], copies: Optional[str], side: Optional[str],
+                                                     offset: Optional[int], reason: Optional[str]):
+    change = (lambda m: None) if part is None else gate_pins_at_layout_bounds(part, copies, side, offset)
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, prepared_inputs(NFET, ('--mode', 'R')), change))
+    if reason is None:
+        assert run.code == 0, run.output
+        assert run.written()
+    else:
+        assert_rejected(run, reason)
 
 
 PTAP = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz'))
