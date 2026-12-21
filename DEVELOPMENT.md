@@ -1005,7 +1005,8 @@ exclusion block. Only these join parts, without resistance:
 - the ports of one name: the pins of one label, and the exclusion ports of one name, are one netlist node
 - the nodes of one device terminal, which are one netlist node
 - the substrate joins: of each part with such nodes, one of them goes on the node of the net. No resistance
-  is written, as that through the tap, the well or the substrate is unknown
+  is written, as that through the tap, the well or the substrate is unknown. A port of an exclusion block
+  whose shapes within the block are on a tap or a well has one too
 - a model join: the model of the exclusion block joins its nodes
 
 Within a network, only ports share a name, so that no name joins parts. The netlists name a node that is no

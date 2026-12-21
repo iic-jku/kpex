@@ -96,7 +96,8 @@ message RNetwork {
     repeated RNode nodes = 20;
     repeated RElement elements = 30;
 
-    // Of a network of several parts, the nodes at what joins their part to the taps, the substrate or a well:
+    // Of a network of several parts, the nodes at what joins their part to the taps, the substrate or a well,
+    // also within an exclusion block, at its ports:
     // LVS has them on one net, and these are no conductors of the network. Of each part with such nodes,
     // one of them goes on the node of the net, without resistance, as that through the substrate is unknown.
     // Each node once
