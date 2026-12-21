@@ -153,6 +153,40 @@ def test_names_conflict_with_actual_copper(tmp_path: Path, problem: str, reason:
                          seeds=seeds, drill_free=True)
 
 
+# Draws of SIG on a 0.3 mm aperture that cover (6, 3) mm. Except for the explicit
+# control, they omit X and Y and end at the current point: full circles of either
+# direction around (4, 3), a circular region contour, a modal arc without a D code
+# after an unnamed line, and a zero-length draw. Naming the copper, not only drawing
+# it, needs the same current point in the artwork and in the net attribution.
+CURRENT_POINT_DRAWS = {
+    'explicit': '%TO.N,SIG*%\nG75*\nX2000000Y3000000D02*\nG02X2000000Y3000000I2000000J0D01*\n%TD*%',
+    'G02': '%TO.N,SIG*%\nG75*\nX2000000Y3000000D02*\nG02I2000000J0D01*\n%TD*%',
+    'G03': '%TO.N,SIG*%\nG75*\nX2000000Y3000000D02*\nG03I2000000J0D01*\n%TD*%',
+    'region': '%TO.N,SIG*%\nG75*\nG36*\nX2000000Y3000000D02*\nG02I2000000J0D01*\nG37*\n%TD*%',
+    'modal': 'G75*\nG01*\nX1000000Y3000000D02*\nX2000000Y3000000D01*\n%TO.N,SIG*%\nG02I2000000J0*\n%TD*%',
+    'zero-length': '%TO.N,SIG*%\nG01*\nX6000000Y3000000D02*\nD01*\n%TD*%',
+}
+
+
+def current_point_board(tmp_path: Path, draw: str, touching: bool) -> BoardConnectivity:
+    guard = '\n%TO.N,GUARD*%\nX6000000Y3000000D03*\n%TD*%' if touching else ''
+    top = image('Copper,L1,Top', f'D10*\n{CURRENT_POINT_DRAWS[draw]}{guard}', definitions='%ADD10C,0.3*%')
+    return reconstruct_nets(read_artwork(write_job(tmp_path, board(top))), drill_free=True)
+
+
+@pytest.mark.parametrize('draw', CURRENT_POINT_DRAWS)
+def test_draw_at_current_point_keeps_its_net_name(tmp_path: Path, draw: str):
+    net, = current_point_board(tmp_path, draw, touching=False).components
+    assert (net.name, net.named) == ('SIG', True)
+    assert (box(5.9, 2.9, 5.95, 3.1) - net.copper[1]).is_empty()
+
+
+@pytest.mark.parametrize('draw', CURRENT_POINT_DRAWS)
+def test_draw_at_current_point_conflicts_with_touching_net(tmp_path: Path, draw: str):
+    with pytest.raises(GerberError, match=r"Conflicting net names on one copper component: \['GUARD', 'SIG'\]"):
+        current_point_board(tmp_path, draw, touching=True)
+
+
 def test_kicad_fixed_point_inch_slot(tmp_path: Path):
     # .1 inch = 2.54 mm. A start/end G85 slot with explicit fixed-point format.
     files = board(image('Copper,L1,Top', flash(2, 3)))
