@@ -56,10 +56,13 @@ from kpex.common.connectivity_snapshot import (
     read_connectivity_snapshot, snapshot_device_name, snapshot_subcircuit_instance_name, snapshot_top_circuit,
     write_connectivity_snapshot,
 )
-from kpex.common.extraction_geometry import read_extraction_geometry, write_extraction_geometry
+from kpex.common.extraction_geometry import (
+    InMemoryExtractionGeometry, read_extraction_geometry, write_extraction_geometry,
+)
 from kpex.common.indexed_extraction_geometry import IndexedExtractionGeometryReader, write_indexed_extraction_geometry
 from kpex.common.indexed_file import INDEXED_FILE_SUFFIX
 from kpex.common.pex_result import read_pex_result
+from kpex.klayout.extraction_geometry import ExtractionGeometryExport
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.rex_core import extract_resistor_network
 from kpex.kpex_cli import KpexCLI
@@ -76,6 +79,7 @@ from tests.common.cli_runner import run_cli, run_cli_process
 from tests.common.file_system import LISTING_CAN_BE_DENIED, directory_the_os_creates, file_tree, without_listing
 from tests.common.klayout_resistor_networks import Resistor, ResistorNetwork
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
+from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.saved_fastercap_result import save_fastercap_result
 from tests.common.saved_pex_result import rewrite_result
@@ -319,29 +323,88 @@ def test_extraction_rejects_technology_swapped_after_preparation(tmp_path: Path,
     assert not any(f.kind == FileKind.PEX_RESULT for f in run.cli.run_result.files), run.output
 
 
-@pytest.mark.parametrize('result_format,writer,name', [
-    ('pb', write_indexed_extraction_geometry, 'nfet_li1_k25d_pex_geometry.pbi'),
-    ('json', write_extraction_geometry, 'nfet_li1_k25d_pex_geometry.pb.json'),
-], ids=['indexed', 'json'])
-def test_extraction_geometry_replaced_after_writing_is_not_published(
-        tmp_path: Path, result_format: str, writer: Callable[..., ArtifactReference], name: str):
-    # NOTE: the capacitances derive from the geometry as written: its result must not record the digest of
-    #       a valid geometry that replaced it
-    def replace_after_writing(path: Path, root: Path, geometry: ExtractionGeometry, snapshot: ExtractionConnectivity,
-                              snapshot_sha256: str) -> ArtifactReference:
-        reference = writer(path, root, geometry, snapshot, snapshot_sha256)
-        changed = ExtractionGeometry()
-        changed.CopyFrom(geometry)
-        changed.layout_bounds.upper_right.x += 1
-        writer(path, root, changed, snapshot, snapshot_sha256)
+def changed_bounds(geometry: ExtractionGeometry) -> ExtractionGeometry:
+    changed = ExtractionGeometry()
+    changed.CopyFrom(geometry)
+    changed.layout_bounds.upper_right.x += 1
+    return changed
+
+
+def replace_indexed_geometry_after_writing() -> contextlib.AbstractContextManager:
+    """The streamed geometry of a binary result, replaced by a valid one right after writing"""
+    write = ExtractionGeometryExport.write
+
+    def replace_after_writing(export: ExtractionGeometryExport, path: Path, root: Path,
+                              snapshot: ExtractionConnectivity, snapshot_sha256: str) -> ArtifactReference:
+        reference = write(export, path, root, snapshot, snapshot_sha256)
+        with IndexedExtractionGeometryReader(path, snapshot, snapshot_sha256) as reader:
+            written = reader.read()
+        write_indexed_extraction_geometry(path, root, changed_bounds(written), snapshot, snapshot_sha256)
         return reference
 
-    with mock.patch(f'kpex.kpex_cli.{writer.__name__}', replace_after_writing):
+    return mock.patch.object(ExtractionGeometryExport, 'write', replace_after_writing)
+
+
+def replace_json_geometry_after_writing() -> contextlib.AbstractContextManager:
+    """The geometry message of a JSON result, replaced by a valid one right after writing"""
+    def replace_after_writing(path: Path, root: Path, geometry: ExtractionGeometry, snapshot: ExtractionConnectivity,
+                              snapshot_sha256: str) -> ArtifactReference:
+        reference = write_extraction_geometry(path, root, geometry, snapshot, snapshot_sha256)
+        write_extraction_geometry(path, root, changed_bounds(geometry), snapshot, snapshot_sha256)
+        return reference
+
+    return mock.patch('kpex.kpex_cli.write_extraction_geometry', replace_after_writing)
+
+
+@pytest.mark.parametrize('result_format,replaced,name', [
+    ('pb', replace_indexed_geometry_after_writing, 'nfet_li1_k25d_pex_geometry.pbi'),
+    ('json', replace_json_geometry_after_writing, 'nfet_li1_k25d_pex_geometry.pb.json'),
+], ids=['indexed', 'json'])
+def test_extraction_geometry_replaced_after_writing_is_not_published(
+        tmp_path: Path, result_format: str, replaced: Callable[[], contextlib.AbstractContextManager], name: str):
+    # NOTE: the capacitances derive from the geometry as written: its result must not record the digest of
+    #       a valid geometry that replaced it
+    with replaced():
         run = extract(tmp_path, NFET, '--mode', 'RC', '--pex-result-format', result_format)
     assert run.code == ExitCode.DIAGNOSTIC_ERRORS, run.output
     assert not run.written(), run.output
     assert not any(f.kind == FileKind.PEX_RESULT for f in run.cli.run_result.files), run.output
     assert f"{name}' has changed (SHA256 mismatch)" in ' '.join(run.output.split())
+
+
+def test_pex_input_is_not_prepared_from_a_replaced_indexed_geometry(tmp_path: Path):
+    # NOTE: a binary result's run reads the geometry for the PEX input from its file, which must be the one written
+    pex_input = tmp_path / 'prepared.pb'
+    with replace_indexed_geometry_after_writing():
+        run = extract(tmp_path / 'run', NFET, '--mode', 'C', '--out-pex-input', str(pex_input))
+    assert run.code == ExitCode.DIAGNOSTIC_ERRORS, run.output
+    assert "nfet_li1_k25d_pex_geometry.pbi' has changed (SHA256 mismatch)" in ' '.join(run.output.split())
+    assert not pex_input.exists(), run.output
+    assert not any(f.kind in (FileKind.PEX_INPUT, FileKind.PEX_RESULT) for f in run.cli.run_result.files), run.output
+
+
+# NOTE: #995: with exclusions, which take shapes from the geometry before the extraction, and without; the
+#       capacitances and resistances of the geometry in memory, which a JSON result keeps, are the reference
+@pytest.mark.parametrize('arguments', [('--mode', 'RC'), ('--mode', 'CC', '--exclude-net', 'G')],
+                         ids=['RC', 'CC-excluding-net'])
+def test_binary_result_extracts_from_its_saved_geometry_without_the_whole_geometry(tmp_path: Path,
+                                                                                    arguments: Sequence[str]):
+    reference = extract(tmp_path / 'json', NFET, *arguments, '--pex-result-format', 'json')
+    assert reference.code == 0, reference.output
+    with mock.patch.object(ExtractionGeometryExport, 'message',
+                           side_effect=AssertionError('makes the whole geometry')), \
+            mock.patch.object(IndexedExtractionGeometryReader, 'read',
+                              side_effect=AssertionError('reads the whole geometry')), \
+            mock.patch.object(InMemoryExtractionGeometry, '__init__',
+                              side_effect=AssertionError('holds the geometry in memory')):
+        run = extract(tmp_path / 'pb', NFET, *arguments, '--pex-result-format', 'pb')
+    assert run.code == 0, run.output
+    inputs = read_pex_result(run.result_path).inputs
+    assert inputs.extraction_geometry.path == 'nfet_li1_k25d_pex_geometry.pbi'
+    summary = run.cli.rcx25_extraction_results.summarize()
+    expected = reference.cli.rcx25_extraction_results.summarize()
+    assert summary.capacitances == approx(expected.capacitances)
+    assert summary.resistances == approx(expected.resistances)
 
 
 def test_changed_extraction_geometry_writes_no_netlist(tmp_path: Path, nfet_result: Path):

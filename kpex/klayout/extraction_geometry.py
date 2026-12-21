@@ -33,13 +33,18 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from functools import cache, cached_property, cmp_to_key
 import hashlib
+from pathlib import Path
 from typing import Collection, Dict, Final, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 import klayout.db as kdb
 
 from ..common.artifacts import ArtifactError
 from ..common.connectivity_snapshot import snapshot_top_circuit, validate_connectivity_snapshot
-from ..common.extraction_geometry import EXTRACTION_GEOMETRY_SCHEMA_VERSION, validate_extraction_geometry
+from ..common.extraction_geometry import (
+    EXTRACTION_GEOMETRY_SCHEMA_VERSION, ExtractionGeometrySource, InMemoryExtractionGeometry,
+    validate_extraction_geometry,
+)
+from ..common.indexed_extraction_geometry import LayerShapes, Terminal, write_indexed_extraction_geometry_layers
 from ..common.planar_geometry import GridPoint, GridPolygon, polygons_overlap
 from ..tech_info import TechInfo
 from ..types import GDSPair, LVSLayerName, NetName
@@ -53,6 +58,7 @@ from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Extraction
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
 from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
+from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 
 # NOTE: the position of the gate among the terminals of a MOSFET, which its type fixes (see DeviceClass.Type)
 MOSFET_GATE_TERMINAL_INDEX: Final[int] = 1
@@ -77,77 +83,180 @@ def export_extraction_geometry(pex_context: KLayoutExtractionContext,
              and of the device terminals that are connected
     :raise LVSDBError: for a layout without shapes, or an LVS database inconsistent with its netlist
     """
-    lvsdb = pex_context.lvsdb
-    bounds = pex_context.top_cell_bbox()
-    if bounds.empty():
-        raise LVSDBError(f"The layout of {pex_context.annotated_top_cell.name} has no shapes to extract")
-    geometry = ExtractionGeometry(
-        schema_version=EXTRACTION_GEOMETRY_SCHEMA_VERSION,
-        kpex_version=kpex_version,
-        connectivity_snapshot_sha256=snapshot_sha256,
-        database_unit_um=pex_context.dbu,
-        device_modeling=ExtractionGeometry.BLACK_BOX if pex_context.blackbox_devices else ExtractionGeometry.WHITE_BOX,
-    )
-    geometry.layout_bounds.lower_left.x, geometry.layout_bounds.lower_left.y = bounds.left, bounds.bottom
-    geometry.layout_bounds.upper_right.x, geometry.layout_bounds.upper_right.y = bounds.right, bounds.top
+    return ExtractionGeometryExport(pex_context, snapshot, snapshot_sha256, kpex_version).message()
 
-    top_circuit = snapshot_top_circuit(snapshot)
-    net_ids = {net.name: net.id for net in top_circuit.nets}
 
-    lvs_layer_names = {index: lvsdb.layer_name(index) for index in lvsdb.layer_indexes()}
-    if len(set(lvs_layer_names.values())) != len(lvs_layer_names):
-        raise LVSDBError(f"The LVS database has layers of the same name: {sorted(lvs_layer_names.values())}")
+class ExtractionGeometryExport:
+    """
+    The shapes of an extraction geometry as KLayout polygons, by layer, which take much less memory than its messages,
+    to make its message (see export_extraction_geometry) or to write it as an indexed file a layer at a time
+    """
 
-    polygons_by_net_by_index: Dict[int, Dict[NetName, List[kdb.Polygon]]] = {}
-    for index in lvs_layer_names:
-        annotated_index = pex_context.layer_index_map.get(index, None)
-        if annotated_index is None:
-            continue
-        region = kdb.Region(pex_context.annotated_layout.top_cell().begin_shapes_rec(annotated_index))
-        region.enable_properties()
-        polygons_by_net: Dict[NetName, List[kdb.Polygon]] = {}
-        for net_name, polygon in net_polygons(region):
-            pieces = simple_polygons(polygon)
-            if pieces:
-                polygons_by_net.setdefault(net_name, []).extend(pieces)
-        if polygons_by_net:
-            polygons_by_net_by_index[index] = polygons_by_net
+    def __init__(self,
+                 pex_context: KLayoutExtractionContext,
+                 snapshot: ExtractionConnectivity,
+                 snapshot_sha256: str,
+                 kpex_version: str):
+        """
+        Takes the shapes from the context
 
-    polygons_by_index_by_terminal: Dict[Tuple[int, int], Dict[int, List[kdb.Polygon]]] = {}
-    for device in pex_context.top_circuit.each_device():
-        if device.device_abstract is None:
-            continue  # NOTE: created by the LVS script, not extracted, so without shapes (see devices_by_name)
-        for terminal_index, terminal in enumerate(device.device_class().terminal_definitions()):
-            polygons_by_index: Dict[int, List[kdb.Polygon]] = {}
-            for reference in pex_context.terminal_refs[(device.id(), terminal.id())]:
-                for index, shapes in pex_context.shapes_of_terminal(device, reference).items():
-                    pieces = [piece for polygon in shapes.each() for piece in simple_polygons(polygon)]
-                    if pieces:
-                        polygons_by_index.setdefault(index, []).extend(pieces)
-            if polygons_by_index:
-                polygons_by_index_by_terminal[(device.id(), terminal_index)] = polygons_by_index
+        :param pex_context: see export_extraction_geometry
+        :param snapshot: see export_extraction_geometry
+        :param snapshot_sha256: see export_extraction_geometry
+        :raise LVSDBError: see export_extraction_geometry
+        """
+        lvsdb = pex_context.lvsdb
+        bounds = pex_context.top_cell_bbox()
+        if bounds.empty():
+            raise LVSDBError(f"The layout of {pex_context.annotated_top_cell.name} has no shapes to extract")
+        header = ExtractionGeometry(
+            schema_version=EXTRACTION_GEOMETRY_SCHEMA_VERSION,
+            kpex_version=kpex_version,
+            connectivity_snapshot_sha256=snapshot_sha256,
+            database_unit_um=pex_context.dbu,
+            device_modeling=ExtractionGeometry.BLACK_BOX if pex_context.blackbox_devices
+            else ExtractionGeometry.WHITE_BOX,
+        )
+        header.layout_bounds.lower_left.x, header.layout_bounds.lower_left.y = bounds.left, bounds.bottom
+        header.layout_bounds.upper_right.x, header.layout_bounds.upper_right.y = bounds.right, bounds.top
 
-    terminal_indexes = {index for polygons_by_index in polygons_by_index_by_terminal.values()
-                        for index in polygons_by_index}
-    layer_ids: Dict[int, int] = {}
-    for index, lvs_layer_name in lvs_layer_names.items():
-        if index not in polygons_by_net_by_index and index not in terminal_indexes:
-            continue
-        layer = geometry.layers.add(id=len(layer_ids) + 1, lvs_layer_name=lvs_layer_name)
-        layer_ids[index] = layer.id
-        for net_name, polygons in polygons_by_net_by_index.get(index, {}).items():
-            net_id = net_ids.get(net_name)
-            if net_id is None:
-                raise LVSDBError(f"The shapes of net '{net_name}' on LVS layer '{lvs_layer_name}' "
-                                 f"belong to no net of the connectivity snapshot")
-            layer.net_shapes.add(net_id=net_id, polygons=[polygon_message(polygon) for polygon in polygons])
+        top_circuit = snapshot_top_circuit(snapshot)
+        net_ids = {net.name: net.id for net in top_circuit.nets}
 
-    for (device_id, terminal_index), polygons_by_index in polygons_by_index_by_terminal.items():
-        for index, polygons in sorted(polygons_by_index.items(), key=lambda item: layer_ids[item[0]]):
-            geometry.terminal_regions.add(device_id=device_id, terminal_index=terminal_index,
-                                          layer_id=layer_ids[index],
-                                          polygons=[polygon_message(polygon) for polygon in polygons])
-    return geometry
+        lvs_layer_names = {index: lvsdb.layer_name(index) for index in lvsdb.layer_indexes()}
+        if len(set(lvs_layer_names.values())) != len(lvs_layer_names):
+            raise LVSDBError(f"The LVS database has layers of the same name: {sorted(lvs_layer_names.values())}")
+
+        polygons_by_net_by_index: Dict[int, Dict[int, List[kdb.Polygon]]] = {}
+        for index, lvs_layer_name in lvs_layer_names.items():
+            annotated_index = pex_context.layer_index_map.get(index, None)
+            if annotated_index is None:
+                continue
+            region = kdb.Region(pex_context.annotated_layout.top_cell().begin_shapes_rec(annotated_index))
+            region.enable_properties()
+            polygons_by_net: Dict[int, List[kdb.Polygon]] = {}
+            for net_name, polygon in net_polygons(region):
+                pieces = simple_polygons(polygon)
+                if pieces:
+                    net_id = net_ids.get(net_name)
+                    if net_id is None:
+                        raise LVSDBError(f"The shapes of net '{net_name}' on LVS layer '{lvs_layer_name}' "
+                                         f"belong to no net of the connectivity snapshot")
+                    polygons_by_net.setdefault(net_id, []).extend(pieces)
+            if polygons_by_net:
+                polygons_by_net_by_index[index] = polygons_by_net
+
+        polygons_by_index_by_terminal: Dict[Terminal, Dict[int, List[kdb.Polygon]]] = {}
+        for device in pex_context.top_circuit.each_device():
+            if device.device_abstract is None:
+                continue  # NOTE: created by the LVS script, not extracted, so without shapes (see devices_by_name)
+            for terminal_index, terminal in enumerate(device.device_class().terminal_definitions()):
+                polygons_by_index: Dict[int, List[kdb.Polygon]] = {}
+                for reference in pex_context.terminal_refs[(device.id(), terminal.id())]:
+                    for index, shapes in pex_context.shapes_of_terminal(device, reference).items():
+                        pieces = [piece for polygon in shapes.each() for piece in simple_polygons(polygon)]
+                        if pieces:
+                            polygons_by_index.setdefault(index, []).extend(pieces)
+                if polygons_by_index:
+                    polygons_by_index_by_terminal[(device.id(), terminal_index)] = polygons_by_index
+
+        terminal_indexes = {index for polygons_by_index in polygons_by_index_by_terminal.values()
+                            for index in polygons_by_index}
+        layer_ids: Dict[int, int] = {}
+        for index, lvs_layer_name in lvs_layer_names.items():
+            if index not in polygons_by_net_by_index and index not in terminal_indexes:
+                continue
+            layer = header.layers.add(id=len(layer_ids) + 1, lvs_layer_name=lvs_layer_name)
+            layer_ids[index] = layer.id
+
+        self.header = header
+        self._polygons_by_net_by_layer: Dict[int, Dict[int, List[kdb.Polygon]]] = {
+            layer_ids[index]: polygons_by_net for index, polygons_by_net in polygons_by_net_by_index.items()}
+        # NOTE: the terminals in the order of the devices
+        self._terminal_positions = {terminal: position
+                                    for position, terminal in enumerate(polygons_by_index_by_terminal)}
+        self._polygons_by_terminal_by_layer: Dict[int, Dict[Terminal, List[kdb.Polygon]]] = defaultdict(dict)
+        for terminal, polygons_by_index in polygons_by_index_by_terminal.items():
+            for index, polygons in polygons_by_index.items():
+                self._polygons_by_terminal_by_layer[layer_ids[index]][terminal] = polygons
+        self._released = False
+
+    def message(self) -> ExtractionGeometry:
+        """
+        :return: see export_extraction_geometry
+        """
+        self._check_shapes()
+        geometry = ExtractionGeometry()
+        geometry.CopyFrom(self.header)
+        for layer in geometry.layers:
+            layer.net_shapes.extend(self._net_shapes(layer.id))
+        geometry.terminal_regions.extend(self._terminal_regions())
+        return geometry
+
+    def write(self, path: Path, root: Path, snapshot: ExtractionConnectivity,
+              snapshot_sha256: str) -> ArtifactReference:
+        """
+        Writes the geometry as an indexed file (see write_indexed_extraction_geometry_layers), a layer at a time,
+        and releases the polygons of each layer once its messages are made: the messages are never in memory whole,
+        and the polygons are gone at the end, which leaves the export used up
+
+        :param path: of the file, below the directory root of the result that refers to it;
+                     an earlier file there is replaced, once the whole geometry is written
+        :param snapshot: see export_extraction_geometry
+        :param snapshot_sha256: see export_extraction_geometry
+        :return: the reference to the file, for its result, with the digest of the bytes written
+        :raise ArtifactError: for a geometry that violates its contract, of which nothing is written,
+                              or a file that cannot be written
+        """
+        self._check_shapes()
+        self._released = True
+        return write_indexed_extraction_geometry_layers(path, root, self.header, self._layers_releasing_polygons(),
+                                                        snapshot, snapshot_sha256)
+
+    def _check_shapes(self):
+        if self._released:
+            raise ValueError('the export has written and released its shapes')
+
+    def _net_shapes(self, layer_id: int) -> List[ExtractionGeometry.NetShapes]:
+        """
+        :return: the shapes of the nets on the layer, in the order of the layout
+        """
+        return [ExtractionGeometry.NetShapes(net_id=net_id, polygons=[polygon_message(polygon) for polygon in polygons])
+                for net_id, polygons in self._polygons_by_net_by_layer.get(layer_id, {}).items()]
+
+    def _terminal_regions(self, layer_id: Optional[int] = None) -> List[ExtractionGeometry.TerminalRegion]:
+        """
+        :param layer_id: of the layer whose regions to make, None for all
+        :return: the terminal regions, those of a terminal together, the terminals in the order of the devices,
+                 and each terminal's on its layers in their order
+        """
+        regions = [(self._terminal_positions[terminal], region_layer_id, terminal, polygons)
+                   for region_layer_id, polygons_by_terminal in self._polygons_by_terminal_by_layer.items()
+                   if layer_id is None or region_layer_id == layer_id
+                   for terminal, polygons in polygons_by_terminal.items()]
+        regions.sort(key=lambda region: region[:2])
+        return [_terminal_region(terminal, region_layer_id, polygons)
+                for _, region_layer_id, terminal, polygons in regions]
+
+    def _layers_releasing_polygons(self) -> Iterator[LayerShapes]:
+        """
+        :return: the shapes of each layer of the header, as messages made as they are taken, after which the polygons
+                 of the layer are gone
+        """
+        for layer in self.header.layers:
+            shapes = LayerShapes(layer.id, self._net_shapes(layer.id), self._terminal_regions(layer.id))
+            self._polygons_by_net_by_layer.pop(layer.id, None)
+            self._polygons_by_terminal_by_layer.pop(layer.id, None)
+            yield shapes
+            # NOTE: released before the messages of the next layer are made, as the writer releases them too
+            del shapes
+
+
+def _terminal_region(terminal: Terminal, layer_id: int,
+                     polygons: List[kdb.Polygon]) -> ExtractionGeometry.TerminalRegion:
+    device_id, terminal_index = terminal
+    return ExtractionGeometry.TerminalRegion(device_id=device_id, terminal_index=terminal_index, layer_id=layer_id,
+                                             polygons=[polygon_message(polygon) for polygon in polygons])
 
 
 def export_device_layer_shapes(top_cell: kdb.Cell, dbu: float, gds_pairs: Iterable[GDSPair]) -> DeviceLayerShapes:
@@ -187,7 +296,7 @@ def extraction_geometry_regions(pex_context: KLayoutExtractionContext) -> Extrac
     snapshot_sha256 = hashlib.sha256(snapshot.SerializeToString(deterministic=True)).hexdigest()
     geometry = export_extraction_geometry(pex_context, snapshot, snapshot_sha256, __version__)
     validate_extraction_geometry(geometry, snapshot, snapshot_sha256)
-    return ExtractionGeometryRegions(geometry, snapshot, pex_context.tech)
+    return ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), snapshot, pex_context.tech)
 
 
 def _polygon_rings(polygon: kdb.Polygon) -> Rings:
@@ -559,11 +668,13 @@ def _contact_components(pieces: Sequence[kdb.Polygon]) -> Iterator[List[int]]:
 class ExtractionGeometryRegions:
     """
     The shapes of an extraction geometry as KLayout regions, as the capacitance extraction of the 2.5D engine takes
-    them, like those of KLayoutExtractionContext: with the property 'net', and by the GDS pairs of the tech info
+    them, like those of KLayoutExtractionContext: with the property 'net', and by the GDS pairs of the tech info.
+    It takes the shapes of a layer from its source when it converts them, so that a source that reads them as they
+    are taken (an indexed file) holds only those of the converted layers in memory
     """
 
     def __init__(self,
-                 geometry: ExtractionGeometry,
+                 geometry: ExtractionGeometrySource,
                  snapshot: ExtractionConnectivity,
                  tech: TechInfo):
         """
@@ -576,22 +687,26 @@ class ExtractionGeometryRegions:
 
     @property
     def dbu(self) -> float:
-        return self.geometry.database_unit_um
+        return self.geometry.header.database_unit_um
 
     @property
     def blackbox_devices(self) -> bool:
-        return self.geometry.device_modeling == ExtractionGeometry.BLACK_BOX
+        return self.geometry.header.device_modeling == ExtractionGeometry.BLACK_BOX
 
     @cached_property
     def layout_bounds(self) -> kdb.Box:
-        bounds = self.geometry.layout_bounds
+        bounds = self.geometry.header.layout_bounds
         return kdb.Box(klayout_point(bounds.lower_left, 'The layout bounds'),
                        klayout_point(bounds.upper_right, 'The layout bounds'))
 
     @cached_property
-    def _layers(self) -> Dict[LVSLayerName, ExtractionGeometry.Layer]:
-        # Determine the source layers in geometry order without converting their polygons.
-        return {layer.lvs_layer_name: layer for layer in self.geometry.layers if layer.net_shapes}
+    def _layers(self) -> Dict[LVSLayerName, int]:
+        """
+        The IDs of the layers with net shapes by their names, in the order of the geometry, as the index of a source
+        has them, without reading their shapes
+        """
+        layer_ids = self.geometry.layer_ids_with_net_shapes()
+        return {layer.lvs_layer_name: layer.id for layer in self.geometry.header.layers if layer.id in layer_ids}
 
     @cached_property
     def _net_names(self) -> Dict[int, NetName]:
@@ -601,7 +716,7 @@ class ExtractionGeometryRegions:
         if name not in self._regions:
             region = kdb.Region()
             region.enable_properties()
-            for net_shapes in self._layers[name].net_shapes:
+            for net_shapes in self.geometry.net_shapes(self._layers[name]):
                 net_name = self._net_names[net_shapes.net_id]
                 what = f"net '{net_name}' on LVS layer '{name}'"
                 for polygon in net_shapes.polygons:
@@ -636,25 +751,28 @@ class ExtractionGeometryRegions:
         :return: the shapes of each net on an extracted LVS layer, none for a layer without net shapes,
                  converted on each call
         """
-        layer = self._layers.get(lvs_layer_name, None)
-        if layer is None:
+        layer_id = self._layers.get(lvs_layer_name, None)
+        if layer_id is None:
             return {}
+        net_ids = None if net_names is None else \
+            {net_id for net_id, net_name in self._net_names.items() if net_name in net_names}
         shapes_by_net_name: Dict[NetName, kdb.Region] = {}
-        for net_shapes in layer.net_shapes:
+        for net_shapes in self.geometry.net_shapes(layer_id, net_ids):
             net_name = self._net_names[net_shapes.net_id]
-            if net_names is not None and net_name not in net_names:
-                continue
             what = f"net '{net_name}' on LVS layer '{lvs_layer_name}'"
-            shapes_by_net_name[net_name] = kdb.Region([klayout_polygon(polygon, what)
-                                                       for polygon in net_shapes.polygons])
+            polygons = [klayout_polygon(polygon, what) for polygon in net_shapes.polygons]
+            if net_name in shapes_by_net_name:
+                shapes_by_net_name[net_name].insert(polygons)
+            else:
+                shapes_by_net_name[net_name] = kdb.Region(polygons)
         return shapes_by_net_name
 
     @cached_property
     def _terminal_regions(self) -> Dict[Tuple[int, int], List[Tuple[LVSLayerName, ExtractionGeometry.TerminalRegion]]]:
-        names = {layer.id: layer.lvs_layer_name for layer in self.geometry.layers}
+        names = {layer.id: layer.lvs_layer_name for layer in self.geometry.header.layers}
         regions: Dict[Tuple[int, int], List[Tuple[LVSLayerName, ExtractionGeometry.TerminalRegion]]] = \
             defaultdict(list)
-        for region in self.geometry.terminal_regions:
+        for region in self.geometry.terminal_regions():
             regions[(region.device_id, region.terminal_index)].append((names[region.layer_id], region))
         return regions
 
@@ -677,8 +795,8 @@ class ExtractionGeometryRegions:
         """Resolve selected contacts within the top circuit, before combining any layers or devices."""
         circuit = snapshot_top_circuit(self.snapshot)
         devices = {d.id: d for d in circuit.devices if d.device_class_id in device_class_ids}
-        for region in self.geometry.terminal_regions:
-            if region.terminal_index != terminal_index or region.layer_id not in layer_ids:
+        for region in self.geometry.terminal_regions(frozenset(layer_ids)):
+            if region.terminal_index != terminal_index:
                 continue
             device = devices.get(region.device_id)
             if device is None or not region.polygons:
@@ -696,7 +814,7 @@ class ExtractionGeometryRegions:
         See KLayoutExtractionContext.mos_channels: the regions of the gates of the MOSFETs on the gate poly
         """
         gate_poly_gds_pair = self.tech.gds_pair(self.tech.gate_poly_layer.name)
-        gate_poly_layer_ids = {layer.id for layer in self.geometry.layers
+        gate_poly_layer_ids = {layer.id for layer in self.geometry.header.layers
                                if self.tech.gds_pair_for_computed_layer_name.get(layer.lvs_layer_name) ==
                                gate_poly_gds_pair}
         mosfet_classes = {c.id for c in self.snapshot.device_classes

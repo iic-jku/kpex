@@ -364,6 +364,7 @@ class PEXInputReplay:
 
         :param names_by_gds_pair: the extracted layers with shapes (see extracted_lvs_layer_names)
         """
+        from .common.extraction_geometry import InMemoryExtractionGeometry
         from .klayout.extraction_geometry import ExtractionGeometryRegions
         from .rcx25.r._materials import RExtractionTechError, resistance_materials
         from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
@@ -439,7 +440,8 @@ class PEXInputReplay:
         terminals = self._device_terminals()
         # NOTE: the tap connections first, as without them, the request has no tap layers for their shapes
         _check_tap_connections(request, conductor_by_gds_pair, tap_gds_pairs, shape_gds_pairs, layer_ids)
-        geometry = ExtractionGeometryRegions(self.message.extraction_geometry, self.message.connectivity, tech)
+        geometry = ExtractionGeometryRegions(InMemoryExtractionGeometry(self.message.extraction_geometry),
+                                             self.message.connectivity, tech)
         self._check_net_shapes(tech, geometry,
                                {gds_pair: names for gds_pair, names in names_by_gds_pair.items()
                                 if gds_pair in shape_gds_pairs and gds_pair in declared_gds_pairs},

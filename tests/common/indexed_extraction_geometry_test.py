@@ -31,7 +31,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, Final, Iterable, Iterator, List, Optional, Tuple
+import weakref
 
 from google.protobuf.message import Message
 
@@ -44,8 +45,8 @@ from kpex.common.artifacts import ArtifactError
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot
 from kpex.common.extraction_geometry import EXTRACTION_GEOMETRY_SCHEMA_VERSION
 from kpex.common.indexed_extraction_geometry import (
-    GeometrySelection, IndexedExtractionGeometryReader, IndexedExtractionGeometryWriter,
-    write_indexed_extraction_geometry,
+    GeometrySelection, IndexedExtractionGeometryReader, IndexedExtractionGeometryWriter, LayerShapes,
+    write_indexed_extraction_geometry, write_indexed_extraction_geometry_layers,
 )
 import kpex.common.indexed_extraction_geometry as indexed
 from kpex.common.indexed_file import IndexedFileKind, IndexedFileWriter
@@ -61,7 +62,7 @@ from tests.common.connectivity_snapshot_test import REPO_DIR, snapshot as base_s
 from tests.common.extraction_geometry_test import polygon, ring
 from tests.common.indexed_files import ReadLog, varint
 from tests.common.indexed_geometry import (
-    ChunkEntry, IndexedGeometryFile, box_of, canonical, selected, terminal_net_ids, touch,
+    ChunkEntry, IndexedGeometryFile, WeaklyReferencedList, box_of, canonical, selected, terminal_net_ids, touch,
 )
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -368,12 +369,20 @@ def test_invalid_geometry_is_not_written(tmp_path: Path):
 
 # NOTE: messages that the header and the chunks rebuild, which would lose the field, and messages that the chunks
 #       copy, the deepest one included, whose field the reader would reject
-UNKNOWN_FIELD_IN: Dict[str, Callable[[ExtractionGeometry], Message]] = {
-    'geometry': lambda geometry: geometry,
-    'layer': lambda geometry: geometry.layers[1],
-    'net shapes': lambda geometry: geometry.layers[1].net_shapes[0],
-    'point of a hole': lambda geometry: geometry.layers[1].net_shapes[0].polygons[0].holes[0].points[0],
-    'terminal region': lambda geometry: geometry.terminal_regions[0],
+# NOTE: the messages that the header and the chunks rebuild, which would lose the field, are checked themselves;
+#       the writer of the file rejects a chunk with a copied message that has one, before the reader would
+CHUNK_WITH_UNKNOWN_FIELD: Final[str] = ('a data record has 1 fields unknown to kpex.layout.ExtractionGeometryChunk, '
+                                        'which the reader would reject')
+UNKNOWN_FIELD_IN: Dict[str, Tuple[Callable[[ExtractionGeometry], Message], str]] = {
+    'geometry': (lambda geometry: geometry, 'it has 1 fields unknown to kpex.layout.ExtractionGeometry'),
+    'layer': (lambda geometry: geometry.layers[1],
+              f'layer {DIFF} has 1 fields unknown to kpex.layout.ExtractionGeometry.Layer'),
+    'net shapes': (lambda geometry: geometry.layers[1].net_shapes[0],
+                   f'the shapes of net {S} on layer {DIFF} have 1 fields unknown to '
+                   f'kpex.layout.ExtractionGeometry.NetShapes'),
+    'point of a hole': (lambda geometry: geometry.layers[1].net_shapes[0].polygons[0].holes[0].points[0],
+                        CHUNK_WITH_UNKNOWN_FIELD),
+    'terminal region': (lambda geometry: geometry.terminal_regions[0], CHUNK_WITH_UNKNOWN_FIELD),
 }
 
 
@@ -382,9 +391,10 @@ def test_geometry_with_unknown_fields_does_not_replace_the_earlier_file(tmp_path
     path = write(tmp_path / 'geometry.pbi', shapes())
     before = path.read_bytes()
     changed = shapes()
-    UNKNOWN_FIELD_IN[message](changed).MergeFromString(unknown_field(b''))
-    with pytest.raises(ArtifactError, match='Invalid extraction geometry .*: it has 1 fields unknown to '
-                                            'kpex.layout.ExtractionGeometry'):
+    accessor, problem = UNKNOWN_FIELD_IN[message]
+    accessor(changed).MergeFromString(unknown_field(b''))
+    with pytest.raises(ArtifactError, match=f"Invalid extraction geometry for '{re.escape(str(path))}': "
+                                            f"{re.escape(problem)}$"):
         write(path, changed)
     assert path.read_bytes() == before
     assert sorted(tmp_path.iterdir()) == [path]
@@ -394,6 +404,109 @@ def test_geometry_with_unknown_fields_does_not_replace_the_earlier_file(tmp_path
 def test_chunk_size_must_be_positive(tmp_path: Path, chunk_bytes: int):
     with pytest.raises(ValueError, match=f'the chunk size is not positive: {chunk_bytes} bytes'):
         write(tmp_path / 'geometry.pbi', shapes(), chunk_bytes)
+
+
+def header_of(geometry: ExtractionGeometry) -> ExtractionGeometry:
+    """:return: the metadata and the layers of the geometry, without their shapes"""
+    header = ExtractionGeometry()
+    header.CopyFrom(geometry)
+    header.ClearField('terminal_regions')
+    for layer in header.layers:
+        layer.ClearField('net_shapes')
+    return header
+
+
+def layers_of(geometry: ExtractionGeometry) -> List[LayerShapes]:
+    """:return: the shapes of each layer of the geometry, in its order"""
+    return [LayerShapes(layer.id, layer.net_shapes,
+                        [region for region in geometry.terminal_regions if region.layer_id == layer.id])
+            for layer in geometry.layers]
+
+
+def write_layers(path: Path, layers: Iterable[LayerShapes], header: Optional[ExtractionGeometry] = None) -> Path:
+    header = header_of(shapes()) if header is None else header
+    reference = write_indexed_extraction_geometry_layers(path, path.parent, header, layers, snapshot(), SNAPSHOT_SHA256,
+                                                         chunk_bytes=SMALL_CHUNK_BYTES)
+    return path.parent / reference.path
+
+
+# NOTE: a producer has the layers in an order of its own, and none for a layer without shapes
+@pytest.mark.parametrize('order', ['header', 'reversed', 'without-empty-layer'])
+def test_layers_written_one_after_another_read_back_as_the_geometry(tmp_path: Path, order: str):
+    layers = layers_of(shapes())
+    if order == 'reversed':
+        layers.reverse()
+    elif order == 'without-empty-layer':
+        layers = [layer for layer in layers if layer.layer_id != MET1]
+    path = write_layers(tmp_path / 'geometry.pbi', iter(layers))
+    with open_reader(path) as reader:
+        assert canonical(reader.read()) == canonical(shapes())
+
+
+def twice(layers: List[LayerShapes]) -> List[LayerShapes]:
+    return layers + [LayerShapes(DIFF, (), ())]
+
+
+def on_unknown_layer(layers: List[LayerShapes]) -> List[LayerShapes]:
+    return layers + [LayerShapes(MET1 + 1, (), ())]
+
+
+def with_region_of_another_layer(layers: List[LayerShapes]) -> List[LayerShapes]:
+    poly, diff, met1 = layers
+    return [LayerShapes(POLY, poly.net_shapes, ()), LayerShapes(DIFF, diff.net_shapes, [*diff.terminal_regions,
+                                                                                       *poly.terminal_regions]), met1]
+
+
+def with_net_twice_on_layer(layers: List[LayerShapes]) -> List[LayerShapes]:
+    poly, diff, met1 = layers
+    return [poly, LayerShapes(DIFF, [*diff.net_shapes, diff.net_shapes[0]], diff.terminal_regions), met1]
+
+
+# NOTE: what only the order of the layers shows, after a valid layer, of which nothing must be written
+@pytest.mark.parametrize('change,problem', [
+    (twice, f'the shapes of layer {DIFF} come twice'),
+    (on_unknown_layer, f'shapes are on layer {MET1 + 1}, which the geometry lacks'),
+    (with_region_of_another_layer, f'the region of terminal 1 of device 1 is on layer {POLY}, not on that of its '
+                                   f'shapes, {DIFF}'),
+    (with_net_twice_on_layer, f"layer 'diff' has the shapes of net {S} more than once"),
+], ids=['layer-twice', 'unknown-layer', 'region-of-another-layer', 'net-twice-on-layer'])
+def test_invalid_layers_do_not_replace_the_earlier_file(tmp_path: Path, change: Callable[[List[LayerShapes]],
+                                                                                          List[LayerShapes]],
+                                                        problem: str):
+    path = write(tmp_path / 'geometry.pbi', shapes())
+    before = path.read_bytes()
+    with pytest.raises(ArtifactError, match=f"Invalid extraction geometry for '{re.escape(str(path))}': "
+                                            f"{re.escape(problem)}$"):
+        write_layers(path, change(layers_of(shapes())))
+    assert path.read_bytes() == before
+    assert sorted(tmp_path.iterdir()) == [path]
+
+
+def test_writer_releases_a_layer_before_it_takes_the_next(tmp_path: Path):
+    # NOTE: so that a producer that releases its layers too has one at a time in memory: when the producer makes
+    #       each layer after the first, the net shapes and terminal regions of the one before it are gone
+    released: List[bool] = []
+
+    def produce() -> Iterator[LayerShapes]:
+        before: List[weakref.ref] = []
+        for layer in layers_of(shapes()):
+            released.extend(reference() is None for reference in before)
+            net_shapes = WeaklyReferencedList(layer.net_shapes)
+            regions = WeaklyReferencedList(layer.terminal_regions)
+            before = [weakref.ref(net_shapes), weakref.ref(regions)]
+            yield LayerShapes(layer.layer_id, net_shapes, regions)
+            del net_shapes, regions
+
+    path = write_layers(tmp_path / 'geometry.pbi', produce())
+    assert released == [True] * 4
+    with open_reader(path) as reader:
+        assert canonical(reader.read()) == canonical(shapes())
+
+
+def test_header_with_shapes_is_rejected_before_writing(tmp_path: Path):
+    with pytest.raises(ValueError, match='the header has shapes, which belong to the layers'):
+        write_layers(tmp_path / 'geometry.pbi', layers_of(shapes()), header=shapes())
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_earlier_file_is_replaced_and_referenced_with_its_digest(tmp_path: Path):

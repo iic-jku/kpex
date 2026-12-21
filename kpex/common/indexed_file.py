@@ -38,11 +38,11 @@ import os
 from pathlib import Path
 import struct
 import threading
-from typing import BinaryIO, Final, Generic, List, Tuple, Type, TypeVar, TYPE_CHECKING
+from typing import BinaryIO, Final, Generic, List, Optional, Tuple, Type, TypeVar, TYPE_CHECKING
 
 from google.protobuf.message import DecodeError, Message
 
-from ..util.protobuf_fields import unknown_field_count, varint_size
+from ..util.protobuf_fields import discard_unknown_fields, has_unknown_fields, unknown_field_count, varint_size
 from .artifacts import ArtifactError, is_sha256_digest
 
 if TYPE_CHECKING:
@@ -161,10 +161,9 @@ class IndexedFileWriter(Generic[HeaderType, RecordType, IndexEntryType]):
         """
         if not isinstance(message, expected):
             raise TypeError(f'{what} is a {message.DESCRIPTOR.full_name}, not a {expected.DESCRIPTOR.full_name}')
-        unknown = unknown_field_count(message)
-        if unknown:
-            raise ArtifactError(f'{what} has {unknown} fields unknown to {message.DESCRIPTOR.full_name}, '
-                                f'which the reader would reject')
+        if has_unknown_fields(message):
+            raise ArtifactError(f'{what} has {unknown_field_count(message)} fields unknown to '
+                                f'{message.DESCRIPTOR.full_name}, which the reader would reject')
 
     def _write_record(self, data: bytes, what: str) -> Tuple[int, bytes]:
         """
@@ -184,10 +183,13 @@ class IndexedFileReader(Generic[HeaderType, RecordType, IndexEntryType]):
     An indexed file, open for reading. Reads are independent of each other, so that threads may share a reader
     """
 
-    def __init__(self, path: Path, kind: IndexedFileKind[HeaderType, RecordType, IndexEntryType]):
+    def __init__(self, path: Path, kind: IndexedFileKind[HeaderType, RecordType, IndexEntryType], *,
+                 sha256: Optional[str] = None):
         """
+        :param sha256: the digest recorded for the file, which its bytes must have: checked on the file as opened,
+                       whose bytes the reader reads from then on, so that a file replaced after the check isn't read
         :raise ArtifactError: for a file that is unreadable, of another kind, or whose frame, header or index
-                              violate their contract
+                              violate their contract, or whose bytes have another digest
         """
         self.path = path
         self.kind = kind
@@ -196,6 +198,8 @@ class IndexedFileReader(Generic[HeaderType, RecordType, IndexEntryType]):
         except OSError as exc:
             raise ArtifactError(f"Cannot read indexed {kind.name} '{path}': {exc}") from exc
         try:
+            if sha256 is not None and self._sha256() != sha256:
+                raise ArtifactError(f"Artifact '{path}' has changed (SHA256 mismatch)")
             header, records = self._read_header_and_index()
         except BaseException:
             self._file.close()
@@ -226,6 +230,17 @@ class IndexedFileReader(Generic[HeaderType, RecordType, IndexEntryType]):
         if hashlib.sha256(message).hexdigest() != record.sha256:
             raise self.error(f'{what} differs from its digest')
         return self._parse(self.kind.record_type(), message, what)
+
+    def _sha256(self) -> str:
+        """
+        :return: the digest of the bytes of the file
+        :raise ArtifactError: for a file that cannot be read
+        """
+        digest = hashlib.sha256()
+        block_bytes = 1 << 20
+        for offset in range(0, self._file.size, block_bytes):
+            digest.update(self._read(offset, min(block_bytes, self._file.size - offset), 'the file'))
+        return digest.hexdigest()
 
     def error(self, problem: str) -> ArtifactError:
         """
@@ -365,9 +380,10 @@ class IndexedFileReader(Generic[HeaderType, RecordType, IndexEntryType]):
             message.ParseFromString(data)
         except (DecodeError, RecursionError) as exc:
             raise self.error(f'{what} cannot be parsed: {exc}') from exc
-        unknown = unknown_field_count(message)
-        if unknown:
-            raise self.error(f'{what} has {unknown} fields unknown to {message.DESCRIPTOR.full_name}')
+        if discard_unknown_fields(message):
+            message.ParseFromString(data)
+            raise self.error(f'{what} has {unknown_field_count(message)} fields unknown to '
+                             f'{message.DESCRIPTOR.full_name}')
         return message
 
 

@@ -26,8 +26,9 @@ Write and read an extraction geometry as an indexed file (see protos/kpex/layout
 and kpex.common.indexed_file), from which a reader takes the shapes of some nets, layers or an area without reading
 the others.
 
-The reader checks the header and the index against their contract and the connectivity snapshot when it opens
-the file, and each chunk when it reads it, without KLayout. Values are never repaired.
+The writer takes the geometry a layer at a time, as its producer has it, and checks it against its contract and the
+connectivity snapshot as it writes it. The reader checks the header and the index when it opens the file, and each
+chunk when it reads it, without KLayout. Values are never repaired.
 """
 
 from __future__ import annotations
@@ -35,13 +36,15 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO, Dict, Final, FrozenSet, Iterable, Iterator, List, NamedTuple, Optional, Sequence, \
-    Set, Tuple, TYPE_CHECKING
+from typing import AbstractSet, BinaryIO, Callable, Dict, Final, FrozenSet, Generic, Iterable, Iterator, List, \
+    NamedTuple, Optional, Sequence, Set, Tuple, TypeVar, TYPE_CHECKING
 
-from ..util.protobuf_fields import unknown_field_count, varint_size
+from google.protobuf.unknown_fields import UnknownFieldSet
+
+from ..util.protobuf_fields import varint_size
 from .artifacts import ArtifactError, write_file_artifact
 from .connectivity_snapshot import snapshot_top_circuit
-from .extraction_geometry import check_polygons, validate_extraction_geometry
+from .extraction_geometry import ExtractionGeometryChecker, check_polygons, validate_extraction_geometry
 from .indexed_file import IndexedFileKind, IndexedFileReader, IndexedFileWriter, RecordReference
 from .planar_geometry import GridBox
 
@@ -61,6 +64,7 @@ DEFAULT_CHUNK_BYTES: Final[int] = 64 << 10
 _MORTON_COORDINATE_MAX: Final[int] = 2 ** 32 - 1
 
 Terminal = Tuple[int, int]  # device ID, terminal index
+_Shapes = TypeVar('_Shapes')
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,16 @@ class GeometrySelection:
     window: Optional[GridBox] = None            # in grid units, its edges included
 
 
+class LayerShapes(NamedTuple):
+    """
+    The shapes on a layer of an extraction geometry, which write_indexed_extraction_geometry_layers takes
+    a layer at a time
+    """
+    layer_id: int  # of the layers of the header
+    net_shapes: Sequence[ExtractionGeometry.NetShapes]  # at most one per net
+    terminal_regions: Sequence[ExtractionGeometry.TerminalRegion]  # on the layer
+
+
 def write_indexed_extraction_geometry(path: Path,
                                       root: Path,
                                       geometry: ExtractionGeometry,
@@ -83,40 +97,127 @@ def write_indexed_extraction_geometry(path: Path,
                                       *,
                                       chunk_bytes: int = DEFAULT_CHUNK_BYTES) -> ArtifactReference:
     """
+    Writes an extraction geometry that is in memory as one message (see write_indexed_extraction_geometry_layers)
+
+    :raise ArtifactError: for a geometry with fields unknown to its schema, which the reader would reject or the
+                          header and chunks would lose, or that validate_extraction_geometry rejects,
+                          which is not written, or a file that cannot be written
+    """
+    # NOTE: the header rebuilds these messages, which would lose their own unknown fields; those of the messages
+    #       within them, which the chunks copy, the writer rejects as the reader would
+    for message, what in ((geometry, 'it has'), *((layer, f'layer {layer.id} has') for layer in geometry.layers)):
+        unknown = len(UnknownFieldSet(message))
+        if unknown:
+            raise ArtifactError(f"Invalid extraction geometry for '{path}': {what} {unknown} fields unknown to "
+                                f"{message.DESCRIPTOR.full_name}")
+    regions_by_layer: Dict[int, List[ExtractionGeometry.TerminalRegion]] = defaultdict(list)
+    for region in geometry.terminal_regions:
+        regions_by_layer[region.layer_id].append(region)
+    layers = [LayerShapes(layer.id, layer.net_shapes, regions_by_layer.pop(layer.id, ())) for layer in geometry.layers]
+    # NOTE: the regions on layers that the geometry lacks, which the writer rejects
+    layers.extend(LayerShapes(layer_id, (), regions) for layer_id, regions in regions_by_layer.items())
+    return write_indexed_extraction_geometry_layers(path, root, _header_of(geometry), layers, snapshot,
+                                                    snapshot_sha256, chunk_bytes=chunk_bytes)
+
+
+def write_indexed_extraction_geometry_layers(path: Path,
+                                             root: Path,
+                                             header: ExtractionGeometry,
+                                             layers: Iterable[LayerShapes],
+                                             snapshot: ExtractionConnectivity,
+                                             snapshot_sha256: str,
+                                             *,
+                                             chunk_bytes: int = DEFAULT_CHUNK_BYTES) -> ArtifactReference:
+    """
+    Writes an extraction geometry a layer at a time, as its producer has it, so that only one layer of it needs to
+    be in memory, and checks it against its contract as validate_extraction_geometry does
+
     :param path: of the file, below the directory root of the result that refers to it;
-                 an earlier file there is replaced
+                 an earlier file there is replaced, once the whole geometry is written
+    :param header: the metadata and layers of the geometry, without their shapes
+    :param layers: the shapes of the layers of the header, each once at most, taken one after another;
+                   a layer without any may be left out. The writer keeps a layer no longer once written,
+                   before it takes the next
     :param snapshot: the connectivity snapshot whose IDs the geometry refers to, valid
     :param snapshot_sha256: the digest of the bytes of the snapshot
     :param chunk_bytes: the size of a chunk's message that the writer aims at: a polygon or a terminal region
                         that doesn't fit gets a chunk of its own
     :return: the reference to the file, for its result, with the digest of the bytes written
-    :raise ArtifactError: for a geometry with fields unknown to its schema, which the reader would reject or the
-                          header and chunks would lose, or that validate_extraction_geometry rejects,
-                          which is not written, or a file that cannot be written
+    :raise ArtifactError: for a geometry that validate_extraction_geometry rejects, or with fields unknown to its
+                          schema, which the reader would reject or the chunks would lose, of which nothing is
+                          written, or a file that cannot be written
     """
     if chunk_bytes <= 0:
         raise ValueError(f'the chunk size is not positive: {chunk_bytes} bytes')
-    unknown = unknown_field_count(geometry)
-    if unknown:
-        raise ArtifactError(f"Invalid extraction geometry for '{path}': it has {unknown} fields unknown to "
-                            f"{geometry.DESCRIPTOR.full_name}")
+    if any(layer.net_shapes for layer in header.layers) or header.terminal_regions:
+        raise ValueError('the header has shapes, which belong to the layers')
+
+    def invalid(problem: str) -> ArtifactError:
+        return ArtifactError(f"Invalid extraction geometry for '{path}': {problem}")
+
     try:
-        validate_extraction_geometry(geometry, snapshot, snapshot_sha256)
+        checker = ExtractionGeometryChecker(header, snapshot, snapshot_sha256)
     except ValueError as exc:
-        raise ArtifactError(f"Invalid extraction geometry for '{path}': {exc}") from exc
+        raise invalid(str(exc)) from exc
+    layer_ids = {layer.id for layer in header.layers}
+    written: Set[int] = set()
+
+    def checked(layer: LayerShapes) -> Tuple[List[_Bounded[ExtractionGeometry.NetShapes]],
+                                             List[_Bounded[ExtractionGeometry.TerminalRegion]]]:
+        """
+        :return: the net shapes and the terminal regions of the layer, each with the bounds of its polygons
+        :raise ValueError: for shapes that the geometry must not have
+        """
+        regions = [_Bounded(region, checker.check_terminal_region(region)) for region in layer.terminal_regions]
+        for region, _ in regions:
+            if region.layer_id != layer.layer_id:
+                raise ValueError(f'the region of terminal {region.terminal_index} of device {region.device_id} '
+                                 f'is on layer {region.layer_id}, not on that of its shapes, {layer.layer_id}')
+        if layer.layer_id not in layer_ids:
+            raise ValueError(f'shapes are on layer {layer.layer_id}, which the geometry lacks')
+        if layer.layer_id in written:
+            raise ValueError(f'the shapes of layer {layer.layer_id} come twice')
+        written.add(layer.layer_id)
+        nets = []
+        for net_shapes in layer.net_shapes:
+            unknown = len(UnknownFieldSet(net_shapes))
+            if unknown:
+                raise ValueError(f'the shapes of net {net_shapes.net_id} on layer {layer.layer_id} have {unknown} '
+                                 f'fields unknown to {net_shapes.DESCRIPTOR.full_name}')
+            nets.append(_Bounded(net_shapes, checker.check_net_shapes(layer.layer_id, net_shapes)))
+        return nets, regions
+
+    def framed(method: Callable[..., None], *arguments):
+        """
+        Calls a method of the writer of the file, whose errors don't name it
+        """
+        try:
+            method(*arguments)
+        except ArtifactError as exc:
+            raise invalid(str(exc)) from exc
+
+    origin = (header.layout_bounds.lower_left.x, header.layout_bounds.lower_left.y)
+
+    def write_layer(writer: IndexedExtractionGeometryWriter, layer: LayerShapes):
+        """
+        Writes the chunks of a layer, whose messages it keeps no longer
+        """
+        try:
+            nets, regions = checked(layer)
+        except ValueError as exc:
+            raise invalid(str(exc)) from exc
+        for chunk, bounds in _chunks_of_layer(layer.layer_id, nets, regions, chunk_bytes, origin):
+            framed(writer._write_chunk, chunk, bounds)
 
     def write(stream: BinaryIO):
+        # NOTE: called once, as the file replaces an earlier one (see write_file_artifact)
         writer = IndexedExtractionGeometryWriter(stream)
-        writer.write_header(_header_of(geometry))
-        regions_by_layer: Dict[int, List[ExtractionGeometry.TerminalRegion]] = defaultdict(list)
-        for region in geometry.terminal_regions:
-            regions_by_layer[region.layer_id].append(region)
-        origin = geometry.layout_bounds.lower_left
-        for layer in geometry.layers:
-            for chunk, bounds in _chunks_of_layer(layer, regions_by_layer.get(layer.id, []), chunk_bytes,
-                                                  (origin.x, origin.y)):
-                writer._write_chunk(chunk, bounds)
-        writer.close()
+        framed(writer.write_header, header)
+        for layer in layers:
+            write_layer(writer, layer)
+            # NOTE: released before the producer makes the next layer, so that one layer at a time is in memory
+            del layer
+        framed(writer.close)
 
     return write_file_artifact(path, root, write, replace=True)
 
@@ -172,17 +273,20 @@ class _ChunkEntry:
 
 class IndexedExtractionGeometryReader:
     """
-    An indexed extraction geometry, open for reading. Reads are independent of each other,
-    so that threads may share a reader
+    An indexed extraction geometry, open for reading, and a source of its shapes (see ExtractionGeometrySource),
+    which it reads as they are taken. Reads are independent of each other, so that threads may share a reader
     """
 
-    def __init__(self, path: Path, snapshot: ExtractionConnectivity, snapshot_sha256: str):
+    def __init__(self, path: Path, snapshot: ExtractionConnectivity, snapshot_sha256: str, *,
+                 sha256: Optional[str] = None):
         """
         :param snapshot: the connectivity snapshot whose IDs the geometry refers to, valid
                          (see validate_connectivity_snapshot)
         :param snapshot_sha256: the digest of the bytes of the snapshot, which the geometry must name
+        :param sha256: the digest recorded for the file, which the bytes that the reader reads must have
+                       (see IndexedFileReader)
         :raise ArtifactError: for a file that is unreadable, of another kind, or whose header or index violate
-                              their contract or don't fit the snapshot
+                              their contract or don't fit the snapshot, or whose bytes have another digest
         """
         self.path = path
         top_circuit = snapshot_top_circuit(snapshot)
@@ -190,7 +294,7 @@ class IndexedExtractionGeometryReader:
         # NOTE: copies, which the caller's changes of the snapshot leave as checked
         self._terminal_net_ids: Dict[int, Tuple[int, ...]] = {device.id: tuple(device.terminal_net_ids)
                                                               for device in top_circuit.devices}
-        self._file = IndexedFileReader(path, _kind())
+        self._file = IndexedFileReader(path, _kind(), sha256=sha256)
         try:
             self.header = self._file.header
             self._entries = self._checked_entries(snapshot, snapshot_sha256)
@@ -238,6 +342,53 @@ class IndexedExtractionGeometryReader:
             net_ids.update(dict.fromkeys(entry.net_ids))
             net_ids.update(dict.fromkeys(self._terminal_net(terminal) for terminal in entry.terminals))
         return list(net_ids)
+
+    def layer_ids_with_net_shapes(self) -> FrozenSet[int]:
+        """
+        :return: the layers on which nets have shapes, as the index has them
+        """
+        return frozenset(entry.layer_id for entry in self._entries if entry.net_ids)
+
+    def net_shapes(self, layer_id: int,
+                   net_ids: Optional[AbstractSet[int]] = None) -> Iterator[ExtractionGeometry.NetShapes]:
+        """
+        :param net_ids: of the nets whose shapes to take, None for all
+        :return: the shapes of the nets on the layer, a part for each chunk that has some, in the order of the file,
+                 reading only the chunks with shapes of the nets on the layer
+        :raise ValueError: for a layer that the geometry lacks, or a net that the top circuit of the snapshot lacks
+        :raise ArtifactError: for a chunk that is unreadable or differs from its index entry
+        """
+        selection = GeometrySelection(net_ids=None if net_ids is None else frozenset(net_ids),
+                                      layer_ids=frozenset((layer_id,)))
+        self._check_selection(selection)
+        for position in self._selected_entries(selection):
+            entry = self._entries[position]
+            if not entry.net_ids or (net_ids is not None and net_ids.isdisjoint(entry.net_ids)):
+                continue
+            for shapes in self._read_chunk(entry).net_shapes:
+                if net_ids is None or shapes.net_id in net_ids:
+                    yield shapes
+
+    def terminal_regions(self, layer_ids: Optional[AbstractSet[int]] = None
+                         ) -> Iterator[ExtractionGeometry.TerminalRegion]:
+        """
+        :param layer_ids: of the layers whose regions to take, None for all
+        :return: the terminal regions on the layers, in the order of the file, reading only the chunks with
+                 regions on the layers, each region a copy, which keeps no chunk in memory
+        :raise ValueError: for a layer that the geometry lacks
+        :raise ArtifactError: for a chunk that is unreadable or differs from its index entry
+        """
+        from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
+        selection = GeometrySelection(layer_ids=None if layer_ids is None else frozenset(layer_ids))
+        self._check_selection(selection)
+        for position in self._selected_entries(selection):
+            entry = self._entries[position]
+            if not entry.terminals:
+                continue
+            for region in self._read_chunk(entry).terminal_regions:
+                copy = ExtractionGeometry.TerminalRegion()
+                copy.CopyFrom(region)
+                yield copy
 
     def chunks(self, selection: GeometrySelection = GeometrySelection()) -> Iterator[ExtractionGeometryChunk]:
         """
@@ -413,18 +564,19 @@ class IndexedExtractionGeometryReader:
         if terminals != entry.terminals:
             raise self._file.error(f'{what} has the regions of terminals {list(terminals)}, '
                                    f'its index entry of {list(entry.terminals)}')
+        polygon_bounds: List[GridBox] = []
         try:
             for shapes in chunk.net_shapes:
-                check_polygons(shapes.polygons, f'net {shapes.net_id} on layer {chunk.layer_id}')
+                polygon_bounds.extend(check_polygons(shapes.polygons, f'net {shapes.net_id} on layer {chunk.layer_id}'))
             for region in chunk.terminal_regions:
                 where = f'terminal {region.terminal_index} of device {region.device_id}'
                 if region.layer_id != chunk.layer_id:
                     raise ValueError(f'the region of {where} is on layer {region.layer_id}, '
                                      f'not on that of its chunk, {chunk.layer_id}')
-                check_polygons(region.polygons, f'{where} on layer {region.layer_id}')
+                polygon_bounds.extend(check_polygons(region.polygons, f'{where} on layer {region.layer_id}'))
         except ValueError as exc:
             raise self._file.error(f'{what}: {exc}') from exc
-        bounds = _bounds_of_chunk(chunk)
+        bounds = _union(polygon_bounds)
         if bounds != entry.bounds:
             raise self._file.error(f'{what} has the bounds {bounds}, its index entry {entry.bounds}')
         return chunk
@@ -456,46 +608,48 @@ def _kind() -> IndexedFileKind[ExtractionGeometry, ExtractionGeometryChunk, Extr
                            record_type=ExtractionGeometryChunk, index_entry_type=ExtractionGeometryChunkIndexEntry)
 
 
+class _Bounded(NamedTuple, Generic[_Shapes]):
+    """Shapes with the bounds of each of their polygons"""
+    shapes: _Shapes
+    polygon_bounds: List[GridBox]
+
+
 class _Unit(NamedTuple):
     """What a chunk has whole: a terminal region, or the polygons of a net, which may continue in the next chunk"""
     key: int
     order: int
-    net_id: int
-    polygons: Sequence[Tuple[Optional[GridBox], Polygon2D]]  # each with its bounds
+    net: Optional[_Bounded[ExtractionGeometry.NetShapes]]
     region: Optional[ExtractionGeometry.TerminalRegion]
-    region_bounds: Optional[GridBox]
+    bounds: Optional[GridBox]  # of its polygons
 
 
-def _chunks_of_layer(layer: ExtractionGeometry.Layer,
-                     regions: Sequence[ExtractionGeometry.TerminalRegion],
+def _chunks_of_layer(layer_id: int,
+                     nets: Sequence[_Bounded[ExtractionGeometry.NetShapes]],
+                     regions: Sequence[_Bounded[ExtractionGeometry.TerminalRegion]],
                      chunk_bytes: int,
                      origin: Tuple[int, int]) -> Iterator[Tuple[ExtractionGeometryChunk, Optional[GridBox]]]:
     """
+    :param nets: the net shapes on the layer
     :param regions: the terminal regions on the layer
-    :param origin: of the Z-order curve along which nets, their polygons and terminal regions follow each other,
-                   so that a chunk covers a compact area
+    :param origin: of the Z-order curve along which nets and terminal regions follow each other, and the polygons
+                   of a net that continues in the next chunk, so that a chunk covers a compact area
     :return: the chunks, each with the bounds of its polygons
     """
     units: List[_Unit] = []
-    for shapes in layer.net_shapes:
-        polygons = sorted(((_bounds_of_polygon(polygon), polygon) for polygon in shapes.polygons),
-                          key=lambda bounded: _morton_key(bounded[0], origin))
-        bounds = _union(bounds for bounds, _ in polygons)
-        units.append(_Unit(_morton_key(bounds, origin), len(units), shapes.net_id, polygons, None, None))
-    for region in regions:
-        bounds = _bounds_of_polygons(region.polygons)
-        units.append(_Unit(_morton_key(bounds, origin), len(units), 0, (), region, bounds))
+    for net in nets:
+        bounds = _union(net.polygon_bounds)
+        units.append(_Unit(_morton_key(bounds, origin), len(units), net, None, bounds))
+    for region, polygon_bounds in regions:
+        bounds = _union(polygon_bounds)
+        units.append(_Unit(_morton_key(bounds, origin), len(units), None, region, bounds))
     units.sort(key=lambda unit: (unit.key, unit.order))
 
-    builder = _ChunkBuilder(layer.id, chunk_bytes)
+    builder = _ChunkBuilder(layer_id, chunk_bytes, origin)
     for unit in units:
         if unit.region is not None:
-            yield from builder.add_terminal_region(unit.region, unit.region_bounds)
-        elif not unit.polygons:
-            yield from builder.add_net(unit.net_id, None, None)
+            yield from builder.add_terminal_region(unit.region, unit.bounds)
         else:
-            for bounds, polygon in unit.polygons:
-                yield from builder.add_net(unit.net_id, polygon, bounds)
+            yield from builder.add_net_shapes(unit.net, unit.bounds)
     if not builder.empty:
         yield builder.chunk, builder.bounds
 
@@ -505,9 +659,13 @@ class _ChunkBuilder:
     Fills chunks of a layer up to a size, with the exact size of the message, as protobuf encodes it
     """
 
-    def __init__(self, layer_id: int, chunk_bytes: int):
+    def __init__(self, layer_id: int, chunk_bytes: int, origin: Tuple[int, int]):
+        """
+        :param origin: see _chunks_of_layer
+        """
         self._layer_id = layer_id
         self._chunk_bytes = chunk_bytes
+        self._origin = origin
         self._start()
 
     def _start(self):
@@ -515,42 +673,43 @@ class _ChunkBuilder:
         self.chunk = ExtractionGeometryChunk(layer_id=self._layer_id)
         self.bounds: Optional[GridBox] = None  # of the points of its polygons
         self.empty = True
-        # Of the fields but the net shapes being filled
-        self._closed_bytes = 1 + varint_size(self._layer_id)
-        self._open_net_id: Optional[int] = None
-        self._open_bytes = 0  # of the message of the net shapes being filled
+        self._bytes = 1 + varint_size(self._layer_id)  # of the chunk's message
 
-    def _size_with(self, closed_bytes: int, open_bytes: Optional[int]) -> int:
-        return closed_bytes + (0 if open_bytes is None else _field_bytes(open_bytes))
-
-    def _flush_if_over(self, size: int) -> Iterator[Tuple[ExtractionGeometryChunk, Optional[GridBox]]]:
-        if not self.empty and size > self._chunk_bytes:
-            yield self.chunk, self.bounds
-            self._start()
-
-    def add_net(self, net_id: int, polygon: Optional[Polygon2D],
-                bounds: Optional[GridBox]) -> Iterator[Tuple[ExtractionGeometryChunk, Optional[GridBox]]]:
+    def add_net_shapes(self, net: _Bounded[ExtractionGeometry.NetShapes],
+                       bounds: Optional[GridBox]) -> Iterator[Tuple[ExtractionGeometryChunk, Optional[GridBox]]]:
         """
-        :param polygon: None for net shapes without polygons
-        :param bounds: of the polygon
+        :param net: of a net that the chunks of the layer don't have yet
+        :param bounds: of its polygons
+        :return: the chunks that it fills
         """
-        polygon_bytes = 0 if polygon is None else _field_bytes(polygon.ByteSize())
-        if self._open_net_id == net_id:
-            size = self._size_with(self._closed_bytes, self._open_bytes + polygon_bytes)
-        else:
-            size = self._size_with(self._closed_bytes + self._open_field_bytes(),
-                                   _net_id_bytes(net_id) + polygon_bytes)
-        yield from self._flush_if_over(size)
-        if self._open_net_id != net_id:
-            self._closed_bytes += self._open_field_bytes()
-            self._open_net_id = net_id
-            self._open_bytes = _net_id_bytes(net_id)
-            self.chunk.net_shapes.add(net_id=net_id)
-        if polygon is not None:
-            self.chunk.net_shapes[-1].polygons.append(polygon)
-            self._open_bytes += polygon_bytes
-        self._add_bounds(bounds)
-        self.empty = False
+        shapes, polygon_bounds = net
+        net_bytes = _field_bytes(shapes.ByteSize())
+        if self._bytes + net_bytes <= self._chunk_bytes or not shapes.polygons:
+            yield from self._flush_unless_fits(net_bytes)
+            self.chunk.net_shapes.append(shapes)
+            self._add(net_bytes, bounds)
+            return
+        # NOTE: the polygons along the Z-order curve, as many at a time as fill a chunk
+        origin = self._origin
+        ordered = sorted(zip(polygon_bounds, shapes.polygons), key=lambda bounded: _morton_key(bounded[0], origin))
+        net_id_bytes = _net_id_bytes(shapes.net_id)
+        start = 0
+        while start < len(ordered):
+            content_bytes = net_id_bytes  # of the part of the net in the chunk
+            end = start
+            while end < len(ordered):
+                with_polygon = content_bytes + _field_bytes(ordered[end][1].ByteSize())
+                if self._bytes + _field_bytes(with_polygon) > self._chunk_bytes and not (self.empty and end == start):
+                    break
+                content_bytes = with_polygon
+                end += 1
+            if end > start:
+                part = ordered[start:end]
+                self.chunk.net_shapes.add(net_id=shapes.net_id).polygons.extend(polygon for _, polygon in part)
+                self._add(_field_bytes(content_bytes), _union(bounds for bounds, _ in part))
+                start = end
+            if start < len(ordered):
+                yield from self._flush()
 
     def add_terminal_region(self, region: ExtractionGeometry.TerminalRegion, bounds: Optional[GridBox]) \
             -> Iterator[Tuple[ExtractionGeometryChunk, Optional[GridBox]]]:
@@ -558,14 +717,31 @@ class _ChunkBuilder:
         :param bounds: of the region's polygons
         """
         region_bytes = _field_bytes(region.ByteSize())
-        yield from self._flush_if_over(self._closed_bytes + self._open_field_bytes() + region_bytes)
-        self._closed_bytes += self._open_field_bytes() + region_bytes
-        self._open_net_id, self._open_bytes = None, 0
+        yield from self._flush_unless_fits(region_bytes)
         self.chunk.terminal_regions.append(region)
-        self._add_bounds(bounds)
-        self.empty = False
+        self._add(region_bytes, bounds)
 
-    def _add_bounds(self, bounds: Optional[GridBox]):
+    def _flush_unless_fits(self, field_bytes: int) -> Iterator[Tuple[ExtractionGeometryChunk, Optional[GridBox]]]:
+        """
+        :return: the chunk, unless a field of these bytes fits in it, see _flush
+        """
+        if self._bytes + field_bytes > self._chunk_bytes:
+            yield from self._flush()
+
+    def _flush(self) -> Iterator[Tuple[ExtractionGeometryChunk, Optional[GridBox]]]:
+        """
+        :return: the chunk, unless it is empty, after which another one starts
+        """
+        if not self.empty:
+            yield self.chunk, self.bounds
+            self._start()
+
+    def _add(self, field_bytes: int, bounds: Optional[GridBox]):
+        """
+        Accounts for a field added to the chunk, with the bounds of its polygons
+        """
+        self._bytes += field_bytes
+        self.empty = False
         if bounds is None:
             return
         if self.bounds is None:
@@ -575,9 +751,6 @@ class _ChunkBuilder:
         (a1, b1), (a2, b2) = bounds
         if a1 < x1 or b1 < y1 or a2 > x2 or b2 > y2:
             self.bounds = GridBox((min(x1, a1), min(y1, b1)), (max(x2, a2), max(y2, b2)))
-
-    def _open_field_bytes(self) -> int:
-        return 0 if self._open_net_id is None else _field_bytes(self._open_bytes)
 
 
 def _net_id_bytes(net_id: int) -> int:
@@ -644,18 +817,14 @@ def _morton_key(bounds: Optional[GridBox], origin: Tuple[int, int]) -> int:
     """
     if bounds is None:
         return 0
-    x = (bounds.lower_left[0] + bounds.upper_right[0]) // 2 - origin[0]
-    y = (bounds.lower_left[1] + bounds.upper_right[1]) // 2 - origin[1]
-    return _spread(min(max(x, 0), _MORTON_COORDINATE_MAX)) | (_spread(min(max(y, 0), _MORTON_COORDINATE_MAX)) << 1)
-
-
-def _spread(value: int) -> int:
-    """
-    :return: the 32 bits of the value at the even bit positions
-    """
-    value = (value | (value << 16)) & 0x0000FFFF0000FFFF
-    value = (value | (value << 8)) & 0x00FF00FF00FF00FF
-    value = (value | (value << 4)) & 0x0F0F0F0F0F0F0F0F
-    value = (value | (value << 2)) & 0x3333333333333333
-    value = (value | (value << 1)) & 0x5555555555555555
-    return value
+    (left, bottom), (right, top) = bounds
+    x = min(max((left + right) // 2 - origin[0], 0), _MORTON_COORDINATE_MAX)
+    y = min(max((bottom + top) // 2 - origin[1], 0), _MORTON_COORDINATE_MAX)
+    # NOTE: the 32 bits of each spread to the even bit positions of its own 64-bit lane at once
+    lanes = x | (y << 64)
+    lanes = (lanes | (lanes << 16)) & 0x0000FFFF0000FFFF0000FFFF0000FFFF
+    lanes = (lanes | (lanes << 8)) & 0x00FF00FF00FF00FF00FF00FF00FF00FF
+    lanes = (lanes | (lanes << 4)) & 0x0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F
+    lanes = (lanes | (lanes << 2)) & 0x33333333333333333333333333333333
+    lanes = (lanes | (lanes << 1)) & 0x55555555555555555555555555555555
+    return (lanes & 0xFFFFFFFFFFFFFFFF) | ((lanes >> 64) << 1)
