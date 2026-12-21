@@ -180,3 +180,30 @@ def test_translation_keeps_the_placement_on_resistor_network_nodes(technology):
     # Each of the four nets has two nodes, so the capacitances are split rather than on the nets.
     assert {NetCoupleKey('A', 'D'), NetCoupleKey('A.1', 'D.1')} <= expected.keys()
     assert placed_capacitances(RECTILINEAR, technology, -12345, 6789) == approx(expected)
+
+
+# A over the substrate, and C over A and B, drawn as overlapping pieces. Of the area they share, the first
+# piece in a neighborhood takes the overlap with the plate below, so in the order of the shapes, the parts
+# would depend on it, and by their rounding the sums (#1023): those of A, cut at 2.501 µm, as round cuts round alike
+IN_OVERLAPPING_PIECES = [c for c in UNROUNDED_NEIGHBORS if c.net not in ('A', 'C')] + [
+    box('m1', 'A', 0, 0, 2501, 1000), box('m1', 'A', 1500, 0, 4000, 1000),
+    box('m2', 'C', 1000, -500, 3000, 2000), box('m2', 'C', 1000, 1000, 3000, 3000),
+]
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('reorder', [
+    lambda conductors: conductors[::-1],
+    # the pieces of each net in their order, the nets in another one
+    lambda conductors: conductors[1::2] + conductors[::2],
+], ids=['reversed', 'nets_interleaved'])
+def test_order_of_the_shapes_keeps_every_capacitance(technology, reorder):
+    # Binary and JSON runs read the shapes in different orders, and their saved results are the same:
+    # the same contributions in the same order give the same sums, rather than sums equal up to rounding,
+    # and the capacitances in the same order. Both on the nets and on the nodes of resistor networks,
+    # which the parts of the overlaps go to by their geometry.
+    for distributed in (lambda conductors: extract_analytical(conductors, technology).distributed_capacitances(),
+                        lambda conductors: placed_capacitances(conductors, technology, 0, 0)):
+        expected = distributed(IN_OVERLAPPING_PIECES)
+        assert list(distributed(reorder(IN_OVERLAPPING_PIECES)).items()) == list(expected.items())
