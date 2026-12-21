@@ -1,0 +1,8 @@
+SUBPROCESS __kpex__:kpex_cli.py:4315 kpex calibrate makefile --specification /Users/runner/work/kpex/kpex/calibration/sky130A/nominal/magic-compatible/fringe/workflow-fastercap.pb.json --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_nominal_fringe_workflow_g0/workflow
+INFO     __kpex__:cli.py:105 Wrote 14 workflow files: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_nominal_fringe_workflow_g0/workflow/Makefile
+INFO     __kpex__:cli.py:106 No preparation or solves have run
+SUBPROCESS __kpex__:kpex_cli.py:4315 kpex calibrate prepare --pdk sky130A --patterns /Users/runner/work/kpex/kpex/calibration/sky130A/nominal/magic-compatible/fringe/pilot-patterns.pb.json --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_nominal_fringe_workflow_g0/prepared-pilot
+INFO     __kpex__:pex25d_stack.py:304 GROUND_PLANE subs: z -4300 … -1000
+INFO     __kpex__:pex25d_stack.py:541 DIELECTRIC_BACKGROUND air: k=2.94
+INFO     __kpex__:cli.py:156 Prepared 1 finite 3D cases: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_nominal_fringe_workflow_g0/prepared-pilot/manifest.json
+INFO     __kpex__:cli.py:157 Reference solving and coefficient fitting have not run
