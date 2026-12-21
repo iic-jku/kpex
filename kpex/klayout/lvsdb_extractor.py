@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, partial
 import re
 import tempfile
 from typing import *
@@ -140,6 +140,14 @@ def net_polygons(region: kdb.Region) -> Iterator[Tuple[NetName, kdb.Polygon]]:
         iter.next()
 
 
+def black_boxed(computed_layer_info: tech_pb2.ComputedLayerInfo, blackbox_devices: bool) -> bool:
+    """
+    Whether --blackbox leaves out the LVS layer, of device resistors or capacitors, as the device models have them
+    """
+    return blackbox_devices and computed_layer_info.kind in (tech_pb2.ComputedLayerInfo.Kind.KIND_DEVICE_RESISTOR,
+                                                             tech_pb2.ComputedLayerInfo.Kind.KIND_DEVICE_CAPACITOR)
+
+
 def extracted_lvs_layer_names(lvs_layer_names: Iterable[LVSLayerName],
                               tech: TechInfo,
                               blackbox_devices: bool) -> Tuple[Dict[GDSPair, List[LVSLayerName]], List[LVSLayerName]]:
@@ -160,12 +168,8 @@ def extracted_lvs_layer_names(lvs_layer_names: Iterable[LVSLayerName],
             continue
         if computed_layer_info.kind == tech_pb2.ComputedLayerInfo.Kind.KIND_DEVICE_INTERNAL:
             continue  # NOTE: the device model has its resistance and capacitance
-        if blackbox_devices:
-            match computed_layer_info.kind:
-                case tech_pb2.ComputedLayerInfo.Kind.KIND_DEVICE_RESISTOR:
-                    continue
-                case tech_pb2.ComputedLayerInfo.Kind.KIND_DEVICE_CAPACITOR:
-                    continue
+        if black_boxed(computed_layer_info, blackbox_devices):
+            continue
         gds_pair = (computed_layer_info.layer_info.drw_gds_pair.layer,
                     computed_layer_info.layer_info.drw_gds_pair.datatype)
         names_by_gds_pair.setdefault(gds_pair, []).append(name)
@@ -203,12 +207,14 @@ def layer_region(source_layers: Sequence[Tuple[LVSLayerName, kdb.Region]],
             return shapes
 
 
-def _terminal_region_on_conductor(terminal_shapes: kdb.Region,
-                                  net_shapes_by_gds_pair: Mapping[GDSPair, kdb.Region]
-                                  ) -> Optional[Tuple[GDSPair, kdb.Region]]:
+def terminal_region_on_conductor(terminal_shapes: kdb.Region,
+                                 net_shapes_by_gds_pair: Mapping[GDSPair, kdb.Region]
+                                 ) -> Optional[Tuple[GDSPair, kdb.Region]]:
     """
     Choose one conductor on the terminal's net, in process order from the bottom up.
     Only when no conductor overlaps, compare the strips of one database unit where they abut.
+
+    :param net_shapes_by_gds_pair: of the terminal's net, on the conductors of the process stack, from the bottom up
     """
     def largest_overlap(shapes: kdb.Region) -> Optional[Tuple[GDSPair, kdb.Region]]:
         best: Optional[Tuple[float, GDSPair, kdb.Region]] = None
@@ -220,6 +226,40 @@ def _terminal_region_on_conductor(terminal_shapes: kdb.Region,
         return None if best is None else (best[1], best[2])
 
     return largest_overlap(terminal_shapes) or largest_overlap(terminal_shapes.sized(1))
+
+
+def device_terminal_regions(terminal_shapes: Iterable[Tuple[LVSLayerName, kdb.Region]],
+                            region_on_net: Callable[[kdb.Region], Optional[Tuple[GDSPair, kdb.Region]]],
+                            tech: TechInfo,
+                            blackbox_devices: bool) -> Tuple[List[Tuple[GDSPair, kdb.Region]], List[LVSLayerName]]:
+    """
+    Where the resistance extraction connects a device terminal to its net, from the terminal's shapes alone, which
+    the extraction geometry records too, so that a replay can tell where a preparation puts them (see devices_by_name):
+    - on an LVS layer that the tech info names, its shapes there, on the drawn GDS pair of the layer, but with
+      --blackbox on the layers of device resistors and capacitors, which the extraction leaves out
+    - on another one, the part on a conductor of its net (see terminal_region_on_conductor), whatever GDS pair the
+      LVS database has for the layer, which the extraction geometry doesn't record
+
+    :param terminal_shapes: the shapes of the terminal, by LVS layer
+    :param region_on_net: the part of shapes on a conductor of the terminal's net (see terminal_region_on_conductor)
+    :return: the region on each GDS pair, in the order of the LVS layers,
+             and the LVS layers whose shapes neither overlap nor abut a conductor of the net
+    """
+    regions: List[Tuple[GDSPair, kdb.Region]] = []
+    unconnected: List[LVSLayerName] = []
+    for lvs_layer_name, shapes in terminal_shapes:
+        computed_layer_info = tech.computed_layer_info_by_name.get(lvs_layer_name, None)
+        if computed_layer_info is not None and not black_boxed(computed_layer_info, blackbox_devices):
+            gds_pair = (computed_layer_info.layer_info.drw_gds_pair.layer,
+                        computed_layer_info.layer_info.drw_gds_pair.datatype)
+            regions.append((gds_pair, shapes))
+            continue
+        gds_pair_and_region = region_on_net(shapes)
+        if gds_pair_and_region is None:
+            unconnected.append(lvs_layer_name)
+        else:
+            regions.append(gds_pair_and_region)
+    return regions, unconnected
 
 
 @dataclass
@@ -658,12 +698,8 @@ class KLayoutExtractionContext:
             lname = lvsdb.layer_name(layer_index)
 
             computed_layer_info = tech.computed_layer_info_by_name.get(lname, None)
-            if computed_layer_info and blackbox_devices:
-                match computed_layer_info.kind:
-                    case tech_pb2.ComputedLayerInfo.Kind.KIND_DEVICE_RESISTOR:
-                        continue
-                    case tech_pb2.ComputedLayerInfo.Kind.KIND_DEVICE_CAPACITOR:
-                        continue
+            if computed_layer_info and black_boxed(computed_layer_info, blackbox_devices):
+                continue
 
             gds_pair = tech.gds_pair_for_computed_layer_name.get(lname, None)
             if not gds_pair:
@@ -1053,15 +1089,24 @@ class KLayoutExtractionContext:
                 net_name = n.name or f"${n.cluster_id}"
 
                 for nt in terminal_refs[(d_kly.id(), td.id())]:
-                    shapes_by_lyr_idx = self.shapes_of_terminal(d_kly, nt)
-
                     terminal = d.terminals.add()
                     terminal.device_id = d.id
                     terminal.terminal_id = td.id()
                     terminal.name = td.name
                     terminal.net_name = net_name
 
-                    def add_region(gds_pair: GDSPair, region: kdb.Region):
+                    # NOTE: where the tech info has no layer for the LVS layer of the terminal
+                    #       (e.g. the ports of a MOM cap, the metal pins within its marker),
+                    #       the terminal is where it overlaps or abuts a conductor of its net,
+                    #       which LVS connected it to (e.g. the metal of the pins)
+                    regions, unconnected_layers = device_terminal_regions(
+                        terminal_shapes=((self.lvsdb.layer_name(idx), shapes)
+                                         for idx, shapes in self.shapes_of_terminal(d_kly, nt).items()),
+                        region_on_net=partial(self.terminal_region_on_net, net_name=net_name),
+                        tech=self.tech,
+                        blackbox_devices=self.blackbox_devices,
+                    )
+                    for gds_pair, region in regions:
                         region_by_layer = terminal.region_by_layer.add()
                         # NOTE: the annotated layout has a layer for each LVS layer, so several for a GDS pair
                         #       (e.g. poly_con and poly_vpp), but the resistance extraction has the wires
@@ -1069,24 +1114,9 @@ class KLayoutExtractionContext:
                         region_by_layer.layer.id = self.annotated_layout.layer(*gds_pair)
                         region_by_layer.layer.canonical_layer_name = self.tech.canonical_layer_name_by_gds_pair[gds_pair]
                         shapes_converter.klayout_region_to_pb(region, region_by_layer.region)
-
-                    for idx, shapes in shapes_by_lyr_idx.items():
-                        lyr_idx = self.layer_index_map.get(idx, None)
-                        if lyr_idx is None:
-                            # NOTE: the tech info has no layer for the LVS layer of the terminal
-                            #       (e.g. the ports of a MOM cap, the metal pins within its marker),
-                            #       so the terminal is where it overlaps or abuts a conductor of its net,
-                            #       which LVS connected it to (e.g. the metal of the pins)
-                            gds_pair_and_region = self.terminal_region_on_net(shapes, net_name)
-                            if gds_pair_and_region is None:
-                                key = (d.device_class_name, td.name, self.lvsdb.layer_name(idx))
-                                devices_by_unknown_terminal_layer[key].append(d.device_name)
-                            else:
-                                add_region(*gds_pair_and_region)
-                            continue
-
-                        lyr_info: kdb.LayerInfo = self.annotated_layout.layer_infos()[lyr_idx]
-                        add_region((lyr_info.layer, lyr_info.datatype), shapes)
+                    for lvs_layer_name in unconnected_layers:
+                        key = (d.device_class_name, td.name, lvs_layer_name)
+                        devices_by_unknown_terminal_layer[key].append(d.device_name)
 
             dd[d.device_name] = d
 
@@ -1146,7 +1176,7 @@ class KLayoutExtractionContext:
                     iter.next()
             net_shapes_by_gds_pair[gds_pair] = net_shapes
 
-        return _terminal_region_on_conductor(terminal_shapes, net_shapes_by_gds_pair)
+        return terminal_region_on_conductor(terminal_shapes, net_shapes_by_gds_pair)
 
     def label_layers(self) -> Iterator[Tuple[GDSPair, KLayoutExtractedLayerInfo]]:
         """
