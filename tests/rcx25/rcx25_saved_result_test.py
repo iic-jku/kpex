@@ -33,7 +33,7 @@ import math
 import os
 from pathlib import Path
 import re
-from typing import Callable, List, Sequence, Union
+from typing import Callable, List, Optional, Sequence, Union
 
 import allure
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
@@ -202,6 +202,41 @@ def test_result_refers_to_devices_by_any_id_of_its_snapshot(tmp_path: Path, devi
     if encoding == ProtobufEncoding.JSON:
         # NOTE: protobuf JSON writes 64-bit integers as strings
         assert f'"device_id": "{device_id}"' in saved.path.read_text(encoding='utf-8')
+
+
+# NOTE: protobuf JSON reads an integer with an exponent or a fraction as a double, which rounds 2**53 + 1 to 2**53,
+#       the ID of another device: its decimal digits read exactly, so does an exponent of an exact double
+@pytest.mark.parametrize('written,device_id', [
+    ('"9007199254740993"', 2 ** 53 + 1),
+    ('"9007199254740992e0"', 2 ** 53),
+    ('"9007199254740993e0"', None),
+    ('9007199254740993e0', None),
+    ('9007199254740993.0', None),
+])
+def test_result_refers_to_no_other_device_than_the_id_written(tmp_path: Path, written: str, device_id: Optional[int]):
+    saved = save_rcx25_result(tmp_path / 'run', encoding=ProtobufEncoding.JSON)
+    snapshot = read_connectivity_snapshot(saved.connectivity_snapshot)
+    snapshot.device_classes.add(id=1, name='R', type=DeviceClass.RESISTOR, terminal_names=['P', 'N'])
+    for snapshot_device_id in (2 ** 53, 2 ** 53 + 1):
+        snapshot.circuits[0].devices.add(id=snapshot_device_id, device_class_id=1, terminal_net_ids=[1, 2])
+    validate_connectivity_snapshot(snapshot)
+
+    def terminal_of_device(result: PEXResult):
+        node = network(result, 'A').nodes[0]
+        node.node_kind = RNode.KIND_DEVICE_TERMINAL
+        node.device_terminal.CopyFrom(Device.Terminal(device_id=1, terminal_id=0, name='P'))
+
+    rewrite_result(saved.path, terminal_of_device)
+    text = saved.path.read_text(encoding='utf-8')
+    assert text.count('"device_id": "1"') == 1
+    saved.path.write_text(text.replace('"device_id": "1"', f'"device_id": {written}'), encoding='utf-8')
+    if device_id is None:
+        with pytest.raises(ArtifactError, match='has no exact double value for kpex.layout.Device.Terminal.device_id'):
+            read_pex_result(saved.path)
+        return
+    result = read_pex_result(saved.path)
+    assert network(result, 'A').nodes[0].device_terminal.device_id == device_id
+    assert stale_result_problems(result, snapshot, NO_METAL_CAPACITORS) == []
 
 
 def test_substrate_id_selects_top_net_by_id(saved: SavedRCX25Result):

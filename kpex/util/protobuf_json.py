@@ -39,6 +39,17 @@ from google.protobuf.message import Message
 MessageType = TypeVar('MessageType', bound=Message)
 
 
+def _read_through_double(token: Any) -> bool:
+    """Whether the protobuf parser reads an integer token as a double: one with a fraction or an exponent."""
+    if isinstance(token, str):
+        try:
+            int(token)
+        except ValueError:
+            return True
+        return False
+    return isinstance(token, Decimal)
+
+
 def _check_representation(value: Any, descriptor: Descriptor):
     if not isinstance(value, dict):
         return  # The protobuf parser supplies the schema/type diagnostic.
@@ -78,6 +89,7 @@ def _check_representation(value: Any, descriptor: Descriptor):
                 FieldDescriptor.TYPE_UINT32, FieldDescriptor.TYPE_UINT64, FieldDescriptor.TYPE_SINT32,
                 FieldDescriptor.TYPE_SINT64, FieldDescriptor.TYPE_FIXED32, FieldDescriptor.TYPE_FIXED64,
                 FieldDescriptor.TYPE_SFIXED32, FieldDescriptor.TYPE_SFIXED64)
+            token = scalar
             # Parse also accepts quoted numeric values. Its float fallback
             # can round a fractional digit away before the integral check.
             if integer_type and isinstance(scalar, str) and (
@@ -89,6 +101,12 @@ def _check_representation(value: Any, descriptor: Descriptor):
             if integer_type and isinstance(scalar, Decimal) and (
                     not scalar.is_finite() or scalar != scalar.to_integral_value()):
                 raise ParseError(f'Nonintegral number for {descriptor.full_name}.{field.name}')
+            # The double that Parse reads an integer with a fraction or an exponent as rounds it to another
+            # integer beyond 2**53, e.g. "9007199254740993e0" to 9007199254740992, which may be another ID.
+            if integer_type and isinstance(scalar, Decimal) and _read_through_double(token) and \
+                    Decimal(float(scalar)) != scalar:
+                raise ParseError(f'Integer {token} has no exact double value for {descriptor.full_name}.{field.name}, '
+                                 f'unlike its decimal digits')
             if member.message_type is not None:
                 _check_representation(scalar, member.message_type)
 
