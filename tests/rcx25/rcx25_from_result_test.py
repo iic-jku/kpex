@@ -428,11 +428,11 @@ def test_result_without_extraction_geometry_writes_the_same_netlists(tmp_path: P
 def renumbered_devices(tmp_path: Path, result_path: Path) -> Path:
     """
     :return: a copy of the result whose connectivity snapshot numbers the devices and subcircuit instances
-             of its top circuit as another producer may: from other than 1, with gaps, in descending order
-             in the snapshot, and with the names that KLayout's numbering gives them
+             of its top circuit as another producer may: from other than 1, beyond 32 bits, with gaps,
+             in descending order in the snapshot, and with the names that KLayout's numbering gives them
     """
     def renumbered(object_id: int) -> int:
-        return 10 * object_id + 3
+        return 2 ** 32 + 10 * object_id + 3
 
     copy = saved_copy(tmp_path, result_path, lambda result: None)
     inputs = read_pex_result(copy).inputs
@@ -471,9 +471,10 @@ def renumbered_devices(tmp_path: Path, result_path: Path) -> Path:
     return copy
 
 
-# NOTE: KLayout numbers the devices of a netlist itself, from 1 (#931). The cases: device terminals of resistor networks
-#       and devices of schematic names, in every netlist that names them, a device within an exclusion marker,
-#       a device that a cut removes, and a metal capacitor that white-box mode removes
+# NOTE: KLayout numbers the devices of a netlist itself, from 1 (#931), and results refer to devices by the 64-bit IDs
+#       of their snapshot (#1013). The cases: device terminals of resistor networks and devices of schematic names,
+#       in every netlist that names them, a device within an exclusion marker, a device that a cut removes,
+#       and a metal capacitor that white-box mode removes
 @pytest.mark.parametrize('design,extraction_arguments,netlist_arguments', [
     (A21O, ('--mode', 'RC', '--schematic', A21O_SCHEMATIC), ()),
     (A21O, ('--mode', 'RC', '--schematic', A21O_SCHEMATIC), ('--netlist-format', 'dspf')),

@@ -22,9 +22,10 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Schema validation also applies to typed protobuf Any payloads."""
+"""Strict schema checks of protobuf JSON: exact integers, also within typed protobuf Any payloads."""
 
 import json
+from typing import Optional
 
 import pytest
 from google.protobuf.any_pb2 import Any
@@ -32,6 +33,7 @@ from google.protobuf.json_format import MessageToJson, ParseError
 
 from kpex.util.protobuf_json import parse_protobuf_json
 from kpex_protobuf.kpex.fastercap.calibration_pb2 import CalibrationStatistics
+from kpex_protobuf.kpex.layout.device_pb2 import Device
 
 
 @pytest.mark.parametrize('mutation', ['unknown-field', 'unknown-type', 'alias', 'fractional', 'overflow', 'negative'])
@@ -70,3 +72,25 @@ def test_schema_loader_is_only_called_for_typed_any_fields():
         parse_protobuf_json('{"invented":{"@type":"type.googleapis.com/not.installed.Controls"}}',
                             CalibrationRunManifest(), message_type_resolver=resolve)
     assert calls == []
+
+
+# NOTE: Parse reads an integer with an exponent or a fraction as a double, which is exact up to 2**53 only,
+#       and its decimal digits exactly, also as a string
+@pytest.mark.parametrize('written,expected', [
+    ('9007199254740993', 2 ** 53 + 1),
+    ('"9007199254740993"', 2 ** 53 + 1),
+    ('"9007199254740992e0"', 2 ** 53),
+    ('9007199254740992.0', 2 ** 53),
+    ('"1e3"', 1000),
+    ('"9007199254740993e0"', None),
+    ('9007199254740993e0', None),
+    ('"9007199254740993.0"', None),
+    ('9007199254740993.0', None),
+])
+def test_integer_reads_as_written_or_is_rejected(written: str, expected: Optional[int]):
+    text = f'{{"id": {written}}}'
+    if expected is None:
+        with pytest.raises(ParseError, match='has no exact double value for kpex.layout.Device.id'):
+            parse_protobuf_json(text, Device())
+    else:
+        assert parse_protobuf_json(text, Device()).id == expected
