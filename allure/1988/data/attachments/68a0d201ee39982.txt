@@ -1,0 +1,46 @@
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --lvsdb /tmp/pytest-of-runner/pytest-0/prepare0/original.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/prepare0/out --halo 10000 --scale n --mode CC --prepare-only --out-pex-input /tmp/pytest-of-runner/pytest-0/prepare0/input.pb
+INFO     __kpex__:kpex_cli.py:1581 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/prepare0/out/original__overlap_plates_100um_x_100um_li1_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4659 Peak memory (resident set size) after preparing the LVSDB: 427.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:2860 Wrote PEX input to: /tmp/pytest-of-runner/pytest-0/prepare0/input.pb
+INFO     __kpex__:kpex_cli.py:4484 Peak memory (resident set size) after the run: 427.8 MiB, largest subprocess 713.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/overlap_plates_100um_x_100um_li1_m1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/live --halo 10000 --scale n --mode CC
+INFO     __kpex__:kpex_cli.py:1581 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4659 Peak memory (resident set size) after preparing the LVSDB: 427.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4678 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4678 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4678 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4678 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:2870 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2900 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2628 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:676 Peak memory (resident set size) after the capacitance extraction: 427.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:3823 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3936 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3936 C1;LOWER;sky130_gnd;382.938;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C2;LOWER;UPPER;301.287;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C3;UPPER;sky130_gnd;206.03;
+SUBPROCESS __kpex__:kpex_cli.py:3939 /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3965 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/live/overlap_plates_100um_x_100um_li1_m1__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3998 Peak memory (resident set size) after the netlist: 427.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4484 Peak memory (resident set size) after the run: 427.8 MiB, largest subprocess 713.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/input.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/saved
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/saved/input__overlap_plates_100um_x_100um_li1_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2628 Sidewall halo: 10000 µm (--from-pex-input)
+INFO     __kpex__:extractor.py:676 Peak memory (resident set size) after the capacitance extraction: 427.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:3823 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/saved/input__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3936 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3936 C1;LOWER;sky130_gnd;382.938;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C2;LOWER;UPPER;301.287;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C3;UPPER;sky130_gnd;206.03;
+SUBPROCESS __kpex__:kpex_cli.py:3939 /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/saved/input__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3965 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_replayed_plates_load_the_0/saved/input__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3998 Peak memory (resident set size) after the netlist: 427.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4484 Peak memory (resident set size) after the run: 427.8 MiB, largest subprocess 713.5 MiB
