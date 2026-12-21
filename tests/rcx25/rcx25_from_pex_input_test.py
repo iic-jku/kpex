@@ -35,6 +35,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from unittest import mock
 
 import allure
+from google.protobuf.message import Message
 import klayout.db as kdb
 import numpy as np
 import pytest
@@ -43,6 +44,7 @@ from kpex.common.artifacts import ArtifactError, ProtobufEncoding, sha256_file
 from kpex.common.connectivity_snapshot import snapshot_top_circuit
 from kpex.common.pex_input import read_pex_input, write_pex_input
 from kpex.common.pex_result import read_pex_result
+from kpex.klayout.native_coordinates import NATIVE_COORDINATE_MAX
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.kpex_cli import CLI_LOG_NAMES, KpexCLI
 from kpex.netlist.netlist_format import NetlistFormat
@@ -52,7 +54,8 @@ from kpex.rcx25.extraction_results import ExtractionResults
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind, RESULT_FILE_NAME
 from kpex.tech_info import TechInfo
-from kpex_protobuf.kpex.geometry.shapes_pb2 import Region, Shape
+from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D
+from kpex_protobuf.kpex.geometry.shapes_pb2 import Point, Region, Shape
 from kpex_protobuf.kpex.layout.device_pb2 import Device
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
@@ -1203,6 +1206,49 @@ def test_request_has_shapes_of_their_kind(tmp_path: Path, prepared_inputs: Calla
                                           change: Callable[[PEXInput], None], reason: str):
     run = replay(tmp_path / 'out', rewritten_input(tmp_path, prepared_inputs(NFET, ('--mode', 'R')), change))
     assert_rejected(run, reason)
+
+
+def translate(message: Message, offset: int):
+    """Move each point of the message, and of the messages within it, to the right by the offset"""
+    if isinstance(message, (Point, Point2D)):
+        message.x += offset
+        return
+    for field, value in message.ListFields():
+        if field.message_type is not None:
+            assert not field.message_type.GetOptions().map_entry
+            for nested in (value if field.is_repeated else (value,)):
+                translate(nested, offset)
+
+
+def gate_labels_near_the_coordinate_limit(margin: int, copies: str) -> Callable[[PEXInput], None]:
+    """
+    :return: a change that moves the geometry and request right, with a side halo of one grid unit, up to the margin
+             below the largest native coordinate, and the label points of the pins of the gate in the copies
+             (see gate_pins_at_layout_bounds) to the right side of the layout bounds
+    """
+    def change(message: PEXInput):
+        geometry = message.extraction_geometry
+        message.settings.side_halo_um = geometry.database_unit_um
+        offset = NATIVE_COORDINATE_MAX - margin - geometry.layout_bounds.upper_right.x
+        translate(geometry, offset)
+        translate(message.r_extraction_request, offset)
+        for pin in gate_pins(message, of_net=copies != 'request', of_request=copies != 'net'):
+            pin.label_point.x = geometry.layout_bounds.upper_right.x
+    return change
+
+
+# NOTE: a side halo of one grid unit lets the layout bounds come up to three grid units below the end of the native
+#       coordinates (see check_side_halo), closer than the markers of the report extend around a label point on them
+#       (#1010): five grid units below their end, the marker of the request copy fits, four below, it would end beyond
+#       them, as would that of a pin node of the copy of the net, also three below. So the report cuts the markers at
+#       the end of the native coordinates
+@pytest.mark.parametrize('margin,copies', [(5, 'request'), (4, 'request'), (4, 'both'), (3, 'both')])
+def test_report_marks_pins_near_the_coordinate_limit(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                     margin: int, copies: str):
+    change = gate_labels_near_the_coordinate_limit(margin, copies)
+    run = replay(tmp_path / 'out', rewritten_input(tmp_path, prepared_inputs(NFET, ('--mode', 'R')), change))
+    assert run.code == 0, run.output
+    assert run.written()
 
 
 PTAP = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz'))
