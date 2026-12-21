@@ -49,7 +49,7 @@ from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
-from tests.common.resistance_requests import add_net, klayout_solver, resistance_layers
+from tests.common.resistance_requests import PinSpecification, add_net, klayout_solver, resistance_layers
 from tests.common.vacask import vacask_port_admittance, requires_vacask
 from tests.common.xyce import xyce_port_admittance, requires_xyce
 
@@ -633,6 +633,24 @@ def pin_resistance(regions: Dict[int, kdb.Region], pins: Sequence[kdb.Point],
     return effective_resistance(resistances, str(a), str(b))
 
 
+def dc_components(network: RNetwork) -> DisjointSets:
+    """The nodes of the network, by ID, in sets of those with a DC path between them"""
+    components = DisjointSets(node.node_id for node in network.nodes)
+    for element in network.elements:
+        components.union(element.node_a.node_id, element.node_b.node_id)
+    return components
+
+
+def pins_conduct(regions: Dict[int, kdb.Region], pins: Sequence[PinSpecification]) -> bool:
+    """Whether the pins A and B of the net have a DC path between them, of the default extraction"""
+    request = RExtractionRequest(database_unit_um=0.001, layers=via_stack_layers())
+    add_net(request, regions, pins)
+    network, = RExtractor(KLayoutResistanceSolver(KLayoutResistanceOptions())).extract(request).networks
+    pin_nodes = {node.node_name: node.node_id for node in network.nodes if node.node_kind == RNode.KIND_PIN}
+    components = dc_components(network)
+    return components.find(pin_nodes['A']) == components.find(pin_nodes['B'])
+
+
 def fallback_warnings(caplog: pytest.LogCaptureFixture) -> List[str]:
     return [record.getMessage() for record in caplog.records
             if record.levelno == logging.WARNING and "KLayout's tessellation" in record.getMessage()]
@@ -681,6 +699,35 @@ def test_tessellation_falls_back_to_square_counting_where_removing_spikes_change
     assert 'metal0 (ID 0) of net A,B fails' in message and 'dbPLC.cc' in message
     assert 'counts its squares' in message
     assert actual == pytest.approx(pin_resistance({0: metal}, pins, RExtractorTech.ALGORITHM_SQUARE_COUNTING))
+
+
+# KLayout contacts a via at the center of its cut. Removing a tab narrower than 2 DBU under a cut would leave the cut
+# touching the strip, but its contact off the metal and no DC path through the via. A tab of 3 DBU keeps its metal.
+@pytest.mark.parametrize('width, opened', [(1, False), (2, False), (3, True)])
+def test_tessellation_retry_keeps_metal_under_cuts(width: int, opened: bool, caplog: pytest.LogCaptureFixture):
+    metal, pins = clipped_strip(1)
+    metal.insert(kdb.Box(4999, -20, 4999 + width, 40))  # the strip's lower edge is at y = 12 there
+    metal.merge()
+    regions = {0: metal, 1: kdb.Region(kdb.Box(4900, -100, 5100, 100)),
+               3: kdb.Region(kdb.Box(4999, -16, 4999 + width, 16))}
+    with caplog.at_level(logging.WARNING):
+        assert pins_conduct(regions, [(0, pins[1].x, pins[1].y, 'A'), (1, 5050, 0, 'B')])
+    message, = fallback_warnings(caplog)
+    assert ('without its spikes' in message) == opened and ('counts its squares' in message) == (not opened)
+
+
+# Sizing rounds sloping edges outwards by up to 1 DBU: two sheets whose sloping edges run 1 DBU apart would touch
+# without the spikes of the layer, here of a strip elsewhere on it. 2 DBU apart, they stay apart.
+@pytest.mark.parametrize('gap, opened', [(1, False), (2, True)])
+def test_tessellation_retry_keeps_polygons_apart(gap: int, opened: bool, caplog: pytest.LogCaptureFixture):
+    lower = kdb.Polygon([kdb.Point(0, -50), kdb.Point(0, 0), kdb.Point(50, 20), kdb.Point(50, -50)])
+    upper = kdb.Polygon([kdb.Point(0, gap), kdb.Point(0, 90), kdb.Point(50, 90), kdb.Point(50, 20 + gap)])
+    strip, _ = clipped_strip(1)
+    metal = kdb.Region([lower, upper]) + strip.moved(0, 1000)
+    with caplog.at_level(logging.WARNING):
+        assert not pins_conduct({0: metal}, [(0, 25, -25, 'A'), (0, 25, 55, 'B')])
+    message, = fallback_warnings(caplog)
+    assert ('without its spikes' in message) == opened and ('counts its squares' in message) == (not opened)
 
 
 def test_tessellation_falls_back_to_square_counting_where_removing_spikes_does_not_help(
@@ -1603,9 +1650,7 @@ def assert_point_contact_warning(regions: Dict[int, kdb.Region], pins: List[Tupl
     messages = []
     monkeypatch.setattr('kpex.rcx25.r.r_extractor.warning', messages.append)
     network, = extractor.extract(request).networks
-    components = DisjointSets(node.node_id for node in network.nodes)
-    for resistor in network.elements:
-        components.union(resistor.node_a.node_id, resistor.node_b.node_id)
+    components = dc_components(network)
     assert len({components.find(node.node_id) for node in network.nodes}) == expected_components
     if expected_layers:
         message, = messages
@@ -1654,9 +1699,7 @@ def test_diagonal_via_request_produces_connected_serialized_network(algorithm: R
     result = extractor.extract(request)
     assert len(result.networks) == 1
     network = result.networks[0]
-    connected = DisjointSets(node.node_id for node in network.nodes)
-    for element in network.elements:
-        connected.union(element.node_a.node_id, element.node_b.node_id)
+    connected = dc_components(network)
     assert len({connected.find(node.node_id) for node in network.nodes}) == 1
     assert {node.node_name for node in network.nodes if node.node_name in ('A', 'B')} == {'A', 'B'}
 

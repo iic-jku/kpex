@@ -1663,7 +1663,8 @@ find the layers that fail. Where KPEX chose tessellation for them, it extracts t
 
 - without the parts of those layers narrower than 2 DBU, such as the spikes that clipping a sloping
   conductor can leave along an edge (`KLAYOUT_TESSELLATION_SPIKES` below). This applies only where
-  each polygon keeps its holes and stays one, and every pin, terminal and cut on the layer stays on it
+  each sheet of metal stays one, with its holes, without touching another sheet even at a point, every
+  pin and terminal stays on the same sheet, and the metal under every cut stays the same
 - by square counting where that does not apply or does not help, one layer after another
 
 A warning names the net, each such layer, what replaced its tessellation and KLayout's error. Where

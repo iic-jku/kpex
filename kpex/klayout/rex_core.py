@@ -374,25 +374,33 @@ def _opened_keeping_topology(metal: kdb.Region, distance: int, points: Sequence[
     :param points: the ports on the layer, including the contacts of the terminals on a layer of automatic
                    tessellation (see extract_resistor_network)
     :param cuts: of the vias on the layer
-    :return: None if that changes the topology: if a polygon falls apart or loses a hole, or a port on the metal
-             or a cut that touches it no longer does
+    :return: None if that changes the topology: if a sheet of metal falls apart, loses a hole or touches another,
+             even at a point, if a port is no longer on the same sheet, or if the metal under a cut changes
     """
-    polygons = list(metal.each_merged() if metal.merged_semantics else metal.each())
-    opened = kdb.Region()
+    sheets = list(metal.each_merged() if metal.merged_semantics else metal.each())
+    # Sheets that touch, at a point at least, can't be told apart after opening
+    if kdb.Region(sheets).merged(False, 0).count() != len(sheets):
+        return None
+    opened_sheets: List[kdb.Polygon] = []
+    changed = kdb.Region()
+    for sheet in sheets:
+        pieces = list(kdb.Region(sheet).sized(-distance).sized(distance).each_merged())
+        if len(pieces) != 1 or pieces[0].holes() != sheet.holes():
+            return None
+        opened_sheets.append(pieces[0])
+        changed += kdb.Region(sheet) ^ kdb.Region(pieces[0])
+    opened = kdb.Region(opened_sheets)
+    # Sizing rounds sloping edges outwards, by up to 1 DBU, onto those of a separate sheet
+    if opened.merged(False, 0).count() != len(sheets):
+        return None
+    for point in points:
+        if [sheet.inside(point) for sheet in sheets] != [sheet.inside(point) for sheet in opened_sheets]:
+            return None
+    # KLayout contacts a via at the center of its cut, which need not be on the metal that still touches the cut
+    if any(not (cut & changed).is_empty() for cut in cuts):
+        return None
     opened.merged_semantics = metal.merged_semantics
     opened.min_coherence = metal.min_coherence
-    for polygon in polygons:
-        pieces = list(kdb.Region(polygon).sized(-distance).sized(distance).each_merged())
-        if len(pieces) != 1 or pieces[0].holes() != polygon.holes():
-            return None
-        opened.insert(pieces[0])
-    remaining = list(opened.each())
-    for point in points:
-        if any(p.inside(point) for p in polygons) and not any(p.inside(point) for p in remaining):
-            return None
-    for cut in cuts:
-        if cut.interacting(opened).count() != cut.interacting(metal).count():
-            return None
     return opened
 
 
