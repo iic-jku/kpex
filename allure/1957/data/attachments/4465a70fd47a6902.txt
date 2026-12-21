@@ -1,0 +1,8 @@
+SUBPROCESS __kpex__:kpex_cli.py:4315 kpex extract --pdk sky130A --magic --layout /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i2/renamed.gds --magicrc /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i2/magicrc --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i2/out
+INFO     __kpex__:kpex_cli.py:1584 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1622 No explicit top cell specified, using top cell 'nfet_li1_in_subcell'
+INFO     __kpex__:kpex_cli.py:1928 Exporting cell nfet_li1_in_subcell and its hierarchy to /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i2/out/renamed__nfet_li1_in_subcell/nfet_li1_in_subcell_exported.gds.gz
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i2/out/renamed__nfet_li1_in_subcell/kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:2361 SPICE netlist saved at: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i2/out/renamed__nfet_li1_in_subcell/magic_CC/nfet_li1_in_subcell.pex.spice
+INFO     __kpex__:kpex_cli.py:4571 Peak memory (resident set size) after MAGIC: 623.3 MiB
+INFO     __kpex__:kpex_cli.py:4432 Peak memory (resident set size) after the run: 623.3 MiB

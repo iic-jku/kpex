@@ -1,8 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4047 kpex extract --pdk sky130A --magic --layout /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i0/input.oas --magicrc /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i0/magicrc --out-dir /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i0/out
-INFO     __kpex__:kpex_cli.py:1538 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1576 No explicit top cell specified, using top cell 'nfet_li1_in_subcell'
-INFO     __kpex__:kpex_cli.py:1857 Exporting cell nfet_li1_in_subcell and its hierarchy to /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i0/out/input__nfet_li1_in_subcell/nfet_li1_in_subcell_exported.gds.gz
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i0/out/input__nfet_li1_in_subcell/kpex_result.json
-SUBPROCESS __kpex__:kpex_cli.py:2273 SPICE netlist saved at: /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i0/out/input__nfet_li1_in_subcell/magic_CC/nfet_li1_in_subcell.pex.spice
-INFO     __kpex__:kpex_cli.py:4277 Peak memory (resident set size) after MAGIC: 473.8 MiB
-INFO     __kpex__:kpex_cli.py:4138 Peak memory (resident set size) after the run: 473.8 MiB
