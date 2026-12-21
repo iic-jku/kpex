@@ -150,25 +150,37 @@ def test_netlist_checks_report_the_parts_of_a_network_cut_off_from_its_net(tmp_p
     assert _netlist_problems(saved) == problems
 
 
-# NOTE: a part of one node with neither resistor nor capacitance, which the netlist lacks:
-#       in R mode, without capacitances, and in RC mode, with capacitances on other nodes
+# NOTE: nodes with neither resistor nor capacitance, which the netlist lacks: in R mode, without capacitances,
+#       and in RC mode, with capacitances on other nodes. A model join puts such a node on its part,
+#       or joins it to another one only
 @pytest.mark.parametrize('mode', [Settings.MODE_R, Settings.MODE_RC], ids=['R', 'RC'])
-def test_netlist_checks_report_a_node_cut_off_from_its_net_that_the_netlist_lacks(tmp_path: Path,
-                                                                                  mode: Settings.Mode):
+@pytest.mark.parametrize('nodes,model_joins,problems', [
+    pytest.param([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3')], [], ['the node A.n3 touches no net'], id='alone'),
+    pytest.param([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3')], [[2, 3]], [], id='joined by a model to its part'),
+    pytest.param([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3'), (4, W, 'n4')], [[3, 4]],
+                 ['the nodes A.n3, A.n4 touch no net'], id='joined by a model to another such node'),
+])
+def test_netlist_checks_report_the_parts_of_nodes_that_the_netlist_lacks(tmp_path: Path, mode: Settings.Mode,
+                                                                         nodes: List[Tuple[int, RNode.Kind, str]],
+                                                                         model_joins: List[List[int]],
+                                                                         problems: List[str]):
     saved = save_rcx25_result(tmp_path / 'run', mode=mode)
-    rewrite_result(saved.path, _network_of_a([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3')], [(1, 2)], (1, 2)))
-    assert _netlist_problems(saved) == ['the node A.n3 touches no net']
+    rewrite_result(saved.path, _network_of_a(nodes, [(1, 2)], (1, 2), model_joins=model_joins))
+    assert _netlist_problems(saved) == problems
 
 
 # NOTE: a small capacitance goes to a larger one between the same parts only (see merged_small_capacitances):
 #       on a part cut off from its net, it stays, rather than going to the net, which would hide the part,
+#       on a node that a model joins to its part, it goes, which leaves the node out of the netlist:
 #       just below the minimum, which merges it, at it and just above
 @pytest.mark.parametrize('capacitance', [MIN_NODE_CAPACITANCE * (1 - 1e-3),
                                          MIN_NODE_CAPACITANCE,
                                          MIN_NODE_CAPACITANCE * (1 + 1e-3)], ids=['below', 'at', 'above'])
-def test_small_capacitance_stays_on_a_part_cut_off_from_its_net(tmp_path: Path, capacitance: float):
+@pytest.mark.parametrize('joined', [False, True], ids=['cut off', 'joined by a model'])
+def test_small_capacitance_goes_within_the_part_of_its_node(tmp_path: Path, capacitance: float, joined: bool):
     def change(result: PEXResult):
-        _network_of_a([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3')], [(1, 2)], (1, 3))(result)
+        _network_of_a([(1, W, 'n1'), (2, W, 'n2'), (3, W, 'n3')], [(1, 2)], (1, 3),
+                      model_joins=[[2, 3]] if joined else [])(result)
         to_b = capacitances(result)[1]
         to_b.node_b.CopyFrom(NodeReference(net_name='B', node_id=5))
         to_b.capacitance = capacitance / FEMTOFARADS_PER_FARAD
@@ -176,10 +188,12 @@ def test_small_capacitance_stays_on_a_part_cut_off_from_its_net(tmp_path: Path, 
     saved = save_rcx25_result(tmp_path / 'run')
     rewrite_result(saved.path, change)
     summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names())
-    assert summary.capacitances == {NetCoupleKey('A', 'B'): approx(1.0),
-                                    NetCoupleKey('A.n3', 'B'): approx(capacitance),
-                                    NetCoupleKey('B.n6', 'VSUBS'): 0.0}
-    assert _netlist_problems(saved) == ['the node A.n3 touches no net']
+    if joined and capacitance < MIN_NODE_CAPACITANCE:
+        expected = {NetCoupleKey('A', 'B'): approx(1.0 + capacitance)}
+    else:
+        expected = {NetCoupleKey('A', 'B'): approx(1.0), NetCoupleKey('A.n3', 'B'): approx(capacitance)}
+    assert summary.capacitances == {**expected, NetCoupleKey('B.n6', 'VSUBS'): 0.0}
+    assert _netlist_problems(saved) == ([] if joined else ['the node A.n3 touches no net'])
 
 
 # NOTE: a net of the circuit without resistor network, here of no shapes and with a port, of the name that the node

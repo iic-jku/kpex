@@ -1012,8 +1012,9 @@ Within a network, only ports share a name, so that no name joins parts. The netl
 port `<net>.<node name>`, numbered if a net of the circuit, a port or a node of another network has that name
 regardless of case, e.g. `A.n3$1`. Nets without a resistor network count too. They put one part on the node of
 the net, with the parts that these join to it. Any other part is cut off from its net: the netlists keep its
-nodes, its capacitances float, and the netlist checks (`--check`) report it. Ports in parts that nothing joins
-are separate netlist nodes, without finite resistance between them.
+nodes, its capacitances float, and the netlist checks (`--check`) report it, also a part of nodes without
+resistors or capacitances, which the netlists leave out. Ports in parts that nothing joins are separate netlist
+nodes, without finite resistance between them.
 
 A native matrix of all conductors has a row and a column for each conductor of the solver input, in the
 order of its conductor IDs, which the conductor map follows. Every conductor is retained and excited, the
