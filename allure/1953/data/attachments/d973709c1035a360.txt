@@ -1,0 +1,32 @@
+SUBPROCESS __kpex__:kpex_cli.py:4309 main extract --pdk gf180mcuD --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\sideoverlap_fingered_m1_m2.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_gf180mcuD' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_gf180mcuD\sideoverlap_fingered_m1_m2__sideoverlap_fingered_m1_m2\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4596 Peak memory (resident set size) after preparing the LVSDB: 616.3 MiB
+INFO     __kpex__:kpex_cli.py:4615 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:4615 (36, 0) -> (metal2_con)
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 5pins
+INFO     __kpex__:kpex_cli.py:2829 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_gf180mcuD\sideoverlap_fingered_m1_m2__sideoverlap_fingered_m1_m2\sideoverlap_fingered_m1_m2_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2848 Wrote extraction geometry to: D:\a\kpex\kpex\output_gf180mcuD\sideoverlap_fingered_m1_m2__sideoverlap_fingered_m1_m2\sideoverlap_fingered_m1_m2_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2611 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:603 Peak memory (resident set size) after the resistance extraction: 616.3 MiB
+INFO     __kpex__:extractor.py:673 Peak memory (resident set size) after the capacitance extraction: 616.3 MiB
+INFO     __kpex__:kpex_cli.py:3769 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_gf180mcuD\sideoverlap_fingered_m1_m2__sideoverlap_fingered_m1_m2\sideoverlap_fingered_m1_m2_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3880 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3880 C1;LOWER_PartialSideHaloOverlap_Fingered1;LOWER_PartialSideHaloOverlap_Fingered2;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C2;LOWER_PartialSideHaloOverlap_Fingered1;LOWER_PartialSideHaloOverlap_Fingered4;0.021;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C3;LOWER_PartialSideHaloOverlap_Fingered1;SUB;5.191;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C4;LOWER_PartialSideHaloOverlap_Fingered1;UPPER;0.401;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C5;LOWER_PartialSideHaloOverlap_Fingered2;LOWER_PartialSideHaloOverlap_Fingered3;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C6;LOWER_PartialSideHaloOverlap_Fingered2;SUB;7.054;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C7;LOWER_PartialSideHaloOverlap_Fingered2;UPPER;1.959;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C8;LOWER_PartialSideHaloOverlap_Fingered3;SUB;7.059;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C9;LOWER_PartialSideHaloOverlap_Fingered3;UPPER;0.269;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C10;LOWER_PartialSideHaloOverlap_Fingered4;SUB;5.197;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C11;LOWER_PartialSideHaloOverlap_Fingered4;UPPER;0.523;
+SUBPROCESS __kpex__:kpex_cli.py:3880 C12;SUB;UPPER;129.075;
+SUBPROCESS __kpex__:kpex_cli.py:3883 D:\a\kpex\kpex\output_gf180mcuD\sideoverlap_fingered_m1_m2__sideoverlap_fingered_m1_m2\sideoverlap_fingered_m1_m2_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3909 Wrote expanded netlist to: D:\a\kpex\kpex\output_gf180mcuD\sideoverlap_fingered_m1_m2__sideoverlap_fingered_m1_m2\sideoverlap_fingered_m1_m2_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3942 Peak memory (resident set size) after the netlist: 616.3 MiB
+INFO     __kpex__:kpex_cli.py:4426 Peak memory (resident set size) after the run: 616.3 MiB
