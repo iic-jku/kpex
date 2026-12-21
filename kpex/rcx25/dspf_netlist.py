@@ -227,9 +227,11 @@ class NodeLocations:
     by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation]
 
     @classmethod
-    def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], database_unit_um: float) -> NodeLocations:
+    def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], database_unit_um: float,
+                      circuit_net_names: Collection[NetName]) -> NodeLocations:
         """
         :param database_unit_um: of the locations of the nodes (the DBU of the extraction)
+        :param circuit_net_names: see node_names_by_network
 
         NOTE: a node of the netlist that is several nodes of the resistor network (e.g. the ports of a device terminal)
               is at its pin if it has one, otherwise at its first node by name
@@ -242,7 +244,7 @@ class NodeLocations:
 
         by_node_name: Dict[NetName, DSPFLocation] = {}
         by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation] = {}
-        names_by_net = node_names_by_network(networks)
+        names_by_net = node_names_by_network(networks, circuit_net_names)
         for network in networks:
             names = names_by_net[network.net_name]
             nodes_by_id = {node.node_id: node for node in network.nodes}

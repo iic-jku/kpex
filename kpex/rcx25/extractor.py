@@ -30,7 +30,9 @@ from typing import Optional, TYPE_CHECKING
 import klayout.db as kdb
 
 from ..common.artifacts import ArtifactError
-from ..common.connectivity_snapshot import snapshot_device_name, snapshot_substrate_net_name, snapshot_top_circuit
+from ..common.connectivity_snapshot import (
+    snapshot_device_name, snapshot_net_names, snapshot_substrate_net_name, snapshot_top_circuit,
+)
 from ..klayout.extraction_geometry import ExtractionGeometryRegions
 from ..klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from ..log import (
@@ -462,7 +464,8 @@ class RCX25Extractor:
             substrate_layer_name=self.tech_info.internal_substrate_layer_name,
             substrate_net_name=self.substrate_net_name,
             substrate_well_layer_names=self.tech_info.substrate_well_layer_names,
-            exclusions=self.exclusions
+            exclusions=self.exclusions,
+            circuit_net_names=snapshot_net_names(self.geometry.snapshot),
         )
 
         # Explicitly log the stacktrace here, because otherwise Exceptions 

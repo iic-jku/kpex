@@ -35,10 +35,12 @@ import pytest
 from kpex.common.connectivity_snapshot import read_connectivity_snapshot
 from kpex.common.pex_result import read_pex_result
 from kpex.klayout.connectivity_snapshot import connectivity_netlist
+from kpex.rcx25.dspf_netlist import NodeLocations
 from kpex.rcx25.extraction_result import FEMTOFARADS_PER_FARAD, rcx25_result_summary
 from kpex.rcx25.extraction_results import MIN_NODE_CAPACITANCE, NetCoupleKey
 from kpex.rcx25.netlist_checks import check_rc_netlist
 from kpex.rcx25.netlist_expander import RCX25NetlistExpander
+from kpex_protobuf.kpex.layout.location_pb2 import Location
 from kpex_protobuf.kpex.r.r_network_pb2 import RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeReference, PEXResult, RCX25ExtractionSettings as Settings
 from tests.common.numeric_assertions import approx
@@ -91,7 +93,7 @@ def _netlist_problems(saved: SavedRCX25Result) -> List[str]:
     """
     result = read_pex_result(saved.path)
     connectivity = connectivity_netlist(read_connectivity_snapshot(saved.connectivity_snapshot))
-    summary = rcx25_result_summary(result)
+    summary = rcx25_result_summary(result, connectivity.net_names)
     rc_netlist = RCX25NetlistExpander.expand(extracted_netlist=connectivity.netlist,
                                              top_cell_name=connectivity.top_cell_name,
                                              summary=summary,
@@ -173,8 +175,31 @@ def test_small_capacitance_stays_on_a_part_cut_off_from_its_net(tmp_path: Path, 
 
     saved = save_rcx25_result(tmp_path / 'run')
     rewrite_result(saved.path, change)
-    summary = rcx25_result_summary(read_pex_result(saved.path))
+    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names())
     assert summary.capacitances == {NetCoupleKey('A', 'B'): approx(1.0),
                                     NetCoupleKey('A.n3', 'B'): approx(capacitance),
                                     NetCoupleKey('B.n6', 'VSUBS'): 0.0}
     assert _netlist_problems(saved) == ['the node A.n3 touches no net']
+
+
+# NOTE: a net of the circuit without resistor network, here of no shapes and with a port, of the name that the node
+#       n2 of A would take, also but for the case, which SPICE reads as the same: the netlists number the node,
+#       the summary as the locations of the DSPF netlist, rather than join the net to A
+@pytest.mark.parametrize('mode', [Settings.MODE_R, Settings.MODE_RC], ids=['R', 'RC'])
+@pytest.mark.parametrize('net_name', ['A.n2', 'a.N2'])
+def test_node_takes_no_name_of_a_net_without_resistor_network(tmp_path: Path, mode: Settings.Mode, net_name: str):
+    def located(result: PEXResult):
+        for node in network(result, 'A').nodes:
+            node.location.kind = Location.LOCATION_KIND_POINT
+            node.location.point.x = 100 * node.node_id
+
+    saved = save_rcx25_result(tmp_path / 'run', mode=mode, other_net_names=[net_name])
+    rewrite_result(saved.path, located)
+    result = read_pex_result(saved.path)
+    summary = rcx25_result_summary(result, saved.net_names())
+    assert summary.resistances == {NetCoupleKey('A', 'A.n2$1'): 1.5, NetCoupleKey('B', 'B.n6'): 1.5}
+    locations = NodeLocations.from_networks(result.top_cell_extraction_result.r_result.networks,
+                                            result.top_cell_extraction_result.rcx25_extraction.database_unit_um,
+                                            saved.net_names())
+    assert set(locations.by_node_name) == {'A', 'A.n2$1'}
+    assert _netlist_problems(saved) == []

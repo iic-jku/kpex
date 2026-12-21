@@ -1009,8 +1009,9 @@ exclusion block. Only these join parts, without resistance:
 - a model join: the model of the exclusion block joins its nodes
 
 Within a network, only ports share a name, so that no name joins parts. The netlists name a node that is no
-port `<net>.<node name>`, numbered if a net, a port or a node of another network has that name regardless of
-case, e.g. `A.n3$1`. They put one part on the node of the net, with the parts that these join to it. Any other part is cut off from its net: the netlists keep its
+port `<net>.<node name>`, numbered if a net of the circuit, a port or a node of another network has that name
+regardless of case, e.g. `A.n3$1`. Nets without a resistor network count too. They put one part on the node of
+the net, with the parts that these join to it. Any other part is cut off from its net: the netlists keep its
 nodes, its capacitances float, and the netlist checks (`--check`) report it. Ports in parts that nothing joins
 are separate netlist nodes, without finite resistance between them.
 

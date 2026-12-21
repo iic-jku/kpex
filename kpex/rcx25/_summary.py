@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from typing import Dict, Final, Iterable, List, Mapping, Optional, Sequence, Set, TypeVar
+from typing import Collection, Dict, Final, Iterable, List, Mapping, Optional, Sequence, Set, TypeVar
 
 from ..log import debug
 from ..netlist._names import unique_name
@@ -379,17 +379,21 @@ class NetworkNodeNames:
                    joined_by_substrate=joined_by_substrate)
 
 
-def label_port_names(networks: Iterable[r_network_pb2.RNetwork]) -> Dict[NetName, Dict[str, NetName]]:
+def label_port_names(networks: Iterable[r_network_pb2.RNetwork],
+                     circuit_net_names: Collection[NetName]) -> Dict[NetName, Dict[str, NetName]]:
     """
     The port names of the nets of several labels, by label
 
     NOTE: KLayout names a net of several labels after all of them (e.g. "A,B"),
           but each label is a port of its own (#211 §11), named after the label,
           unless a net or another port is, regardless of case (e.g. A$1, like KLayout's SPICE writer)
+
+    :param circuit_net_names: see node_names_by_network
     """
     K = r_network_pb2.RNode.Kind
     networks = sorted(networks, key=lambda n: n.net_name)
-    taken_names: Set[NetName] = {network.net_name.casefold() for network in networks}  # NOTE: case-folded
+    # NOTE: case-folded
+    taken_names: Set[NetName] = {name.casefold() for name in (*circuit_net_names, *(n.net_name for n in networks))}
     port_names_by_net: Dict[NetName, Dict[str, NetName]] = {}
     for network in networks:
         labels = {n.node_name for n in network.nodes if n.node_kind == K.KIND_PIN}
@@ -409,18 +413,21 @@ def label_port_names(networks: Iterable[r_network_pb2.RNetwork]) -> Dict[NetName
 
 
 def node_names_by_network(networks: Sequence[r_network_pb2.RNetwork],
+                          circuit_net_names: Collection[NetName],
                           port_names_by_net: Optional[Dict[NetName, Dict[str, NetName]]] = None
                           ) -> Dict[NetName, NetworkNodeNames]:
     """
     The names of the netlist nodes of the resistor networks, which each netlist of them names its nodes with:
-    unique among the networks, as the same name is one node of the netlist
+    unique among the networks and the nets of the circuit, as the same name is one node of the netlist
 
+    :param circuit_net_names: of all the nets of the circuit, also those without a resistor network,
+                              which the netlist has (see snapshot_net_names)
     :param port_names_by_net: see label_port_names
     """
     if port_names_by_net is None:
-        port_names_by_net = label_port_names(networks)
+        port_names_by_net = label_port_names(networks, circuit_net_names)
     # NOTE: case-folded, like in label_port_names
-    taken_names: Set[NetName] = {network.net_name.casefold() for network in networks}
+    taken_names: Set[NetName] = {name.casefold() for name in (*circuit_net_names, *(n.net_name for n in networks))}
     taken_names.update(name.casefold() for port_names in port_names_by_net.values() for name in port_names.values())
     names_by_net = {network.net_name: NetworkNodeNames.from_network(network,
                                                                     port_names_by_net.get(network.net_name, {}),
@@ -451,7 +458,8 @@ def network_parts(net_by_node: Dict[NetName, NetName],
 
 
 def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
-                       capacitances: Dict[NetCoupleKey, float]) -> ExtractionSummary:
+                       capacitances: Dict[NetCoupleKey, float],
+                       circuit_net_names: Collection[NetName]) -> ExtractionSummary:
     """
     The netlist of the resistor networks and the capacitances on their nodes, which needs no geometry:
     the resistances between the nodes, the ties of the labels and the ports, and the small capacitances
@@ -459,8 +467,8 @@ def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
 
     :param capacitances: on the nodes of the netlist (in fF), one per pair of nodes (see distributed_capacitances)
     """
-    port_names_by_net = label_port_names(networks)
-    node_names_by_net = node_names_by_network(networks, port_names_by_net)
+    port_names_by_net = label_port_names(networks, circuit_net_names)
+    node_names_by_net = node_names_by_network(networks, circuit_net_names, port_names_by_net)
 
     normalized_resistance_table: Dict[NetCoupleKey, float] = {}
     device_terminal_nodes: Dict[DeviceTerminalKey, NetName] = {}

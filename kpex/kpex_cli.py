@@ -3755,6 +3755,7 @@ class KpexCLI:
             cell_name=connectivity.top_cell_name,
             r_result=cell_results.r_extraction_result,
             capacitances=cell_results.distributed_capacitances() if args.pex_mode.need_capacitance() else None,
+            circuit_net_names=cell_results.net_names(),
             substrate_net_name=connectivity.substrate_net_name,
             settings=settings,
             exclusions=exclusions,
@@ -3840,7 +3841,7 @@ class KpexCLI:
         #       snapshot's
         removed_device_ids = connectivity.netlist_device_ids(outcome.removed_device_ids)
         white_boxed_device_ids = connectivity.netlist_device_ids(extraction.white_boxed_device_ids)
-        summary = rcx25_result_summary(result).with_device_ids(connectivity.device_ids)
+        summary = rcx25_result_summary(result, connectivity.net_names).with_device_ids(connectivity.device_ids)
         capacitance_by_undriven_net = undriven_nets(
             lvs_netlist=connectivity.netlist,
             top_cell_name=connectivity.top_cell_name,
@@ -4018,6 +4019,7 @@ class KpexCLI:
                         node_locations=NodeLocations.from_networks(
                             result.top_cell_extraction_result.r_result.networks,
                             result.top_cell_extraction_result.rcx25_extraction.database_unit_um,
+                            connectivity.net_names,
                         ).with_device_ids(connectivity.device_ids),
                         device_models=tech_info.device_models,
                         ground_net_name=connectivity.substrate_net_name,
