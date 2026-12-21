@@ -214,11 +214,14 @@ def test_nwell_pfet_ntap_li1():
     # The extraction left out both, so the bulk was on VPWR, without resistance:
     #   - licon over ntap: 185 Ω per cut, 1 cut
     #   - nwell: 1700 Ω/sq, from the licon to the middle of the gate (9.25 µm) along the 3 µm wide nwell, 3.083 sq
+    # The licon of G is on a poly pad 500 nm wide and 270 nm high, 35 nm above the end of the 150 nm wide gate.
+    # Across the pad, the 120 nm from the end of the gate to the center of the licon count 0.24 sq at 48.2 Ω/sq
+    # (11.568 Ω). Along it, they were on one cross-section, 0 sq, though the 35 nm count at least 0.07 sq (#922)
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'r_nwell_pfet_ntap_li1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 R1;D;D.P0.psdm;;585.0
-R2;G;G.P0.poly;;363.107
+R2;G;G.P0.poly;;374.675
 R3;S;S.P0.psdm;;585.0
 R4;VPWR;VPWR.$1.nwell;;185.0
 R5;VPWR.$1.nwell;VPWR.P0.nwell;;5241.667"""
@@ -243,13 +246,14 @@ def test_pin_node_is_at_its_label():
 def test_nwell_joined_by_a_label_only():
     # Like r_nwell_pfet_ntap_li1, without the licon over the ntap, but with the label VPWR on the nwell,
     # which joins it to VPWR. So the nwell is a piece of the resistance network that joins nothing else,
-    # and the extraction leaves it out, so that the bulk of the PMOS is on VPWR, without resistance
+    # and the extraction leaves it out, so that the bulk of the PMOS is on VPWR, without resistance.
+    # The gate has the same poly pad with its licon, also counted across the pad
     with mock.patch('kpex.rcx25.r.r_extractor.warning') as warning_mock:
         pex_whiteboxed.assert_expected_matches_obtained(
             'test_patterns', 'r_nwell_pfet_label_li1.gds.gz',
             expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 R1;D;D.P0.psdm;;585.0
-R2;G;G.P0.poly;;363.107
+R2;G;G.P0.poly;;374.675
 R3;S;S.P0.psdm;;585.0"""
         )
     assert [c.args[0] for c in warning_mock.call_args_list] == [
@@ -462,7 +466,10 @@ def test_sonosfet_with_deep_nwell():
     # Its source/drain (sonos_nsd) is the n+ diffusion of nsd, so the licon on it is licon_nsd_con (185 Ω),
     # rather than a contact shape the tech info doesn't know (#294).
     # The labels D, G and S on li1, without pin shapes, are the nodes of the ports, rather than the terminals (#405),
-    # so the licons are in the paths: 185 Ω to the drain and the source, 152 Ω + 73.395 Ω (half the gate) to the gate
+    # so the licons are in the paths: 185 Ω to the drain and the source, 152 Ω + 97.495 Ω to the gate.
+    # That is half the gate, and the poly pad 330 nm square on either end of the gate, whose licon lies 80 nm from
+    # it: across the pad, the 165 nm from the end of the gate to the center of the licon count 0.5 sq at 48.2 Ω/sq
+    # (24.1 Ω). Along it, they were on one cross-section, 0 sq, though the 80 nm count at least 0.24 sq (#922)
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'sonosfet_star_w0p45_l0p22.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
@@ -472,8 +479,8 @@ R3;G;G.$5.met1;;9.3
 R4;G;G.$7.poly;;152.0
 R5;G.$0.li1;G.$4.met1;;9.3
 R6;G.$0.li1;G.$6.poly;;152.0
-R7;G.$6.poly;G.P0.poly;;73.395
-R8;G.$7.poly;G.P0.poly;;73.395
+R7;G.$6.poly;G.P0.poly;;97.495
+R8;G.$7.poly;G.P0.poly;;97.495
 R9;S;S.$2.met1;;9.3
 R10;S;S.P0.nsdm;;185.0"""
     )

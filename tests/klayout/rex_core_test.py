@@ -362,8 +362,9 @@ def test_pin_at_shared_corner_does_not_require_a_path_across_the_corner():
 @pytest.mark.parametrize('metal,algorithm,upper,resistance', [
     # One DBU below the tip both ports lie on the same square-counting cross-section.
     (diamond(3, 3), RExtractorTech.ALGORITHM_SQUARE_COUNTING, 2, 0.0),
-    # Explicit square counting records KLayout's native cross-section short (#922).
-    (kdb.Region(kdb.Box(-3, -3, 3, 3)), RExtractorTech.ALGORITHM_SQUARE_COUNTING, 3, 0.0),
+    # Explicit square counting counts the square between pins on opposite edges along y. Along x, as
+    # KLayout counts a square, both pins lie on one cross-section (#922).
+    (kdb.Region(kdb.Box(-3, -3, 3, 3)), RExtractorTech.ALGORITHM_SQUARE_COUNTING, 3, 1.0),
     (diamond(3, 3), RExtractorTech.ALGORITHM_TESSELATION, 3, 2.0),
 ])
 def test_connected_pin_locations_and_resistance(metal: kdb.Region, algorithm: RExtractorTech.Algorithm,
@@ -843,9 +844,6 @@ BEND = [(-4, 0, 1, 1), (0, 0, 1, 5)]
 U_BEND = [(0, 0, 3, 1), (0, 1, 1, 5), (2, 1, 3, 5)]
 T_JUNCTION = [(-4.5, 0, 4.5, 1), (-0.5, 1, 0.5, 5)]
 CROSSING = [(-4.5, -0.5, 4.5, 0.5), (-0.5, -4.5, 0.5, 4.5)]
-# A short between two pins leaves no resistance to invert, and a short inside the network too few squares
-SHORTED = pytest.mark.xfail(strict=True, raises=(ZeroDivisionError, AssertionError),
-                            reason='#922: square counting shorts contacts on one cross-section')
 SPREAD = pytest.mark.xfail(strict=True, raises=AssertionError,
                            reason='square counting spreads the current across a bar over its whole length')
 
@@ -879,19 +877,39 @@ def test_square_counting_against_two_dimensional_current_flow(boxes: List[Tuple[
 
 @pytest.mark.parametrize('mirror', [False, True])
 @pytest.mark.parametrize('offset', [-1, 0, 1], ids=['below', 'at', 'above'])
-def test_square_counting_separates_contacts_across_a_wire_at_a_cut(offset: int, mirror: bool,
-                                                                   request: pytest.FixtureRequest):
+def test_square_counting_separates_contacts_across_a_wire_at_a_cut(offset: int, mirror: bool):
     # Two pins 70 nm apart across the vertical arm of a bend, just below, at and just above the
     # boundary at y = 150 nm between the corner square and the arm. Distinct contacts always have
-    # a resistance between them. Only below the boundary does a rectangle, the corner square, chain
-    # them across the wire. Mirrored at the diagonal, the corner square counts along x, as KLayout
-    # does for a square, where both pins lie on one cross-section.
-    if mirror or offset >= 0:
-        request.applymarker(SHORTED)
+    # a resistance between them. Mirrored at the diagonal, the corner square, as a square, counted
+    # along x, as KLayout does, where both pins lie on one cross-section. At and above the boundary,
+    # the arm counted along its length and put both pins on one cross-section with its join.
     flip = kdb.Trans.M45 if mirror else kdb.Trans.R0
     metal = kdb.Region([kdb.Box(0, 0, 2000, 150), kdb.Box(1850, 0, 2000, 2000)]).transformed(flip)
     pins = [flip * kdb.Point(1890, 150 + offset), flip * kdb.Point(1960, 150 + offset)]
     assert wire_squares(metal, pins) > 0
+
+
+@pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
+@pytest.mark.parametrize('loads', [(), ((100, 200), (1800, 1900))], ids=['unloaded arms', 'loaded arms'])
+@pytest.mark.parametrize('upper', [(1799, 360), (1800, 360), (1801, 360), (1800, 399), (1800, 400), (1800, 401)],
+                         ids=['1 nm left', 'above', '1 nm right', 'inside', 'on the boundary', 'in the arm'])
+def test_square_counting_keeps_contacts_in_the_corner_square_of_a_bend_apart(
+        upper: Tuple[int, int], loads: Tuple[Tuple[int, int], ...], via_ends: bool):
+    # A contact in the corner square of a bend 400 nm wide, and another one above it, 1 nm to either side, just
+    # inside the corner square, on its boundary with the arm, and 1 nm into the arm. Arms without contacts carry
+    # no current and are left out, so the corner square had at most the arm above it as join, and as a square
+    # counted along x: it shorted contacts above one another, and counted 1/400 squares between them 1 nm apart.
+    # Loaded, the arms join the corner square on two sides. Unlike the squares, the bounds do not depend on the
+    # orientation: the current between the contacts crosses each cross-section of the bend between them, 2000 nm
+    # long up to y = 400 nm and 400 nm in the arm. Between 60 nm vias, these start at the edges of their cuts.
+    metal = kdb.Region([kdb.Box(0, 0, 2000, 400), kdb.Box(1600, 0, 2000, 2000)])
+    pins = [kdb.Point(1800, 40), kdb.Point(*upper)] + [kdb.Point(*load) for load in loads]
+    low, high = (40 + 30, upper[1] - 30) if via_ends else (40, upper[1])
+    bound = (min(high, 400) - low) / 2000 + max(high - 400, 0) / 400
+    readings = [wire_squares(metal.transformed(trans), [trans * pin for pin in pins], via_ends=via_ends)
+                for trans in (kdb.Trans(rotation, mirror, 0, 0) for mirror in (False, True) for rotation in range(4))]
+    assert min(readings) >= bound
+    assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
 
 
 @pytest.mark.parametrize('trans', [kdb.Trans(rotation, mirror, 0, 0)
