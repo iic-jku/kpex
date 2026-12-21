@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4248 kpex calibrate solve --manifest missing.json --jobs 0 --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_cli_commands_and_validati0/out
-ERROR    __kpex__:solve_cli.py:149 jobs must be an integer from 1 to 32
-SUBPROCESS __kpex__:kpex_cli.py:4248 kpex calibrate solve --manifest missing.json --solver-timeout-seconds 18446744072.0 --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_cli_commands_and_validati0/out
-ERROR    __kpex__:solve_cli.py:149 solver_timeout_seconds must be at most 9.22337e+09 on this platform
-SUBPROCESS __kpex__:kpex_cli.py:4248 kpex calibrate solve --manifest missing.json --solver fastercap --solver-options /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_cli_commands_and_validati0/controls.json --solver-timeout-seconds 18446744072.0 --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_cli_commands_and_validati0/out
-ERROR    __kpex__:solve_cli.py:149 solver_timeout_seconds must be at most 9.22337e+09 on this platform
