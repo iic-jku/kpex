@@ -1724,37 +1724,40 @@ On rectilinear wires, square counting separates contacts by three rules:
   gate `poly` of the `sky130A` `nfet_li1_redux` counts from the edge of the `licon` that covers its
   170 nm pad: 273.133 Ω rather than 275.969 Ω
 - **A grid where contacts share a cross-section:** contacts of a rectangle closer to each other along
-  the axis than across it form a group, and so do all contacts of a square. Each group gets a zone along
-  the axis, which takes in the contacts and joins that reach into it, with a finite-volume grid through
-  their coordinates: each point and polygon contact, each edge of a via within the rectangle and each
-  join. Each node stands for the part of the rectangle nearest to it, and it joins its neighbors by the
-  squares between them over the width of that part. Vias and joins take the nodes they cover. A point
-  or polygon contact also takes the nodes of its cross-section that no other contact takes, along the
-  side it lies on or else across the axis, so it contacts the conductor across it, as in square
-  counting. Distinct contacts share a node only if they touch
+  the axis than across it form a group, and so do all contacts of a square. A join on a side of the
+  rectangle, which square counting locates at its center, joins the group of a contact in the same way.
+  A via in a pad that a wire crosses would short the pad on either side of it. Where a 100 nm wire ends
+  at the middle of one side of a 600 × 300 nm pad, a pin at the middle of the other side lay on the
+  cross-section of the join once a pin near an end of the pad kept it along its longer side: 0.01 rather
+  than at least 0.51 squares from just within the wire. Each group gets a zone along the axis, which
+  takes in the contacts and joins that reach into it, with a finite-volume grid through their
+  coordinates: each point and polygon contact, each edge of a via within the rectangle and each join.
+  Each node stands for the part of the rectangle nearest to it, and it joins its neighbors by the
+  squares between them over the width of that part. Vias and joins take the nodes they cover. A node
+  where two joins meet, as at the inner corner of a bend, stands for both, so the current can turn
+  around the corner there. A point or polygon contact also takes the nodes of its cross-section that no
+  other contact takes, along the side it lies on or else across the axis, so it contacts the conductor
+  across it, as in square counting. Distinct contacts share a node only if they touch
 - **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections, through
   each point and polygon contact, each edge of a via and each join. A cross-section next to a zone joins
   each node of the zone's nearest line. Between contacts on no common cross-section, such as along a
   wire, the squares are those of square counting
 
-Two more rules keep contacts off the cross-sections of joins:
+One more rule chooses the axis of a rectangle with contacts:
 
 - **One join:** a rectangle with contacts and one join, at the end of a wire or a pad, counts across the
   join if each contact faces it, no farther beyond its ends than from its side, as in the square pad
   above. Along the longer side, a contact could lie on the cross-section of the join, as at the end of
-  a wire beyond a notch. Otherwise, as at the corner of a bend, the current turns from the join along
-  the longer side. Other rectangles with contacts count along their longer side, or x for a square, as
-  in KLayout, unless that misses the bounds between two of their joins, as at a pad with a contact
-  beside a narrower wire. They then take the other axis if that misses fewer squares between their
-  joins and contacts
-- **Via at a side join:** square counting locates a join on a side of a rectangle at its center. A via
-  that covers that cross-section gets a zone of its own, as in a pad that a wire crosses, where the via
-  would short the pad on either side of it
+  a wire beyond a notch, and would need a grid. Otherwise, as at the corner of a bend, the current turns
+  from the join along the longer side. Other rectangles with contacts count along their longer side, or
+  x for a square, as in KLayout, unless that misses the bounds between two of their joins, as at a pad
+  with a contact beside a narrower wire. They then take the other axis if that misses fewer squares
+  between their joins and contacts
 
 The grids cost nodes. On the `sky130A` `gcd`, square counting of `li1`, `met1` and `met2` gives
-1,561,671 nodes and 2,756,513 resistors in 66.5 s, where plain square counting gave 676,804 nodes and
-650,021 resistors in 34.5 s (KLayout 0.30.14). Nearly all of them are in the 90,348 zones of `li1`,
-which has 1,319,415 nodes rather than 445,459. Fewer grid nodes are #1002, and an equivalent contact for
+1,697,351 nodes and 3,060,275 resistors in 70.3 s, where plain square counting gave 676,804 nodes and
+650,021 resistors in 33.4 s (KLayout 0.30.14). Nearly all of them are in the 103,039 zones of `li1`,
+which has 1,454,584 nodes rather than 445,459. Fewer grid nodes are #1002, and an equivalent contact for
 a large via array #1001.
 
 Known limitations:
@@ -1768,6 +1771,10 @@ Known limitations:
   found up to 0.20 squares, or 3.0 %: a pad across a 600 nm wire, next to the contacts at its end,
   leaves an end rectangle with one join, whose zone resolves how the current spreads from the join to
   the contacts
+- A contact brings in a grid even when it carries no current, and the grid counts the squares around it
+  otherwise than square counting. With a pin at the center of the corner square of a bend between
+  150 nm wires, the bend counts 4/7 rather than half a square there, where the current in two
+  dimensions counts 0.559 squares
 - Device terminals stay points at the center of their box. The terminal of the top plate `TOP2` above
   is a point between two vias, so the resistance to it depends on the vias next to that point rather
   than on the plate as a whole

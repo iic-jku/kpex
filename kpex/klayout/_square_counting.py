@@ -42,10 +42,10 @@ contacts (see _runs_along_y). A rectangle without contacts that joins only one o
 current, so its join is left out.
 
 Located at their centers, contacts closer to each other along the axis than across it share a
-cross-section, which shorts them, and so can a contact and a join (#922). Each group of such contacts,
-and each via, which contacts the rectangle across its area, therefore counts its squares on a
-finite-volume grid through the coordinates of its contacts and joins, between the cross-sections of
-square counting (see _contact_network). A rectangle with one join, such as at the end of a wire,
+cross-section, which shorts them, and so can a contact and a join on a side of the rectangle (#922).
+Each group of such contacts and joins therefore counts its squares on a finite-volume grid through
+their coordinates, between the cross-sections of square counting, and each via contacts the rectangle
+across its area (see _contact_network). A rectangle with one join, such as at the end of a wire,
 counts across it if its contacts face the join.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
@@ -742,21 +742,22 @@ def _extents(box: kdb.Box, port: _Port, location: kdb.Box) -> _Extents:
                                                  for (low, high), (side_low, side_high) in zip(extents, bounds)))
 
 
-def _contact_groups(contacts: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
+def _contact_groups(ports: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
                     across: int, square: bool) -> List[List[int]]:
     """
-    The groups of contacts of a rectangle that square counting along its axis would short
+    The groups of contacts of a rectangle, and of joins on its sides, that square counting along its axis would
+    short
 
-    Square counting takes the current between two contacts as crossing the cross-sections between them. Closer
-    along the axis than across it, the current between them runs mostly across it, down to a short on one
-    cross-section (#922). Such contacts belong to one group, and so do all contacts of a square, which has no
-    axis of its own.
+    Square counting takes the current between two contacts, or a contact and a join on a side, which it locates
+    at its center, as crossing the cross-sections between them. Closer along the axis than across it, the current
+    between them runs mostly across it, down to a short on one cross-section (#922). Such ports belong to one
+    group, and so do all contacts of a square, which has no axis of its own. Joins alone form no group.
 
-    :param contacts: with their doubled extents along the axis and across it
+    :param ports: the contacts and the joins on the sides, with their doubled extents along the axis and across it
     :param across: the doubled width of the rectangle across the axis
-    :return: the indexes of the contacts of each group of two or more
+    :return: the indexes of the ports of each group of two or more
     """
-    parent = list(range(len(contacts)))
+    parent = list(range(len(ports)))
 
     def root(index: int) -> int:
         while parent[index] != index:
@@ -764,20 +765,24 @@ def _contact_groups(contacts: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, 
             index = parent[index]
         return index
 
+    contacts = [index for index, (port, _, _) in enumerate(ports) if port[0] != _INTERNAL]
     if square:
-        parent = [0] * len(contacts)
-    else:
-        # Contacts farther apart along the axis than the width of the rectangle are never closer than across it
-        order = sorted(range(len(contacts)), key=lambda index: contacts[index][1])
-        for position, first in enumerate(order):
-            _, along, between = contacts[first]
-            for second in order[position + 1:]:
-                if contacts[second][1][0] - along[1] > across:
-                    break
-                if _gap(along, contacts[second][1]) <= _gap(between, contacts[second][2]):
-                    parent[root(second)] = root(first)
+        for index in contacts:
+            parent[index] = contacts[0]
+    # Ports farther apart along the axis than the width of the rectangle are never closer than across it
+    order = sorted(range(len(ports)), key=lambda index: ports[index][1])
+    for position, first in enumerate(order):
+        port, along, between = ports[first]
+        for second in order[position + 1:]:
+            other, other_along, other_between = ports[second]
+            if other_along[0] - along[1] > across:
+                break
+            if port[0] == other[0] == _INTERNAL or (square and port[0] != _INTERNAL and other[0] != _INTERNAL):
+                continue
+            if _gap(along, other_along) <= _gap(between, other_between):
+                parent[root(second)] = root(first)
     groups: Dict[int, List[int]] = defaultdict(list)
-    for index in range(len(contacts)):
+    for index in range(len(ports)):
         groups[root(index)].append(index)
     return [members for members in groups.values() if len(members) > 1]
 
@@ -798,22 +803,23 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     """
     The squares between the ports of a rectangle with vias or with contacts that square counting would short
 
-    Along the axis, the rectangle consists of cross-sections, as in square counting, and of zones around each
-    group of contacts that it would short (see _contact_groups), and around each via that covers the cross-section
-    of a join on a side of the rectangle, which it would short too. A cross-section through a point or polygon port,
-    as KLayout locates it, through each edge of a via along the axis, or through a join, is a node of its own. A
-    zone is a finite-volume grid through the coordinates of its contacts and joins: through each point and polygon
-    port, through the edges of each via within the rectangle, and along each side that joins another rectangle.
-    Each node stands for the part of the rectangle closer to it than to the neighboring lines, cross-sections and
-    zones, and it is joined to its neighbors by the squares between them over the width of that part. A
-    cross-section next to a zone thus joins each node of the zone's nearest line.
+    Along the axis, the rectangle consists of cross-sections, as in square counting, and of zones around each group of
+    contacts, and joins on the sides of the rectangle, that it would short (see _contact_groups). A cross-section
+    through a point or polygon port, as KLayout locates it, through each edge of a via along the axis, or through a
+    join, is a node of its own. A zone is a finite-volume grid through the coordinates of its contacts and joins:
+    through each point and polygon port, through the edges of each via within the rectangle, and along each side that
+    joins another rectangle. Each node stands for the part of the rectangle closer to it than to the neighboring lines,
+    cross-sections and zones, and it is joined to its neighbors by the squares between them over the width of that part.
+    A cross-section next to a zone thus joins each node of the zone's nearest line.
 
-    Each node within a via belongs to the via, and each node within a join belongs to that join, unless it lies
-    where two joins meet. A join without a node of its own gets a line through its center, and if that node belongs
-    to a contact too, the join joins that contact, e.g. under a via that covers it. A point or polygon port in a zone
-    also takes the nodes of its cross-section that no other port takes, up to the nearest other port on it: along
-    each side it lies on, or else across the axis. As in square counting, it contacts the conductor across it, while
-    it stays apart from other contacts. Distinct contacts thus never share a node, unless they touch.
+    Each node within a via belongs to the via, and each node within a join belongs to that join. A node where joins
+    meet, such as at the inner corner of a bend, stands for each of them that has other nodes of its own: a link from it
+    shares its conductance among them, and a link to a node of one of them joins the others to it. A join without a node
+    of its own gets a line through its center, and if that node belongs to a contact too, the join joins that contact,
+    e.g. under a via that covers it. A point or polygon port in a zone also takes the nodes of its cross-section that no
+    other port takes, up to the nearest other port on it: along each side it lies on, or else across the axis. As in
+    square counting, it contacts the conductor across it, while it stays apart from other contacts. Distinct contacts
+    thus never share a node, unless they touch.
 
     :param ports: with their locations, those of joins on the sides of the rectangle
     :param along_y: the axis of the rectangle
@@ -829,18 +835,15 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     for port, location in sorted(ports):
         extents = _extents(box, port, location)
         items.append((port, extents[along_axis], extents[across_axis]))
-    contacts = [item for item in items if item[0][0] != _INTERNAL]
-    groups = _contact_groups(contacts, width, box.width() == box.height())
-    if not groups and all(port[0] != _AREA for port, _, _ in contacts):
+    # The contacts and the joins on the sides of the rectangle
+    grouped = [item for item in items if item[0][0] != _INTERNAL or item[2][0] == item[2][1]]
+    groups = _contact_groups(grouped, width, box.width() == box.height())
+    if not groups and all(port[0] != _AREA for port, _, _ in items):
         return None
 
     # The zones along the axis, which take in the ports that reach them
-    zones = [(min(contacts[index][1][0] for index in members), max(contacts[index][1][1] for index in members))
+    zones = [(min(grouped[index][1][0] for index in members), max(grouped[index][1][1] for index in members))
              for members in groups]
-    # Square counting locates a join on a side at its center, which a via that covers it would tie to it
-    sides = [sum(along) // 2 for port, along, between in items if port[0] == _INTERNAL and between[0] == between[1]]
-    zones.extend(along for port, along, _ in contacts
-                 if port[0] == _AREA and any(along[0] <= center <= along[1] for center in sides))
     changed = True
     while changed:
         changed = False
@@ -965,9 +968,11 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
             lines[axis].add(sum(bounds) // 2)
 
     def assign(positions: List[List[int]]) -> Tuple[Dict[Tuple[int, int], Optional[_Port]],
-                                                     Set[Tuple[_Port, _Port]]]:
-        """The port of each node, None where joins meet, and the contacts that share nodes"""
+                                                     Dict[Tuple[int, int], List[_Port]], Set[Tuple[_Port, _Port]]]:
+        """The port of each node, None where joins meet, the joins that meet there, and the contacts that share
+        nodes"""
         owner: Dict[Tuple[int, int], Optional[_Port]] = {}
+        meeting: Dict[Tuple[int, int], List[_Port]] = defaultdict(list)
         touching = set()
         for port, extents in joins + contacts:
             ranges = [range(bisect_left(values, low), bisect_right(values, high))
@@ -976,17 +981,21 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
                 for j in ranges[1]:
                     other = owner.get((i, j), port)
                     if port[0] == _INTERNAL:
+                        if (i, j) in owner:
+                            meeting[i, j].extend([other] if other is not None else [])
+                            meeting[i, j].append(port)
                         owner[i, j] = None if (i, j) in owner else port
                     elif other is not None and other[0] != _INTERNAL and other != port:
                         touching.add((other, port))  # e.g. the abutting cuts of one via
                     else:
                         owner[i, j] = port
-        return owner, touching
+                        meeting.pop((i, j), None)
+        return owner, meeting, touching
 
     centered: Set[_Port] = set()
     while True:
         positions = [sorted(lines[0]), sorted(lines[1])]
-        owner, touching = assign(positions)
+        owner, meeting, touching = assign(positions)
         own = set(owner.values())
         missing = [(join, extents) for join, extents in joins if join not in own and join not in centered]
         if not missing:
@@ -997,6 +1006,14 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
                 if extents[axis][0] < extents[axis][1]:
                     lines[axis].add(sum(extents[axis]) // 2)
     columns, rows = positions
+    # A join whose nodes all belong to contacts lies where square counting locates it, not where joins meet
+    for node, meeting_joins in list(meeting.items()):
+        kept = sorted({join for join in meeting_joins if join in own})
+        if len(kept) > 1:
+            meeting[node] = kept
+        else:
+            del meeting[node]
+            owner[node] = kept[0] if kept else None
 
     # A point or polygon port takes the nodes of its cross-section up to the nearest other port, unless another
     # point or polygon port takes them too
@@ -1030,6 +1047,20 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
                 port = grid[i, j] = grid_port(columns[i], rows[j])
         return port
 
+    def node_ports(i: int, j: int) -> List[_Port]:
+        """The ports a node stands for: each join that meets there, or its own port"""
+        return sorted(set(meeting[i, j])) if (i, j) in meeting else [node_port(i, j)]
+
+    def link(first: Tuple[int, int], second: Tuple[int, int], squares: float):
+        """Between two nodes, the squares between each distinct pair of their ports, which share the conductance"""
+        pairs = [(a, b) for a in node_ports(*first) for b in node_ports(*second) if a != b]
+        links.extend((a, b, squares * len(pairs)) for a, b in pairs)
+
+    def face(i: int) -> List[Tuple[_Port, float]]:
+        """The ports of the nodes of a line across the axis, with the widths they stand for"""
+        return [(port, width / len(ports)) for j, width in enumerate(row_widths)
+                for ports in [node_ports(i, j)] for port in ports]
+
     def widths(values: List[int], low: float, high: float) -> List[float]:
         """The width of the part of the rectangle that each line stands for"""
         edges = [low] + [(a + b) / 2 for a, b in zip(values, values[1:])] + [high]
@@ -1046,17 +1077,11 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
                           0.0))
     for j, width in enumerate(row_widths):
         for i in range(len(columns) - 1):
-            a, b = node_port(i, j), node_port(i + 1, j)
-            if a != b:
-                links.append((a, b, (columns[i + 1] - columns[i]) / width))
+            link((i, j), (i + 1, j), (columns[i + 1] - columns[i]) / width)
     for i, width in enumerate(column_widths):
         for j in range(len(rows) - 1):
-            a, b = node_port(i, j), node_port(i, j + 1)
-            if a != b:
-                links.append((a, b, (rows[j + 1] - rows[j]) / width))
-    entry = [(node_port(0, j), width) for j, width in enumerate(row_widths)]
-    exit_ = [(node_port(len(columns) - 1, j), width) for j, width in enumerate(row_widths)]
-    return columns[0], columns[-1], entry, exit_
+            link((i, j), (i, j + 1), (rows[j + 1] - rows[j]) / width)
+    return columns[0], columns[-1], face(0), face(len(columns) - 1)
 
 
 @dataclass(frozen=True)

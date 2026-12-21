@@ -577,7 +577,12 @@ def test_right_angle_wire_resistance(angle: int, extra: str, scale: int, delta: 
     if extra == 'two-bends':
         expected = (1775 + 1700 + 1925) / 150 + 2 * BEND_SQUARES
         corners = 2
-    if angle % 90 == 0:
+    if angle % 90 == 0 and extra == 'tap':
+        # The tap lies at the center of the corner square, across from both joins, which square counting would
+        # short to it (#922). The grid of the corner square resolves how the current turns around its inner corner:
+        # 4/7 squares, a hundredth of a square from two-dimensional current flow, where square counting counts 1/2.
+        assert measured == pytest.approx(expected, abs=0.02)
+    elif angle % 90 == 0:
         # Square counting counts half of each corner square, rather than the two triangles
         # of 2 ln 2 squares that gave 25.053 squares for one bend in KLayout 0.30.14 (#927).
         # Allow 0.01 squares for the sliver, which widens 300 nm of the wire by 1 nm, and
@@ -965,6 +970,26 @@ def test_square_counting_separates_a_contact_from_the_join_of_an_end_piece(shape
         pins = [kdb.Point(75, -1925), kdb.Point(75, 150)]
         expected = 1925 / 150 + 150 / 300
     assert wire_squares(metal.transformed(trans), [trans * pin for pin in pins]) == approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['R0', 'R90'])
+@pytest.mark.parametrize('shift', [-1, 0, 1])
+@pytest.mark.parametrize('unloaded', [False, True], ids=['two pins', 'unloaded pin'])
+def test_square_counting_separates_a_contact_from_a_join_on_a_side(unloaded: bool, shift: int, trans: kdb.Trans):
+    # A 100 nm wide wire ends at the middle of the bottom of a 600 × 300 nm pad, between a pin just below the join
+    # and one at the middle of the top of the pad, or a nanometer beside it. A pin near the left end of the pad
+    # carries no current, but as it does not face the join, the pad counts along its longer side. There, the join
+    # on its bottom side and the pin on its top shared a cross-section, or lay 1/300 square apart (#922). Taking the
+    # bottom and the top of the pad for perfect conductors can only lower the resistance, to the squares of the
+    # wire and the pad between them, which square counting across the join gives without the unloaded pin.
+    metal = kdb.Region([kdb.Box(250, -1000, 350, 0), kdb.Box(0, 0, 600, 300)])
+    pins = [kdb.Point(300, -1), kdb.Point(300 + shift, 300)] + ([kdb.Point(50, 100)] if unloaded else [])
+    squares = wire_squares(metal.transformed(trans), [trans * pin for pin in pins])
+    strips = 1 / 100 + 300 / 600
+    if unloaded:
+        assert squares >= strips
+    else:
+        assert squares == approx(strips, rel=1e-12)
 
 
 def test_square_counting_keeps_the_joins_beside_a_via_apart():
@@ -1380,16 +1405,36 @@ def test_square_counting_finds_cross_sections_once_per_rectangle():
     assert counts[16] <= 2 * counts[8] and counts[32] <= 2 * counts[16], counts
 
 
-@pytest.mark.parametrize('width', [149, 151])
+@pytest.mark.parametrize('width', [149, 150, 151])
 def test_square_counting_divides_a_bend_at_a_tap(width: int):
-    # A divider: a tap at the center of the corner square splits the bend in two. The parts add up
-    # to the whole, whether the narrower vertical arm (149) or the horizontal one (151) owns the corner.
+    # A tap at the center of the corner square, whether the narrower vertical arm (149), the horizontal one (151)
+    # or neither (150) owns the corner. Square counting put the tap on the cross-section of the join of the other
+    # arm, which shorted them and split the bend into parts that added up to the whole (#922). A point between
+    # the arms separates neither from the other, so the parts add up to more, as effective resistance satisfies
+    # the triangle inequality. Unloaded, the tap brings in the grid of the corner, which counts the corner square
+    # at no less than the half square of square counting, and at most a hundredth of a square above two-dimensional
+    # current flow: 4/7 squares where the arms are equally wide (see test_right_angle_wire_resistance).
     metal = kdb.Region([kdb.Box(0, 0, 2000, 150), kdb.Box(2000 - width, 0, 2000, 2000)])
     a, tap, b = kdb.Point(75, 75), kdb.Point(1925, 75), kdb.Point(1925, 1925)
     whole = wire_squares(metal, [a, b, tap])
-    assert wire_squares(metal, [a, tap, b]) + wire_squares(metal, [tap, b, a]) == pytest.approx(whole, rel=1e-12)
+    assert wire_squares(metal, [a, tap, b]) + wire_squares(metal, [tap, b, a]) > whole
     # Allow for the center of the corner on the grid, as in test_right_angle_wire_resistance
-    assert whole == pytest.approx((2000 - width - 75) / 150 + 1775 / width + 0.5, abs=0.01)
+    arms = (2000 - width - 75) / 150 + 1775 / width
+    assert arms + 0.5 - 0.01 < whole < arms + BEND_SQUARES + 0.02
+
+
+@pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['R0', 'R90'])
+def test_square_counting_keeps_a_join_under_a_via_off_the_corners(trans: kdb.Trans):
+    # A sliver 150 nm long and 1 nm high on the side of a 150 nm wire, with a floating 60 nm via at its middle,
+    # which covers the sliver and the bottom of the wire. The sliver counts across its join to the wire, as the
+    # via faces it, so the join stands for the via along the whole sliver. In the wire, the via takes the nodes of
+    # the join, but for the corners where it meets the joins to the rest of the wire. Standing for the join there,
+    # the corners would extend the via to them and lower the resistance below the strips that the via does not
+    # reach, from the edges of the vias at the ends to the floating via.
+    metal = kdb.Region([kdb.Box(0, 0, 4000, 150), kdb.Box(2308, -1, 2458, 0)])
+    pins = [kdb.Point(75, 75), kdb.Point(3925, 75), kdb.Point(2383, -1)]
+    strips = (2353 - 105) / 150 + (3895 - 2413) / 150
+    assert wire_squares(metal.transformed(trans), [trans * pin for pin in pins], via_ends=True) >= strips * (1 - 1e-9)
 
 
 def test_square_counting_locates_a_junction_at_its_cut():
