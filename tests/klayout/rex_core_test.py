@@ -23,6 +23,7 @@
 #
 from collections import defaultdict
 import dataclasses
+import logging
 import math
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -575,9 +576,10 @@ def test_oblique_meander_resistance(segments: int, relative: float):
 ])
 def test_wire_tessellation_failure_names_net_and_automatic_layers(wire_algorithm: Optional[RExtractorTech.Algorithm],
                                                                    well_layers: Tuple[int, ...],
-                                                                   automatic: Tuple[int, ...]):
-    # KLayout extracts the net in one call. It may not identify the failing
-    # layer, so report all automatic mesh choices, never an inferred culprit.
+                                                                   automatic: Tuple[int, ...],
+                                                                   caplog: pytest.LogCaptureFixture):
+    # KLayout extracts the net in one call. It may not identify the failing layer, so report all automatic mesh
+    # choices, never an inferred culprit. Where every fallback fails too, the extraction stops as before.
     regions = {0: diamond(100, 100), 1: diamond(200, 200), 2: kdb.Region(kdb.Box(-50, -50, 50, 50))}
     extractor, request = request_for_regions(RExtractorTech.ALGORITHM_TESSELATION, regions,
                                              [(0, -50, 0, 'A'), (0, 50, 0, 'B')])
@@ -589,9 +591,12 @@ def test_wire_tessellation_failure_names_net_and_automatic_layers(wire_algorithm
     failure = RuntimeError('triangle is not orientable')
     with mock.patch.object(klp, 'RNetExtractor') as native:
         native.return_value.extract.side_effect = failure
-        with pytest.raises(RExtractionTechError) as caught:
+        with pytest.raises(RExtractionTechError) as caught, caplog.at_level(logging.WARNING):
             extractor.extract(request)
-    native.return_value.extract.assert_called_once()
+    # Without a layer of automatic tessellation, nothing is retried
+    if not automatic:
+        native.return_value.extract.assert_called_once()
+    assert fallback_warnings(caplog) == []
     message = str(caught.value)
     assert 'net A,B' in message and str(failure) in message
     assert ('automatic tessellation' in message) == bool(automatic)
@@ -599,6 +604,115 @@ def test_wire_tessellation_failure_names_net_and_automatic_layers(wire_algorithm
         assert (f'metal{layer} (ID {layer})' in message) == (layer in automatic)
     cause = caught.value.__cause__
     assert cause is failure or cause.__cause__ is failure
+
+
+def clipped_strip(angle: float) -> Tuple[kdb.Region, List[kdb.Point]]:
+    """
+    A strip 150 DBU wide and 10000 DBU long at the angle, clipped at its start, and two pins 9800 DBU apart.
+    The rotated strip and cut round to different grid points, which leaves a spike narrower than 1 DBU along the
+    edge at the clipped end at most angles. KLayout 0.30.14 fails to tessellate it (#1022).
+    """
+    rotate = kdb.ICplxTrans(1, angle, False, 0, 0)
+    metal = kdb.Region(rotate * kdb.Polygon(kdb.Box(0, -75, 10000, 75)))
+    metal -= kdb.Region(rotate * kdb.Polygon(kdb.Box(0, -75, 75, 75)))
+    return metal, [rotate * kdb.Point(100, 0), rotate * kdb.Point(9900, 0)]
+
+
+def pin_resistance(regions: Dict[int, kdb.Region], pins: Sequence[kdb.Point],
+                   wire_algorithm: Optional[RExtractorTech.Algorithm] = None) -> float:
+    """The resistance between the pins A and B on layer 0, of 1 Ω per square"""
+    from tests.rcx25.rcx25_test_helpers import effective_resistance
+
+    extractor = RExtractor(KLayoutResistanceSolver(KLayoutResistanceOptions(wire_algorithm=wire_algorithm)))
+    request = RExtractionRequest(database_unit_um=0.001, layers=via_stack_layers())
+    add_net(request, regions, [(0, pin.x, pin.y, label) for pin, label in zip(pins, 'AB')])
+    network, = extractor.extract(request).networks
+    pin_nodes = {node.node_name: node.node_id for node in network.nodes if node.node_kind == RNode.KIND_PIN}
+    a, b = pin_nodes['A'], pin_nodes['B']
+    resistances = {frozenset((str(e.node_a.node_id), str(e.node_b.node_id))): e.resistance for e in network.elements}
+    return effective_resistance(resistances, str(a), str(b))
+
+
+def fallback_warnings(caplog: pytest.LogCaptureFixture) -> List[str]:
+    return [record.getMessage() for record in caplog.records
+            if record.levelno == logging.WARNING and "KLayout's tessellation" in record.getMessage()]
+
+
+# Square counting along an axis is exact near 0° and 90° and counts half the squares of a strip at 45° (#992),
+# so 30°, 44° and 60° tell the retry without the spike from square counting, 1° and 89° only by its warning.
+# 45° is just above 44°: there the cut leaves no spike, and KLayout tessellates the strip as before.
+@pytest.mark.parametrize('angle, spike', [(1, True), (30, True), (44, True), (45, False), (60, True), (89, True)])
+def test_tessellation_retries_net_without_spike_at_clipped_end(angle: float, spike: bool,
+                                                               caplog: pytest.LogCaptureFixture):
+    metal, pins = clipped_strip(angle)
+    with caplog.at_level(logging.WARNING):
+        clipped = pin_resistance({0: metal}, pins)
+    unclipped_metal = kdb.Region(kdb.ICplxTrans(1, angle, False, 0, 0) * kdb.Polygon(kdb.Box(0, -75, 10000, 75)))
+    # The end beyond the pin carries no current, so the strip without the cut has the same resistance,
+    # within the error of the mesh, 1.4% at most in a sweep of angles
+    assert clipped == pytest.approx(pin_resistance({0: unclipped_metal}, pins), rel=0.02)
+    messages = fallback_warnings(caplog)
+    if spike:
+        message, = messages
+        assert 'metal0 (ID 0) of net A,B fails' in message and 'dbPLC.cc' in message
+        assert 'without its spikes narrower than 2 database units' in message
+    else:
+        assert messages == []
+
+
+@pytest.mark.parametrize('obstacle', ['pin on the spike', 'neck'])
+def test_tessellation_falls_back_to_square_counting_where_removing_spikes_changes_topology(
+        obstacle: str, caplog: pytest.LogCaptureFixture):
+    # Removing the parts narrower than 2 DBU would lose a pin on the spike, or split the conductor at a neck of
+    # 1 DBU. Both keep the spike and change to square counting, which is exact for a strip near 0°. Terminals on the
+    # layer take part as pins at their contacts.
+    metal, pins = clipped_strip(1)
+    if obstacle == 'pin on the spike':
+        tip = min((p for p in next(metal.each()).each_point_hull()), key=lambda p: p.x)
+        pins = [tip, pins[1]]
+    else:
+        metal.insert(kdb.Box(5000, -2000, 5001, 20))  # the strip's lower edge is at y = 12 there
+        metal.insert(kdb.Box(4500, -3000, 5500, -2000))
+        metal.merge()
+        assert metal.count() == 1
+    with caplog.at_level(logging.WARNING):
+        actual = pin_resistance({0: metal}, pins)
+    message, = fallback_warnings(caplog)
+    assert 'metal0 (ID 0) of net A,B fails' in message and 'dbPLC.cc' in message
+    assert 'counts its squares' in message
+    assert actual == pytest.approx(pin_resistance({0: metal}, pins, RExtractorTech.ALGORITHM_SQUARE_COUNTING))
+
+
+def test_tessellation_falls_back_to_square_counting_where_removing_spikes_does_not_help(
+        caplog: pytest.LogCaptureFixture):
+    # No geometry is known on which KLayout's tessellation still fails without the spikes. Let it fail on any
+    # tessellation, as on a defect that removing them does not avoid.
+    native = klp.RNetExtractor
+
+    class FailingTessellation:
+        def __init__(self, dbu: float):
+            self.extractor = native(dbu)
+
+        def extract(self, tech: klp.RExtractorTech, *args):
+            if any(c.algorithm == klp.Algorithm.Tesselation for c in tech.each_conductor()):
+                raise RuntimeError('Internal error: src/db/db/dbPLC.cc:543 false was not true')
+            return self.extractor.extract(tech, *args)
+
+    metal, pins = clipped_strip(1)
+    expected = pin_resistance({0: metal}, pins, RExtractorTech.ALGORITHM_SQUARE_COUNTING)
+    with mock.patch.object(klp, 'RNetExtractor', FailingTessellation), caplog.at_level(logging.WARNING):
+        actual = pin_resistance({0: metal}, pins)
+    message, = fallback_warnings(caplog)
+    assert 'counts its squares' in message
+    assert actual == pytest.approx(expected)
+
+
+def test_explicit_tessellation_of_clipped_end_still_fails(caplog: pytest.LogCaptureFixture):
+    # An explicit choice of the algorithm stays the user's: KPEX reports the failure rather than change it
+    metal, pins = clipped_strip(1)
+    with pytest.raises(RExtractionTechError, match=r'net A,B.*dbPLC\.cc'), caplog.at_level(logging.WARNING):
+        pin_resistance({0: metal}, pins, RExtractorTech.ALGORITHM_TESSELATION)
+    assert fallback_warnings(caplog) == []
 
 
 def test_right_angle_wire_respects_explicit_tessellation():

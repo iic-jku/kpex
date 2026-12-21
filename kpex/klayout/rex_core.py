@@ -23,9 +23,10 @@
 #
 
 from dataclasses import dataclass
+import enum
 from functools import partial
 from math import gcd, inf
-from typing import Callable, Dict, Iterator, List, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
@@ -37,10 +38,12 @@ from kpex.klayout.planar_geometry import klayout_polygon, klayout_region
 from kpex.klayout.via_geometry import (
     INTERIOR_CONTACT_SCALE, partition_via_cuts, via_contact, via_grid_scale, via_grid_transform,
 )
+from kpex.log import warning
 from kpex.rcx25.r._materials import RExtractionTechError
 from kpex.rcx25.r.resistance_solver import (
     ResistanceElement, ResistanceNetwork, ResistanceNode, ResistanceNodeKind, ResistanceProblem,
 )
+from kpex.types import NetName
 
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech as pb_RExtractorTech
 
@@ -345,12 +348,138 @@ def _keep_joined_locations(network: klp.RNetwork, locations: Dict[int, kdb.DBox]
             locations[node_id] = locations.get(node_id, kdb.DBox()) + joined
 
 
+class _TessellationFallback(enum.Enum):
+    """What replaces KLayout's tessellation of a layer that KPEX chose to tessellate, where it fails (#1022)"""
+    OPENING = 1  # tessellate the layer without its spikes narrower than 2 DBU
+    SQUARE_COUNTING = 2
+
+
+def _tessellation_fails(conductor: pb_RExtractorTech.Conductor, metal: kdb.Region, dbu: float) -> bool:
+    """Whether KLayout fails to tessellate the conductor alone, without ports or vias"""
+    tech = pb_RExtractorTech()
+    tech.conductors.add().CopyFrom(conductor)
+    try:
+        klp.RNetExtractor(dbu).extract(klayout_r_extractor_tech(tech), {conductor.layer.id: metal}, {}, {})
+    except RuntimeError:
+        return True
+    return False
+
+
+def _opened_keeping_topology(metal: kdb.Region, distance: int, points: Sequence[kdb.Point],
+                             cuts: Sequence[kdb.Region]) -> Optional[kdb.Region]:
+    """
+    The metal without its parts narrower than twice the distance, e.g. the spikes that clipping a sloping
+    conductor can leave, on which KLayout's tessellation fails (#1022)
+
+    :param points: the ports on the layer, including the contacts of the terminals on a layer of automatic
+                   tessellation (see extract_resistor_network)
+    :param cuts: of the vias on the layer
+    :return: None if that changes the topology: if a polygon falls apart or loses a hole, or a port on the metal
+             or a cut that touches it no longer does
+    """
+    polygons = list(metal.each_merged() if metal.merged_semantics else metal.each())
+    opened = kdb.Region()
+    opened.merged_semantics = metal.merged_semantics
+    opened.min_coherence = metal.min_coherence
+    for polygon in polygons:
+        pieces = list(kdb.Region(polygon).sized(-distance).sized(distance).each_merged())
+        if len(pieces) != 1 or pieces[0].holes() != polygon.holes():
+            return None
+        opened.insert(pieces[0])
+    remaining = list(opened.each())
+    for point in points:
+        if any(p.inside(point) for p in polygons) and not any(p.inside(point) for p in remaining):
+            return None
+    for cut in cuts:
+        if cut.interacting(opened).count() != cut.interacting(metal).count():
+            return None
+    return opened
+
+
+def _extract_despite_failing_tessellation(net_tech: pb_RExtractorTech,
+                                          skip_simplify: bool,
+                                          regions: Dict[int, kdb.Region],
+                                          vertex_ports: Dict[int, List[kdb.Point]],
+                                          polygon_ports: Dict[int, List[kdb.Polygon]],
+                                          dbu: float,
+                                          distance: int,
+                                          automatic: Dict[int, str],
+                                          failure: RuntimeError,
+                                          net_name: Optional[NetName]) -> klp.RNetwork:
+    """
+    Extract the net again, where KLayout fails to tessellate a layer that KPEX chose to tessellate: without its
+    spikes narrower than 2 DBU where that keeps its topology, else by square counting, one layer after another
+
+    :param skip_simplify: of KLayout's extraction
+    :param regions: of the layers that KLayout extracts
+    :param distance: half the width of the spikes to remove, of 1 DBU of the request
+    :param automatic: the layers that KPEX chose to tessellate, and their names
+    :param failure: of KLayout's extraction of the net
+    :raise RuntimeError: if KLayout fails also after the fallbacks, or on a layer of explicit tessellation
+    """
+    def stopped() -> RuntimeError:
+        # KLayout extracts all layers together. Report the choices without inferring the failing layer.
+        return RuntimeError(f"{failure}. Layers selected for automatic tessellation: {', '.join(automatic.values())}")
+
+    tessellated = [c for c in net_tech.conductors
+                   if c.algorithm == pb_RExtractorTech.ALGORITHM_TESSELATION and c.layer.id in regions]
+    failing = [c.layer.id for c in tessellated if _tessellation_fails(c, regions[c.layer.id], dbu)]
+    if any(layer not in automatic for layer in failing):
+        raise stopped() from failure
+    # A failure only of layers together leaves each of KPEX's choices in doubt
+    failing = failing or list(automatic)
+    steps: Dict[int, _TessellationFallback] = {}
+    retry_regions = dict(regions)
+    for layer in failing:
+        cuts = [regions[via.layer.id] for via in net_tech.vias
+                if layer in (via.bottom_conductor.id, via.top_conductor.id) and via.layer.id in regions]
+        opened = _opened_keeping_topology(regions[layer], distance, vertex_ports.get(layer, []), cuts)
+        if opened is None:
+            steps[layer] = _TessellationFallback.SQUARE_COUNTING
+        else:
+            steps[layer] = _TessellationFallback.OPENING
+            retry_regions[layer] = opened
+    while True:
+        retry_tech = pb_RExtractorTech()
+        retry_tech.CopyFrom(net_tech)
+        for conductor in retry_tech.conductors:
+            if steps.get(conductor.layer.id) is _TessellationFallback.SQUARE_COUNTING:
+                conductor.algorithm = pb_RExtractorTech.ALGORITHM_SQUARE_COUNTING
+        native_tech = klayout_r_extractor_tech(retry_tech)
+        native_tech.skip_simplify = skip_simplify
+        try:
+            network = klp.RNetExtractor(dbu).extract(native_tech, retry_regions, vertex_ports, polygon_ports)
+            break
+        except RuntimeError:
+            opened_layers = [layer for layer in failing if steps[layer] is _TessellationFallback.OPENING]
+            if not opened_layers:
+                raise stopped() from failure
+            steps[opened_layers[0]] = _TessellationFallback.SQUARE_COUNTING
+            retry_regions[opened_layers[0]] = regions[opened_layers[0]]
+    for layer in failing:
+        match steps[layer]:
+            case _TessellationFallback.OPENING:
+                instead = "tessellates it without its spikes narrower than 2 database units"
+            case _TessellationFallback.SQUARE_COUNTING:
+                instead = "counts its squares, which can halve the resistance of conductors near 45°"
+            case _:
+                raise NotImplementedError(f"Reporting the tessellation fallback {steps[layer]!r}")
+        net = f" of net {net_name}" if net_name else ""
+        warning(f"KLayout's tessellation of {automatic[layer]}{net} fails: {failure}. KPEX {instead}")
+    return network
+
+
 def extract_resistor_network(tech: pb_RExtractorTech,
                              regions: Dict[int, kdb.Region],
                              vertex_ports: Dict[int, List[kdb.Point]],
                              polygon_ports: Dict[int, List[kdb.Polygon]],
-                             dbu: float) -> klp.RNetwork | _LocatedNetwork | _TerminalNetwork:
-    """Scale conductors, cuts and ports together while retaining physical units."""
+                             dbu: float,
+                             net_name: Optional[NetName] = None) -> klp.RNetwork | _LocatedNetwork | _TerminalNetwork:
+    """
+    Scale conductors, cuts and ports together while retaining physical units.
+
+    :param net_name: for warnings
+    """
     net_tech, net_regions = prepare_via_regions(tech, regions)
     cut_layers = {via.layer.id for via in net_tech.vias}.intersection(net_regions)
     scales = {layer: via_grid_scale(net_regions[layer].each_merged()) for layer in cut_layers}
@@ -379,7 +508,7 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         dbu /= scale
     vertex_ports, polygon_ports = dict(vertex_ports), dict(polygon_ports)
     terminals: Dict[Tuple[int, int], Tuple[int, kdb.DBox]] = {}
-    automatic: List[str] = []
+    automatic: Dict[int, str] = {}
     for conductor in net_tech.conductors:
         if conductor.algorithm != pb_RExtractorTech.ALGORTTHM_UNSPECIFIED:
             continue
@@ -391,7 +520,7 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         # Axial square counting halves the number of squares in a 45° strip.
         conductor.algorithm = pb_RExtractorTech.ALGORITHM_TESSELATION
         name = conductor.layer.canonical_layer_name
-        automatic.append(f"{name} (ID {layer})" if name else f"ID {layer}")
+        automatic[layer] = f"{name} (ID {layer})" if name else f"ID {layer}"
         # A long strip's width approaches twice the area divided by the perimeter.
         # Resolve bends on that scale, without forcing a fine mesh on large plates.
         if not conductor.triangulation_max_area and any(not p.is_convex() for p in metal.each_merged()):
@@ -423,18 +552,18 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                    and net_regions[conductor.layer.id].non_rectilinear().is_empty()}
     native_tech = klayout_r_extractor_tech(net_tech)
     native_tech.skip_simplify = net_tech.skip_simplify or bool(rectilinear)
+    native_regions = {layer: region for layer, region in net_regions.items() if layer not in rectilinear}
+    native_vertex_ports = {layer: points for layer, points in vertex_ports.items() if layer not in rectilinear}
+    native_polygon_ports = {layer: polygons for layer, polygons in polygon_ports.items() if layer not in rectilinear}
     try:
-        network = klp.RNetExtractor(dbu).extract(
-            native_tech,
-            {layer: region for layer, region in net_regions.items() if layer not in rectilinear},
-            {layer: points for layer, points in vertex_ports.items() if layer not in rectilinear},
-            {layer: polygons for layer, polygons in polygon_ports.items() if layer not in rectilinear})
+        network = klp.RNetExtractor(dbu).extract(native_tech, native_regions, native_vertex_ports,
+                                                 native_polygon_ports)
     except RuntimeError as exc:
         if not automatic:
             raise
-        # KLayout extracts all layers together. Report the choices without
-        # attributing the failure to a particular layer or changing the model.
-        raise RuntimeError(f"{exc}. Layers selected for automatic tessellation: {', '.join(automatic)}") from exc
+        network = _extract_despite_failing_tessellation(net_tech, native_tech.skip_simplify, native_regions,
+                                                        native_vertex_ports, native_polygon_ports, dbu, scale,
+                                                        automatic, exc, net_name)
     result: klp.RNetwork | _LocatedNetwork | _TerminalNetwork = network
     if rectilinear:
         # Without a conductor, KLayout's network has only the via nodes on its layer
@@ -509,7 +638,8 @@ class KLayoutResistanceSolver:
         polygon_ports = {layer: [klayout_polygon(polygon) for polygon in polygons]
                          for layer, polygons in problem.polygon_terminals.items()}
         try:
-            network = extract_resistor_network(tech, regions, vertex_ports, polygon_ports, problem.database_unit_um)
+            network = extract_resistor_network(tech, regions, vertex_ports, polygon_ports, problem.database_unit_um,
+                                               problem.net_name)
         except RuntimeError as exc:
             raise RExtractionTechError(f"KLayout's resistance extraction fails for net "
                                        f"{problem.net_name}: {exc}") from exc
