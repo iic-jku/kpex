@@ -22,7 +22,8 @@
 # --------------------------------------------------------------------------------
 #
 """
-Grow the solids of a resolved PEX25D scene, for :func:`kpex.plugin_api.v1.scene_solids`.
+Grow the solids of a resolved PEX25D scene, for :func:`kpex.plugin_api.v1.scene_solids`,
+and apply the occupancy rule to them, for :func:`kpex.plugin_api.v1.occupied_scene_solids`.
 
 A conformal film is measured from the root of its WRAPS chain. Over and beside
 the root it reaches the summed THICKNESS_OVER_WRAPPED and
@@ -34,6 +35,7 @@ rule leaves the inner films visible where they overlap.
 
 from __future__ import annotations
 
+from collections import Counter
 from fractions import Fraction
 from functools import cached_property
 import math
@@ -47,9 +49,12 @@ from ..pex25d.electrical import ElectricalBody, conductor_body, ground_body, sol
 from ..pex25d.protobuf import pex25d_dielectric_pb2
 from ..pex25d.resolver import conformal_wrap_problem
 from ..plugin_api.v1.pex25d_scene_exporter import ExportError
-from ..plugin_api.v1.pex25d_scene_solids import ScenePrism, SceneSolid, SceneSolids, SolidKind
+from ..plugin_api.v1.pex25d_scene_solids import (
+    OccupiedPrism, OccupiedSceneSolids, OccupiedSolid, ScenePrism, SceneSolid, SceneSolids, SolidKind,
+)
 from ..plugin_api.v1.pex25d_scene_tools import GroundGeometryError
 from .pex25d_ground import check_native_ground_coordinate, insert_polygons, region_of, retained_ground_region
+from .planar_geometry import grid_area, region_covered, regions_meet, regions_overlap
 
 
 def scene_solids(scene: Any, *, field_margin_um: float) -> SceneSolids:
@@ -58,6 +63,34 @@ def scene_solids(scene: Any, *, field_margin_um: float) -> SceneSolids:
         return builder.build()
     except GroundGeometryError as exc:
         raise ExportError(f"Native export geometry cannot be represented: {exc}") from exc
+
+
+def occupied_scene_solids(scene: Any, *, field_margin_um: float) -> OccupiedSceneSolids:
+    if not scene.HasField('background'):
+        raise ExportError("The scene declares no background dielectric")
+    builder = _SceneSolidsBuilder(scene, field_margin_um)
+    try:
+        solids = builder.build()
+    except GroundGeometryError as exc:
+        raise ExportError(f"Native export geometry cannot be represented: {exc}") from exc
+    check_within_field(solids.solids, solids.field)
+    zlow, zhigh = builder.stack_heights(solids.solids)
+    background = SceneSolid(kind=SolidKind.BACKGROUND, name=scene.background.name,
+                            prisms=prisms((kdb.Region(solids.field), zlow, zhigh)),
+                            background=scene.background)
+    occupancy = _Occupancy(scene, (*solids.solids, background), zlow, zhigh)
+    return OccupiedSceneSolids(grid_um=solids.grid_um, field=solids.field, zlow=zlow, zhigh=zhigh,
+                               solids=occupancy.occupied())
+
+
+def check_within_field(solids: Tuple[SceneSolid, ...], field: kdb.Box):
+    """Reject solids the background cannot enclose: only a resolved scene can still have them."""
+    field_region = kdb.Region(field)
+    for solid in solids:
+        for prism in solid.prisms:
+            if not (prism.region - field_region).is_empty():
+                where = f" on '{solid.conductor_region.layer}'" if solid.kind is SolidKind.CONDUCTOR else ''
+                raise ExportError(f"The {solid.kind.value} '{solid.name}'{where} extends beyond the export field")
 
 
 def check_finite_contacts(scene: Any):
@@ -124,12 +157,28 @@ class _SceneSolidsBuilder:
             for net, other in active:
                 if net == body or other.zhigh < prism.zlow or prism.zhigh < other.zlow:
                     continue
-                if box.touches(other.region.bbox()) and not prism.region.interacting(other.region).is_empty():
+                if box.touches(other.region.bbox()) and regions_meet(prism.region, other.region):
                     raise ExportError(f"Conductors '{names[net]}' and '{names[body]}' touch or overlap")
             active.append((body, prism))
         for body, label in names.items():
             if body not in present:
                 raise ExportError(f"Conductor '{label}' has no finite geometry for a matrix axis")
+
+    def stack_heights(self, solids: Tuple[SceneSolid, ...]) -> Tuple[int, int]:
+        """
+        The heights of the physical stack: every solid and the domain box, or
+        the field margin above the highest solid of a scene without a domain.
+        """
+        heights = [z for solid in solids for prism in solid.prisms for z in (prism.zlow, prism.zhigh)]
+        if not heights:
+            raise ExportError("The scene has no solids")
+        zlow, zhigh = min(heights), max(heights)
+        domain = self.scene.domain
+        if domain.origin in (domain.ORIGIN_DOMAIN_BOX, domain.ORIGIN_DOMAIN_MARGIN):
+            zlow, zhigh = min(zlow, domain.box.lower_left.z), max(zhigh, domain.box.upper_right.z)
+        else:  # the field rejects any other origin
+            zhigh += self.field_margin
+        return zlow, zhigh
 
     # ---------------------------------------------------------------- field
 
@@ -216,9 +265,9 @@ class _SceneSolidsBuilder:
             warning(f"Simple dielectric '{dielectric.name}' has no height; skipping")
             return []
         if dielectric.HasField('footprint'):
+            # As drawn: merging would round where the polygons cross between grid points
             occupied = kdb.Region()
             insert_polygons(occupied, dielectric.footprint.polygons)
-            occupied.merge()
             if occupied.is_empty() or not (occupied - self.field_region).is_empty():
                 raise ExportError(f"Slab '{dielectric.name}' has an empty footprint or extends outside the physical window")
             return [(occupied, dielectric.zlow, dielectric.zhigh)]
@@ -288,6 +337,110 @@ class _SceneSolidsBuilder:
                         region += region_of(conductor_region)
             self.layer_footprints[layer_name] = region.merged()
         return self.layer_footprints[layer_name]
+
+
+class _Run:
+    """The occupied prism of one solid while the slabs above may still extend it."""
+
+    def __init__(self, region: kdb.Region, footprint: kdb.Region, zlow: int, zhigh: int, exact: bool):
+        self.region = region
+        self.footprint = footprint
+        self.zlow = zlow
+        self.zhigh = zhigh
+        self.exact = exact
+        self.preceding: Dict[int, _Run] = {}
+
+    def extends(self, region: kdb.Region, footprint: kdb.Region, zlow: int, exact: bool) -> bool:
+        return (self.zhigh == zlow and self.exact == exact and (self.region ^ region).is_empty()
+                and (exact or Counter(grid_area(self.footprint)) == Counter(grid_area(footprint))))
+
+
+class _Occupancy:
+    """
+    The occupancy rule, slab by slab between consecutive solid heights.
+
+    A claim is the solid's shapes as drawn: merging them would round their
+    union where their edges cross between grid points. A cross-section is exact
+    where neither the claim nor any earlier shape it touches has an edge off the
+    grid axes: the boolean then only creates grid points. Elsewhere, the prism
+    keeps its claim and the earlier prisms touching it, so that a mesher can
+    form the interface exactly. All decisions, which solid occupies anything and
+    whether conductors overlap or touch it included, are made on the shapes as
+    drawn; the rounded boolean only gives the cross-section on the grid.
+    """
+
+    def __init__(self, scene: Any, solids: Tuple[SceneSolid, ...], zlow: int, zhigh: int):
+        self.solids = solids
+        self.names = solver_body_names(scene)
+        heights = {zlow, zhigh} | {z for solid in solids for prism in solid.prisms
+                                   for z in (prism.zlow, prism.zhigh) if zlow < z < zhigh}
+        self.slabs = list(zip(sorted(heights), sorted(heights)[1:]))
+        self.runs: List[List[_Run]] = [[] for _ in solids]
+        for z0, z1 in self.slabs:
+            self.occupy_slab(z0, z1)
+
+    def occupy_slab(self, z0: int, z1: int):
+        claimed = kdb.Region()
+        claimed_on_axes = kdb.Region()
+        claimed_off_axes = kdb.Region()
+        conductors: Dict[ElectricalBody, kdb.Region] = {}
+        slab_runs: List[_Run] = []
+        for index, solid in enumerate(self.solids):
+            claim = kdb.Region()
+            for prism in solid.prisms:
+                if prism.zlow <= z0 and z1 <= prism.zhigh:
+                    claim += prism.region
+            if claim.is_empty():
+                continue
+            if solid.kind in (SolidKind.GROUND_PLANE, SolidKind.CONDUCTOR):
+                self.check_short(solid.body, claim, conductors, z0, z1)
+            on_axes, off_axes = kdb.Region(), kdb.Region()
+            for polygon in claim.each():
+                (on_axes if polygon.is_rectilinear() else off_axes).insert(polygon)
+            exact = off_axes.is_empty() and not regions_meet(claimed_off_axes, claim)
+            if exact:
+                region = claim - claimed_on_axes
+                occupies = not region.is_empty()
+            else:
+                region = claim - claimed
+                occupies = not region_covered(claim, claimed)
+            claimed += claim
+            claimed_on_axes += on_axes
+            claimed_off_axes += off_axes
+            if not occupies:
+                continue
+            runs = self.runs[index]
+            run = runs[-1] if runs else None
+            if run is None or not run.extends(region, claim, z0, exact):
+                run = _Run(region, region if exact else claim, z0, z1, exact)
+                runs.append(run)
+            run.zhigh = z1
+            if not exact:
+                for other in slab_runs:
+                    if regions_meet(other.footprint, claim):
+                        run.preceding.setdefault(id(other), other)
+            slab_runs.append(run)
+
+    def check_short(self, body: ElectricalBody, claim: kdb.Region, conductors: Dict[ElectricalBody, kdb.Region],
+                    z0: int, z1: int):
+        for other, region in conductors.items():
+            if other != body and regions_overlap(region, claim):
+                raise ExportError(f"Conductors '{self.names[other]}' and '{self.names[body]}' overlap "
+                                  f"from z {z0} to {z1} (grid units)")
+        conductors.setdefault(body, kdb.Region()).insert(claim)
+
+    def occupied(self) -> Tuple[OccupiedSolid, ...]:
+        frozen: Dict[int, OccupiedPrism] = {}
+        result = []
+        for solid, runs in zip(self.solids, self.runs):
+            prisms_of_solid = []
+            for run in runs:
+                prism = OccupiedPrism(region=run.region, zlow=run.zlow, zhigh=run.zhigh, footprint=run.footprint,
+                                      preceding=tuple(frozen[key] for key in run.preceding))
+                frozen[id(run)] = prism
+                prisms_of_solid.append(prism)
+            result.append(OccupiedSolid(solid=solid, prisms=tuple(prisms_of_solid)))
+        return tuple(result)
 
 
 def prisms(*claims: Tuple[kdb.Region, int, int]) -> Tuple[ScenePrism, ...]:

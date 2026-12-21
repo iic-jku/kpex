@@ -45,7 +45,7 @@ from kpex import pex25d
 from kpex.pex25d.electrical import BodyKind, ElectricalBody
 from kpex.plugin_api.v1 import ExportError, SceneSolids, SolidKind, scene_solids
 
-from .pex25d_fixtures import film
+from .pex25d_fixtures import film, first_claiming_solid
 
 STACK = '''PEX25D 1.0-rc1
 UNITS LENGTH um GRID 0.001
@@ -66,18 +66,8 @@ def solids_of(text: str, field_margin_um: float = 8.0) -> SceneSolids:
     return scene_solids(resolve(text), field_margin_um=field_margin_um)
 
 
-def material_at(solids: SceneSolids, x: int, y: int, z: int) -> Optional[str]:
-    """The occupancy rule: the first solid claiming the grid cell at (x, y, z) occupies it."""
-    cell = kdb.Region(kdb.Box(x, y, x + 1, y + 1))
-    for solid in solids.solids:
-        for prism in solid.prisms:
-            if prism.zlow <= z < prism.zhigh and (cell - prism.region).is_empty():
-                return solid.name
-    return None
-
-
 def column(solids: SceneSolids, x: int, y: int, zs: Iterable[int]) -> List[Optional[str]]:
-    return [material_at(solids, x, y, z) for z in zs]
+    return [first_claiming_solid(solids, x, y, z) for z in zs]
 
 
 @allure.parent_suite("Unit Tests")

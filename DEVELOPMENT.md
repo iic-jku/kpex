@@ -1972,7 +1972,17 @@ traceback with `--log-level debug`); `ExportError` and `OSError` exit 2.
 Plugin API `v1` defines no mesh format and no mesh provider. It shares what a 3D
 exporter needs before meshing: `scene_solids`, the solver names of electrical bodies
 (`solver_body_names`, `write_solver_body_map`) and the electrostatic domain
-(`kpex.plugin_api.v1.electrostatic_domain`). Each FEM backend owns its mesh: physical
+(`kpex.plugin_api.v1.electrostatic_domain`).
+
+`occupied_scene_solids` applies the occupancy rule to the solids of `scene_solids` and
+adds the background. Its prisms are disjoint and fill the field over the physical stack,
+which encloses every solid and the domain box. Without a domain, the field margin lies
+above the highest solid. Where an interface crosses between grid points, a prism also
+keeps its own footprint and the earlier prisms it touches, so that a mesher with exact
+booleans forms the interface without rounding it to the grid. Its grid cross-section
+can then be empty, for a sliver narrower than a grid unit.
+
+Each FEM backend owns its mesh: physical
 groups, element type and order, mesh sizes and refinement. Its solver input keeps the
 length unit, one region per dielectric with its permittivity, one boundary per
 electrical body, the exterior condition and the outward orientation of any charge

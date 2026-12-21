@@ -34,8 +34,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
-from itertools import groupby
-from typing import Any, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple, TYPE_CHECKING
+from itertools import chain, groupby
+from typing import Any, Iterable, Iterator, List, NamedTuple, Optional, Sequence, Set, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Polygon2D, Ring as RingMessage
@@ -339,8 +339,54 @@ def polygons_overlap(first: GridPolygon, second: GridPolygon) -> bool:
         return (point_in_polygon(*first.outer[0], second) == 1
                 or point_in_polygon(*second.outer[0], first) == 1)
 
-    active: List[List[_Edge]] = [[], []]
-    positions = [0, 0]
+    return any(_intervals_overlap(iter(a), iter(b)) for a, b in _column_intervals(candidates, cuts))
+
+
+def polygons_meet(first: GridPolygon, second: GridPolygon) -> bool:
+    """Whether two filled polygons share a point, touching included, with exact grid arithmetic."""
+    if any(segments_meet(a.left, a.right, b.left, b.right)
+           for a, b in _candidate_edge_pairs(first._sweep_edges, second._sweep_edges)):
+        return True
+    # With disjoint boundaries, each outer ring lies wholly inside, in a hole of, or outside the other
+    return point_in_polygon(*first.outer[0], second) == 1 or point_in_polygon(*second.outer[0], first) == 1
+
+
+def polygon_covered(polygon: GridPolygon, covers: Sequence[GridPolygon]) -> bool:
+    """Whether the covers leave no positive area of the filled polygon, with exact grid arithmetic.
+
+    The covers may overlap one another. Columns end at every vertex and at every
+    crossing of two edges, covers' edges among themselves included, so that in each
+    column a gap among the covers is open over its whole width or nowhere.
+    """
+    lo = min(x for x, _ in polygon.outer)
+    hi = max(x for x, _ in polygon.outer)
+    candidates = [[e for e in p._sweep_edges if e.left[0] <= hi and e.right[0] >= lo]
+                  for p in (polygon, *covers)]
+    cuts = {lo, hi}
+    for side_edges in candidates:
+        cuts.update(x for edge in side_edges for x in (edge.left[0], edge.right[0]) if lo < x < hi)
+    for edge, neighbour in _candidate_edge_pairs(list(chain.from_iterable(candidates))):
+        cross = crossing_x(edge.left, edge.right, neighbour.left, neighbour.right)
+        if cross is not None and lo < cross < hi:
+            cuts.add(cross)
+    for material, *covered in _column_intervals(candidates, cuts):
+        if material and _intervals_uncovered(material, sorted(chain.from_iterable(covered))):
+            return False
+    return True
+
+
+def _column_intervals(candidates: Sequence[List[_Edge]], cuts: Set[Any]
+                      ) -> Iterator[List[List[Tuple[Fraction, Fraction]]]]:
+    """
+    Per open column between consecutive cuts, the open material intervals of each
+    polygon along its middle, the polygons given by their edges sorted by left end.
+
+    No edge may end or cross another inside a column: their order is then the same
+    over its width, and an area that the polygons' boolean leaves there has a positive
+    height at the middle.
+    """
+    active: List[List[_Edge]] = [[] for _ in candidates]
+    positions = [0] * len(candidates)
     columns = sorted(cuts)
     for left, right in zip(columns, columns[1:]):
         x = Fraction(left + right, 2)
@@ -349,6 +395,20 @@ def polygons_overlap(first: GridPolygon, second: GridPolygon) -> bool:
                 active[side].append(side_edges[positions[side]])
                 positions[side] += 1
             active[side] = [edge for edge in active[side] if edge.right[0] > left]
-        if _intervals_overlap(_interior_intervals(active[0], x), _interior_intervals(active[1], x)):
+        yield [list(_interior_intervals(side_edges, x)) for side_edges in active]
+
+
+def _intervals_uncovered(material: List[Tuple[Fraction, Fraction]],
+                         covers: List[Tuple[Fraction, Fraction]]) -> bool:
+    """Whether the union of open covers, sorted by lower end, leaves a gap of positive length in the material."""
+    for low, high in material:
+        reach = low
+        for cover_low, cover_high in covers:
+            if reach >= high:
+                break
+            if cover_low > reach:
+                return True
+            reach = max(reach, cover_high)
+        if reach < high:
             return True
     return False
