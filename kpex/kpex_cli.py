@@ -2783,7 +2783,9 @@ class KpexCLI:
         path = self.extraction_geometry_path(args, ProtobufEncoding.BINARY)
         saved.extraction_geometry.CopyFrom(export.write(path, self.run_directory(args), snapshot, snapshot_sha256))
         self.record_extraction_geometry(args, path)
-        geometry = IndexedExtractionGeometryReader(path, snapshot, snapshot_sha256)
+        # NOTE: the bytes written, which the reader reads from then on, though the file be replaced
+        geometry = IndexedExtractionGeometryReader(path, snapshot, snapshot_sha256,
+                                                   sha256=saved.extraction_geometry.sha256)
         return snapshot, resources.enter_context(geometry), saved
 
     @staticmethod

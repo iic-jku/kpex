@@ -35,7 +35,7 @@ import allure
 from google.protobuf.wrappers_pb2 import BytesValue, Int32Value, StringValue, UInt64Value
 import pytest
 
-from kpex.common.artifacts import ArtifactError
+from kpex.common.artifacts import ArtifactError, sha256_file
 from kpex.common.indexed_file import (
     IndexedFileKind, IndexedFileReader, IndexedFileWriter, MAX_RECORD_MESSAGE_BYTES,
 )
@@ -357,6 +357,19 @@ def test_corrupt_record_is_rejected_on_reading(tmp_path: Path, corrupt: Callable
 def test_missing_file_is_rejected(tmp_path: Path):
     with pytest.raises(ArtifactError, match="Cannot read indexed test file '.*missing.pbi'"):
         open_reader(tmp_path / 'missing.pbi')
+
+
+def test_file_is_read_only_with_its_recorded_digest(tmp_path: Path):
+    # NOTE: the digest of the file as written, and of that file with a byte more, which also breaks its frame:
+    #       the reader checks the digest first, on the bytes up to the end of the file that it opened
+    path = write(tmp_path / 'file.pbi')
+    digest = sha256_file(path)
+    with IndexedFileReader(path, KIND, sha256=digest) as reader:
+        assert [reader.read_record(record) for record in reader.records] == RECORDS
+    with path.open('ab') as stream:
+        stream.write(b'\0')
+    with pytest.raises(ArtifactError, match=r"Artifact '.*file\.pbi' has changed \(SHA256 mismatch\)"):
+        IndexedFileReader(path, KIND, sha256=digest)
 
 
 # NOTE: each step in each state of the writer: before the header, after it, after closing

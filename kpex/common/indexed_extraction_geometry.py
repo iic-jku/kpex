@@ -268,13 +268,16 @@ class IndexedExtractionGeometryReader:
     which it reads as they are taken. Reads are independent of each other, so that threads may share a reader
     """
 
-    def __init__(self, path: Path, snapshot: ExtractionConnectivity, snapshot_sha256: str):
+    def __init__(self, path: Path, snapshot: ExtractionConnectivity, snapshot_sha256: str, *,
+                 sha256: Optional[str] = None):
         """
         :param snapshot: the connectivity snapshot whose IDs the geometry refers to, valid
                          (see validate_connectivity_snapshot)
         :param snapshot_sha256: the digest of the bytes of the snapshot, which the geometry must name
+        :param sha256: the digest recorded for the file, which the bytes that the reader reads must have
+                       (see IndexedFileReader)
         :raise ArtifactError: for a file that is unreadable, of another kind, or whose header or index violate
-                              their contract or don't fit the snapshot
+                              their contract or don't fit the snapshot, or whose bytes have another digest
         """
         self.path = path
         top_circuit = snapshot_top_circuit(snapshot)
@@ -282,7 +285,7 @@ class IndexedExtractionGeometryReader:
         # NOTE: copies, which the caller's changes of the snapshot leave as checked
         self._terminal_net_ids: Dict[int, Tuple[int, ...]] = {device.id: tuple(device.terminal_net_ids)
                                                               for device in top_circuit.devices}
-        self._file = IndexedFileReader(path, _kind())
+        self._file = IndexedFileReader(path, _kind(), sha256=sha256)
         try:
             self.header = self._file.header
             self._entries = self._checked_entries(snapshot, snapshot_sha256)

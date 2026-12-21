@@ -372,6 +372,17 @@ def test_extraction_geometry_replaced_after_writing_is_not_published(
     assert f"{name}' has changed (SHA256 mismatch)" in ' '.join(run.output.split())
 
 
+def test_pex_input_is_not_prepared_from_a_replaced_indexed_geometry(tmp_path: Path):
+    # NOTE: a binary result's run reads the geometry for the PEX input from its file, which must be the one written
+    pex_input = tmp_path / 'prepared.pb'
+    with replace_indexed_geometry_after_writing():
+        run = extract(tmp_path / 'run', NFET, '--mode', 'C', '--out-pex-input', str(pex_input))
+    assert run.code == ExitCode.DIAGNOSTIC_ERRORS, run.output
+    assert "nfet_li1_k25d_pex_geometry.pbi' has changed (SHA256 mismatch)" in ' '.join(run.output.split())
+    assert not pex_input.exists(), run.output
+    assert not any(f.kind in (FileKind.PEX_INPUT, FileKind.PEX_RESULT) for f in run.cli.run_result.files), run.output
+
+
 # NOTE: #995: with exclusions, which take shapes from the geometry before the extraction, and without; the
 #       capacitances and resistances of the geometry in memory, which a JSON result keeps, are the reference
 @pytest.mark.parametrize('arguments', [('--mode', 'RC'), ('--mode', 'CC', '--exclude-net', 'G')],
