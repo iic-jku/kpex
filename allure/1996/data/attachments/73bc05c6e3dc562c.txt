@@ -1,0 +1,33 @@
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --mode RC --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\nfet_li1.gds.gz' --cache-lvs n --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\out' --tool-version-checks off --mode CC --cache-lvs y --cache-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\cache'
+INFO     __kpex__:kpex_cli.py:1573 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1637 No explicit top cell specified, using top cell 'nfet_li1'
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\out\nfet_li1__nfet_li1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4205 Cache miss: there is no cached LVSDB
+SUBPROCESS __kpex__:kpex_cli.py:4206 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\cache\sky130A\a\kpex\kpex\testdata\designs\sky130A\test_patterns\nfet_li1.gds.gz\nfet_li1.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:4659 Peak memory (resident set size) after preparing the LVSDB: 660.8 MiB
+INFO     __kpex__:kpex_cli.py:4678 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4678 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4678 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4678 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4678 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4678 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:2870 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\out\nfet_li1__nfet_li1\nfet_li1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2900 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\out\nfet_li1__nfet_li1\nfet_li1_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2628 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:676 Peak memory (resident set size) after the capacitance extraction: 660.8 MiB
+INFO     __kpex__:kpex_cli.py:3823 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\out\nfet_li1__nfet_li1\nfet_li1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3936 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3936 C1;D;G;0.055;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C2;D;S;0.035;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C3;D;sky130_gnd;0.059;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C4;G;S;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C5;G;sky130_gnd;0.094;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C6;S;sky130_gnd;0.065;
+SUBPROCESS __kpex__:kpex_cli.py:3939 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\out\nfet_li1__nfet_li1\nfet_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3965 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\out\nfet_li1__nfet_li1\nfet_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3998 Peak memory (resident set size) after the netlist: 660.8 MiB
+INFO     __kpex__:kpex_cli.py:4484 Peak memory (resident set size) after the run: 660.8 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --mode RC --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\nfet_li1.gds.gz' --cache-lvs n --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\out' --tool-version-checks off --mode CC --cache-lvs y --cache-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\cache'
+INFO     __kpex__:kpex_cli.py:1573 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1637 No explicit top cell specified, using top cell 'nfet_li1'
+ERROR    __kpex__:kpex_cli.py:1798 Unsafe preparation file C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_reject_unsafe_lvs_cache_e1\cache\sky130A\a\kpex\kpex\testdata\designs\sky130A\test_patterns\nfet_li1.gds.gz\nfet_li1.lvs_fingerprint.pb.json, expected a regular file
