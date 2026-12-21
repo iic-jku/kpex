@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:4382 kpex technology diff /tmp/pytest-of-runner/pytest-0/test_cli_leaves_an_existing_re0/catalog.pb.json /tmp/pytest-of-runner/pytest-0/test_cli_leaves_an_existing_re0/candidate/catalog.pb.json --report /tmp/pytest-of-runner/pytest-0/test_cli_leaves_an_existing_re0/diff.pb.json
+ERROR    __kpex__:technology_cli.py:80 --report: /tmp/pytest-of-runner/pytest-0/test_cli_leaves_an_existing_re0/diff.pb.json already exists
