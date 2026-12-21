@@ -1,0 +1,46 @@
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --mode CC --halo 1e300 --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1e300
+INFO     __kpex__:kpex_cli.py:1581 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1702 --halo: Side halo must be > 0 and < 1073741.073 µm, so that the extraction stays within KLayout's coordinate range around the layout bounds (340, -175, 1010, 1325) at a database unit of 0.001 µm, got 1e+300 µm
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1e300/nfet_li1__nfet_li1/kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --mode CC --halo 2147483 --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/2147483
+INFO     __kpex__:kpex_cli.py:1581 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1702 --halo: Side halo must be > 0 and < 1073741.073 µm, so that the extraction stays within KLayout's coordinate range around the layout bounds (340, -175, 1010, 1325) at a database unit of 0.001 µm, got 2147483.0 µm
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/2147483/nfet_li1__nfet_li1/kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --mode CC --halo 1073741.073 --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.073
+INFO     __kpex__:kpex_cli.py:1581 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1702 --halo: Side halo must be > 0 and < 1073741.073 µm, so that the extraction stays within KLayout's coordinate range around the layout bounds (340, -175, 1010, 1325) at a database unit of 0.001 µm, got 1073741.073 µm
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.073/nfet_li1__nfet_li1/kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --mode CC --halo 1073741.072 --lvsdb /Users/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.072
+INFO     __kpex__:kpex_cli.py:1581 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.072/nfet_li1__nfet_li1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4659 Peak memory (resident set size) after preparing the LVSDB: 593.6 MiB
+INFO     __kpex__:kpex_cli.py:4678 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4678 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4678 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4678 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4678 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4678 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:2870 Wrote connectivity snapshot to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.072/nfet_li1__nfet_li1/nfet_li1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2900 Wrote extraction geometry to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.072/nfet_li1__nfet_li1/nfet_li1_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2628 Sidewall halo: 1.07374e+06 µm (--halo)
+INFO     __kpex__:extractor.py:676 Peak memory (resident set size) after the capacitance extraction: 593.6 MiB
+INFO     __kpex__:kpex_cli.py:3823 Wrote 2.5D extraction result to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.072/nfet_li1__nfet_li1/nfet_li1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3936 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3936 C1;D;G;0.054;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C2;D;S;0.034;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C3;D;sky130_gnd;0.06;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C4;G;S;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C5;G;sky130_gnd;0.095;
+SUBPROCESS __kpex__:kpex_cli.py:3936 C6;S;sky130_gnd;0.065;
+SUBPROCESS __kpex__:kpex_cli.py:3939 /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.072/nfet_li1__nfet_li1/nfet_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3965 Wrote expanded netlist to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_halo_beyond_the_coordinat0/1073741.072/nfet_li1__nfet_li1/nfet_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:3998 Peak memory (resident set size) after the netlist: 593.6 MiB
+INFO     __kpex__:kpex_cli.py:4484 Peak memory (resident set size) after the run: 593.6 MiB
