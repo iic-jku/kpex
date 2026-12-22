@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 import stat
-from typing import Any, Dict, Final, List, Optional, Set, Tuple, TYPE_CHECKING, Union
+from typing import Any, Dict, Final, Iterable, List, Optional, Set, Tuple, TYPE_CHECKING, Union
 
 from .common.artifacts import ArtifactError, sha256_file
 from .common.connectivity_snapshot import snapshot_device_name, snapshot_top_circuit
@@ -42,7 +42,7 @@ from .rcx25.pex_mode import PEXMode
 
 if TYPE_CHECKING:
     import klayout.db as kdb
-    from kpex_protobuf.kpex.geometry.shapes_pb2 import Region
+    from kpex_protobuf.kpex.geometry.shapes_pb2 import Point, Region
     from kpex_protobuf.kpex.layout.device_pb2 import Device
     from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
     from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
@@ -123,28 +123,55 @@ class _DeviceTerminal:
     copies: List[Tuple[Device.Terminal, str]] = field(default_factory=list)
 
 
-def _klayout_region(converter: ShapesConverter, region: Region, bounds: kdb.Box, what: str) -> kdb.Region:
+def _check_points_within_bounds(points: Iterable[Point], bounds: kdb.Box, what: str):
     """
     :param bounds: the layout bounds of the saved geometry, around which the input keeps the geometry operations within
-                   the coordinates of KLayout (see check_side_halo), and beyond which a preparation has no shapes
+                   the coordinates of KLayout (see check_side_halo), and beyond which a preparation has no shapes or
+                   pins
+    :param what: the words that name the points in a message, e.g. 'it has the shapes of net A on LVS layer li_con'
+    :raise ArtifactError: for a point beyond the bounds
+    """
+    for point in points:
+        if not (bounds.left <= point.x <= bounds.right and bounds.bottom <= point.y <= bounds.top):
+            raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} outside the layout bounds of the saved geometry, "
+                                f"({bounds.left}, {bounds.bottom}) to ({bounds.right}, {bounds.top}): "
+                                f"the point ({point.x}, {point.y})")
+
+
+def _check_region_within_bounds(region: Region, bounds: kdb.Box, what: str):
+    """
+    :param bounds: see _check_points_within_bounds
     :param what: the words that name the region in a message, e.g. 'it has the shapes of net A on LVS layer li_con'
-    :raise ArtifactError: for shapes of no known kind, or a point beyond the bounds
+    :raise ArtifactError: for shapes of no known kind or with the coordinates of another, which the conversion to
+                          KLayout would leave out for those of its kind, or a point beyond the bounds
     """
     from kpex_protobuf.kpex.geometry.shapes_pb2 import Shape
 
     for shape in region.shapes:
+        # NOTE: the kind selects the coordinates, so those of another kind, which no check reads, mustn't be there
         match shape.kind:
             case Shape.Kind.SHAPE_KIND_BOX:
+                coordinates = 'box'
                 points = [shape.box.lower_left, shape.box.upper_right]
             case Shape.Kind.SHAPE_KIND_POLYGON:
+                coordinates = 'polygon'
                 points = list(shape.polygon.hull_points)
             case _:
                 raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} of no known kind")
-        for point in points:
-            if not (bounds.left <= point.x <= bounds.right and bounds.bottom <= point.y <= bounds.top):
-                raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} outside the layout bounds of the saved geometry, "
-                                    f"({bounds.left}, {bounds.bottom}) to ({bounds.right}, {bounds.top}): "
-                                    f"the point ({point.x}, {point.y})")
+        present = shape.WhichOneof('shape')
+        if present != coordinates:
+            raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} of kind {coordinates} with "
+                                f"{'the coordinates of a ' + present if present else 'no coordinates'}")
+        _check_points_within_bounds(points, bounds, what)
+
+
+def _klayout_region(converter: ShapesConverter, region: Region, bounds: kdb.Box, what: str) -> kdb.Region:
+    """
+    :param bounds: see _check_points_within_bounds
+    :param what: see _check_region_within_bounds
+    :raise ArtifactError: see _check_region_within_bounds
+    """
+    _check_region_within_bounds(region, bounds, what)
     return converter.klayout_region(region)
 
 
@@ -196,24 +223,30 @@ def _check_tap_connections(request: RExtractionRequest, conductor_by_gds_pair: D
                             f"whose tap layers have shapes")
 
 
-def _check_pins_and_terminals(request: RExtractionRequest, tech: TechInfo, layer_ids: _LayerIDs):
+def _check_pins_and_terminals(request: RExtractionRequest, tech: TechInfo, layer_ids: _LayerIDs, bounds: kdb.Box):
     """
     Like a preparation, the request puts each pin on the layer ID of the GDS pair of its LVS layer, named after the GDS
     pair, and each region of a device terminal on the layer ID of the layer it names, without an LVS name. The
     extraction attaches them to the shapes on their IDs only, so a pin or terminal on another one would silently be
     none. A terminal on a layer that the request lacks, e.g. a well without sheet resistance, has no shapes to attach to,
     on its ID in the annotated layout of the preparation, which only the layout tells, so its region may be on any ID
-    that no layer of the request has. This holds for each copy: those of the nets, which the extraction takes, and those
-    of the request.
+    that no layer of the request has. A preparation takes the labels on pin shapes and metal as pins, so their label
+    points are within the layout bounds, which the extraction and the report of the request convert to the coordinates
+    of KLayout. Their regions, which it leaves empty and nothing converts, are within the bounds as well. This holds
+    for each copy: those of the nets, which the extraction takes, and those of the request.
 
     :param layer_ids: of the layers of the request, its conductors, vias, tap layers and shapes of nets
+    :param bounds: see _check_points_within_bounds
     """
     from kpex_protobuf.kpex.layout.layer_ref_pb2 import LayerRef
 
-    pins = [*((pin, pin.net_name) for pin in request.pins),
-            *((pin, net.net_name) for net in request.net_extraction_requests for pin in (*net.pins, *net.subcell_pins))]
-    for pin, net_name in pins:
-        what = f"the pin {pin.label} of net {net_name}"
+    pins = [*((pin, f"the pin {pin.label} of net {pin.net_name}") for pin in request.pins),
+            *((pin, f"the pin {pin.label} among the {kind} of net {net.net_name}")
+              for net in request.net_extraction_requests
+              for kind, net_pins in (('pins', net.pins), ('subcell pins', net.subcell_pins)) for pin in net_pins)]
+    for pin, what in pins:
+        _check_points_within_bounds([pin.label_point], bounds, f"{what} has its label point")
+        _check_region_within_bounds(pin.pin_region, bounds, f"{what} has its region")
         info = tech.computed_layer_info_by_name.get(pin.layer.lvs_layer_name, None)
         if info is None:
             raise ArtifactError(f"{_REQUEST_PROBLEM}: {what} is on LVS layer {pin.layer.lvs_layer_name or '?'}, "
@@ -358,9 +391,10 @@ class PEXInputReplay:
         conductors, vias or tap layers or a device terminal, with the shapes of the saved geometry on them. A net with
         neither, e.g. with shapes only on a well without sheet resistance or the diffusion of a tap, has none. Like the
         layers of the annotated layout of a preparation, each GDS pair has one layer ID, of its conductor or via, the
-        shapes of the nets on it, the tap connections of it and the pins and device terminals on it
-        (see _check_pins_and_terminals). The device terminals are those of the top circuit (see _device_terminals),
-        with the regions that the shapes of the terminals in the saved geometry give (see _check_terminal_regions).
+        shapes of the nets on it, the tap connections of it and the pins and device terminals on it, with the pins
+        within the layout bounds of the saved geometry (see _check_pins_and_terminals). The device terminals are those
+        of the top circuit (see _device_terminals), with the regions that the shapes of the terminals in the saved
+        geometry give (see _check_terminal_regions).
 
         :param names_by_gds_pair: the extracted layers with shapes (see extracted_lvs_layer_names)
         """
@@ -446,7 +480,7 @@ class PEXInputReplay:
                                {gds_pair: names for gds_pair, names in names_by_gds_pair.items()
                                 if gds_pair in shape_gds_pairs and gds_pair in declared_gds_pairs},
                                layer_ids)
-        _check_pins_and_terminals(request, tech, layer_ids)
+        _check_pins_and_terminals(request, tech, layer_ids, geometry.layout_bounds)
         self._check_terminal_regions(tech, geometry, terminals, layer_ids)
 
     def _device_terminals(self) -> List[_DeviceTerminal]:

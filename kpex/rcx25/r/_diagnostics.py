@@ -26,7 +26,7 @@
 
 An adapter renders them (see kpex.klayout.diagnostic_markers). Boxes attached to nodes are
 copied from the result. Point markers extend five database units on either side of the pin
-or node for visibility.
+or node for visibility, within the native coordinates.
 """
 
 from typing import Iterator, Mapping
@@ -36,15 +36,26 @@ from kpex_protobuf.kpex.layout.location_pb2 import Location
 from kpex_protobuf.kpex.r.r_network_pb2 import RElement, RNetwork, RNode
 from kpex_protobuf.kpex.result.diagnostic_markers_pb2 import DiagnosticCategory, DiagnosticMarker, DiagnosticShape
 from kpex_protobuf.kpex.result.pex_result_pb2 import RExtractionResult
+from ...klayout.native_coordinates import NATIVE_COORDINATE_MAX, NATIVE_COORDINATE_MIN
 
 # NOTE: of the path of a resistor between the centers of its nodes, in database units
 ELEMENT_MARKER_WIDTH = 5
 
 
 def point_marker_box(point: Point) -> Box:
+    """
+    :param point: within the native coordinates, e.g. the label point of a pin at the layout bounds, which the side halo
+                  can keep closer to their ends than the marker extends (see check_side_halo)
+    :return: the marker of the point, five database units on either side of it, cut at the ends of the native
+             coordinates
+    """
     radius = 5
-    return Box(lower_left=Point(x=point.x - radius, y=point.y - radius),
-               upper_right=Point(x=point.x + radius, y=point.y + radius),
+
+    def native(coordinate: int) -> int:
+        return min(max(coordinate, NATIVE_COORDINATE_MIN), NATIVE_COORDINATE_MAX)
+
+    return Box(lower_left=Point(x=native(point.x - radius), y=native(point.y - radius)),
+               upper_right=Point(x=native(point.x + radius), y=native(point.y + radius)),
                net=point.net)
 
 

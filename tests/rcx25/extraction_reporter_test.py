@@ -161,6 +161,21 @@ assert list(element.shapes) == [DiagnosticShape(kind=DiagnosticShape.PATH, path=
             self.assertEqual(element_marker(element, nodes).title, f'p (m2) ↔︎ p (m1): {label}')
             self.assertEqual(element.resistance, value)
 
+    def test_point_markers_within_the_native_coordinates(self):
+        # NOTE: the side halo lets a label point at the layout bounds come up to three grid units near the ends of the
+        #       native coordinates (#1010). The marker of a point five grid units within them fits, of one four within
+        #       them, it is cut at their end, on either side, as is the marker of a point at their end
+        from kpex.klayout.native_coordinates import NATIVE_COORDINATE_MAX, NATIVE_COORDINATE_MIN
+        from kpex.rcx25.r._diagnostics import point_marker_box
+
+        for x, left, right in ((NATIVE_COORDINATE_MAX - 5, NATIVE_COORDINATE_MAX - 10, NATIVE_COORDINATE_MAX),
+                               (NATIVE_COORDINATE_MAX - 4, NATIVE_COORDINATE_MAX - 9, NATIVE_COORDINATE_MAX),
+                               (NATIVE_COORDINATE_MIN + 5, NATIVE_COORDINATE_MIN, NATIVE_COORDINATE_MIN + 10),
+                               (NATIVE_COORDINATE_MIN + 4, NATIVE_COORDINATE_MIN, NATIVE_COORDINATE_MIN + 9)):
+            box = point_marker_box(Point(x=x, y=NATIVE_COORDINATE_MAX, net='n'))
+            self.assertEqual(box, Box(lower_left=Point(x=left, y=NATIVE_COORDINATE_MAX - 5),
+                                      upper_right=Point(x=right, y=NATIVE_COORDINATE_MAX), net='n'))
+
     def test_missing_or_unhandled_marker_kind(self):
         from kpex.rcx25.r._diagnostics import node_marker
 

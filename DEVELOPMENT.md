@@ -1100,10 +1100,11 @@ with the layers in another order.
 For `R` and `RC`, the result supplies the diagnostic markers of its resistor networks without
 loading `KLayout`: a category of each net, with the markers of its nodes and resistors
 (`kpex.result.DiagnosticCategory`, coordinates in database units).
-A node marker is a box: a point location extends five database units in each direction,
-a box location keeps its bounds. A resistor marker is a path five database units wide between the
-box centers of its nodes, resolved by node ID within each network and rounded down to the database
-unit, as `KLayout` rounds them. Labels below 1 mΩ use milliohms rounded to six decimal places.
+A node marker is a box: a point location extends five database units in each direction, up to the
+ends of the native coordinates, a box location keeps its bounds. A resistor marker is a path five
+database units wide between the box centers of its nodes, resolved by node ID within each network
+and rounded down to the database unit, as `KLayout` rounds them. Labels below 1 mΩ use milliohms
+rounded to six decimal places.
 Other labels use ohms rounded to three decimal places. This display rounding leaves the stored
 resistance unchanged. The `KLayout` report adapter (`kpex.klayout.diagnostic_markers`) renders each
 marker as a category of its title, with an item of each shape: boxes and paths as their outlines,
@@ -1226,8 +1227,10 @@ as prepared from the LVS database: its conductors and vias, pins, devices and th
 It repeats the shapes of the geometry on the conductor layers, as the resistance extraction takes
 its pins and the names of the nets in LVS from the LVS database, which the replay doesn't read.
 Before extracting, the replay checks that the request agrees with the geometry and technology:
-its layers, the shapes of each net and the regions of the device terminals on a net
-(see [physical inputs](#physical-inputs)), all within the layout bounds of the geometry.
+its layers, the shapes of each net, the regions of the device terminals on a net
+(see [physical inputs](#physical-inputs)) and the pins, all within the layout bounds of the geometry,
+each shape with the coordinates of its kind, a box or a polygon.
+The geometry records no pins or labels, so the replay checks only the layers and bounds of the pins.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,
 schematic, LVS database and catalog paths record provenance only, as do the inputs of the LVS run
