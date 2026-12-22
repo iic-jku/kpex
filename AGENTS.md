@@ -190,8 +190,9 @@ If your human is not a KPEX maintainer, these rules come first:
   deck, a test layout or the KLayout version outdates them: running the tests with the
   KLayout executable rebuilds them (`poetry run python -m tests.common.lvsdb_fixtures`
   rebuilds all), commit them with the change. Without it (CI), outdated ones fail.
-- CI runs the unit tests with Python 3.12 and the KLayout Python module only (no
-  executable), on Linux, macOS and Windows: before handing over a PR, also run them with
+- CI runs the unit tests on Linux and Windows with Python 3.12 and the KLayout Python
+  module only (no executable). We currently test on macOS locally while hosted runners
+  are in short supply (see `DEVELOPMENT.md`). Before handing over a PR, also run them with
   Python 3.12 (e.g. in IIC-OSIC-TOOLS) and with `KPEX_KLAYOUT_EXE=/nonexistent`. CI's
   `PYTHONWARNDEFAULTENCODING=1` makes text I/O without encoding fail the tests on every platform.
 - Each issue resolved by a fix gets a regression test that fails without the fix, including

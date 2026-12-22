@@ -343,6 +343,11 @@ the variant's corner, gives the scenario's table. It rejects:
 
 ### Running tests
 
+We currently test KPEX and all four plugins locally on macOS. GitHub Actions
+continues to run on Linux and Windows. After 6 January 2027, check whether
+GitHub's hosted macOS arm64 runners reliably pick up jobs again before restoring
+`macos-latest` for the KPEX build, unit tests and each plugin's tests.
+
 - `./run_unit_tests.sh`, `./run_integration_tests.sh`: with coverage and an allure report in `build/`
 - Quick runs in the poetry venv, e.g. `poetry run pytest tests/rcx25 -n 3` (pytest-xdist):
   - the workers write their extraction outputs to `output_<pdk>_worker<N>`
