@@ -1661,6 +1661,10 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
 - Centers off the grid stay exact, such as of a cut one database unit wide at the end of a wire, or of a
   comb finger of odd width at the spine. KLayout rounds them by half a unit, in a direction that depends
   on the orientation of the polygon
+- The center of the box of a terminal can lie beyond either end of a rectangle, such as of a terminal
+  over a whole U at the pads at its ends. The terminal then joins the rectangle at that end. KLayout
+  counts the squares to it up to the far end, but none from it before the near end, which shorted it to
+  the next contact, so mirroring a layout changed its resistances (#1044)
 - KLayout still extracts the vias. The network does not depend on memory addresses, unlike
   KLayout's square counting (#951)
 

@@ -330,10 +330,13 @@ def test_pin_within_a_marker_names_the_cut_on_its_layer():
     assert netlist_ports(honored) == ['A', 'A_B__m0_0', 'B']
     # NOTE: from A along 9.5 µm of the 2 µm wide Metal2 to its cut, and through the via to the cut of the Metal3,
     #       which is B. Both cuts run around the half of the via within the marker, without metal between them.
-    #       As every node is a port, the net is tied to A
+    #       The squares count from the center of the via, though: 1 to the end of the Metal3 within the marker,
+    #       200 nm wide and as far away, in parallel with 0.3 in the 1 µm wide Metal3 beside it, to the center of
+    #       the box of B, 300 nm higher. At 0.088 Ω per square, that is 0.020 Ω, which adds an internal node,
+    #       named after the net (#1044)
     assert resistances(honored) == {pair('A', 'A_B__m0_0'): pytest.approx(0.418, abs=0.001),
-                                    pair('A_B__m0_0', 'B'): pytest.approx(2.031, abs=0.001),
-                                    pair('A', 'A,B'): pytest.approx(0.001, rel=1e-6)}
+                                    pair('A_B__m0_0', 'A,B'): pytest.approx(2.031, abs=0.001),
+                                    pair('A,B', 'B'): pytest.approx(0.020, abs=0.001)}
 
 
 @allure.parent_suite(parent_suite)

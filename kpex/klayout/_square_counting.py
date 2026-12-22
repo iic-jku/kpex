@@ -749,6 +749,10 @@ def _chain(box: kdb.Box, along_y: bool,
     center of e.g. a cut one unit wide at the end of a wire moves by half a unit, in a direction that
     depends on the orientation of the polygon.
 
+    The center of a polygon port can lie beyond either end of the rectangle. KLayout counts the squares to
+    a port beyond its far end up to that end, but none from a port before its near end, so mirroring the
+    polygon changes them (#1044). Here, a port beyond either end joins at that end.
+
     :param along_y: whether the current runs along y (see _runs_along_y)
     :param ports: in order, with their locations
     """
@@ -761,9 +765,7 @@ def _chain(box: kdb.Box, along_y: bool,
         located = [((location.left + location.right) / 2, port) for port, location in ports]
     located.sort(key=lambda item: item[0])  # stable, like KLayout's multimap
     for (c, a), (cc, b) in zip(located, located[1:]):
-        # KLayout integrates only from a port within the piece, up to its far end
-        squares = (min(cc, high) - c) / width if low <= c < high else 0.0
-        yield a, b, squares
+        yield a, b, (min(max(cc, low), high) - min(max(c, low), high)) / width
 
 
 @dataclass(frozen=True)

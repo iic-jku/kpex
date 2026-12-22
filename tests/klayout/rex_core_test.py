@@ -404,8 +404,12 @@ def test_automatic_wire_algorithm_is_local_to_each_net_and_layer():
 
 def wire_squares(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
                  terminals: Sequence[kdb.Polygon] = (), algorithm: Optional[RExtractorTech.Algorithm] = None,
-                 via_ends: bool = False) -> float:
-    """One Ω per square. Keep the port kinds and indexes observable after reduction."""
+                 via_ends: bool = False, between: Tuple[int, int] = (0, 1)) -> float:
+    """
+    One Ω per square. Keep the port kinds and indexes observable after reduction.
+
+    :param between: the indexes of the two ports to measure, the pins first, then the terminals
+    """
     from tests.rcx25.rcx25_test_helpers import effective_resistance
 
     tech, _ = via_stack('box')
@@ -439,7 +443,7 @@ def wire_squares(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
             if node.type() != klp.RNodeType.Internal:
                 assert nodes[str(node.type()), node.port_index()] == str(node.object_id())
         resistances[frozenset((str(element.a().object_id()), str(element.b().object_id())))] = element.resistance()
-    return effective_resistance(resistances, nodes[ports[0]], nodes[ports[1]])
+    return effective_resistance(resistances, nodes[ports[between[0]]], nodes[ports[between[1]]])
 
 
 @pytest.mark.parametrize('simplify', [False, True])
@@ -968,6 +972,32 @@ def test_square_counting_locates_a_terminal_at_its_center_in_every_orientation(t
     metal = kdb.Region(kdb.Box(0, 0, 1000, 150)).transformed(trans)
     cut = kdb.Polygon(kdb.Box(999, 0, 1000, 150)).transformed(trans)
     assert wire_squares(metal, [trans * kdb.Point(100, 75)], [cut]) == pytest.approx(899.5 / 150, rel=1e-12)
+
+
+@pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
+@pytest.mark.parametrize('contacts', [[(690, 500), (2070, 500)], [(690, 260), (690, 740), (2070, 260), (2070, 740)]],
+                         ids=['one per pad', 'two per pad'])
+def test_square_counting_joins_a_terminal_at_the_end_of_a_rectangle_in_either_direction(
+        contacts: List[Tuple[int, int]], via_ends: bool):
+    # A U symmetric about x = 1380 nm, with contacts in the pads at its ends and a terminal of the whole U, as at
+    # the substrate contacts of a MOS capacitor. A pad counts along x, and the center of the box of the terminal
+    # lies beyond its inner end: KLayout counts the squares up to the end of the left pad, but none in the right
+    # one, which shorted the terminal to its contacts (#1044). Each pair of ports has the same resistance as its
+    # mirror image. One contact per pad keeps the pads along x. Two above one another, as in the MOS capacitor,
+    # also compare the pairs of contacts. Beside squares of metal, the vias of 2.8e-7 Ω leave about ten
+    # significant digits in the solved network.
+    u = kdb.Polygon([kdb.Point(*point) for point in [
+        (50, -980), (50, 870), (820, 870), (820, 130), (310, 130), (310, -720), (2450, -720), (2450, 130),
+        (1940, 130), (1940, 870), (2710, 870), (2710, -980)]])
+    pins = [kdb.Point(*contact) for contact in contacts]
+    mirrored = [pins.index(kdb.Point(2760 - pin.x, pin.y)) for pin in pins] + [len(pins)]
+    pairs = [(i, j) for i in range(len(pins) + 1) for j in range(i + 1, len(pins) + 1)]
+    readings = [[wire_squares(kdb.Region(u).transformed(trans), [trans * pin for pin in pins], [u.transformed(trans)],
+                              via_ends=via_ends, between=pair) for pair in pairs]
+                for trans in (kdb.Trans(rotation, mirror, 0, 0) for mirror in (False, True) for rotation in range(4))]
+    mirror_images = [pairs.index(tuple(sorted((mirrored[i], mirrored[j])))) for i, j in pairs]
+    assert [readings[0][image] for image in mirror_images] == pytest.approx(readings[0], rel=1e-9)
+    assert readings == [pytest.approx(readings[0], rel=1e-9)] * 8
 
 
 @pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
