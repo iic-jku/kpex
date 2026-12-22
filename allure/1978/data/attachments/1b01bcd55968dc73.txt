@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4317 kpex extract --pdk sky130A --magic --out-dir /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi8 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi8/nfet_li1__nfet_li1/nfet_li1_FasterCap_Result_Matrix_Raw.csv --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --magicrc /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi8/magicrc --magic-mode CC
-INFO     __kpex__:kpex_cli.py:1584 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1622 No explicit top cell specified, using top cell 'nfet_li1'
-ERROR    __kpex__:kpex_cli.py:1909 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi8/nfet_li1__nfet_li1/nfet_li1_FasterCap_Result_Matrix_Raw.csv would overwrite the file /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi8/nfet_li1__nfet_li1/nfet_li1_FasterCap_Result_Matrix_Raw.csv
-ERROR    __kpex__:kpex_cli.py:4402 --out-result /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi8/nfet_li1__nfet_li1/nfet_li1_FasterCap_Result_Matrix_Raw.csv was not updated. An existing file may still hold an earlier result.
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_reserves_engine_fi8/nfet_li1__nfet_li1/kpex_result.json
