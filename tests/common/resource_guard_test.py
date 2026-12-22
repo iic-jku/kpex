@@ -205,6 +205,8 @@ def simulated_processes(monkeypatch: pytest.MonkeyPatch) -> List[ProcessSample]:
     monkeypatch.setattr(resource_guard, '_available_memory', lambda: 100 * GIB)
     monkeypatch.setattr(resource_guard, '_GRACE_SECONDS', 0.1)
     monkeypatch.setattr(resource_guard, '_processes', lambda: list(table))
+    # The group of the guard. Windows has no process groups.
+    monkeypatch.setattr(resource_guard.os, 'getpgrp', lambda: 99, raising=False)
     return table
 
 
