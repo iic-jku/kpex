@@ -32,7 +32,7 @@ import shutil
 from typing import List
 
 from kpex.common.artifacts import ArtifactError, artifact_path, read_message, sha256_file, write_message, verify_artifacts
-from kpex.calibration.resource_limits import check_memory_limit
+from kpex.common.memory_limits import ResourceLimitError, check_memory_limit
 from kpex.calibration.validation import CalibrationError
 from kpex.version import __version__
 from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationQualificationStudy
@@ -164,7 +164,7 @@ def main():
             write_study(args.source, args.destination)
         else:
             raise NotImplementedError(args.command)
-    except (CalibrationError, ArtifactError, OSError, ValueError) as exc:
+    except (CalibrationError, ArtifactError, ResourceLimitError, OSError, ValueError) as exc:
         if args.command == 'limits' and args.maximum_bytes > 0:
             gib = 1024 ** 3
             cap = f'{args.maximum_bytes // gib}g' if args.maximum_bytes % gib == 0 else str(args.maximum_bytes)

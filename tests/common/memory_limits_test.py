@@ -30,9 +30,9 @@ from typing import Optional
 
 import pytest
 
-from kpex.calibration import make_workflow, resource_limits
-from kpex.calibration.resource_limits import check_memory_limit
-from kpex.calibration.validation import CalibrationError
+from kpex.calibration import make_workflow
+from kpex.common import memory_limits
+from kpex.common.memory_limits import ResourceLimitError, check_memory_limit
 
 
 SWAP_HEADER = 'Filename\tType\tSize\tUsed\tPriority\n'
@@ -43,7 +43,7 @@ def proc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / 'proc'
     (root / 'self').mkdir(parents=True)
     (root / 'swaps').write_text(SWAP_HEADER, encoding='ascii')
-    monkeypatch.setattr(resource_limits, '_PROC', root)
+    monkeypatch.setattr(memory_limits, '_PROC', root)
     return root
 
 
@@ -99,14 +99,14 @@ def test_does_not_fall_back_to_visible_limits(proc: Path, membership: str):
     _controller(mount, 2)
     (proc / 'self/cgroup').write_text(membership, encoding='ascii')
     (proc / 'self/mountinfo').write_text(f'20 1 0:20 / {mount.as_posix()} ro - cgroup2 cgroup rw\n', encoding='utf-8')
-    with pytest.raises(CalibrationError):
+    with pytest.raises(ResourceLimitError):
         check_memory_limit()
 
 
 @pytest.mark.parametrize('limit,maximum', [(0, 4096), (4097, 4096), (2 ** 63 - 4096, 2 ** 64 - 1)])
 def test_v1_requires_positive_finite_limit_within_budget(proc: Path, limit: int, maximum: int):
     _controller(proc, 1, limit)
-    with pytest.raises(CalibrationError, match='hard memory cap'):
+    with pytest.raises(ResourceLimitError, match='hard memory cap'):
         check_memory_limit(proc, maximum_bytes=maximum)
 
 
@@ -124,7 +124,7 @@ def test_missing_or_unproven_memory_limits(proc: Path, version: int, name: str, 
         (proc / name).unlink()
     else:
         (proc / name).write_text(value, encoding='ascii')
-    with pytest.raises(CalibrationError):
+    with pytest.raises(ResourceLimitError):
         check_memory_limit(proc)
 
 
@@ -167,9 +167,9 @@ def test_v1_rechecks_swap_on_every_sample(proc: Path, reading: str, error: str):
     memory = check_memory_limit(proc, maximum_bytes=4097, monitor_swap=True)
     assert memory.working_set_bytes() == 3072
     stats.write_text(f'total_inactive_file 0\n{reading}\n', encoding='ascii')
-    with pytest.raises(CalibrationError, match=error):
+    with pytest.raises(ResourceLimitError, match=error):
         memory.working_set_bytes()
-    with pytest.raises(CalibrationError, match=error):
+    with pytest.raises(ResourceLimitError, match=error):
         check_memory_limit(proc, monitor_swap=True)
 
 
@@ -179,7 +179,7 @@ def test_missing_accounting_is_not_a_zero_sample(proc: Path, version: int, event
     memory = check_memory_limit(proc)
     (proc / events).write_text('oom 0\n', encoding='ascii')
     (proc / 'memory.stat').write_text('total_swap 0\n', encoding='ascii')
-    with pytest.raises(CalibrationError, match='oom_kill'):
+    with pytest.raises(ResourceLimitError, match='oom_kill'):
         memory.oom_kills()
-    with pytest.raises(CalibrationError, match='inactive_file'):
+    with pytest.raises(ResourceLimitError, match='inactive_file'):
         memory.working_set_bytes()

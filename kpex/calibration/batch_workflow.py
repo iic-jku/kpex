@@ -36,6 +36,7 @@ from typing import Dict, List, Tuple
 
 from ..common.artifacts import (ArtifactError, artifact_path, is_sha256_digest, read_message, serialize_message,
                                 sha256_file, write_message)
+from ..common.memory_limits import ResourceLimitError, check_memory_limit
 from .backend import calibration_backend
 from .batch import BatchOperation, task_name, task_run
 from .make_workflow import bind_inputs
@@ -43,7 +44,6 @@ from .makefile import fit_command, fit_coordinates, validate_workflow
 from .patterns import validate_patterns
 from .qualification import _validated_study
 from .qualification_evidence import read_collection
-from .resource_limits import check_memory_limit
 from .validation import CalibrationError
 from ..pdk_config import PDK
 from ..pex25d.diagnostics import ExitCode
@@ -225,5 +225,5 @@ if __name__ == '__main__':
         sys.exit(f'Unknown operation {sys.argv[5]!r}, expected one of {", ".join(BatchOperation)}')
     try:
         sys.exit(execute(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]), operation, sys.argv[6]))
-    except (OSError, CalibrationError, ArtifactError) as exc:
+    except (OSError, CalibrationError, ArtifactError, ResourceLimitError) as exc:
         sys.exit(str(exc))

@@ -136,6 +136,14 @@ jobs:
         sudo apt-get update
         sudo apt-get install ngspice
 
+    # NOTE: for the test of the resource guard's hard memory limit, skipped without a systemd user instance
+    - name: Check that memory-limited scopes can be created
+      if: runner.os == 'Linux'
+      run: |
+        sudo loginctl enable-linger "$USER"
+        systemd-run --user --scope --quiet --collect --property MemoryMax=64M --property MemorySwapMax=0 \
+          bash -c 'grep -H "" "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"/memory.{max,swap.max}'
+
     - name: "[🐍] Run Unit tests"
       env:
         PYTHONWARNDEFAULTENCODING: "1"  # NOTE: see filterwarnings in pyproject.toml

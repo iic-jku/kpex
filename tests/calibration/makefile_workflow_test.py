@@ -38,6 +38,7 @@ from unittest import mock
 import pytest
 
 from kpex.common.artifacts import ArtifactError, read_message, write_message, sha256_file
+from kpex.common.memory_limits import ResourceLimitError
 from kpex.calibration.patterns import read_patterns
 from kpex.calibration.makefile import generate_makefile, render_makefile
 from kpex.calibration.solve_cli import add_execution_subparsers, run_execution_command
@@ -238,7 +239,7 @@ def test_memory_preflight_checks_hard_limit_and_swap(tmp_path: Path, workflow: M
     if accepted:
         workflow.check_memory_limit(tmp_path)
     else:
-        with pytest.raises(CalibrationError):
+        with pytest.raises(ResourceLimitError):
             workflow.check_memory_limit(tmp_path)
 
 
@@ -269,7 +270,7 @@ def test_makefile_real_prepare_solve_and_offline_collection(tmp_path: Path, work
         pytest.skip('GNU Make is not installed')
     try:
         workflow.check_memory_limit()
-    except CalibrationError:
+    except ResourceLimitError:
         pytest.skip('Run the real solver example in the guarded Linux container')
     work = tmp_path / 'real-example'
     specification = read_message(EXAMPLE / 'workflow.pb.json', CalibrationWorkflowSpecification())

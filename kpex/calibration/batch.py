@@ -35,7 +35,7 @@ from uuid import uuid4
 from ..common.artifacts import ArtifactError, read_message
 from .batch_guard import run_guarded
 from ..common.field_solver import FieldSolverError, SolveOptions
-from .resource_limits import DEFAULT_MEMORY_LIMIT_BYTES
+from ..common.memory_limits import DEFAULT_MEMORY_LIMIT_BYTES
 from .validation import CalibrationError, validate_identifier
 from kpex_protobuf.kpex.calibration.workflow_pb2 import CalibrationWorkflowRun, CalibrationWorkflowSpecification
 

@@ -33,7 +33,8 @@ from unittest.mock import Mock, call
 import pytest
 
 from kpex.calibration import batch_guard as guard
-from kpex.calibration.validation import CalibrationError
+from kpex.common import resource_guard
+from kpex.common.memory_limits import ResourceLimitError
 
 GIB = 1024 ** 3
 
@@ -63,9 +64,10 @@ class Container:
         patch.setattr(guard, 'os', self.os)
         patch.setattr(guard, 'signal', self.signals)
         patch.setattr(guard, 'shutil', SimpleNamespace(disk_usage=self.free))
-        patch.setattr(guard, 'time', SimpleNamespace(monotonic=self.clock))
         patch.setattr(guard, 'check_memory_limit', self.check)
         patch.setattr(guard.subprocess, 'Popen', self.launch)
+        for name, value in (('os', self.os), ('signal', self.signals), ('time', SimpleNamespace(monotonic=self.clock))):
+            patch.setattr(resource_guard, name, value)
 
     def process(self, pid: int, pages: int = 1, group: str = '1:memory:/', state: str = 'R'):
         directory = self.proc / str(pid)
@@ -150,11 +152,11 @@ def test_stop_before_launch(container: Container, failure: str):
         case 'busy':
             container.process(5)
         case 'cgroup':
-            container.check.side_effect = CalibrationError('Cannot verify hard limit')
+            container.check.side_effect = ResourceLimitError('Cannot verify hard limit')
         case 'space':
             container.free.return_value.free -= 1
         case 'swap':
-            container.memory.working_set_bytes.side_effect = CalibrationError('Unexpected swap')
+            container.memory.working_set_bytes.side_effect = ResourceLimitError('Unexpected swap')
         case 'deadline':
             container.clock.side_effect = (0, 60, 60)
         case _:
@@ -188,7 +190,7 @@ def test_stop_while_running(container: Container, fault: str, reason: str):
             case 'deadline':
                 container.clock.return_value = 60
             case 'swap':
-                container.memory.working_set_bytes.side_effect = CalibrationError('Unexpected swap')
+                container.memory.working_set_bytes.side_effect = ResourceLimitError('Unexpected swap')
             case 'disk':
                 container.free.return_value.free = 10 * GIB - 1
             case 'signal':
@@ -227,7 +229,7 @@ def test_fast_success_does_not_hide_final_failure(container: Container, fault: s
         if fault == 'oom':
             container.memory.oom_kills.return_value += 1
         if fault == 'swap':
-            container.memory.working_set_bytes.side_effect = CalibrationError('Unexpected swap')
+            container.memory.working_set_bytes.side_effect = ResourceLimitError('Unexpected swap')
         return container.finish(timeout, detached=fault == 'orphan')
 
     container.worker.wait.side_effect = finish
