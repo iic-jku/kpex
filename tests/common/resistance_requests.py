@@ -27,7 +27,7 @@ Resistance extraction requests built from shapes, and the KLayout solver, for th
 and its solvers without an LVS database
 """
 
-from typing import Mapping, Optional, Sequence, Tuple, Union
+from typing import Collection, Mapping, Optional, Sequence, Tuple, Union
 
 import klayout.db as kdb
 
@@ -35,6 +35,7 @@ from kpex.klayout._resistance_tech import KLayoutResistanceOptions
 from kpex.klayout.rex_core import KLayoutResistanceSolver
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
+from kpex_protobuf.kpex.layout.device_pb2 import Device
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest, RNetExtractionRequest
 
 # NOTE: the layer ID, the x and y coordinates in database units and the label
@@ -69,9 +70,11 @@ def add_net(request: RExtractionRequest,
             regions: Mapping[int, kdb.Region],
             pins: Sequence[PinSpecification] = (),
             terminals: Sequence[TerminalSpecification] = (),
-            net_name: Optional[str] = None) -> RNetExtractionRequest:
+            net_name: Optional[str] = None,
+            mosfet_gates: Collection[str] = ()) -> RNetExtractionRequest:
     """
     :param net_name: by default the labels of the pins, as LVS names a net of several labels, so all are pins
+    :param mosfet_gates: the names of the terminals that are MOSFET gates, the others are of no particular kind
     """
     shapes_converter = ShapesConverter(dbu=request.database_unit_um)
     if net_name is None:
@@ -88,6 +91,8 @@ def add_net(request: RExtractionRequest,
         pin.label_point.y = y
     for terminal_id, (layer_id, shape, name) in enumerate(terminals):
         terminal = net.device_terminals.add(device_id=1, terminal_id=terminal_id, name=name, net_name=net.net_name)
+        if name in mosfet_gates:
+            terminal.kind = Device.Terminal.KIND_MOSFET_GATE
         entry = terminal.region_by_layer.add()
         entry.layer.id = layer_id
         shapes_converter.klayout_region_to_pb(kdb.Region(shape), entry.region)

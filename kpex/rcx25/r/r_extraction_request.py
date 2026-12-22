@@ -31,6 +31,7 @@ from typing import Set
 
 from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError, check_layers
 from kpex.util.number_range import POSITIVE_NUMBER
+from kpex_protobuf.kpex.layout.device_pb2 import Device
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
 
 
@@ -86,8 +87,12 @@ def check_request(request: RExtractionRequest):
                                        f"the layer ID must be below {LAYER_ID_LIMIT}")
     terminals = [*(terminal for device in request.devices for terminal in device.terminals),
                  *(terminal for net in request.net_extraction_requests for terminal in net.device_terminals)]
+    kinds = (Device.Terminal.KIND_UNSPECIFIED, Device.Terminal.KIND_MOSFET_GATE)
     for terminal in terminals:
+        text = f"terminal '{terminal.name}' of device {terminal.device_id}"
+        if terminal.kind not in kinds:
+            raise RExtractionTechError(f"{text}: unsupported kind {terminal.kind}, supported: " +
+                                       ', '.join(Device.Terminal.Kind.Name(kind) for kind in kinds))
         for entry in terminal.region_by_layer:
             if entry.layer.id >= LAYER_ID_LIMIT:
-                raise RExtractionTechError(f"terminal '{terminal.name}' of device {terminal.device_id}: "
-                                           f"the layer ID must be below {LAYER_ID_LIMIT}")
+                raise RExtractionTechError(f"{text}: the layer ID must be below {LAYER_ID_LIMIT}")

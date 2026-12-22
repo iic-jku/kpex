@@ -32,13 +32,14 @@ Square counting replaces each terminal and each cut by the center of its boundin
 """
 
 import math
-from typing import Dict, Optional, Sequence
+from typing import Collection, Dict, Optional, Sequence
 
 import allure
 import klayout.db as kdb
 import pytest
 
 from kpex.klayout.rex_core import KLayoutResistanceSolver
+from kpex.klayout.via_geometry import via_grid_scale
 from kpex.rcx25.r.r_extractor import RExtractor
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
@@ -61,10 +62,11 @@ UM = 1000  # DBU
 def request_of(regions: Dict[int, kdb.Region],
                pins: Sequence[PinSpecification] = (),
                terminals: Sequence[TerminalSpecification] = (),
-               layers: Optional[RExtractionLayers] = None) -> RExtractionRequest:
+               layers: Optional[RExtractionLayers] = None,
+               mosfet_gates: Collection[str] = ()) -> RExtractionRequest:
     """One net, on wires of 1 Ω per square unless layers are given, in a database unit of 1 nm"""
     request = RExtractionRequest(database_unit_um=0.001, layers=layers or resistance_layers([1.0]))
-    add_net(request, regions, pins, terminals, net_name=None if pins else 'N')
+    add_net(request, regions, pins, terminals, net_name=None if pins else 'N', mosfet_gates=mosfet_gates)
     return request
 
 
@@ -146,14 +148,16 @@ def test_cuts_in_series_between_ideal_sheets(algorithm: RExtractorTech.Algorithm
 
 def test_strips_and_cut_in_series():
     # NOTE: 8 squares to the cut of 1 Ω·µm² over 1 µm², and 8 squares from it, between the edges of the terminals and
-    #       the cut. KLayout contacts a cut at a point, the center of its box. A smaller contact can only increase the
-    #       resistance, which the triangles of the tessellation keep finite
+    #       the cut. Tessellation contacts a cut at a point, the center of its box. A smaller contact can only increase
+    #       the resistance, which the triangles of the tessellation keep finite. Square counting counts from the
+    #       centers of the terminals, half a square within them, to the edges of the cut, which contacts both strips
+    #       across its area (#922)
     request = request_of({0: kdb.Region(kdb.Box(0, 0, 10 * UM, UM)), 1: kdb.Region(kdb.Box(9 * UM, 0, 19 * UM, UM)),
                           2: kdb.Region(kdb.Box(9 * UM, 0, 10 * UM, UM))},
                          terminals=[(0, kdb.Box(0, 0, UM, UM), 'A'), (1, kdb.Box(18 * UM, 0, 19 * UM, UM), 'B')],
                          layers=resistance_layers([1.0, 1.0], [(0, 1, 1.0)]))
     assert 8 + 1 + 8 < resistance(request, 'A', 'B', TESSELATION) < math.inf
-    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(9 + 1 + 9, rel=1e-9)
+    assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(8.5 + 1 + 8.5, rel=1e-9)
 
 
 @pytest.mark.parametrize('kind', [RExtractionLayers.Conductor.KIND_WIRE, RExtractionLayers.Conductor.KIND_WELL,
@@ -239,3 +243,70 @@ def test_disconnected_pieces(algorithm: RExtractorTech.Algorithm, within: float)
     assert network_resistance(network, 'A', 'B') == pytest.approx(within, rel=1e-9)
     assert network_resistance(network, 'C', 'D') == pytest.approx(within, rel=1e-9)
     assert network_resistance(network, 'B', 'C') == math.inf
+
+
+# A MOSFET gate contacts its gate poly along the line from the source edge to the drain edge at half the channel
+# width, as the far end of a gate with a uniform current along its width does (see RExtractor.lines_of_contact).
+# Here on 1 µm long channels across the 1 µm wide poly, whose width is along the strip.
+
+def test_gate_fed_through_another_gate():
+    # NOTE: the poly of the gate G1 carries the current from the pin A to the gate G2 beyond it, as on a poly line
+    #       through a row of transistors. Its line across the strip passes the current on: 14 squares to the line of
+    #       G1, 29 to that of G2, and 15 between them
+    gates = [(0, kdb.Box(10 * UM, 0, 20 * UM, UM), 'G1'), (0, kdb.Box(25 * UM, 0, 35 * UM, UM), 'G2')]
+    request = request_of({0: strip(40 * UM)}, pins=[(0, UM, UM // 2, 'A')], terminals=gates,
+                         mosfet_gates=['G1', 'G2'])
+    network = network_of(request, SQUARE_COUNTING)
+    expected = {('A', 'G1'): 14.0, ('A', 'G2'): 29.0, ('G1', 'G2'): 15.0}
+    assert {pair: network_resistance(network, *pair) for pair in expected} == pytest.approx(expected, rel=1e-9)
+
+
+# NOTE: the line of a gate of odd width lies between two database units. Rounded to either one, the resistance would
+#       depend on the orientation (#1049), which also reverses the feed. A cut with diagonal edges, here beyond the gate
+#       and without current, refines the grid of all shapes. The width of 1 DBU is the smallest
+@pytest.mark.parametrize('with_diagonal_cut', [False, True], ids=['database grid', 'refined grid'])
+@pytest.mark.parametrize('width', [1, 999, 1000, 1001])
+def test_line_of_a_gate_of_odd_width(width: int, with_diagonal_cut: bool):
+    cut = kdb.Region(kdb.Polygon([kdb.Point(1405, 40), kdb.Point(1435, 75), kdb.Point(1405, 110), kdb.Point(1370, 75)]))
+    assert via_grid_scale(cut.each()) > 1
+    for trans in (kdb.Trans.R0, kdb.Trans.R90, kdb.Trans.R180, kdb.Trans.R270):
+        poly = kdb.Region(kdb.Box(0, 0, 1500, 150)).transformed(trans)
+        regions = {0: poly, 1: poly, 2: cut.transformed(trans)} if with_diagonal_cut else {0: poly}
+        pin = trans * kdb.Point(100, 75)
+        request = request_of(regions, pins=[(0, pin.x, pin.y, 'A')],
+                             terminals=[(0, kdb.Box(200, 0, 200 + width, 150).transformed(trans), 'G')],
+                             layers=resistance_layers([1.0, 1.0], [(0, 1, 1.0)] if with_diagonal_cut else ()),
+                             mosfet_gates=['G'])
+        assert resistance(request, 'A', 'G', SQUARE_COUNTING) == pytest.approx((100 + width / 2) / 150, rel=1e-9)
+
+
+def test_line_of_a_gate_of_odd_width_beside_a_step_of_the_poly():
+    # NOTE: the poly widens from 150 to 300 nm at half the channel width, rounded down, as over a drift region beyond the
+    #       drain edge. The line half a database unit further lies only in the wide part. The current runs 602 nm along the
+    #       narrow part, and half a nanometer on over a width between that of the channel and that of the poly
+    readings = []
+    for trans in (kdb.Trans.R0, kdb.Trans.R90, kdb.Trans.R180, kdb.Trans.R270):
+        poly = kdb.Region([kdb.Box(0, 0, 1500, 150), kdb.Box(702, 0, 1500, 300)]).merged().transformed(trans)
+        pin = trans * kdb.Point(100, 75)
+        request = request_of({0: poly}, pins=[(0, pin.x, pin.y, 'A')],
+                             terminals=[(0, kdb.Box(200, 0, 1205, 150).transformed(trans), 'G')], mosfet_gates=['G'])
+        readings.append(resistance(request, 'A', 'G', SQUARE_COUNTING))
+    assert 602 / 150 + 0.5 / 300 <= min(readings)
+    assert max(readings) <= 602.5 / 150 * (1 + 1e-9)
+    assert readings == pytest.approx([readings[0]] * 4, rel=1e-9)
+
+
+@pytest.mark.parametrize('offset', [None, 1, 10, 100])
+def test_gate_in_a_zone_grid(offset: Optional[int]):
+    # NOTE: two pins beside the line of the gate, closer to each other along the strip than across it, put the gate in
+    #       the zone grid around them, whose lines through the pins change with their offset from the line of the gate.
+    #       Without current, they leave the current from the pin A to the line across the strip uniform, and the
+    #       resistance of 14 squares that it has without them (None). Up to 13 DBU, a line across the strip through a
+    #       contact at the center of the channel would bridge more squares toward the pins than it keeps, so it would
+    #       end before them (see _lines_of_contact in _square_counting), and the resistance would depend on the offset
+    pins = [(0, UM, UM // 2, 'A')]
+    if offset is not None:
+        pins += [(0, 15 * UM - offset, UM // 10, 'C'), (0, 15 * UM + offset, 9 * UM // 10, 'D')]
+    request = request_of({0: strip(30 * UM)}, pins=pins, terminals=[(0, kdb.Box(10 * UM, 0, 20 * UM, UM), 'G')],
+                         mosfet_gates=['G'])
+    assert resistance(request, 'A', 'G', SQUARE_COUNTING) == pytest.approx(14.0, rel=1e-9)

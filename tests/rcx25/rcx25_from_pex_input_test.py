@@ -976,10 +976,11 @@ def unconnected_terminal(message: PEXInput):
 #       nets, which the extraction takes, and those of the devices (#975). An input that another producer changed and
 #       sealed again would extract the nfet without its gate resistor, where it moves the gate on poly by 100000,
 #       beyond the layout bounds, or leaves the terminal out, or a different result, where it moves it by a grid unit
-#       or puts it on another layer (li1). A replay rejects it, naming the device, the terminal and what differs, in
-#       either mode, also where the change is in the copy of the net alone. Neither may it repeat a terminal, add one
-#       of an unknown device, or of an unknown terminal, or one the top circuit leaves unconnected, or name or connect
-#       a terminal otherwise. The unchanged input is the control
+#       or puts it on another layer (li1), or contacts the gate at the center of its box rather than along a line, as
+#       a terminal of no particular kind, or the source along a line, as a MOSFET gate. A replay rejects it, naming the
+#       device, the terminal and what differs, in either mode, also where the change is in the copy of the net alone.
+#       Neither may it repeat a terminal, add one of an unknown device, or of an unknown terminal, or one the top
+#       circuit leaves unconnected, or name or connect a terminal otherwise. The unchanged input is the control
 @pytest.mark.parametrize('mode', ['R', 'RC'])
 @pytest.mark.parametrize('design,change,reason', [
     (NFET, None, None),
@@ -1008,6 +1009,11 @@ def unconnected_terminal(message: PEXInput):
     (NFET, set_terminal('G', True, False, net_name='D'), 'the terminal G of device $1 is on net D rather than G'),
     (NFET, set_terminal('G', False, True, net_name='D'),
      'the terminal G of device $1 among the device terminals of net G is on net D'),
+    (NFET, set_terminal('G', True, True, kind=Device.Terminal.KIND_UNSPECIFIED),
+     'the terminal G of device $1 is of kind KIND_UNSPECIFIED rather than KIND_MOSFET_GATE'),
+    (NFET, set_terminal('S', False, True, kind=Device.Terminal.KIND_MOSFET_GATE),
+     'the terminal S of device $1 among the device terminals of net S is of kind KIND_MOSFET_GATE rather than '
+     'KIND_UNSPECIFIED'),
     (UNCONNECTED_BULK, unconnected_terminal, 'is unconnected in the top circuit'),
 ])
 def test_request_has_the_device_terminals_of_the_saved_geometry(tmp_path: Path, prepared_inputs: Callable[..., bytes],

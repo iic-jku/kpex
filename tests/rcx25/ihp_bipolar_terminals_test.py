@@ -103,17 +103,27 @@ def emitter_network(mode: PEXMode) -> Tuple[Dict[FrozenSet[str], float], str, Li
 
 def expected_emitter_resistance() -> float:
     # Equipotential Metal2 isolates the four identical Metal1/Via1 ladders.
-    # Each finger has four landing positions, each with two 9-ohm vias.
-    # At 0.11 ohm/square, 0.41-um centre spacing and 0.7-um wire width give
-    # the inter-landing segments. The central terminal has 0.215/0.195-um
-    # branches to the neighbouring landing centres. All dimensions are from
-    # the committed layout; this circuit calculation is independent of PEX.
+    # Each finger has four landing positions, each with two 9-ohm vias of
+    # 0.19 um. At 0.11 ohm/square and 0.7-um wire width, the inter-landing
+    # segments run 0.22 um between the edges of the vias. The central terminal
+    # has 0.12/0.1-um branches to the edges of the neighbouring landings. All
+    # dimensions are from the committed layout; this circuit calculation is
+    # independent of PEX.
     landing = 9.0 / 2
-    segment = 0.11 * 0.41 / 0.7
+    segment = 0.11 * 0.22 / 0.7
     half_ladder = 1 / (1 / landing + 1 / (landing + segment))
-    left = half_ladder + 0.11 * 0.215 / 0.7
-    right = half_ladder + 0.11 * 0.195 / 0.7
+    left = half_ladder + 0.11 * 0.12 / 0.7
+    right = half_ladder + 0.11 * 0.1 / 0.7
     return 1 / (1 / left + 1 / right) / 4
+
+
+# The ladder contacts each landing across the finger, while its two vias
+# cover 0.38 of the 0.7 um, and current between them spreads to their sides,
+# which square counting resolves on a grid through the via edges (#922).
+# A finite-volume solution of a finger on a 2.5-nm grid gives 0.2849 ohm per
+# emitter, 0.15 % above the ladder. Counting from the via centres gave 0.8 %
+# more than that.
+SPREADING = 2e-3
 
 
 @pytest.mark.parametrize('mode', [PEXMode.R, PEXMode.RC])
@@ -123,7 +133,7 @@ def test_all_four_emitters_conduct_to_metal2_in_parallel(mode: PEXMode):
     # Tying the complete bus defines the reference; it does not bypass any
     # emitter Metal1 or Via1 branch in the extraction.
     resistance = effective_resistance(resistances, emitter, bus[0], joined=bus)
-    assert resistance == pytest.approx(expected_emitter_resistance(), rel=1e-6)
+    assert resistance == pytest.approx(expected_emitter_resistance(), rel=SPREADING)
 
 
 @pytest.mark.slow
@@ -150,4 +160,6 @@ def test_emitter_network_carries_four_parallel_currents(tmp_path: Path, simulato
     path = tmp_path / 'emitter.spice'
     path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
     _, admittance = simulator(str(path), 'emitter', ['E'], (0, 3), str(tmp_path))
-    np.testing.assert_allclose(admittance, 1 / expected_emitter_resistance(), rtol=2e-6, atol=1e-12)
+    resistance = effective_resistance(resistances, emitter, bus[0], joined=bus)
+    np.testing.assert_allclose(admittance, 1 / resistance, rtol=2e-6, atol=1e-12)
+    assert resistance == pytest.approx(expected_emitter_resistance(), rel=SPREADING)

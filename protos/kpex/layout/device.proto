@@ -33,10 +33,21 @@ message Device {
     }
 
     message Terminal {
+        // What the terminal is to its device, where an extraction models it in a particular way
+        enum Kind {
+            // A terminal of no particular kind, e.g. of a resistor, a capacitor or a diode, or the source, drain or
+            // bulk of a MOSFET
+            KIND_UNSPECIFIED = 0;
+            // The gate of a MOSFET, with all its shapes on the gate poly: its channels, whose edges to the source and
+            // the drain run along the channel width
+            KIND_MOSFET_GATE = 1;
+        }
+
         uint64 device_id = 1;  // as Device.id
         uint32 terminal_id = 10;
         string name = 20;
         string net_name = 21;
+        Kind kind = 25;
         repeated kpex.layout.LayerRegion region_by_layer = 30;
     }
 

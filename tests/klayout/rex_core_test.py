@@ -23,10 +23,11 @@
 #
 from collections import defaultdict
 import dataclasses
+import itertools
 import logging
 import math
 from pathlib import Path
-from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
 from unittest import mock
 
 import allure
@@ -49,6 +50,7 @@ from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
+from tests.common.numeric_assertions import approx
 from tests.common.resistance_requests import PinSpecification, add_net, klayout_solver, resistance_layers
 from tests.common.vacask import vacask_port_admittance, requires_vacask
 from tests.common.xyce import xyce_port_admittance, requires_xyce
@@ -362,8 +364,7 @@ def test_pin_at_shared_corner_does_not_require_a_path_across_the_corner():
 @pytest.mark.parametrize('metal,algorithm,upper,resistance', [
     # One DBU below the tip both ports lie on the same square-counting cross-section.
     (diamond(3, 3), RExtractorTech.ALGORITHM_SQUARE_COUNTING, 2, 0.0),
-    # Explicit square counting counts the square between pins on opposite edges along y. Along x, as
-    # KLayout counts a square, both pins lie on one cross-section (#922).
+    # One square between the middles of opposite edges, which KLayout's square counting shorts (#922)
     (kdb.Region(kdb.Box(-3, -3, 3, 3)), RExtractorTech.ALGORITHM_SQUARE_COUNTING, 3, 1.0),
     (diamond(3, 3), RExtractorTech.ALGORITHM_TESSELATION, 3, 2.0),
 ])
@@ -402,12 +403,19 @@ def test_automatic_wire_algorithm_is_local_to_each_net_and_layer():
         assert tech.SerializeToString() == before
 
 
+# Beside squares of metal, the vias of wire_squares, of 2.8e-7 Ω each, leave about nine significant digits of the
+# squares, which vary with the order of the nodes in the solved network. One DBU along a conductor at most 2 µm wide
+# counts at least 5e-4 squares.
+VIA_PRECISION = 1e-8
+
+
 def wire_network(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
                  terminals: Sequence[kdb.Polygon] = (), algorithm: Optional[RExtractorTech.Algorithm] = None,
-                 via_ends: bool = False) -> Tuple[Dict[FrozenSet[str], float], List[str]]:
+                 via_ends: Union[bool, Sequence[bool]] = False) -> Tuple[Dict[FrozenSet[str], float], List[str]]:
     """
     The network at one Ω per square. Keep the port kinds and indexes observable after reduction.
 
+    :param via_ends: whether the pins, or each of them, connect to the metal through a via
     :return: the resistances by the nodes they are between, and the nodes of the ports, the pins first, then the
              terminals
     """
@@ -418,39 +426,41 @@ def wire_network(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
     else:
         tech.conductors[0].algorithm = algorithm
     tech.conductors[0].triangulation_min_b = 0.5
-    regions = {0: metal}
-    pin_layer = 0
-    if via_ends:
-        # Two disconnected pads centered on the cuts. Their only path is through
-        # the wire and the two 60 × 60 nm vias, each below one microohm.
-        pin_layer = 1
-        regions[1] = kdb.Region()
-        regions[3] = kdb.Region()
-        tech.vias[0].resistance = 1e-9
-        for pin in pins:
+    regions = {0: metal, 1: kdb.Region(), 3: kdb.Region()}
+    # Disconnected pads centered on the cuts. Their only path is through
+    # the metal and the 60 × 60 nm vias, each below one microohm.
+    tech.vias[0].resistance = 1e-9
+    vias = [via_ends] * len(pins) if isinstance(via_ends, bool) else list(via_ends)
+    points: Dict[int, List[kdb.Point]] = {0: [], 1: []}
+    ports = []
+    for pin, via in zip(pins, vias):
+        layer = 1 if via else 0
+        if via:
             regions[1].insert(kdb.Box(pin, pin).enlarged(60, 60))
             regions[3].insert(kdb.Box(pin, pin).enlarged(30, 30))
-    network = extract_resistor_network(tech, regions, {pin_layer: list(pins)}, {0: list(terminals)}, 0.001)
-    ports = [(str(klp.RNodeType.VertexPort), i) for i in range(len(pins))]
-    ports.extend((str(klp.RNodeType.PolygonPort), i) for i in range(len(terminals)))
-    nodes = {(str(n.type()), n.port_index()): str(n.object_id())
+        ports.append((str(klp.RNodeType.VertexPort), layer, len(points[layer])))
+        points[layer].append(pin)
+    network = extract_resistor_network(tech, regions, points, {0: list(terminals)}, 0.001)
+    ports.extend((str(klp.RNodeType.PolygonPort), 0, i) for i in range(len(terminals)))
+    nodes = {(str(n.type()), n.layer(), n.port_index()): str(n.object_id())
              for n in network.each_node() if n.type() != klp.RNodeType.Internal}
     assert set(nodes) == set(ports)
     resistances = {}
     for element in network.each_element():
         for node in (element.a(), element.b()):
             if node.type() != klp.RNodeType.Internal:
-                assert nodes[str(node.type()), node.port_index()] == str(node.object_id())
+                assert nodes[str(node.type()), node.layer(), node.port_index()] == str(node.object_id())
         resistances[frozenset((str(element.a().object_id()), str(element.b().object_id())))] = element.resistance()
     return resistances, [nodes[port] for port in ports]
 
 
 def wire_squares(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
                  terminals: Sequence[kdb.Polygon] = (), algorithm: Optional[RExtractorTech.Algorithm] = None,
-                 via_ends: bool = False, between: Tuple[int, int] = (0, 1)) -> float:
+                 via_ends: Union[bool, Sequence[bool]] = False, between: Tuple[int, int] = (0, 1)) -> float:
     """
     One Ω per square (see wire_network)
 
+    :param via_ends: whether the pins, or each of them, connect to the metal through a via
     :param between: the indexes of the two ports to measure, the pins first, then the terminals
     """
     from tests.rcx25.rcx25_test_helpers import effective_resistance
@@ -559,13 +569,21 @@ def test_right_angle_wire_resistance(angle: int, extra: str, scale: int, delta: 
         pins[1] = rotate * kdb.Point(3925, 1925)
     metal = bend.transformed(rotate)
     measured = wire_squares(metal, pins, via_ends=extra == 'vias')
+    if extra == 'vias' and angle % 90 == 0:
+        # Square counting counts from the edges of the 60 nm cuts, which contact the wire across their area
+        measured += 2 * 30 / 150
     # Each straight section ends at the corner square
     expected = (length - width - 75) / 150 + 1775 / width + BEND_SQUARES
     corners = 1
     if extra == 'two-bends':
         expected = (1775 + 1700 + 1925) / 150 + 2 * BEND_SQUARES
         corners = 2
-    if angle % 90 == 0:
+    if angle % 90 == 0 and extra == 'tap':
+        # The tap lies at the center of the corner square, across from both joins, which square counting would
+        # short to it (#922). The grid of the corner square resolves how the current turns around its inner corner:
+        # 4/7 squares, a hundredth of a square from two-dimensional current flow, where square counting counts 1/2.
+        assert measured == pytest.approx(expected, abs=0.02)
+    elif angle % 90 == 0:
         # Square counting counts half of each corner square, rather than the two triangles
         # of 2 ln 2 squares that gave 25.053 squares for one bend in KLayout 0.30.14 (#927).
         # Allow 0.01 squares for the sliver, which widens 300 nm of the wire by 1 nm, and
@@ -892,18 +910,135 @@ def test_square_counting_against_two_dimensional_current_flow(boxes: List[Tuple[
     assert measured - reference == pytest.approx(deviation, abs=0.001)
 
 
-@pytest.mark.parametrize('mirror', [False, True])
 @pytest.mark.parametrize('offset', [-1, 0, 1], ids=['below', 'at', 'above'])
-def test_square_counting_separates_contacts_across_a_wire_at_a_cut(offset: int, mirror: bool):
+def test_square_counting_separates_contacts_across_a_wire_at_a_cut(offset: int):
     # Two pins 70 nm apart across the vertical arm of a bend, just below, at and just above the
     # boundary at y = 150 nm between the corner square and the arm. Distinct contacts always have
-    # a resistance between them. Mirrored at the diagonal, the corner square, as a square, counted
-    # along x, as KLayout does, where both pins lie on one cross-section. At and above the boundary,
-    # the arm counted along its length and put both pins on one cross-section with its join.
-    flip = kdb.Trans.M45 if mirror else kdb.Trans.R0
-    metal = kdb.Region([kdb.Box(0, 0, 2000, 150), kdb.Box(1850, 0, 2000, 2000)]).transformed(flip)
-    pins = [flip * kdb.Point(1890, 150 + offset), flip * kdb.Point(1960, 150 + offset)]
-    assert wire_squares(metal, pins) > 0
+    # a resistance between them, in either orientation. Square counting along the arm put them on
+    # one cross-section (#922).
+    metal = kdb.Region([kdb.Box(0, 0, 2000, 150), kdb.Box(1850, 0, 2000, 2000)])
+    pins = [kdb.Point(1890, 150 + offset), kdb.Point(1960, 150 + offset)]
+    squares = wire_squares(metal, pins)
+    assert squares > 0
+    assert wire_squares(metal.transformed(kdb.Trans.M45), [kdb.Trans.M45 * pin for pin in pins]) == \
+        approx(squares, rel=1e-12)
+
+
+@pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['bottom to top', 'right to left'])
+def test_square_counting_separates_contacts_on_opposite_edges_of_a_square(trans: kdb.Trans):
+    # Contacts at the middles of opposite edges of a square have one square between them. Square counting along
+    # the edges put them on one cross-section and shorted them (#922, #889).
+    square = kdb.Region(kdb.Box(-3, -3, 3, 3)).transformed(trans)
+    assert wire_squares(square, [trans * kdb.Point(0, -3), trans * kdb.Point(0, 3)]) == approx(1.0, rel=1e-12)
+    # KLayout locates the terminals, 1 nm high, at their centers, half a nanometer within the sheet
+    sheet = kdb.Region(kdb.Box(-300, -300, 300, 300)).transformed(trans)
+    bottom, top = (kdb.Polygon(kdb.Box(-20, y, 20, y + 1)).transformed(trans) for y in (-300, 299))
+    assert wire_squares(sheet, [trans * kdb.Point(0, -300)], [top]) == approx(599.5 / 600, rel=1e-12)
+    assert wire_squares(sheet, [], [bottom, top]) == approx(599 / 600, rel=1e-12)
+    # A via at the middle of the top edge, whose 60 nm cut contacts the sheet across its area. Taking the via for a
+    # conductor across the whole sheet can only lower the resistance, to the 540 nm between the pin and the cut.
+    via = [trans * kdb.Point(0, -300), trans * kdb.Point(0, 270)]
+    assert wire_squares(sheet, via, via_ends=[False, True]) >= 540 / 600
+
+
+@pytest.mark.parametrize('shift', [-1, 0, 1])
+@pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['bottom to top', 'right to left'])
+def test_square_counting_separates_contacts_on_opposite_edges_of_a_tabbed_sheet(trans: kdb.Trans, shift: int):
+    # A 600 nm square sheet with a tab at the top of its right edge, between pins at the middles of its bottom and
+    # top edges, one shifted by a nanometer or not. The tab carries no current, so there is one square between the
+    # pins. Square counting along the edges put them on one cross-section, or 1/600 square apart (#922). Each pin
+    # contacts the sheet along its edge, as square counting contacts a pin across a wire.
+    sheet = kdb.Region([kdb.Box(0, 0, 600, 600), kdb.Box(600, 500, 700, 600)]).transformed(trans)
+    pins = [trans * kdb.Point(300, 0), trans * kdb.Point(300 + shift, 600)]
+    assert wire_squares(sheet, pins) == approx(1.0, rel=1e-12)
+
+
+@pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['R0', 'R90'])
+@pytest.mark.parametrize('shape', ['end beyond a notch', 'square pad'])
+def test_square_counting_separates_a_contact_from_the_join_of_an_end_piece(shape: str, trans: kdb.Trans):
+    # A piece at the end of a wire, joined to it on one side, with a pin that faces the join. The current leaves the
+    # join across it. Square counting along the longer side of the piece, or x for a square, put the join and the
+    # pin on one cross-section and shorted them (#922).
+    if shape == 'end beyond a notch':
+        # A notch 60 nm deep in the bottom of a 300 nm wide wire leaves an end piece 250 nm long, joined along the
+        # top 240 nm of its side, with the pin 125 nm from the side
+        metal = kdb.Region(kdb.Box(0, 0, 4000, 300)) - kdb.Region(kdb.Box(3500, 0, 3750, 60))
+        pins = [kdb.Point(75, 150), kdb.Point(3875, 180)]
+        expected = (3500 - 75) / 300 + 250 / 240 + 125 / 300
+    else:
+        # A 150 nm wide wire ends at the middle of the bottom of a square pad of 300 nm, with the pin 150 nm above
+        metal = kdb.Region([kdb.Box(0, -2000, 150, 0), kdb.Box(-75, 0, 225, 300)])
+        pins = [kdb.Point(75, -1925), kdb.Point(75, 150)]
+        expected = 1925 / 150 + 150 / 300
+    assert wire_squares(metal.transformed(trans), [trans * pin for pin in pins]) == approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['R0', 'R90'])
+@pytest.mark.parametrize('far', [(299, 300), (300, 300), (301, 300), (300, 299), (300, 298), (249, 299)],
+                         ids=lambda far: f'far pin at {far[0]},{far[1]}')
+@pytest.mark.parametrize('unloaded', [None, (50, 100), (100, 100), (101, 100), (150, 99), (248, 1), (352, 1)],
+                         ids=lambda pin: f'unloaded pin at {pin[0]},{pin[1]}' if pin else 'two pins')
+@pytest.mark.parametrize('terminals', [False, True], ids=['pins', 'terminals'])
+def test_square_counting_separates_a_contact_from_a_join_on_a_side(terminals: bool,
+                                                                    unloaded: Optional[Tuple[int, int]],
+                                                                    far: Tuple[int, int], trans: kdb.Trans):
+    # A 100 nm wide wire ends at the middle of the bottom of a 600 × 300 nm pad, between a pin just below the join
+    # and one at or near the middle of the top of the pad. Taking the join and the line through the far pin across
+    # the pad for perfect conductors can only lower the resistance, to the squares of the wire and of the pad between
+    # them. Square counting across the join gives these squares where the far pin faces it.
+    # - A pin elsewhere in the pad carries no current, but the pad then counts along its longer side, where the join
+    #   on its bottom side and the far pin shared a cross-section, or lay 1/300 square apart (#922)
+    # - Within the pad, the far pin took its cross-section down to the grid line next to the join, which an unloaded
+    #   pin at y = 1 placed a nanometer above it, on either side of the far pin
+    # - The far pin 1 nm beside the end of the join took its cross-section down to beside the join
+    # - The unloaded pin at (100, 100) lies just outside the group of the far pin at (300, 299), and at (101, 100) just
+    #   within it. Those at (150, 99) and (248, 1) lie just farther from the join along the axis than across it
+    # Device terminals 2 nm wide in place of the far and the unloaded pin, which square counting locates at the centers
+    # of their boxes, at these pins, take their lines of contact in the same way
+    metal = kdb.Region([kdb.Box(250, -1000, 350, 0), kdb.Box(0, 0, 600, 300)])
+    others = [kdb.Point(*far)] + ([kdb.Point(*unloaded)] if unloaded else [])
+    if terminals:
+        boxes = [kdb.Box(point, point).enlarged(1, 1) for point in others]
+        squares = wire_squares(metal.transformed(trans), [trans * kdb.Point(300, -1)],
+                               [kdb.Polygon(box).transformed(trans) for box in boxes])
+    else:
+        squares = wire_squares(metal.transformed(trans), [trans * pin for pin in [kdb.Point(300, -1), *others]])
+    strips = 1 / 100 + far[1] / 600
+    if unloaded is None and 250 <= far[0] <= 350:
+        assert squares == approx(strips, rel=1e-12)
+    else:
+        assert squares >= strips * (1 - 1e-12)
+
+
+def test_square_counting_keeps_the_joins_beside_a_via_apart():
+    # A wire crosses a pad 150 nm wide beside a notch, and a floating via in the middle of the pad covers the
+    # cross-sections of both joins of the wire to the pad, which run along the pad. Tied to the via, they shorted
+    # the 45 nm of the pad on either side of its 60 nm cut. The current crosses, in series, the wire up to the
+    # notch, the 90 nm beside it, the pad on either side of the via and the wire beyond the pad. Taking these
+    # strips for resistors between perfect conductors can only lower the resistance, to their squares.
+    metal = kdb.Region([kdb.Box(0, 0, 4000, 150), kdb.Box(2463, -400, 2613, 430)]) - \
+        kdb.Region(kdb.Box(2363, 0, 2463, 60))
+    pins = [kdb.Point(75, 75), kdb.Point(3925, 75), kdb.Point(2538, 75)]
+    strips = (2363 - 75) / 150 + 100 / 90 + 2 * 45 / 830 + (3925 - 2613) / 150
+    for trans in (kdb.Trans.R0, kdb.Trans.R90):
+        assert wire_squares(metal.transformed(trans), [trans * pin for pin in pins],
+                            via_ends=[False, False, True]) >= strips
+
+
+def test_square_counting_separates_vias_of_an_array_on_a_plate():
+    # A 3 × 3 array of 60 nm vias at a pitch of 300 nm on a 1200 nm square plate. Square counting along a column
+    # put its vias on one cross-section and shorted them (#922). Taking the vias for perfect conductors across the
+    # whole plate can only lower the resistance between two vias of a column, to the 480 nm between their rows over
+    # the 1200 nm width, as adding conductance can (Rayleigh's monotonicity law). A fine tessellation gives
+    # 1.07 squares, where the grid through the edges of the vias, too coarse to resolve the spreading of the
+    # current around them, gives 0.69 squares.
+    plate = kdb.Region(kdb.Box(0, 0, 1200, 1200))
+    ends = [kdb.Point(300, 300), kdb.Point(300, 900)]
+    vias = ends + [kdb.Point(x, y) for y in (300, 600, 900) for x in (300, 600, 900) if kdb.Point(x, y) not in ends]
+    readings = [wire_squares(plate.transformed(trans), [trans * via for via in vias], via_ends=True)
+                for trans in (kdb.Trans.R0, kdb.Trans.R90, kdb.Trans.M45)]
+    assert readings == pytest.approx([readings[0]] * 3, rel=VIA_PRECISION, abs=0)
+    assert readings[0] > 480 / 1200
 
 
 @pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
@@ -926,7 +1061,7 @@ def test_square_counting_keeps_contacts_in_the_corner_square_of_a_bend_apart(
     readings = [wire_squares(metal.transformed(trans), [trans * pin for pin in pins], via_ends=via_ends)
                 for trans in (kdb.Trans(rotation, mirror, 0, 0) for mirror in (False, True) for rotation in range(4))]
     assert min(readings) >= bound
-    assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
+    assert readings == pytest.approx([readings[0]] * 8, rel=VIA_PRECISION if via_ends else 1e-12)
 
 
 def every_orientation() -> List[kdb.Trans]:
@@ -934,7 +1069,8 @@ def every_orientation() -> List[kdb.Trans]:
     return [kdb.Trans(rotation, mirror, 0, 0) for mirror in (False, True) for rotation in range(4)]
 
 
-def squares_in_every_orientation(metal: kdb.Region, pins: Sequence[kdb.Point], via_ends: bool,
+def squares_in_every_orientation(metal: kdb.Region, pins: Sequence[kdb.Point],
+                                 via_ends: Union[bool, Sequence[bool]],
                                  terminals: Sequence[kdb.Polygon] = (),
                                  between: Tuple[int, int] = (0, 1)) -> List[float]:
     """
@@ -971,6 +1107,119 @@ def network_in_every_orientation(metal: kdb.Region, pins: Sequence[kdb.Point], v
     return networks
 
 
+@pytest.mark.parametrize('width', [2400, 3600], ids=['square', 'oblong'])
+def test_square_counting_counts_fewer_squares_between_a_terminal_and_more_vias(width: int):
+    # A device terminal in the middle of a plate, as that of a MIM capacitor, among vias on all sides that are tied
+    # together, as by the metal above them. Four vias near the corners, then 4 × 4 and 6 × 6, each with those before.
+    # - Tying more points of the plate to the vias can only lower the resistance (Rayleigh's monotonicity law).
+    #   Among 4 × 4 vias, no line through the terminal, across the plate or along it, keeps its distance from all of
+    #   them from side to side. It then contacted the plate at a single node, whose spreading resistance grows as
+    #   the vias refine the grid: 0.34 rather than at most 0.28 squares with four vias
+    # - Among the denser arrays, there are at least the squares on either side of the terminal up to the edges of the
+    #   60 nm cuts next to it, in parallel. Lines that did not end before the vias would count fewer
+    # - The vias that 6 × 6 add to 4 × 4 lie behind the four around the terminal, so they hardly matter. On the
+    #   oblong plate, a line of the terminal ends between the lines of the grid through the vias. Taken only up to
+    #   the last of them, 4 × 4 vias counted 0.149 and 6 × 6 vias 0.114 squares, rather than 0.111 and 0.108
+    from tests.rcx25.rcx25_test_helpers import effective_resistance
+
+    plate = kdb.Region(kdb.Box(-width // 2, -1200, width // 2, 1200))
+    terminal = kdb.Polygon(kdb.Box(-100, -100, 100, 100))
+    readings = []
+    for ys in ((900,), (300, 900), (300, 600, 900)):
+        xs = [y * width // 2400 for y in ys]
+        vias = [kdb.Point(side * x, end * y) for x in xs for y in ys for side in (-1, 1) for end in (-1, 1)]
+        squares = []
+        for trans in every_orientation():
+            resistances, ports = wire_network(plate.transformed(trans), [trans * via for via in vias],
+                                              [terminal.transformed(trans)], via_ends=True)
+            squares.append(effective_resistance(resistances, ports[0], ports[-1], joined=ports[:-1]))
+        # Up to 36 vias round more than the few that VIA_PRECISION is for. One DBU counts at least 2e-4 squares
+        assert squares == pytest.approx([squares[0]] * 8, rel=1e-7, abs=0)
+        readings.append(squares[0])
+    corners, inner, all_vias = readings
+    assert (300 * width / 2400 - 30) / 2400 / 2 <= min(inner, all_vias)
+    assert max(inner, all_vias) < corners
+    assert all_vias == pytest.approx(inner, rel=0.15)
+
+
+@pytest.mark.parametrize('contacts', [
+    [(0, 0), (1200, 1200)], [(300, 900), (900, 300)], [(100, 200), (500, 600), (900, 1000)],
+], ids=['in opposite corners', 'within', 'three'])
+def test_square_counting_counts_between_pins_on_a_diagonal_of_a_square(contacts: List[Tuple[int, int]]):
+    # Pins as far apart along x as along y, on a pad without an axis of its own. The current leaves them along either
+    # side, as the pins contact the pad across the other one, so the squares between them are those of one side.
+    # Contacts along lines both ways, each over half of these squares, conducted along both sides at once: 0.67 rather
+    # than 1 square between opposite corners.
+    from tests.rcx25.rcx25_test_helpers import effective_resistance
+
+    pad = kdb.Region(kdb.Box(0, 0, 1200, 1200))
+    for trans in every_orientation():
+        resistances, ports = wire_network(pad.transformed(trans), [trans * kdb.Point(*pin) for pin in contacts])
+        assert [effective_resistance(resistances, *between) for between in itertools.combinations(ports, 2)] == \
+            pytest.approx([abs(first[0] - second[0]) / 1200
+                           for first, second in itertools.combinations(contacts, 2)], rel=1e-9)
+
+
+def test_square_counting_counts_a_pin_and_a_via_on_a_diagonal_alike_in_every_orientation():
+    # As far apart along x as along y, on a square pad but beside its own diagonals. A line of the pin along x leaves
+    # other metal around the 60 nm cut than one along y: 0.28 or 0.18 squares, depending on the orientation. There are
+    # at least the squares of the 170 nm up to the edge of the cut.
+    pad = kdb.Region(kdb.Box(0, 0, 1200, 1200))
+    readings = squares_in_every_orientation(pad, [kdb.Point(300, 300), kdb.Point(500, 100)], [False, True])
+    assert min(readings) >= 170 / 1200
+    assert readings == pytest.approx([readings[0]] * 8, rel=VIA_PRECISION, abs=0)
+
+
+@pytest.mark.parametrize('pin', [(0, 0), (5, 5), (5, -10), (50, 50)], ids=lambda pin: f'pin at {pin[0]},{pin[1]}')
+@pytest.mark.parametrize('via', [(340, 340), (310, 320), (200, 480)], ids=lambda via: f'vias at {via[0]},{via[1]}')
+def test_square_counting_keeps_a_pin_apart_from_four_vias_around_it(via: Tuple[int, int], pin: Tuple[int, int]):
+    # A pin in or near the middle of a square pad among 2 × 2 vias tied together, about as far from them along the pad
+    # as across it, or not. Taking the pin and the two vias on either side for perfect conductors across the pad can
+    # only lower the resistance, to the squares between the pin and the edges of the 60 nm cuts, in parallel, and the
+    # same along the pad. Both lines of the pin, each up to the vias, conducted twice: 0.62 of these squares at the
+    # middle, and 0.74 of them 5 nm beside it.
+    from tests.rcx25.rcx25_test_helpers import effective_resistance
+
+    pad = kdb.Region(kdb.Box(-600, -600, 600, 600))
+    vias = [kdb.Point(side * via[0], end * via[1]) for side in (-1, 1) for end in (-1, 1)]
+    readings = []
+    for trans in every_orientation():
+        resistances, ports = wire_network(pad.transformed(trans), [trans * point for point in [kdb.Point(*pin), *vias]],
+                                          via_ends=[False] + [True] * 4)
+        readings.append(effective_resistance(resistances, ports[0], ports[1], joined=ports[1:]))
+    strips = max(1 / (1200 / (at - 30 - off) + 1200 / (at - 30 + off)) for at, off in zip(via, pin))
+    assert min(readings) >= strips * (1 - VIA_PRECISION)
+    assert readings == pytest.approx([readings[0]] * 8, rel=VIA_PRECISION, abs=0)
+
+
+@pytest.mark.parametrize('width, contacts', [
+    (1200, [(500, 400), (800, 1100), (1100, 800)]),
+    (2400, [(700, 1100), (900, 200), (500, 800)]),
+    (1200, [(500, 200), (900, 600), (400, 400), (1000, 1000), (1100, 900)]),
+    (1200, [(100, 1100), (0, 1200), (1200, 0), (100, 100)]),
+], ids=['on a square', 'on an oblong plate', 'diagonal to each other', 'in the corners of a square'])
+def test_square_counting_keeps_contacts_apart_that_others_surround(width: int, contacts: List[Tuple[int, int]]):
+    # Pins of which the current leaves at least two both ways, along the plate and across it, so that each of them
+    # contacts it along two lines. The strip of the plate between two pins, taking both ends for perfect conductors,
+    # can only lower the resistance, to its squares, either way. Each line keeps them alone, but the lines of two
+    # such pins toward each other left 0.85 of the strip, or half of it where they crossed. The first two pins of
+    # the third case are as far apart along the plate as across it, where neither line keeps more than the other.
+    # A square has no axis of its own. In the last case, such pins took one line in some orientations only, and the
+    # resistance between two of them changed by a factor of 18 with the orientation.
+    from tests.rcx25.rcx25_test_helpers import effective_resistance
+
+    plate = kdb.Region(kdb.Box(0, 0, width, 1200))
+    readings = []
+    for trans in every_orientation():
+        resistances, ports = wire_network(plate.transformed(trans), [trans * kdb.Point(*pin) for pin in contacts])
+        readings.append([effective_resistance(resistances, *between) for between in itertools.combinations(ports, 2)])
+    strips = [max(abs(first[0] - second[0]) / 1200, abs(first[1] - second[1]) / width)
+              for first, second in itertools.combinations(contacts, 2)]
+    for squares in readings:
+        assert all(counted >= strip * (1 - 1e-12) for counted, strip in zip(squares, strips)), (squares, strips)
+        assert squares == pytest.approx(readings[0], rel=1e-9)
+
+
 @pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
 @pytest.mark.parametrize('row', [0, 1], ids=['edge', 'first row'])
 def test_square_counting_keeps_a_pad_contact_apart_from_a_narrower_wire_beside_it(row: int, via_ends: bool):
@@ -986,7 +1235,7 @@ def test_square_counting_keeps_a_pad_contact_apart_from_a_narrower_wire_beside_i
     bound = (250 - 75 - cut) / 400 + 1 / 100
     readings = squares_in_every_orientation(metal, pins, via_ends)
     assert min(readings) >= bound
-    assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
+    assert readings == pytest.approx([readings[0]] * 8, rel=VIA_PRECISION if via_ends else 1e-12)
 
 
 @pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
@@ -1008,7 +1257,7 @@ def test_square_counting_keeps_a_contact_apart_from_the_join_of_the_corner_squar
     bound = (1600 - first - cut) / 400 + (1700 - cut - 1600) / 2000
     readings = squares_in_every_orientation(metal, pins, via_ends)
     assert min(readings) >= bound
-    assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
+    assert readings == pytest.approx([readings[0]] * 8, rel=VIA_PRECISION if via_ends else 1e-12)
 
 
 @pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
@@ -1060,8 +1309,7 @@ def test_square_counting_joins_a_terminal_at_the_end_of_a_rectangle_in_either_di
     # lies beyond its inner end: KLayout counts the squares up to the end of the left pad, but none in the right
     # one, which shorted the terminal to its contacts (#1044). Each pair of ports has the same resistance as its
     # mirror image. One contact per pad keeps the pads along x. Two above one another, as in the MOS capacitor,
-    # also compare the pairs of contacts. Beside squares of metal, the vias of 2.8e-7 Ω leave about ten
-    # significant digits in the solved network.
+    # also compare the pairs of contacts.
     u = kdb.Polygon([kdb.Point(*point) for point in [
         (50, -980), (50, 870), (820, 870), (820, 130), (310, 130), (310, -720), (2450, -720), (2450, 130),
         (1940, 130), (1940, 870), (2710, 870), (2710, -980)]])
@@ -1072,8 +1320,9 @@ def test_square_counting_joins_a_terminal_at_the_end_of_a_rectangle_in_either_di
                               via_ends=via_ends, between=pair) for pair in pairs]
                 for trans in (kdb.Trans(rotation, mirror, 0, 0) for mirror in (False, True) for rotation in range(4))]
     mirror_images = [pairs.index(tuple(sorted((mirrored[i], mirrored[j])))) for i, j in pairs]
-    assert [readings[0][image] for image in mirror_images] == pytest.approx(readings[0], rel=1e-9)
-    assert readings == [pytest.approx(readings[0], rel=1e-9)] * 8
+    precision = VIA_PRECISION if via_ends else 1e-12
+    assert [readings[0][image] for image in mirror_images] == pytest.approx(readings[0], rel=precision)
+    assert readings == [pytest.approx(readings[0], rel=precision)] * 8
 
 
 @pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
@@ -1178,15 +1427,18 @@ def test_square_counting_counts_a_narrow_wire_crossing_beside_a_notch(
     # edge, which carries no current. Between the contact and a join, the narrow strip seems to need 30 squares,
     # but the current can flow around it through the wide wire. Along the narrow wire, the rectangle counts these
     # 30 squares between its joins. The crossing adds copper, which can only lower the resistance, and at most
-    # as much as the cross-sections it widens.
+    # as much as the cross-sections it widens. Vias at the ends of the wide wire count from the edges of their
+    # 60 nm cuts. The contact on the edge stays a pin, as a via there would cover the crossing.
     notched = kdb.Region(kdb.Box(0, 0, 4000, 150)) - kdb.Region(kdb.Box(notch[0], 0, notch[1], 60))
     crossed = notched + kdb.Region([kdb.Box(crossing[0], -280, crossing[1], 0),
                                     kdb.Box(crossing[0], 150, crossing[1], 290)])
     pins = [trans * kdb.Point(*point) for point in ((75, 75), (3925, 75), contact)]
-    squares = wire_squares(notched.transformed(trans), pins, via_ends=via_ends)
-    assert squares == pytest.approx((3850 - 100) / 150 + 100 / 90, rel=1e-12, abs=2e-6)
-    bound = (3850 - 100 - 1) / 150 + 100 / 90 + 1 / 570
-    assert bound <= wire_squares(crossed.transformed(trans), pins, via_ends=via_ends) <= squares
+    vias = [via_ends, via_ends, False]
+    ends = 2 * 30 if via_ends else 0
+    squares = wire_squares(notched.transformed(trans), pins, via_ends=vias)
+    assert squares == pytest.approx((3850 - ends - 100) / 150 + 100 / 90, rel=1e-12, abs=2e-6)
+    bound = (3850 - ends - 100 - 1) / 150 + 100 / 90 + 1 / 570
+    assert bound <= wire_squares(crossed.transformed(trans), pins, via_ends=vias) <= squares
 
 
 BUS = [(0, 0, 5000, 150), (500, 150, 650, 1150), (4500, 150, 4650, 1150)]
@@ -1202,9 +1454,11 @@ def test_square_counting_leaves_out_a_spur_without_contacts(position: int, trans
     metal = kdb.Region([kdb.Box(*box) for box in BUS] + [kdb.Box(position, -1000, position + 150, 0)])
     pins = [trans * kdb.Point(575, 1075), trans * kdb.Point(4575, 1075)]
     centerline, turns = 1000 + 4000 + 1000, 2
-    # The vias, if any, add less than a microohm each, at 1 Ω per square
+    # The vias, if any, add less than a microohm each, at 1 Ω per square. The wire counts from the edges of
+    # their 60 nm cuts.
+    ends = 2 * 30 if via_ends else 0
     assert wire_squares(metal.transformed(trans), pins, via_ends=via_ends) == \
-           pytest.approx(centerline / 150 - turns / 2, rel=1e-12, abs=2e-6)
+           pytest.approx((centerline - ends) / 150 - turns / 2, rel=1e-12, abs=2e-6)
 
 
 @pytest.mark.parametrize('boxes,removed,pins', [
@@ -1236,12 +1490,14 @@ def test_square_counting_runs_the_longer_wire_through_a_crossing(route: str, exp
     # the bar reaches 300 nm left and 1550 nm right. At 300 nm, the arms up and left are equally long, and
     # a corner between them must not decide the crossing alone: the bar is the longer wire at every corner,
     # so it runs through in any orientation. Across it, the crossing counts its width over the bar's length.
+    # Vias count from the edges of their 60 nm cuts.
     metal = kdb.Region([kdb.Box(0, 0, 2000, 150), kdb.Box(300, -200, 450, 150 + up)])
     left, right, top, bottom = (kdb.Point(75, 75), kdb.Point(1925, 75), kdb.Point(375, 375), kdb.Point(375, -125))
     pins = {'along the bar': [left, right], 'across the bar': [top, bottom], 'around the corner': [left, bottom]}[route]
+    ends = 2 * 30 / 150 if via_ends else 0
     for trans in (kdb.Trans.R0, kdb.Trans.R90):
         assert wire_squares(metal.transformed(trans), [trans * pin for pin in pins], via_ends=via_ends) == \
-            pytest.approx(expected, rel=1e-12, abs=2e-6)
+            pytest.approx(expected - ends, rel=1e-12, abs=2e-6)
 
 
 def test_square_counting_finds_cross_sections_once_per_rectangle():
@@ -1281,16 +1537,36 @@ def test_square_counting_finds_cross_sections_once_per_rectangle():
     assert counts[16] <= 2 * counts[8] and counts[32] <= 2 * counts[16], counts
 
 
-@pytest.mark.parametrize('width', [149, 151])
+@pytest.mark.parametrize('width', [149, 150, 151])
 def test_square_counting_divides_a_bend_at_a_tap(width: int):
-    # A divider: a tap at the center of the corner square splits the bend in two. The parts add up
-    # to the whole, whether the narrower vertical arm (149) or the horizontal one (151) owns the corner.
+    # A tap at the center of the corner square, whether the narrower vertical arm (149), the horizontal one (151)
+    # or neither (150) owns the corner. Square counting put the tap on the cross-section of the join of the other
+    # arm, which shorted them and split the bend into parts that added up to the whole (#922). A point between
+    # the arms separates neither from the other, so the parts add up to more, as effective resistance satisfies
+    # the triangle inequality. Unloaded, the tap brings in the grid of the corner, which counts the corner square
+    # at no less than the half square of square counting, and at most a hundredth of a square above two-dimensional
+    # current flow: 4/7 squares where the arms are equally wide (see test_right_angle_wire_resistance).
     metal = kdb.Region([kdb.Box(0, 0, 2000, 150), kdb.Box(2000 - width, 0, 2000, 2000)])
     a, tap, b = kdb.Point(75, 75), kdb.Point(1925, 75), kdb.Point(1925, 1925)
     whole = wire_squares(metal, [a, b, tap])
-    assert wire_squares(metal, [a, tap, b]) + wire_squares(metal, [tap, b, a]) == pytest.approx(whole, rel=1e-12)
+    assert wire_squares(metal, [a, tap, b]) + wire_squares(metal, [tap, b, a]) > whole
     # Allow for the center of the corner on the grid, as in test_right_angle_wire_resistance
-    assert whole == pytest.approx((2000 - width - 75) / 150 + 1775 / width + 0.5, abs=0.01)
+    arms = (2000 - width - 75) / 150 + 1775 / width
+    assert arms + 0.5 - 0.01 < whole < arms + BEND_SQUARES + 0.02
+
+
+@pytest.mark.parametrize('trans', [kdb.Trans.R0, kdb.Trans.R90], ids=['R0', 'R90'])
+def test_square_counting_keeps_a_join_under_a_via_off_the_corners(trans: kdb.Trans):
+    # A sliver 150 nm long and 1 nm high on the side of a 150 nm wire, with a floating 60 nm via at its middle,
+    # which covers the sliver and the bottom of the wire. The sliver counts across its join to the wire, as the
+    # via faces it, so the join stands for the via along the whole sliver. In the wire, the via takes the nodes of
+    # the join, but for the corners where it meets the joins to the rest of the wire. Standing for the join there,
+    # the corners would extend the via to them and lower the resistance below the strips that the via does not
+    # reach, from the edges of the vias at the ends to the floating via.
+    metal = kdb.Region([kdb.Box(0, 0, 4000, 150), kdb.Box(2308, -1, 2458, 0)])
+    pins = [kdb.Point(75, 75), kdb.Point(3925, 75), kdb.Point(2383, -1)]
+    strips = (2353 - 105) / 150 + (3895 - 2413) / 150
+    assert wire_squares(metal.transformed(trans), [trans * pin for pin in pins], via_ends=True) >= strips * (1 - 1e-9)
 
 
 def test_square_counting_locates_a_junction_at_its_cut():
