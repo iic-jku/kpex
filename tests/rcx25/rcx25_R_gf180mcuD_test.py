@@ -191,6 +191,24 @@ def test_ldmos_drain_is_under_its_contacts(cell_name: str,
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
+@pytest.mark.parametrize('cell_name', ['nfet_10v0_asym_pair_m1', 'pfet_10v0_asym_pair_m1'], ids=['LDNMOS', 'LDPMOS'])
+def test_ldmos_gate_poly_counts_from_its_contacts_to_the_gate(cell_name: str):
+    # The gate poly of each LDMOS is Poly2 1.2 µm wide, at 7.3 Ω/sq, with two contacts of 5.9 Ω beside one another,
+    # each 0.099 Ω of Metal1 from the pin. The gate terminal, the poly over the channel up to y = 4 µm, lies 980 nm
+    # below their cuts. Along the poly, the contacts lie on one cross-section, 3.09 µm from the center of
+    # the gate: 18.80 Ω. Counted across it, which keeps the contacts apart, the gate lay 0.15 and 0.89 Ω from
+    # them, though the current crosses the 980 nm of poly between them, 5.96 Ω (#1047)
+    rows = pex_whiteboxed.written_netlist_rows('test_patterns', f"{cell_name}.gds.gz")
+    resistances = {(row['Net1'], row['Net2']): float(row['Resistance [Ω]'])
+                   for row in rows if row['Resistance [Ω]'] and row['Net1'].split('.')[0] in ('G1', 'G2')}
+    network = build_network([(net1, net2, 1 / r, 0.0) for (net1, net2), r in resistances.items()])
+    for gate in ('G1', 'G2'):
+        resistance = 1 / port_admittance(network, [gate, f"{gate}.P0.Poly2"], 0.0)[0, 0].real
+        assert resistance == pytest.approx((0.099 + 5.9) / 2 + 3090 / 1200 * 7.3, abs=1e-3)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
 def test_diffusion_resistors_have_their_contacts_in_their_models():
     # The models of the resistors have terminal resistors (rt1, rt2, of 18.5, 6, 50 and 6.5 Ω·µm over the width) up to
     # their terminals, and the contacts of the salicided ones abut their bodies: the contacts are within the devices,

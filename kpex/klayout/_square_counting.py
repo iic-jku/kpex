@@ -36,11 +36,12 @@ Between two joins, the current crosses each cross-section of the polygon that se
 flows at least as easily as through the strip that directly joins them. In a rectangle without
 contacts, the axis keeps the squares between its joins within these bounds, rather than taking the
 longer side as KLayout does. Joined on three or four sides, a rectangle often has no such axis, and
-takes the one whose largest miss is smaller. Between a pin or via and a join or another pin or via,
-only the cross-sections bound the squares, from the edges of the cut of a via. A rectangle with
-contacts takes the other axis only where the longer side misses the bounds between its joins, pins and
-vias, and the other axis misses fewer squares without shorting contacts (see _runs_along_y). A
-rectangle without contacts that joins only one other carries no current, so its join is left out.
+takes the one whose largest miss is smaller. Between a contact (a pin, via or polygon port) and a
+join or another contact, only the cross-sections bound the squares, from the edges of the cut of a via
+or of the box of a polygon port within the rectangle. A rectangle with contacts takes the other axis
+only where the longer side misses the bounds between its joins and contacts, and the other axis misses
+fewer squares without shorting contacts (see _runs_along_y). A rectangle without contacts that joins
+only one other carries no current, so its join is left out.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -568,12 +569,14 @@ def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[i
     boundary to outer boundary, which can continue through a join beyond the rectangle. So it counts at least
     the distance between the cross-sections over their length. And it counts at most the length over the width
     of the strip that directly joins the parts of them that face each other. That holds between joins only:
-    from the center of a via, the projection counts half its cut more than such a strip, and a pin has no
-    extent. So only the cross-sections bound the squares between a point contact (a pin or via) and a join
-    or another point contact, from the edges of the cut of a via.
+    from the center of a via, the projection counts half its cut more than such a strip, a pin has no
+    extent, and a polygon port counts from the center of its whole box. So only the cross-sections bound
+    the squares between a contact (a pin, via or polygon port) and a join or another contact, from the edges
+    of the cut of a via or of the box of a polygon port within the rectangle.
 
-    :param along: the extents of the ports along the axis, the joins first, then the centers of the point contacts
-    :param across: their extents across it, of the contact of a point port
+    :param along: the extents of the ports along the axis, the joins first, then the centers of the contacts
+    :param across: their extents across it, of the contact of a pin or via, or the box of a polygon port within
+                   the rectangle
     :param along_size: the extent of the rectangle along the axis
     :param across_size: the extent of the rectangle across the axis
     :param joins: how many of the ports are joins
@@ -603,8 +606,8 @@ def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[i
 def _contact_projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[int, int]], across_size: int,
                               separating: Callable[[int, int], Fraction]) -> Fraction:
     """
-    The most squares by which projecting the point contacts of a rectangle on one axis misses the bounds between
-    two of them, those of the cross-sections between their contacts (see _projection_error)
+    The most squares by which projecting the contacts of a rectangle on one axis misses the bounds between two
+    of them, those of the cross-sections between their contacts (see _projection_error)
 
     :param along: the extents of their centers along the axis
     :param across: the extents of their contacts across it
@@ -651,6 +654,12 @@ def _center(box: kdb.Box, location: kdb.Box, on_y: bool) -> int:
     return min(max(center, 2 * low), 2 * high)
 
 
+def _center_box(box: kdb.Box, location: kdb.Box) -> kdb.Box:
+    """A box at most one unit wide with the center of a location within a rectangle (see _center)"""
+    x, y = _center(box, location, False), _center(box, location, True)
+    return kdb.Box(x // 2, y // 2, x - x // 2, y - y // 2)
+
+
 def _shorts(box: kdb.Box, contacts: Sequence[kdb.Box], along_y: bool) -> bool:
     """Whether running along an axis of a rectangle puts two contacts on one cross-section that the other keeps apart"""
     positions: Dict[int, Set[int]] = defaultdict(set)
@@ -671,15 +680,16 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
     misses them by fewer squares. Else, it takes the axis on which a strip separates two joins by more squares,
     then the longer side, and for a square the axis on which the centers of its joins lie farther apart.
 
-    A rectangle with contacts keeps the longer side unless that misses the bounds between two of its joins, pins
-    and vias, as at a pad that holds a contact beside a narrower wire, or at two contacts across the
+    A rectangle with contacts keeps the longer side unless that misses the bounds between two of its joins
+    and contacts, as at a pad that holds a contact beside a narrower wire, or at two contacts across the
     corner square of a bend whose arms carry no current. It then takes the other axis if that misses fewer
-    squares between a join and another port, or as many there and fewer between two pins or vias, without
+    squares between a join and another port, or as many there and fewer between two contacts, without
     putting two contacts on one cross-section. The current between a contact and every port beyond the
     rectangle crosses the squares to a join, but only that between two contacts the squares between them. So a
     pad keeps the squares between a contact and a narrower wire beside it, even with another contact above the
     first. Where the other axis misses more, contacts can stay on one cross-section, such as two contacts across
-    a wire between two joins (#922). A polygon port, located at the center of its whole box, has no bounds.
+    a wire between two joins (#922). The contacts are pins, vias and polygon ports, such as device terminals.
+    A gate terminal below two contacts beside one another thus keeps its squares to them along the gate poly.
 
     :param ports: with their locations
     :param sections: of the polygon
@@ -688,8 +698,10 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
     longer_y = box.width() < box.height()
     joins = [location for port, location in ports if port[0] == _INTERNAL]
     centers = [location for port, location in ports if port[0] != _INTERNAL]
-    points = [(location, contacts[port] & box) for port, location in ports if port[0] == _POINT]
-    if len(joins) + len(points) < 2:
+    # The centers that the squares count from (see _chain), with the contacts that bound them
+    centered = [(location, contacts[port] & box) for port, location in ports if port[0] == _POINT]
+    centered.extend((_center_box(box, location), location & box) for port, location in ports if port[0] == _POLYGON)
+    if len(joins) + len(centered) < 2:
         return longer_y
 
     # The cross-sections along each axis, once per rectangle
@@ -703,10 +715,10 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
         return squares
 
     def errors(along_y: bool, limit: Optional[Fraction] = None) -> Tuple[Fraction, Fraction]:
-        # Between a join and another port, and between two point contacts. The squares are counted from the
-        # center of a point contact, and its contact bounds them across the axis.
-        centers_and_joins = joins + [center for center, _ in points]
-        contacts_and_joins = joins + [contact for _, contact in points]
+        # Between a join and another port, and between two contacts. The squares are counted from the center
+        # of a contact, and its contact bounds them across the axis.
+        centers_and_joins = joins + [center for center, _ in centered]
+        contacts_and_joins = joins + [contact for _, contact in centered]
         if along_y:
             along = [(location.bottom, location.top) for location in centers_and_joins]
             across = [(location.left, location.right) for location in contacts_and_joins]
