@@ -412,6 +412,33 @@ and with 1 for collisions known only from the saved result or the run directory.
 Standard output, `-`, takes one artifact:
 `--out-file -` or `--out-scene -`, not both.
 
+### Limiting memory and runtime
+
+The resource guard runs any command under a memory limit, a deadline and a disk reserve,
+for example a field solver, a mesher or KPEX itself. It covers the entire process tree,
+including solvers in sessions of their own. It needs Python 3.12 or later and a checkout
+or an installed KPEX, but none of KPEX's dependencies.
+
+```bash
+python -m kpex.common.resource_guard --memory 4G --timeout 600 --output guarded-run -- \
+  palace -np 1 case.json
+```
+
+`--memory-control` selects how memory is limited. By default the guard uses a hard limit
+or refuses to start:
+
+| Control | Where | Limit |
+|---|---|---|
+| `cgroup` | Container started with `--memory` and an equal `--memory-swap` | Hard, verified before the start |
+| `systemd` | Linux server with `cgroup v2` and a `systemd` user instance | Hard, in a scope that the guard creates without root |
+| `sampled` | macOS, or a container without a memory limit | Sampled about every 200 ms, must be selected explicitly |
+
+- With `cgroup`, `--memory` is the largest acceptable hard limit. The guard stops the command at 80 % of the actual limit, or at 90 % for the working set of the container
+- With `sampled`, a process can exceed the limit between two samples. Use it only for small runs
+- The guard also keeps 2 GiB of memory and `--minimum-free-disk` free, and fails if the command leaves processes running
+- `resources.txt` in the output directory records the limits, the peaks and why a command was stopped, `worker.log` its output
+- The exit status is that of the command, or 125 if the guard stopped it or did not start it
+
 ### Preparing calibration patterns
 
 Follow the [nominal calibration walkthrough](calibration/sky130A/nominal/magic-compatible/replay.md)
@@ -681,7 +708,7 @@ reference accuracy before those measurements are used to update coefficients.
 
 `kpex calibrate solve` runs the selected backend and collects its results.
 The following example uses `FasterCap >= 6.4.0` and its full-precision
-numerical report. Run the solve under the [resource guard](calibration/sky130A/nominal/magic-compatible/replay.md#starting-new-measurements)
+numerical report. Run the solve under the [resource guard](#limiting-memory-and-runtime)
 after preparing `calibration-cases-sky130A`.
 
 ```bash

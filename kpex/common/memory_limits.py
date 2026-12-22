@@ -31,18 +31,20 @@ import re
 import sys
 from typing import Dict, Final, Literal, Optional, Tuple
 
-from .validation import CalibrationError
-
 
 DEFAULT_MEMORY_LIMIT_BYTES: Final[int] = 5 * 1024 ** 3
 _PROC: Final[Path] = Path('/proc')
+
+
+class ResourceLimitError(Exception):
+    """A resource limit cannot be verified or enforced, or was exceeded."""
 
 
 def _read(path: Path) -> str:
     try:
         return path.read_text(encoding='utf-8')
     except (OSError, UnicodeError) as exc:
-        raise CalibrationError(f'Cannot verify memory limits or accounting at {path}: {exc}') from exc
+        raise ResourceLimitError(f'Cannot verify memory limits or accounting at {path}: {exc}') from exc
 
 
 def _mount_path(value: str) -> str:
@@ -58,7 +60,7 @@ def _memory_controller() -> Tuple[Path, Literal[1, 2]]:
     for line in _read(_PROC / 'self/cgroup').splitlines():
         fields = line.split(':', 2)
         if len(fields) != 3:
-            raise CalibrationError('Cannot identify the process cgroup')
+            raise ResourceLimitError('Cannot identify the process cgroup')
         hierarchy, controllers, group = fields
         if 'memory' in controllers.split(','):
             version = 1
@@ -68,19 +70,19 @@ def _memory_controller() -> Tuple[Path, Literal[1, 2]]:
             continue
         path = PurePosixPath(group)
         if version in memberships or not path.is_absolute() or '..' in path.parts:
-            raise CalibrationError(f'Invalid or ambiguous cgroup membership: {line}')
+            raise ResourceLimitError(f'Invalid or ambiguous cgroup membership: {line}')
         memberships[version] = path
 
     version = 1 if 1 in memberships else 2
     if version not in memberships:
-        raise CalibrationError('Missing memory cgroup membership')
+        raise ResourceLimitError('Missing memory cgroup membership')
     group_path = memberships[version]
     directories = set()
     for line in _read(_PROC / 'self/mountinfo').splitlines():
         before, _, after = line.partition(' - ')
         mount, filesystem = before.split(), after.split()
         if len(mount) < 6 or len(filesystem) < 3:
-            raise CalibrationError('Invalid cgroup mount information')
+            raise ResourceLimitError('Invalid cgroup mount information')
         if version == 1:
             if filesystem[0] != 'cgroup' or 'memory' not in filesystem[2].split(','):
                 continue
@@ -93,14 +95,14 @@ def _memory_controller() -> Tuple[Path, Literal[1, 2]]:
         if target.is_absolute() and '..' not in target.parts and group_path.is_relative_to(root):
             directories.add(target / group_path.relative_to(root))
     if len(directories) != 1:
-        raise CalibrationError(f'Cannot identify a unique cgroup v{version} memory mount for {group_path}')
+        raise ResourceLimitError(f'Cannot identify a unique cgroup v{version} memory mount for {group_path}')
     return directories.pop(), version
 
 
 def _number(path: Path) -> int:
     value = _read(path).strip()
     if not value.isascii() or not value.isdecimal():
-        raise CalibrationError(f'Expected a finite nonnegative integer at {path}, got {value!r}')
+        raise ResourceLimitError(f'Expected a finite nonnegative integer at {path}, got {value!r}')
     return int(value)
 
 
@@ -109,7 +111,7 @@ def _counters(path: Path) -> Dict[str, int]:
     for line in _read(path).splitlines():
         fields = line.split()
         if len(fields) != 2 or not fields[1].isascii() or not fields[1].isdecimal() or fields[0] in counters:
-            raise CalibrationError(f'Invalid cgroup accounting at {path}: {line!r}')
+            raise ResourceLimitError(f'Invalid cgroup accounting at {path}: {line!r}')
         counters[fields[0]] = int(fields[1])
     return counters
 
@@ -120,10 +122,10 @@ def _check_swap_usage(stats: Dict[str, int]):
     # Check the whole subtree at startup and again on every sample.
     # https://docs.kernel.org/admin-guide/cgroup-v1/memory.html sections 2.4.1 and 5.3
     if 'total_swap' not in stats:
-        raise CalibrationError('Missing total_swap in cgroup v1 memory.stat')
+        raise ResourceLimitError('Missing total_swap in cgroup v1 memory.stat')
     for key in ('total_swap', 'swap'):
         if stats.get(key):
-            raise CalibrationError(f'Observed cgroup v1 swap usage: {key}={stats[key]} bytes')
+            raise ResourceLimitError(f'Observed cgroup v1 swap usage: {key}={stats[key]} bytes')
 
 
 @dataclass(frozen=True)
@@ -143,14 +145,14 @@ class MemoryLimit:
             usage = _number(self.directory / 'memory.current')
             inactive = 'inactive_file'
         if inactive not in stats:
-            raise CalibrationError(f'Missing {inactive} in memory.stat')
+            raise ResourceLimitError(f'Missing {inactive} in memory.stat')
         return max(0, usage - stats[inactive])
 
     def oom_kills(self) -> int:
         path = self.directory / ('memory.oom_control' if self.version == 1 else 'memory.events')
         counters = _counters(path)
         if 'oom_kill' not in counters:
-            raise CalibrationError(f'Missing oom_kill in {path}')
+            raise ResourceLimitError(f'Missing oom_kill in {path}')
         return counters['oom_kill']
 
 
@@ -169,16 +171,16 @@ def check_memory_limit(directory: Optional[Path] = None, maximum_bytes: int = DE
     # v1 reports PAGE_COUNTER_MAX pages as a number even for unlimited groups.
     max_pages = sys.maxsize if sys.maxsize == 2 ** 31 - 1 else sys.maxsize // PAGESIZE
     if not 0 < limit <= maximum_bytes or (version == 1 and limit >= max_pages * PAGESIZE):
-        raise CalibrationError(f'Solving requires a positive finite hard memory cap at most {maximum_bytes} bytes, '
+        raise ResourceLimitError(f'Solving requires a positive finite hard memory cap at most {maximum_bytes} bytes, '
                                f'got {limit}')
     if version == 1:
         combined = _number(directory / 'memory.memsw.limit_in_bytes')
         if combined != limit or _number(directory / 'memory.swappiness') != 0:
-            raise CalibrationError('cgroup v1 requires equal memory and memory+swap limits and zero swappiness')
+            raise ResourceLimitError('cgroup v1 requires equal memory and memory+swap limits and zero swappiness')
         _check_swap_usage(_counters(directory / 'memory.stat'))
         if (monitor_swap is not True
                 and _read(_PROC / 'swaps').split() != ['Filename', 'Type', 'Size', 'Used', 'Priority']):
-            raise CalibrationError('Unmonitored cgroup v1 requires disabled host swap verified by /proc/swaps')
+            raise ResourceLimitError('Unmonitored cgroup v1 requires disabled host swap verified by /proc/swaps')
     elif _number(directory / 'memory.swap.max') != 0:
-        raise CalibrationError('cgroup v2 requires zero swap')
+        raise ResourceLimitError('cgroup v2 requires zero swap')
     return MemoryLimit(directory, version, limit)
