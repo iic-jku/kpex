@@ -246,15 +246,15 @@ def obtained_resistances(*path_components) -> List[float]:
 @allure.tag(*tags)
 def test_contact_2x2_minsize_via1():
     # 4 cuts of 260 nm in parallel, each 4500 mΩ, at a pitch of 520 nm on 900 nm square plates of Metal1 and Metal2,
-    # whose pins BOT and TOP are at their centers, 130 nm from the edges of the cuts: 4.5 Ω / 4 and, on each plate,
-    # 130 nm over 900 nm on either side of the pin, at 90 mΩ/sq. Each cut contacts the plates on nodes of its own:
-    # square counting put the 2 cuts of each row on one cross-section, so they were one resistor (#922). The current
-    # that spreads over the plates between the cuts of a row adds 0.03 %
+    # whose pins BOT and TOP are at their centers, 130 nm from the edges of the cuts. Each cut contacts the plates on
+    # nodes of its own: square counting put the 2 cuts of each row on one cross-section, so they were one resistor
+    # (#922). There are at least 4.5 Ω / 4 and, on each plate at 90 mΩ/sq, the squares of 130 nm over 900 nm on either
+    # side of the pin. The current that spreads from the pin to the cuts adds less than 2 %
     rows = pex_whiteboxed.written_netlist_rows('test_patterns', 'r_contact_2x2_minsize_via1.gds.gz')
     resistances = {pair(row['Net1'], row['Net2']): float(row['Resistance [Ω]']) for row in rows}
     assert sorted(resistances.values()).count(4.5) == 4
-    assert effective_resistance(resistances, 'BOT', 'TOP') == \
-           pytest.approx(4.5 / 4 + 2 * 0.09 * 130 / 900 / 2, rel=5e-4)
+    strips = 4.5 / 4 + 2 * 0.09 * 130 / 900 / 2
+    assert strips <= effective_resistance(resistances, 'BOT', 'TOP') <= 1.02 * strips
 
 
 @allure.parent_suite(parent_suite)

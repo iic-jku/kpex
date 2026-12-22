@@ -265,9 +265,9 @@ def test_gate_in_a_zone_grid(offset: Optional[int]):
     # NOTE: two pins beside the line of the gate, closer to each other along the strip than across it, put the gate in
     #       the zone grid around them, whose lines through the pins change with their offset from the line of the gate.
     #       Without current, they leave the current from the pin A to the line across the strip uniform, and the
-    #       resistance of 14 squares that it has without them (None). Up to 13 DBU, the pins would keep a contact at the
-    #       center of the channel from contacting along a line across the strip, as they bridge more squares than they
-    #       keep (see lines_of_contact in _square_counting), and its resistance would depend on the grid
+    #       resistance of 14 squares that it has without them (None). Up to 13 DBU, a line across the strip through a
+    #       contact at the center of the channel would bridge more squares toward the pins than it keeps, so it would
+    #       end before them (see _lines_of_contact in _square_counting), and the resistance would depend on the offset
     pins = [(0, UM, UM // 2, 'A')]
     if offset is not None:
         pins += [(0, 15 * UM - offset, UM // 10, 'C'), (0, 15 * UM + offset, 9 * UM // 10, 'D')]

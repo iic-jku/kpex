@@ -1706,7 +1706,7 @@ So does a contact on the cross-section of a join (#922). Examples:
 - **MIM terminal by a via column:** the device terminal of the top plate `TOP2` of the `gf180mcuD`
   `cap_mim_m4m5` lies on the center line of a column of 12 `Via4`, 260 nm wide at a pitch of 760 nm,
   in the 500 nm gap between two of them. Plain square counting shorted it to all 12: 0.090 Ω from the
-  pin `TOP2`, where the grid below gives 0.282 Ω
+  pin `TOP2`, where the grid below gives 0.243 Ω
 - **Gate end in a square pad:** a 150 nm wire that ends at the middle of the bottom of a 300 nm square
   pad, with a pin 150 nm above the end, lost the 0.5 square between them: counted along x, the pin lay
   on the cross-section of the join. The gate `Poly2` of the `gf180mcuD` `nfet_m1` counts 13.934 Ω
@@ -1744,17 +1744,30 @@ On rectilinear wires, square counting locates and separates contacts by four rul
   and each join. Each node stands for the part of the rectangle nearest to it, and it joins its
   neighbors by the squares between them over the width of that part. Vias, gate lines and joins take
   the nodes they cover. A node where two joins meet, as at the inner corner of a bend, stands for both,
-  so the current can turn around the corner there. A point or polygon contact, such as a pin or a device
-  terminal at the center of its box, also takes the nodes of a line through it that no other contact
-  takes, as square counting contacts it across the conductor. The line runs across the current that
-  leaves the contact: across the axis if, to every other contact and join of the rectangle, it keeps at
-  least as many squares along the axis as it bridges across it, counting over the width and the length
-  of the rectangle. It runs along the axis if it keeps more squares across the axis than it bridges
-  along it, as for a pin near the far side of the pad above, across from the join. Otherwise the contact
-  takes only the nodes it covers. A line that bridges more squares than it keeps can fall below the
-  strip bound: that pin, 1 nm within the far side, took its cross-section down to a grid line that an
-  unloaded pin had placed 1 nm above the join, 0.013 squares from it. Distinct contacts share a node
-  only if they touch
+  so the current can turn around the corner there. Distinct contacts share a node only if they touch
+- **Lines of contact in a grid:** a point or polygon contact, such as a pin or a device terminal at the
+  center of its box, also takes the nodes of lines through it that no other contact takes, as square
+  counting contacts it across the conductor. Such a line runs across the current that leaves the
+  contact. Toward each other contact and join of the rectangle, it keeps the squares beside it and
+  bridges those along it, counted over the width and the length of the rectangle:
+  - **One line** from side to side if it keeps at least as many squares toward each of them as it
+    bridges: across the axis, or else along it, as for a pin near the far side of the pad above, across
+    from the join. A line that bridges more can fall below the strip bound, the squares between two
+    contacts taken for perfect conductors from side to side: that pin, 1 nm within the far side, took
+    its cross-section down to a grid line that an unloaded pin had placed 1 nm above the join, 0.013
+    squares from it
+  - **Two lines** otherwise, across the axis and along it, as for a terminal among vias on all sides.
+    Each one ends where it would bridge more squares than it keeps. A contact at a single node would
+    count more squares with each via that refines the grid: the top plate of the `ihp-sg13g2`
+    `cap_rfcmim_w7u_l7u_metal5_routes_in_cells` counts 1.520 Ω rather than 4.841 Ω
+  - **Shared squares:** two contacts with two lines each reach toward each other only with those lines
+    that keep more than they bridge, as all four would bridge twice as much. The two lines of a pin also
+    end at half of the larger distance. A pin in the middle of a 1200 nm pad among 2 × 2 vias, 260 nm
+    from it along both sides, otherwise counts 0.62 of the squares on either side of it
+  - **Squares without an axis:** a square counts along x, but which lines its contacts take does not
+    depend on that. A line from side to side must keep more squares than it bridges, along x and along y,
+    unless all contacts are pins or terminals on one diagonal. Four pins, two of them as far apart along
+    x as along y, otherwise counted up to 18 times as many squares in one orientation as in another
 - **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections,
   through each point and polygon contact, each edge of a via or a gate line and each join. A
   cross-section next to a zone joins each node of the zone's nearest line. Between contacts on no
@@ -1791,15 +1804,19 @@ Known limitations:
 - A contact brings in a grid even when it carries no current, and the grid counts the squares around it
   otherwise than square counting. With a pin at the center of the corner square of a bend between
   150 nm wires, the bend counts 4/7 rather than half a square there, where the current in two
-  dimensions counts 0.559 squares. Such a pin can also leave another without a line of contact. In the
-  pad above, a pin 1 nm within its far side and 1 nm beside the end of the join counts up to 0.83
-  rather than 0.51 squares from the wire, depending on where the unloaded pin lies
+  dimensions counts 0.559 squares. Such a pin can also leave another with two lines of contact rather
+  than one from side to side. In the pad above, a pin 1 nm within its far side and 1 nm beside the end of
+  the join counts from 0.51 to 1.01 squares from the wire, depending on where the unloaded pin lies
+- The lines of contact keep the strip bound between two contacts, but a third one can bridge a part of the
+  squares between them. In a randomized sweep of three to six pins on a plate, 0.3 % of the pairs count
+  less than the strip bound, down to 0.83 of it. A device terminal with two lines conducts along both at
+  once. It counts down to 0.66 of the squares between the edges of its box and vias tied together
 - Device terminals stay points at the center of their box. The terminal of the top plate `TOP2` above
   is a point between two vias, so the resistance to it depends on the vias next to that point rather
   than on the plate as a whole, whose distributed resistance #1025 covers
 - The lines of a grid are only the coordinates of its contacts and joins. Where the current spreads
-  through it, the grid counts less than finer ones, and the spreading resistance of a point or polygon
-  contact that keeps no line of contact grows with each refinement (#1027)
+  through it, the grid counts less than finer ones. The spreading resistance of a point or polygon
+  contact whose lines end close to it still grows with each refinement (#1027)
 - A MOSFET sees the mean potential of its gate over the channel, whose low-frequency resistance is
   `R_sh·W/(3L)` contacted on one side and `R_sh·W/(12L)` on both, as BSIM4 models it (B. Razavi, R.-H.
   Yan and K. F. Lee, IEEE Trans. Circuits Syst. I 41(11), 1994). The gate line thus gives
