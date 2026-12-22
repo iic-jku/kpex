@@ -196,6 +196,79 @@ def test_memory_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, memory
     assert monitor.peak_processes == 2
 
 
+@pytest.fixture
+def simulated_processes(monkeypatch: pytest.MonkeyPatch) -> List[ProcessSample]:
+    """The process table that the monitor sees, for the order of events that real processes rarely have."""
+    table: List[ProcessSample] = []
+    # Do not make the test runner adopt orphans.
+    monkeypatch.setattr(resource_guard.ctypes, 'CDLL', Mock(return_value=Mock(prctl=Mock(return_value=0))))
+    monkeypatch.setattr(resource_guard, '_available_memory', lambda: 100 * GIB)
+    monkeypatch.setattr(resource_guard, '_GRACE_SECONDS', 0.1)
+    monkeypatch.setattr(resource_guard, '_processes', lambda: list(table))
+    return table
+
+
+@pytest.mark.parametrize('kills', [0, 1])
+def test_checks_limits_until_last_helper_is_gone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                 simulated_processes: List[ProcessSample], kills: int):
+    # The command has returned 0 while its helper 11 still runs. The helper then exits by itself or is killed.
+    simulated_processes.append(ProcessSample(11, 10, 10, MIB))
+    oom_kills = 0
+
+    def exit_helper(seconds: float):
+        nonlocal oom_kills
+        simulated_processes.clear()
+        oom_kills = kills
+
+    monkeypatch.setattr(resource_guard.time, 'sleep', exit_helper)
+    monkeypatch.setattr(MemoryLimit, 'oom_kills', lambda self: oom_kills)
+    monkeypatch.setattr(MemoryLimit, 'working_set_bytes', lambda self: 0)
+    monitor = ProcessTreeMonitor(tmp_path, 5 * GIB, 0, MemoryLimit(Path('unused'), 2, 5 * GIB))
+    worker = Mock(pid=10, poll=Mock(return_value=0))
+    if kills:
+        with pytest.raises(ResourceLimitError, match='OOM kill count changed'):
+            monitor.sample(worker)
+    else:
+        monitor.sample(worker)
+    assert not simulated_processes
+
+
+@pytest.mark.parametrize('platform', ['linux', 'darwin'])
+def test_finds_child_of_command_that_exits_before_first_sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                               simulated_processes: List[ProcessSample],
+                                                               platform: str):
+    # Only the group 10 of the command still connects its child 11 to it. Process 12 is unrelated.
+    monkeypatch.setattr(resource_guard, 'sys', SimpleNamespace(platform=platform))
+    simulated_processes += [ProcessSample(11, 1, 10, MIB), ProcessSample(12, 1, 12, MIB)]
+    monitor = ProcessTreeMonitor(tmp_path, GIB, 0, None)
+    with pytest.raises(ResourceLimitError, match='Command left 1 processes running'):
+        monitor.sample(Mock(pid=10, poll=Mock(return_value=0)))
+
+
+@supported_platform
+def test_stops_command_without_process_samples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # The command ignores the interrupt, its solver runs in a session of its own.
+    pid_file = tmp_path / 'pid'
+    code = 'import signal\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\n' + _in_new_session(SLEEP, pid_file, wait=True)
+    monkeypatch.setattr(resource_guard.ctypes, 'CDLL', Mock(return_value=Mock(prctl=Mock(return_value=0))))
+    monitor = ProcessTreeMonitor(tmp_path, GIB, 0, None)
+    monitor.grace_seconds = 0.2
+    with subprocess.Popen([sys.executable, '-c', code], start_new_session=True) as worker:
+        try:
+            deadline = time.monotonic() + 20
+            while not (pid_file.exists() and pid_file.read_text(encoding='utf-8')) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert len(monitor._tree(worker)) == 2
+            monkeypatch.setattr(resource_guard, '_GRACE_SECONDS', 0.1)
+            monkeypatch.setattr(resource_guard, '_processes', Mock(side_effect=OSError('process table unavailable')))
+            with pytest.raises(ResourceLimitError, match='Cannot verify that all processes stopped: process table'):
+                monitor.stop(worker)
+            assert worker.returncode == -signal.SIGKILL
+        finally:
+            worker.kill()
+    _assert_stopped(pid_file)
+
+
 @pytest.mark.parametrize('platform, limited, systemd, requested, expected', [
     ('linux', True, True, 'auto', 'cgroup'),
     ('linux', False, True, 'auto', 'systemd'),

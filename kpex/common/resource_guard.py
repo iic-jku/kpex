@@ -36,6 +36,10 @@ How memory is limited depends on the platform:
   transient scope of the user's systemd instance with a hard limit
 - sampled: there is no hard limit, for example on macOS. The process tree can
   exceed the limit between two samples, so this has to be selected explicitly
+
+macOS cannot assign a process to the command if it runs in a session of its own
+and its parent exits before the guard has sampled it. Such a process is neither
+limited nor stopped.
 """
 
 from abc import ABC, abstractmethod
@@ -213,7 +217,7 @@ class ProcessTreeMonitor(Monitor):
             self.rss_limit, self.working_limit = early_stop_limits(memory.limit_bytes)
             self.oom_before = self.oom_after = memory.oom_kills()
         self.limit_bytes = limit_bytes if memory is None else memory.limit_bytes
-        self.groups: Set[int] = set()
+        self.groups: Optional[Set[int]] = None
         self.grace_seconds = _GRACE_SECONDS
         self.peak_rss = self.peak_working = self.peak_processes = 0
         if sys.platform == 'linux':
@@ -223,6 +227,10 @@ class ProcessTreeMonitor(Monitor):
                 raise ResourceLimitError(f'Cannot adopt orphaned processes: {os.strerror(ctypes.get_errno())}')
 
     def _tree(self, worker: subprocess.Popen) -> List[ProcessSample]:
+        if self.groups is None:
+            # The command leads a group of its own from the launch on. This finds its
+            # children even if it has exited before the first sample.
+            self.groups = {worker.pid}
         processes = _processes()
         members: Dict[int, ProcessSample] = {}
         guard = os.getpid()
@@ -251,6 +259,22 @@ class ProcessTreeMonitor(Monitor):
                 f'running {_HOST_MEMORY_RESERVE}')
 
     def sample(self, worker: Optional[subprocess.Popen]):
+        finished = worker is not None and worker.poll() is not None
+        tree = self._check_limits(worker)
+        if finished:
+            # Helpers may still be exiting when the command returns. Keep checking the
+            # limits, as the kernel can kill a helper until the last one has gone.
+            deadline = time.monotonic() + _GRACE_SECONDS
+            while tree:
+                if time.monotonic() >= deadline:
+                    raise ResourceLimitError(f'Command left {len(tree)} processes running')
+                time.sleep(0.02)
+                tree = self._check_limits(worker)
+        self.check_cancelled()
+
+    def _check_limits(self, worker: Optional[subprocess.Popen]) -> List[ProcessSample]:
+        # Read the OOM counter after the process table, so that it covers every
+        # process that the table no longer has.
         tree = [] if worker is None else self._tree(worker)
         self.samples += 1
         self.peak_processes = max(self.peak_processes, len(tree))
@@ -276,22 +300,22 @@ class ProcessTreeMonitor(Monitor):
         if free < self.minimum_free_bytes:
             raise ResourceLimitError(f'Insufficient output space: {free} bytes free, '
                                      f'{self.minimum_free_bytes} required')
-        if worker is not None and worker.poll() is not None:
-            self._check_finished(worker)
-        self.check_cancelled()
+        return tree
 
     def _stop_at_once(self):
         # Without a hard limit, memory use could keep growing during the grace period.
         if self.memory is None:
             self.grace_seconds = 0
 
-    def _check_finished(self, worker: subprocess.Popen):
-        # Helpers may still be exiting when the command returns.
-        deadline = time.monotonic() + _GRACE_SECONDS
-        while tree := self._tree(worker):
-            if time.monotonic() >= deadline:
-                raise ResourceLimitError(f'Command left {len(tree)} processes running')
-            time.sleep(0.02)
+    def _kill_without_samples(self, worker: subprocess.Popen):
+        # Reach at least the command and the groups of the last sample. Once only, as
+        # the number of a group can be reused after its last process has gone.
+        for group in self.groups or ():
+            # macOS reports a group of zombies as a missing permission.
+            with suppress(ProcessLookupError, PermissionError):
+                os.killpg(group, signal.SIGKILL)
+        self.groups = set()
+        worker.kill()
 
     def stop(self, worker: subprocess.Popen):
         if worker.poll() is None and self.grace_seconds:
@@ -301,14 +325,25 @@ class ProcessTreeMonitor(Monitor):
                 worker.wait(timeout=self.grace_seconds)
         # Repeat, since a process can start another one while it is being stopped.
         deadline = time.monotonic() + 5 * _GRACE_SECONDS
-        while tree := self._tree(worker):
+        while True:
+            tree: List[ProcessSample] = []
+            failure = None
+            try:
+                tree = self._tree(worker)
+            except (ResourceLimitError, OSError, ValueError) as exc:
+                failure = exc
+                self._kill_without_samples(worker)
+            if not tree and failure is None:
+                break
             if time.monotonic() >= deadline:
+                if failure is not None:
+                    raise ResourceLimitError(f'Cannot verify that all processes stopped: {failure}') from failure
                 raise ResourceLimitError(f'Cannot stop PIDs {sorted(process.pid for process in tree)}')
             for process in tree:
                 with suppress(ProcessLookupError):
                     os.kill(process.pid, signal.SIGKILL)
-            with suppress(subprocess.TimeoutExpired):
-                worker.wait(timeout=0.05)
+            worker.poll()
+            time.sleep(0.02)
         worker.wait(timeout=_GRACE_SECONDS)
         if self.memory is not None:
             self.oom_after = self.memory.oom_kills()
