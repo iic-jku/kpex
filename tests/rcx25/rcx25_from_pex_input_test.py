@@ -977,7 +977,8 @@ def unconnected_terminal(message: PEXInput):
 #       sealed again would extract the nfet without its gate resistor, where it moves the gate on poly by 100000,
 #       beyond the layout bounds, or leaves the terminal out, or a different result, where it moves it by a grid unit
 #       or puts it on another layer (li1), or contacts the gate at the center of its box rather than along a line, as
-#       a terminal of no particular kind, or the source along a line, as a MOSFET gate. A replay rejects it, naming the
+#       a terminal of no particular kind, or the source along a line, as a MOSFET gate, or the drain across its area, as
+#       a plate of a MIM capacitor, or such a plate at the center of its box. A replay rejects it, naming the
 #       device, the terminal and what differs, in either mode, also where the change is in the copy of the net alone.
 #       Neither may it repeat a terminal, add one of an unknown device, or of an unknown terminal, or one the top
 #       circuit leaves unconnected, or name or connect a terminal otherwise. The unchanged input is the control
@@ -1014,6 +1015,10 @@ def unconnected_terminal(message: PEXInput):
     (NFET, set_terminal('S', False, True, kind=Device.Terminal.KIND_MOSFET_GATE),
      'the terminal S of device $1 among the device terminals of net S is of kind KIND_MOSFET_GATE rather than '
      'KIND_UNSPECIFIED'),
+    (MIM_CAP, set_terminal('A', True, True, kind=Device.Terminal.KIND_UNSPECIFIED),
+     'is of kind KIND_UNSPECIFIED rather than KIND_MIM_CAPACITOR_PLATE'),
+    (NFET, set_terminal('D', True, True, kind=Device.Terminal.KIND_MIM_CAPACITOR_PLATE),
+     'the terminal D of device $1 is of kind KIND_MIM_CAPACITOR_PLATE rather than KIND_UNSPECIFIED'),
     (UNCONNECTED_BULK, unconnected_terminal, 'is unconnected in the top circuit'),
 ])
 def test_request_has_the_device_terminals_of_the_saved_geometry(tmp_path: Path, prepared_inputs: Callable[..., bytes],

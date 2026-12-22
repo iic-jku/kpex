@@ -41,9 +41,14 @@ from kpex.types import NetName
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
 
 
-class LineOfContactDirection(enum.Enum):
-    ALONG_X = 'x'
-    ALONG_Y = 'y'
+class TerminalContact(enum.Enum):
+    """
+    Where a rectangular polygon terminal contacts its conductor, as an ideal contact, instead of at its center. The
+    center line of a rectangle of odd width lies between two database units
+    """
+    LINE_ALONG_X = 'line along x'  # the center line of the rectangle
+    LINE_ALONG_Y = 'line along y'
+    AREA = 'area'
 
 
 @dataclass(frozen=True)
@@ -59,10 +64,9 @@ class ResistanceProblem:
     shapes: Mapping[int, Sequence[GridPolygon]]  # of the conductors and vias of layers, which can overlap
     point_terminals: Mapping[int, Sequence[GridPoint]]
     polygon_terminals: Mapping[int, Sequence[GridPolygon]]
-    # NOTE: of rectangular polygon terminals, by layer and index: the direction of the center line of the rectangle along
-    #       which each contacts its conductor instead of at its center, e.g. the line of a MOSFET gate across its channel
-    #       (see RExtractor.lines_of_contact). The line of a rectangle of odd width lies between two database units
-    lines_of_contact: Mapping[int, Mapping[int, LineOfContactDirection]]
+    # NOTE: of the polygon terminals that contact their conductor elsewhere than at their center, by layer and index,
+    #       e.g. of a MOSFET gate along a line across its channel (see RExtractor.terminal_contacts)
+    terminal_contacts: Mapping[int, Mapping[int, TerminalContact]]
 
 
 class ResistanceNodeKind(enum.Enum):

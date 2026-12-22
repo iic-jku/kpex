@@ -1109,8 +1109,8 @@ def network_in_every_orientation(metal: kdb.Region, pins: Sequence[kdb.Point], v
 
 @pytest.mark.parametrize('width', [2400, 3600], ids=['square', 'oblong'])
 def test_square_counting_counts_fewer_squares_between_a_terminal_and_more_vias(width: int):
-    # A device terminal in the middle of a plate, as that of a MIM capacitor, among vias on all sides that are tied
-    # together, as by the metal above them. Four vias near the corners, then 4 × 4 and 6 × 6, each with those before.
+    # A small device terminal in the middle of a plate, among vias on all sides that are tied together, as by the metal
+    # above them. Four vias near the corners, then 4 × 4 and 6 × 6, each with those before.
     # - Tying more points of the plate to the vias can only lower the resistance (Rayleigh's monotonicity law).
     #   Among 4 × 4 vias, no line through the terminal, across the plate or along it, keeps its distance from all of
     #   them from side to side. It then contacted the plate at a single node, whose spreading resistance grows as

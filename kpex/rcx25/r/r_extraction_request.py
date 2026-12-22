@@ -87,7 +87,8 @@ def check_request(request: RExtractionRequest):
                                        f"the layer ID must be below {LAYER_ID_LIMIT}")
     terminals = [*(terminal for device in request.devices for terminal in device.terminals),
                  *(terminal for net in request.net_extraction_requests for terminal in net.device_terminals)]
-    kinds = (Device.Terminal.KIND_UNSPECIFIED, Device.Terminal.KIND_MOSFET_GATE)
+    kinds = (Device.Terminal.KIND_UNSPECIFIED, Device.Terminal.KIND_MOSFET_GATE,
+             Device.Terminal.KIND_MIM_CAPACITOR_PLATE)
     for terminal in terminals:
         text = f"terminal '{terminal.name}' of device {terminal.device_id}"
         if terminal.kind not in kinds:

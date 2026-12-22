@@ -33,6 +33,7 @@ from unittest import mock
 
 import allure
 import klayout.db as kdb
+import pytest
 
 from kpex.klayout.lvsdb_extractor import (
     KLayoutExtractedLayerInfo,
@@ -40,6 +41,7 @@ from kpex.klayout.lvsdb_extractor import (
     KLayoutMergedExtractedLayerInfo,
     LVSDBError,
     device_terminal_regions,
+    is_mim_capacitor_plate,
     subcell_label_name
 )
 from kpex.netlist.spice_reader import SpiceReader
@@ -747,6 +749,19 @@ class ShapesOfLVSLayersTest(unittest.TestCase):
         self.assertEqual(3, pex_context.shapes_of_layer((70, 20)).count())
 
 
+def terminal_kinds(pdk: PDKName, design: Tuple[str, str], blackbox: bool = False) -> Dict[Tuple[str, str], Set[int]]:
+    """
+    :return: the kinds of the terminals of the devices, by device class and terminal name
+    """
+    with mock.patch('kpex.klayout.lvsdb_extractor.warning'):
+        context = prepared(pdk, design, blackbox=blackbox)
+    kinds: Dict[Tuple[str, str], Set[int]] = defaultdict(set)
+    for device in context.devices_by_name.values():
+        for terminal in device.terminals:
+            kinds[(device.device_class_name, terminal.name)].add(terminal.kind)
+    return kinds
+
+
 @allure.parent_suite("Unit Tests")
 @allure.tag("LVS", "LVSDB", "Devices")
 class MOSFETGateTest(unittest.TestCase):
@@ -771,15 +786,62 @@ class MOSFETGateTest(unittest.TestCase):
              {('nfet_10v0_asym', 'G')}, {('nfet_10v0_asym', 'S')}),
         ]:
             with self.subTest(design=design[-1]):
-                with mock.patch('kpex.klayout.lvsdb_extractor.warning'):
-                    context = prepared(pdk, design, blackbox=False)
-                kinds: Dict[Tuple[str, str], Set[int]] = defaultdict(set)
-                for device in context.devices_by_name.values():
-                    for terminal in device.terminals:
-                        kinds[(device.device_class_name, terminal.name)].add(terminal.kind)
+                kinds = terminal_kinds(pdk, design)
                 self.assertLessEqual(gates | others, kinds.keys())
                 self.assertEqual(gates, {key for key, values in kinds.items() if gate in values})
                 self.assertTrue(all(values == {gate} for key, values in kinds.items() if key in gates))
+
+
+# NOTE: the device classes of the MIM capacitors, with their plates, and those of capacitors that are none
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "LVSDB", "Devices")
+@pytest.mark.parametrize('blackbox', [False, True])
+@pytest.mark.parametrize('pdk, design, plates, others', [
+    pytest.param(PDKName.SKY130A, ('cap_mim_m3_w18p9_l5p1', 'cap_mim_m3_w18p9_l5p1.gds.gz'),
+                 {('sky130_fd_pr__model__cap_mim', 'A'), ('sky130_fd_pr__model__cap_mim', 'B')}, set(), id='sky130A'),
+    # NOTE: the fingers of this MOM capacitor are on layers of capacitor plates, too, but none on one of a MIM plate
+    pytest.param(PDKName.SKY130A, ('test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_noshield_m2_wire.gds.gz'), set(),
+                 {('sky130_fd_pr__cap_vpp_04p4x04p6_l1m1m2_noshield', 'A'),
+                  ('sky130_fd_pr__cap_vpp_04p4x04p6_l1m1m2_noshield', 'B')}, id='sky130A VPP'),
+    pytest.param(PDKName.SKY130A, ('varactor_hierarchy', 'sky130_cap_var_lvt.gds.gz'), set(),
+                 {('sky130_fd_pr__cap_var_lvt', 'A'), ('sky130_fd_pr__cap_var_lvt', 'B')}, id='sky130A varactor'),
+    pytest.param(PDKName.IHP_SG13G2, ('test_patterns', 'cap_cmim_20um_x_20um_over_m4_wire.gds.gz'),
+                 {('cap_cmim', 'mim_top'), ('cap_cmim', 'mim_btm')}, set(), id='sg13g2 cmim'),
+    # NOTE: its third terminal is the substrate
+    pytest.param(PDKName.IHP_SG13G2, ('test_patterns', 'cap_rfcmim_w7u_l7u_over_m4_wire.gds.gz'),
+                 {('rfcmim', 'mim_top'), ('rfcmim', 'mim_btm')}, {('rfcmim', 'mim_sub')}, id='sg13g2 rfcmim'),
+    pytest.param(PDKName.IHP_SG13G2, ('test_patterns', 'cap_cmomi_w5u_l5u_m4_m5_none.gds.gz'), set(),
+                 {('cap_cmomi', 'mim_top'), ('cap_cmomi', 'mim_btm')}, id='sg13g2 MOM'),
+    pytest.param(PDKName.GF180MCUD, ('test_patterns', 'cap_mim_m4m5.gds.gz'),
+                 {('cap_mim_2f0fF', 'A'), ('cap_mim_2f0fF', 'B')}, set(), id='gf180mcuD'),
+])
+def test_plates_of_mim_capacitors(pdk: PDKName, design: Tuple[str, str], plates: Set[Tuple[str, str]],
+                                  others: Set[Tuple[str, str]], blackbox: bool):
+    plate = device_pb2.Device.Terminal.KIND_MIM_CAPACITOR_PLATE
+    kinds = terminal_kinds(pdk, design, blackbox)
+    assert plates | others <= kinds.keys()
+    assert {key: values for key, values in kinds.items() if plate in values} == {key: {plate} for key in plates}
+
+
+# NOTE: by the layers of both plates, those of the MIM capacitors and of the fingers of a VPP capacitor. A plate whose
+#       opposite is unconnected, one with a shape on a layer of another kind, and an unknown layer are none
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "Devices", "Tech")
+@pytest.mark.parametrize('layers, opposite_layers, expected', [
+    (['capm'], ['met3_cap'], True),
+    (['met3_cap'], ['capm'], True),
+    (['capm2'], ['met4_cap'], True),
+    (['met2_vpp'], ['met2_vpp'], False),
+    (['met3_cap'], ['met4_cap'], False),
+    (['capm'], [], False),
+    ([], ['capm'], False),
+    (['met3_cap', 'met3_con'], ['capm'], False),
+    (['met3_cap'], ['capm', 'met4_cap'], False),
+    (['capm'], ['no such layer'], False),
+])
+def test_layers_of_a_mim_capacitor_plate(layers: List[str], opposite_layers: List[str], expected: bool):
+    tech = TechInfo.from_json(PDK.SKY130A.config.tech_pb_json_path, dielectric_filter=None)
+    assert is_mim_capacitor_plate(layers, opposite_layers, tech) is expected
 
 
 @allure.parent_suite("Unit Tests")
