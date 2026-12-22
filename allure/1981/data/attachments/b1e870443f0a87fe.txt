@@ -1,7 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4359 kpex pex25d --out-dir /tmp/pytest-of-runner/pytest-0/test_layout_that_cannot_be_rea2/out --pdk sky130A --layout /tmp/pytest-of-runner/pytest-0/test_layout_that_cannot_be_rea2/board.zip --gerber-settings /home/runner/work/kpex/kpex/examples/pcb/board/settings.pb.json --out-result /tmp/pytest-of-runner/pytest-0/test_layout_that_cannot_be_rea2/result.json --out-file /tmp/pytest-of-runner/pytest-0/test_layout_that_cannot_be_rea2/board.pex25d
-INFO     __kpex__:kpex_cli.py:1585 Layout input file passed, running in LVS mode
-ERROR    __kpex__:kpex_cli.py:1588 Can't read layout file at path /tmp/pytest-of-runner/pytest-0/test_layout_that_cannot_be_rea2/board.zip
-ERROR    __kpex__:kpex_cli.py:1953 Can't locate KLayout executable at klayout (see KPEX_KLAYOUT_EXE)
-SUBPROCESS __kpex__:tool_version_constraints.py:374 Tool                   Found    Required                              Recommended
-SUBPROCESS __kpex__:tool_version_constraints.py:374 KLayout Python module  0.30.14  >=0.30.1,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_layout_that_cannot_be_rea2/result.json
