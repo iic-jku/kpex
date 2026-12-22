@@ -585,11 +585,11 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         locations: Dict[int, kdb.DBox] = {}
         for layer, resistance in rectilinear.items():
             # Like KLayout, create the node of a port only once it touches the conductor
-            points: List[Tuple[kdb.Point, Callable[[], klp.RNode]]] = [
-                (point, partial(network.create_node, klp.RNodeType.VertexPort, index, layer))
+            points: List[Tuple[kdb.Box, Callable[[], klp.RNode]]] = [
+                (kdb.Box(point, point), partial(network.create_node, klp.RNodeType.VertexPort, index, layer))
                 for index, point in enumerate(vertex_ports.get(layer, []))]
             # KLayout locates a via node by the box of its cut, and connects it at the box center
-            points.extend((via.location().to_itype(dbu).center(), lambda node=via: node) for via in vias[layer])
+            points.extend((via.location().to_itype(dbu), lambda node=via: node) for via in vias[layer])
             polygons: List[Tuple[kdb.Polygon, Callable[[], klp.RNode]]] = [
                 (polygon, partial(network.create_node, klp.RNodeType.PolygonPort, index, layer))
                 for index, polygon in enumerate(polygon_ports.get(layer, []))]

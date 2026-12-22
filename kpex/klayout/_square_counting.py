@@ -36,10 +36,11 @@ Between two joins, the current crosses each cross-section of the polygon that se
 flows at least as easily as through the strip that directly joins them. In a rectangle without
 contacts, the axis keeps the squares between its joins within these bounds, rather than taking the
 longer side as KLayout does. Joined on three or four sides, a rectangle often has no such axis, and
-takes the one whose largest miss is smaller. A rectangle with contacts takes the other axis only
-where the longer side misses these bounds, and the other axis misses fewer squares without shorting
-contacts (see _runs_along_y). A rectangle without contacts that joins only one other carries no
-current, so its join is left out.
+takes the one whose largest miss is smaller. Between a pin or via and a join or another pin or via,
+only the cross-sections bound the squares, from the edges of the cut of a via. A rectangle with
+contacts takes the other axis only where the longer side misses the bounds between its joins, pins and
+vias, and the other axis misses fewer squares without shorting contacts (see _runs_along_y). A
+rectangle without contacts that joins only one other carries no current, so its join is left out.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -566,10 +567,13 @@ def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[i
     between two ports crosses each cross-section of the polygon along the axis between them, from outer
     boundary to outer boundary, which can continue through a join beyond the rectangle. So it counts at least
     the distance between the cross-sections over their length. And it counts at most the length over the width
-    of the strip that directly joins the parts of them that face each other.
+    of the strip that directly joins the parts of them that face each other. That holds between joins only:
+    from the center of a via, the projection counts half its cut more than such a strip, and a pin has no
+    extent. So only the cross-sections bound the squares between a point contact (a pin or via) and a join
+    or another point contact, from the edges of the cut of a via.
 
-    :param along: the extents of the ports along the axis, the joins first
-    :param across: their extents across it
+    :param along: the extents of the ports along the axis, the joins first, then the centers of the point contacts
+    :param across: their extents across it, of the contact of a point port
     :param along_size: the extent of the rectangle along the axis
     :param across_size: the extent of the rectangle across the axis
     :param joins: how many of the ports are joins
@@ -587,10 +591,45 @@ def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[i
             # where that leaves room for more squares than the projection counts is the bound worth finding.
             if low < high and (high - low) * 2 * across_size > doubled * along_size:
                 error = max(error, separating(low, high) - Fraction(doubled, 2 * across_size))
+            if j >= joins:
+                continue
             for gap, overlap in ((_gap(along[i], along[j]), _overlap(across[i], across[j])),
                                  (_gap(across[i], across[j]), _overlap(along[i], along[j]))):
                 if overlap and doubled * overlap > 2 * across_size * gap:
                     error = max(error, Fraction(doubled, 2 * across_size) - Fraction(gap, overlap))
+    return error
+
+
+def _contact_projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[int, int]], across_size: int,
+                              separating: Callable[[int, int], Fraction]) -> Fraction:
+    """
+    The most squares by which projecting the point contacts of a rectangle on one axis misses the bounds between
+    two of them, those of the cross-sections between their contacts (see _projection_error)
+
+    :param along: the extents of their centers along the axis
+    :param across: the extents of their contacts across it
+    :param across_size: the extent of the rectangle across the axis
+    :param separating: the squares of the cross-sections along the axis between two heights across it
+    """
+    # In their order along the axis, two contacts j after i miss the larger of L(j) − H(i) − (P(j) − P(i)) and
+    # L(i) − H(j) − (P(j) − P(i)), with L and H the squares of the cross-sections up to the low and the high
+    # end of a contact, and P its projection. Only for contacts apart across the axis is either positive. So
+    # one pass finds the largest miss, without pairing every contact of e.g. a rail with every other.
+    error = Fraction(0)
+    contacts = sorted((low + high, extent) for (low, high), extent in zip(along, across))
+    if len(contacts) < 2:
+        return error
+    base = min(low for _, (low, _) in contacts)
+    rising: Optional[Fraction] = None  # the largest P(i) − H(i) so far
+    falling: Optional[Fraction] = None  # the largest P(i) + L(i) so far
+    for doubled, (low, high) in contacts:
+        projected = Fraction(doubled, 2 * across_size)
+        lower, upper = separating(base, low), separating(base, high)
+        if rising is not None and falling is not None:
+            error = max(error, lower - projected + rising, falling - projected - upper)
+            rising, falling = max(rising, projected - upper), max(falling, projected + lower)
+        else:
+            rising, falling = projected - upper, projected + lower
     return error
 
 
@@ -620,7 +659,8 @@ def _shorts(box: kdb.Box, contacts: Sequence[kdb.Box], along_y: bool) -> bool:
     return any(len(across) > 1 for across in positions.values())
 
 
-def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections: _CrossSections) -> bool:
+def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections: _CrossSections,
+                  contacts: Dict[_Port, kdb.Box]) -> bool:
     """
     Whether the current in a rectangle runs along y
 
@@ -631,18 +671,25 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
     misses them by fewer squares. Else, it takes the axis on which a strip separates two joins by more squares,
     then the longer side, and for a square the axis on which the centers of its joins lie farther apart.
 
-    A rectangle with contacts keeps the longer side unless that misses the bounds between two of its joins, as
-    at a pad that holds a contact beside a narrower wire. It then takes the other axis if that misses fewer
-    squares between its joins, and between them and its point contacts, without putting two contacts on one
-    cross-section. Contacts on one cross-section stay shorted (#922). A polygon port, located at the center of
-    its whole box, has no bounds.
+    A rectangle with contacts keeps the longer side unless that misses the bounds between two of its joins, pins
+    and vias, as at a pad that holds a contact beside a narrower wire, or at two contacts across the
+    corner square of a bend whose arms carry no current. It then takes the other axis if that misses fewer
+    squares between a join and another port, or as many there and fewer between two pins or vias, without
+    putting two contacts on one cross-section. The current between a contact and every port beyond the
+    rectangle crosses the squares to a join, but only that between two contacts the squares between them. So a
+    pad keeps the squares between a contact and a narrower wire beside it, even with another contact above the
+    first. Where the other axis misses more, contacts can stay on one cross-section, such as two contacts across
+    a wire between two joins (#922). A polygon port, located at the center of its whole box, has no bounds.
 
     :param ports: with their locations
     :param sections: of the polygon
+    :param contacts: of the point ports, which bound their squares: a pin's point, or the cut of a via
     """
     longer_y = box.width() < box.height()
     joins = [location for port, location in ports if port[0] == _INTERNAL]
-    if len(joins) < 2:
+    centers = [location for port, location in ports if port[0] != _INTERNAL]
+    points = [(location, contacts[port] & box) for port, location in ports if port[0] == _POINT]
+    if len(joins) + len(points) < 2:
         return longer_y
 
     # The cross-sections along each axis, once per rectangle
@@ -655,23 +702,30 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
             return profiles[vertical].at(high) - profiles[vertical].at(low)
         return squares
 
-    def error(located: Sequence[kdb.Box], along_y: bool, limit: Optional[Fraction] = None) -> Fraction:
-        xs = [(location.left, location.right) for location in located]
-        ys = [(location.bottom, location.top) for location in located]
+    def errors(along_y: bool, limit: Optional[Fraction] = None) -> Tuple[Fraction, Fraction]:
+        # Between a join and another port, and between two point contacts. The squares are counted from the
+        # center of a point contact, and its contact bounds them across the axis.
+        centers_and_joins = joins + [center for center, _ in points]
+        contacts_and_joins = joins + [contact for _, contact in points]
         if along_y:
-            return _projection_error(ys, xs, box.height(), box.width(), len(joins), separating(True), limit)
-        return _projection_error(xs, ys, box.width(), box.height(), len(joins), separating(False), limit)
+            along = [(location.bottom, location.top) for location in centers_and_joins]
+            across = [(location.left, location.right) for location in contacts_and_joins]
+            along_size, across_size = box.height(), box.width()
+        else:
+            along = [(location.left, location.right) for location in centers_and_joins]
+            across = [(location.bottom, location.top) for location in contacts_and_joins]
+            along_size, across_size = box.width(), box.height()
+        squares = separating(along_y)
+        at_joins = _projection_error(along, across, along_size, across_size, len(joins), squares, limit)
+        return at_joins, _contact_projection_error(along[len(joins):], across[len(joins):], across_size, squares)
 
-    contacts = [location for port, location in ports if port[0] != _INTERNAL]
-    if contacts:
-        located = joins + [location for port, location in ports if port[0] == _POINT]
-        if error(joins, longer_y, Fraction(0)) and not _shorts(box, contacts, not longer_y):
-            turned = error(located, not longer_y)
-            if turned < error(located, longer_y, turned):
-                return not longer_y
-        return longer_y
-    error_x = error(joins, False)
-    error_y = error(joins, True, error_x)
+    if centers:
+        if _shorts(box, centers, not longer_y):
+            return longer_y
+        longer = errors(longer_y)
+        return not longer_y if any(longer) and errors(not longer_y) < longer else longer_y
+    error_x, _ = errors(False)
+    error_y, _ = errors(True, error_x)
     if error_x != error_y:
         return error_y < error_x
     xs = [(location.left, location.right) for location in joins]
@@ -719,10 +773,11 @@ class _LocalNode:
 
 
 def _polygon_network(polygon: kdb.Polygon,
-                     points: Sequence[Tuple[int, kdb.Point]],
+                     points: Sequence[Tuple[int, kdb.Box]],
                      terminals: Sequence[Tuple[int, kdb.Polygon]]) -> Tuple[klp.RNetwork, Dict[int, _LocalNode]]:
     """
-    :param points: point ports, by index, which can lie outside the polygon
+    :param points: point ports, by index, which can lie outside the polygon, connected at the center of their
+                   contact: a box without extent for a pin, the box of its cut for a via
     :param terminals: polygon ports, by index, which can lie outside the polygon
     :return: the simplified network of the polygon, in squares, with the ports and locations of its nodes
              by object ID (as KLayout's SquareCountingRExtractor::extract)
@@ -730,6 +785,7 @@ def _polygon_network(polygon: kdb.Polygon,
     boxes = rectangles(polygon)
     edges = shared_edges(boxes)
     locations: Dict[_Port, kdb.Box] = {}
+    contacts: Dict[_Port, kdb.Box] = {}
     ports_of_box: List[List[_Port]] = [[] for _ in boxes]
     for index, (i, j, edge) in enumerate(edges):
         port = (_INTERNAL, index)
@@ -737,12 +793,14 @@ def _polygon_network(polygon: kdb.Polygon,
         ports_of_box[i].append(port)
         ports_of_box[j].append(port)
     pieces = _indexed(boxes)
-    for index, point in points:
-        location = kdb.Box(point, point)
+    for index, contact in points:
+        # KLayout connects a via at the center of the box of its cut, rounded to the database unit
+        location = kdb.Box(contact.center(), contact.center())
         # A port on the edge of two rectangles is a port of both
         for box_index in _touching(pieces, location):
             port = (_POINT, index)
             locations[port] = location
+            contacts[port] = contact
             ports_of_box[box_index].append(port)
     for index, terminal in terminals:
         for box_index in _touching(pieces, terminal.bbox()):
@@ -772,7 +830,7 @@ def _polygon_network(polygon: kdb.Polygon,
     links = []
     for box, ports in zip(boxes, ports_of_box):
         located = [(port, locations[port]) for port in ports]
-        links.extend(_chain(box, _runs_along_y(box, located, sections), located))
+        links.extend(_chain(box, _runs_along_y(box, located, sections, contacts), located))
 
     # Join each internal node to the ports it shorts, like RNetwork::simplify, but keeping the locations
     parent: Dict[_Port, _Port] = {}
@@ -819,15 +877,15 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
                                   layer: int,
                                   sheet_resistance: float,
                                   region: kdb.Region,
-                                  points: Sequence[Tuple[kdb.Point, Callable[[], klp.RNode]]],
+                                  points: Sequence[Tuple[kdb.Box, Callable[[], klp.RNode]]],
                                   terminals: Sequence[Tuple[kdb.Polygon, Callable[[], klp.RNode]]],
                                   dbu: float) -> Dict[int, kdb.DBox]:
     """
     Add the square counting networks of the polygons of a rectilinear conductor to the network of its net,
     as KLayout's RNetExtractor::extract_conductor does for its own square counting
 
-    :param points: the point ports of the layer and the via contacts, with the node of each in the network
-                   of the net, which is created on demand
+    :param points: the point ports of the layer, as boxes without extent, and the via contacts, as the boxes
+                   of their cuts, with the node of each in the network of the net, which is created on demand
     :param terminals: the polygon ports, with their nodes
     :param dbu: in µm
     :return: the locations, in µm, of the nodes it creates, by object ID, as KLayout's API cannot set them
@@ -853,11 +911,11 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
 
     polygons = list(region.each_merged())
     tree = _indexed(polygon.bbox() for polygon in polygons)
-    points_of: List[List[Tuple[int, kdb.Point]]] = [[] for _ in polygons]
+    points_of: List[List[Tuple[int, kdb.Box]]] = [[] for _ in polygons]
     terminals_of: List[List[Tuple[int, kdb.Polygon]]] = [[] for _ in polygons]
-    for index, (point, _) in enumerate(points):
-        for polygon_index in _touching(tree, kdb.Box(point, point)):
-            points_of[polygon_index].append((index, point))
+    for index, (contact, _) in enumerate(points):
+        for polygon_index in _touching(tree, kdb.Box(contact.center(), contact.center())):
+            points_of[polygon_index].append((index, contact))
     for index, (terminal, _) in enumerate(terminals):
         for polygon_index in _touching(tree, terminal.bbox()):
             terminals_of[polygon_index].append((index, terminal))

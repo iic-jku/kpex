@@ -188,7 +188,7 @@ def effective_resistance(resistances: Mapping[FrozenSet[str], float],
                          node_b: str,
                          joined: Collection[str] = ()) -> float:
     """
-    :param resistances: the resistances by the nodes they are between
+    :param resistances: the resistances by the nodes they are between, which a resistance of zero joins
     :param node_a: a node
     :param node_b: another node
     :param joined: nodes without resistance between them (e.g. the ports of a net, as an ideal model joins them)
@@ -198,6 +198,9 @@ def effective_resistance(resistances: Mapping[FrozenSet[str], float],
     node_sets = DisjointSets(nodes)
     for node in joined:
         node_sets.union(node, next(iter(joined)))
+    for pair_of_nodes, resistance in resistances.items():
+        if resistance == 0.0:
+            node_sets.union(*pair_of_nodes)
     roots = sorted({node_sets.find(node) for node in nodes})
     index = {root: i for i, root in enumerate(roots)}
     conductances = np.zeros((len(roots), len(roots)))

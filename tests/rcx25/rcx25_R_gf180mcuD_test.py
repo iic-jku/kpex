@@ -80,6 +80,9 @@ R2;BOT;TOP;;4.5"""
 @allure.tag(*tags)
 def test_nfet_m1():
     # contacts: 6300 mΩ (N+), 5900 mΩ (poly) per cut, Poly2: 7300 mΩ/sq
+    # The contact of G is on a poly pad 360 nm square, 70 nm from the end of the 280 nm wide gate. Across the pad,
+    # the 180 nm from the end of the gate to the center of the contact count 0.5 sq (3.65 Ω). Along it, they were
+    # on one cross-section, 0 sq, though the 70 nm count at least 0.19 sq (#922)
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'nfet_m1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
@@ -87,7 +90,7 @@ R1;D;D.$0.Metal1;;0.208
 R2;D.$0.Metal1;D.P0.Nplus;;6.3
 R3;G;G.$0.Metal1;;0.156
 R4;G.$0.Metal1;G.$1.Poly2;;5.9
-R5;G.$1.Poly2;G.P0.Poly2;;12.514
+R5;G.$1.Poly2;G.P0.Poly2;;16.164
 R6;S;S.$0.Metal1;;0.208
 R7;S.$0.Metal1;S.P0.Nplus;;6.3"""
     )
@@ -100,11 +103,15 @@ def test_nwell_pfet_ntap_m1():
     # The extraction left out both, so the bulk was on VDD, without resistance:
     #   - contact over ntap: 6300 mΩ per cut (M1-N+), 1 cut
     #   - Nwell: 1000 Ω/sq, from the contact to the middle of the gate (9.25 µm) along the 3 µm wide nwell, 3.083 sq
+    # The contact of G is on a poly pad 600 nm wide and 400 nm high, 90 nm above the end of the 300 nm wide gate.
+    # Across the pad, the 200 nm from the end of the gate to the center of the contact count 0.333 sq at
+    # 7300 mΩ/sq (2.433 Ω). Along it, they were on one cross-section, 0 sq, though the 90 nm count at least
+    # 0.15 sq (#922)
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'r_nwell_pfet_ntap_m1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 R1;D;D.P0.Pplus;;5.2
-R2;G;G.P0.Poly2;;31.633
+R2;G;G.P0.Poly2;;34.067
 R3;S;S.P0.Pplus;;5.2
 R4;VDD;VDD.$1.Nwell;;6.3
 R5;VDD.$1.Nwell;VDD.P0.Nwell;;3083.333"""

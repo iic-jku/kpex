@@ -1635,10 +1635,17 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
   three or four sides, a rectangle often has no such axis. It then takes the one whose largest miss is
   smaller, and can count fewer squares between two joins than their cross-sections bound (#993)
 - A rectangle with contacts counts along its longer side, or x for a square, as in KLayout, unless that
-  misses the bounds between two of its joins, as at a pad with a contact beside a narrower wire. It then
-  takes the other axis if that misses fewer squares between its joins and contacts, without putting two
-  contacts on one cross-section. Elsewhere, its contacts can lie on one cross-section, with each other
-  or with a join, such as at the end of a wire beyond a notch (#922)
+  misses the bounds between two of its joins, pins and vias, as at a pad with a contact beside a narrower
+  wire, or at two contacts across the corner square of a bend. Between a pin or via and a join or another
+  pin or via, only the cross-sections that separate them bound the squares, from the edges of the cut of
+  a via, as the squares are counted from its center. The rectangle then takes the other axis if that
+  misses fewer squares between a join and another port, or as many there and fewer between two pins or
+  vias, without putting two contacts on one cross-section. The current between a contact and every port
+  beyond the rectangle crosses the squares to a join, but only that between two contacts the squares
+  between them. So a pad keeps the squares between a contact and a narrower wire beside it, even with
+  another contact above the first. Elsewhere, its contacts can
+  lie on one cross-section, with each other or with a join, such as two contacts across a wire between
+  two joins, or two device terminals (#922)
 - A rectangle without contacts that joins only one other carries no current, nor does a branch of them.
   It does not change the axis of the rectangle it joins
 - A right-angle bend counts half of its corner square. In two-dimensional current flow, the corner
