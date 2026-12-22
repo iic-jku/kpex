@@ -1692,9 +1692,14 @@ A shared edge also conducts, but touching at one corner does not. Extraction fai
 has no unambiguous contact on the grid. The original terminal still owns all its connections.
 
 Point-contact resistances depend on mesh resolution. With no requested area limit, automatic
-tessellation of nonconvex metal estimates wire width as twice the metal area divided by its
-perimeter. The maximum triangle area is the larger of one tenth of the squared width and
-one 4096th of the layer's metal area on that net.
+tessellation estimates wire width as twice the metal area divided by its perimeter. The maximum
+triangle area is the larger of one tenth of the squared width and one 4096th of the layer's metal
+area on that net. The metal below MIM capacitor plates carries no current, so where these contact a
+tessellated sheet, the metal around them gives the width and the area.
+
+In a narrow part of a sheet with a large pad, which raises the average width, the mesh can stay too
+coarse between two pins, or a pin and a plate, that are close to each other. Two pins 1 square apart
+then count down to 0.52 squares (#1059).
 
 #### Contacts in square counting
 

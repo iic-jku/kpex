@@ -347,6 +347,17 @@ def _region_like(metal: kdb.Region, sheets: Iterable[kdb.Polygon]) -> kdb.Region
     return region
 
 
+def _triangle_area_limit(metal: kdb.Region) -> float:
+    """
+    The maximum area of a triangle, in square database units, that resolves the current in the metal
+
+    A long strip's width approaches twice the area divided by the perimeter. Resolve bends and the gaps between contacts
+    on that scale, without forcing a fine mesh on large plates.
+    """
+    width = 2 * metal.area() / metal.perimeter()
+    return max(width ** 2 / 10, metal.area() / 4096)
+
+
 def _keep_joined_locations(network: klp.RNetwork, locations: Dict[int, kdb.DBox]):
     """
     Before KLayout's simplification, which joins the internal nodes shorted to a node into it, give the
@@ -573,11 +584,11 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         conductor.algorithm = pb_RExtractorTech.ALGORITHM_TESSELATION
         name = conductor.layer.canonical_layer_name
         automatic[layer] = f"{name} (ID {layer})" if name else f"ID {layer}"
-        # A long strip's width approaches twice the area divided by the perimeter.
-        # Resolve bends on that scale, without forcing a fine mesh on large plates.
-        if not conductor.triangulation_max_area and any(not p.is_convex() for p in metal.each_merged()):
-            width = 2 * metal.area() / metal.perimeter()
-            conductor.triangulation_max_area = max(width ** 2 / 10, metal.area() / 4096) * dbu ** 2
+        # Convex metal needs it, too: with few triangles between them, two pins on a straight wire at 45° have less
+        # resistance than the wire between them
+        limit_given = bool(conductor.triangulation_max_area)
+        if not limit_given:
+            conductor.triangulation_max_area = _triangle_area_limit(metal) * dbu ** 2
         if not polygon_ports.get(layer):
             continue
         # Square counting uses the center of the terminal box. Passing
@@ -590,6 +601,7 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         # A port across its area stays a polygon, at its index
         ports = polygon_ports.pop(layer)
         across: Dict[int, kdb.Polygon] = {}
+        tessellated_across: List[kdb.Polygon] = []
         counted_sheets: Set[kdb.Polygon] = set()
         for index, port in enumerate(ports):
             if terminal_contacts.get(layer, {}).get(index) is TerminalContact.AREA:
@@ -598,6 +610,8 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                     across[index] = port
                     if sheet.is_rectilinear():
                         counted_sheets.add(sheet)
+                    else:
+                        tessellated_across.append(port)
                     continue
             contacts = dict.fromkeys(_terminal_centers(port, sheets))
             if not contacts:
@@ -606,11 +620,15 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                 terminals[layer, len(projected)] = index, port.bbox().to_dtype(dbu)
                 projected.append(position)
         vertex_ports[layer] = projected
-        if across:
-            polygon_ports[layer] = [across.get(index, kdb.Polygon()) for index in range(len(ports))]
         if counted_sheets:
             counted[layer] = _region_like(metal, counted_sheets)
             net_regions[layer] = _region_like(metal, (s for s in metal.each_merged() if s not in counted_sheets))
+        if across:
+            polygon_ports[layer] = [across.get(index, kdb.Polygon()) for index in range(len(ports))]
+        if tessellated_across and not limit_given:
+            # The current flows in the metal around these ports, which can be a narrow rim
+            around = net_regions[layer] - kdb.Region(tessellated_across)
+            conductor.triangulation_max_area = _triangle_area_limit(around) * dbu ** 2
 
     # KLayout's square counting cuts right-angle corners diagonally (#927). Count the
     # squares of rectilinear conductors on rectangles, leaving their vias to KLayout.
