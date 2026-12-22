@@ -54,7 +54,7 @@ from kpex.rcx25.exclusion import (
 from kpex.rcx25.r._materials import LAYER_ID_LIMIT, RExtractionTechError
 from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.rcx25.r.resistance_solver import (
-    LineOfContactDirection, ResistanceNetwork, ResistanceNode, ResistanceNodeKind, ResistanceProblem, ResistanceSolver,
+    ResistanceNetwork, ResistanceNode, ResistanceNodeKind, ResistanceProblem, ResistanceSolver, TerminalContact,
     check_network,
 )
 from kpex.util.disjoint_sets import DisjointSets
@@ -103,15 +103,15 @@ PolygonPortKey = Tuple[int, int]  # (layer ID, port index)
 PolygonPortTerminals = Dict[int, List[Optional[device_pb2.Device.Terminal]]]
 
 
-def channel_line_direction(channel: kdb.Polygon, conductor: kdb.Region) -> Optional[LineOfContactDirection]:
+def channel_line(channel: kdb.Polygon, conductor: kdb.Region) -> Optional[TerminalContact]:
     """
-    The direction of the line of contact of a MOSFET gate across one of its channels (see RExtractor.lines_of_contact)
+    The line along which a MOSFET gate contacts its poly across one of its channels (see RExtractor.terminal_contacts)
 
     The gate poly continues beyond both ends of the channel width, to its contact and to its end cap or another gate,
     and beyond at most one of the source and drain edges, as over the drift region of an LDMOS.
 
     :param conductor: the gate poly of the net
-    :return: the direction from the source edge to the drain edge of a rectangular channel, across its channel width,
+    :return: the line from the source edge to the drain edge of a rectangular channel, across its channel width,
              or None for a channel of another shape, or one whose ends of the channel width are ambiguous: where the
              poly continues beyond both sides of each pair of opposite sides, or of neither
     """
@@ -125,9 +125,9 @@ def channel_line_direction(channel: kdb.Polygon, conductor: kdb.Region) -> Optio
     width_along_x = all(continues(kdb.Box(x, box.bottom, x + 1, box.top)) for x in (box.left - 1, box.right))
     width_along_y = all(continues(kdb.Box(box.left, y, box.right, y + 1)) for y in (box.bottom - 1, box.top))
     if width_along_x and not width_along_y:
-        return LineOfContactDirection.ALONG_Y
+        return TerminalContact.LINE_ALONG_Y
     if width_along_y and not width_along_x:
-        return LineOfContactDirection.ALONG_X
+        return TerminalContact.LINE_ALONG_X
     return None
 
 
@@ -393,27 +393,33 @@ class RExtractor:
         return f"{prefix}{index}.{layer_name}"
 
     @staticmethod
-    def lines_of_contact(polygon_ports: Dict[int, List[kdb.Polygon]],
-                         polygon_port_device_terminals: PolygonPortTerminals,
-                         regions: Dict[int, kdb.Region]) -> Dict[int, Dict[int, LineOfContactDirection]]:
+    def terminal_contacts(polygon_ports: Dict[int, List[kdb.Polygon]],
+                          polygon_port_device_terminals: PolygonPortTerminals,
+                          regions: Dict[int, kdb.Region]) -> Dict[int, Dict[int, TerminalContact]]:
         """
-        The polygon ports that contact their conductor along a line rather than at the center of their box: the
-        channels of MOSFET gates, along the line from the source edge to the drain edge at half the channel width
-        (see channel_line_direction)
+        The polygon ports that contact their conductor elsewhere than at the center of their box: the channels of
+        MOSFET gates along a line, and the plates of MIM capacitors across their area. The others, also a channel or a
+        plate that is no rectangle, contact it at the center of their box.
 
-        Along the channel width, the gate poly carries the current that charges the gate. The resistance to the line is
-        the far-end Elmore value of the poly over the channel, `R_sh·W/(2L)` for a gate contacted on one side and
-        `R_sh·W/(4L)` on both. The device sees the mean potential of its gate, `R_sh·W/(3L)` and `R_sh·W/(12L)`,
-        `R_sh·W/(6L)` below the line in either case (#1025). Unlike a point at the center of the channel, whose
-        spreading resistance grows where the grid around it is refined (#1027), the line converges. A channel of
-        another shape stays a point at the center of its box, as all other device terminals.
+        A MOSFET gate contacts its poly along the line from the source edge to the drain edge at half the channel width
+        (see channel_line). Along the channel width, the gate poly carries the current that charges the gate. The
+        resistance to the line is the far-end Elmore value of the poly over the channel, `R_sh·W/(2L)` for a gate
+        contacted on one side and `R_sh·W/(4L)` on both. The device sees the mean potential of its gate, `R_sh·W/(3L)`
+        and `R_sh·W/(12L)`, `R_sh·W/(6L)` below the line in either case (#1025). Unlike a point at the center of the
+        channel, whose spreading resistance grows where the grid around it is refined (#1027), the line converges.
+
+        The current of a MIM capacitor is distributed over its plates, where a point at their center would concentrate
+        it. As one node with the vias and pins on it, a plate adds no resistance of its own, only that of its conductor
+        around it. That is a lower bound of the resistance to the mean potential of the plate (#1025). A model of a
+        black-boxed capacitor can have the part it lacks (e.g. as a resistor in series), which thus doesn't count twice.
+        A white-boxed capacitor lacks it, and so does current that only passes under a plate.
 
         :param polygon_ports: by layer ID
         :param polygon_port_device_terminals: what the polygon ports are of, None for the ones at a cut
         :param regions: the shapes of the net, by layer ID
-        :return: the directions of the lines, by layer ID and port index
+        :return: by layer ID and port index
         """
-        lines: Dict[int, Dict[int, LineOfContactDirection]] = {}
+        contacts: Dict[int, Dict[int, TerminalContact]] = {}
         for layer_id, ports in polygon_ports.items():
             for index, (port, terminal) in enumerate(zip(ports, polygon_port_device_terminals[layer_id])):
                 if terminal is None:
@@ -422,13 +428,16 @@ class RExtractor:
                     case device_pb2.Device.Terminal.KIND_UNSPECIFIED:
                         continue
                     case device_pb2.Device.Terminal.KIND_MOSFET_GATE:
-                        direction = channel_line_direction(port, regions[layer_id])
-                        if direction is not None:
-                            lines.setdefault(layer_id, {})[index] = direction
+                        line = channel_line(port, regions[layer_id])
+                        if line is not None:
+                            contacts.setdefault(layer_id, {})[index] = line
+                    case device_pb2.Device.Terminal.KIND_MIM_CAPACITOR_PLATE:
+                        if port.is_box():
+                            contacts.setdefault(layer_id, {})[index] = TerminalContact.AREA
                     case _:
                         raise NotImplementedError(f"Contacting device terminal {terminal.name} of device "
                                                   f"{terminal.device_id} of kind {terminal.kind}")
-        return lines
+        return contacts
 
     def split_at_exclusions(self,
                             layers: RExtractionLayers,
@@ -1051,7 +1060,7 @@ class RExtractor:
                                  for layer_id, points in vertex_ports.items()},
                 polygon_terminals={layer_id: tuple(grid_polygon(polygon) for polygon in polygons)
                                    for layer_id, polygons in polygon_ports.items()},
-                lines_of_contact=self.lines_of_contact(polygon_ports, polygon_port_device_terminals, regions),
+                terminal_contacts=self.terminal_contacts(polygon_ports, polygon_port_device_terminals, regions),
             )
             resistor_network = self.solver.solve(problem)
             check_network(problem, resistor_network)

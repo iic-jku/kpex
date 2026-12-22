@@ -245,6 +245,47 @@ def is_mosfet_gate(gate_of_mosfet: bool, gds_pairs: Sequence[Optional[GDSPair]],
     return all(gds_pair == gate_poly_gds_pair for gds_pair in gds_pairs)
 
 
+def opposite_plate_index(terminal_index: int) -> Optional[int]:
+    """
+    :param terminal_index: of a device of KLayout's capacitor classes, whose first two terminals are its plates,
+                           whatever a rule deck names them, before a bulk or further terminals
+    :return: the index of the terminal of the other plate, or None for a terminal that is no plate
+    """
+    match terminal_index:
+        case kdb.DeviceClassCapacitor.TERMINAL_A:
+            return kdb.DeviceClassCapacitor.TERMINAL_B
+        case kdb.DeviceClassCapacitor.TERMINAL_B:
+            return kdb.DeviceClassCapacitor.TERMINAL_A
+        case _:
+            return None
+
+
+def is_mim_capacitor_plate(lvs_layer_names: Sequence[LVSLayerName],
+                           opposite_lvs_layer_names: Sequence[LVSLayerName],
+                           tech: TechInfo) -> bool:
+    """
+    Whether a plate terminal of a device of KLayout's capacitor classes (see opposite_plate_index) is a plate of
+    a MIM capacitor, as a preparation marks it (see device_pb2.Device.Terminal.KIND_MIM_CAPACITOR_PLATE)
+
+    NOTE: by the layers of both plates, as neither the device class nor the layer of one plate tells: MOM capacitors
+          and varactors have the same classes, the fingers of a MOM capacitor can be on layers of capacitor plates too
+          (e.g. met2_vpp of sky130A), and the bottom plate is part of an ordinary metal (e.g. met3). Only a MIM
+          capacitor has a plate on a layer of its own over the metal (see LayerInfo.PURPOSE_MIM_CAP)
+
+    :param lvs_layer_names: with shapes of the terminal
+    :param opposite_lvs_layer_names: with shapes of the other plate terminal, none for an unconnected one, which leaves
+                                     the terminal without current
+    """
+    if not lvs_layer_names or not opposite_lvs_layer_names:
+        return False
+    infos = [[tech.computed_layer_info_by_name.get(name, None) for name in names]
+             for names in (lvs_layer_names, opposite_lvs_layer_names)]
+    return all(info is not None and info.kind == tech_pb2.ComputedLayerInfo.Kind.KIND_DEVICE_CAPACITOR_PLATE
+               for plate in infos for info in plate) and \
+        any(all(info.layer_info.purpose == tech_pb2.LayerInfo.Purpose.PURPOSE_MIM_CAP for info in plate)
+            for plate in infos)
+
+
 def device_terminal_regions(terminal_shapes: Iterable[Tuple[LVSLayerName, kdb.Region]],
                             region_on_net: Callable[[kdb.Region], Optional[Tuple[GDSPair, kdb.Region]]],
                             tech: TechInfo,
@@ -1027,6 +1068,19 @@ class KLayoutExtractionContext:
              for index, shapes in shapes_by_layer_index.items() if not shapes.is_empty()],
             self.tech)
 
+    def is_mim_capacitor_plate_terminal(self, device: kdb.Device, terminal_id: int) -> bool:
+        """
+        Whether a terminal is a plate of a MIM capacitor (see is_mim_capacitor_plate)
+        """
+        opposite = opposite_plate_index(terminal_id)
+        if opposite is None or not isinstance(device.device_class(), kdb.DeviceClassCapacitor):
+            return False
+        lvs_layer_names, opposite_lvs_layer_names = (
+            [self.lvsdb.layer_name(index) for nt in self.terminal_refs[(device.id(), plate_id)]
+             for index, shapes in self.shapes_of_terminal(device, nt).items() if not shapes.is_empty()]
+            for plate_id in (terminal_id, opposite))
+        return is_mim_capacitor_plate(lvs_layer_names, opposite_lvs_layer_names, self.tech)
+
     @cached_property
     def mos_channels(self) -> kdb.Region:
         """
@@ -1124,6 +1178,8 @@ class KLayoutExtractionContext:
                     shapes_by_layer_index = self.shapes_of_terminal(d_kly, nt)
                     if self.is_mosfet_gate_terminal(d_kly.device_class(), td.id(), shapes_by_layer_index):
                         terminal.kind = device_pb2.Device.Terminal.KIND_MOSFET_GATE
+                    elif self.is_mim_capacitor_plate_terminal(d_kly, td.id()):
+                        terminal.kind = device_pb2.Device.Terminal.KIND_MIM_CAPACITOR_PLATE
 
                     # NOTE: where the tech info has no layer for the LVS layer of the terminal
                     #       (e.g. the ports of a MOM cap, the metal pins within its marker),

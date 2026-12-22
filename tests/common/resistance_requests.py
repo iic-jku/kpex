@@ -71,10 +71,12 @@ def add_net(request: RExtractionRequest,
             pins: Sequence[PinSpecification] = (),
             terminals: Sequence[TerminalSpecification] = (),
             net_name: Optional[str] = None,
-            mosfet_gates: Collection[str] = ()) -> RNetExtractionRequest:
+            mosfet_gates: Collection[str] = (),
+            mim_capacitor_plates: Collection[str] = ()) -> RNetExtractionRequest:
     """
     :param net_name: by default the labels of the pins, as LVS names a net of several labels, so all are pins
-    :param mosfet_gates: the names of the terminals that are MOSFET gates, the others are of no particular kind
+    :param mosfet_gates: the names of the terminals that are MOSFET gates
+    :param mim_capacitor_plates: those that are plates of MIM capacitors, the others are of no particular kind
     """
     shapes_converter = ShapesConverter(dbu=request.database_unit_um)
     if net_name is None:
@@ -93,6 +95,8 @@ def add_net(request: RExtractionRequest,
         terminal = net.device_terminals.add(device_id=1, terminal_id=terminal_id, name=name, net_name=net.net_name)
         if name in mosfet_gates:
             terminal.kind = Device.Terminal.KIND_MOSFET_GATE
+        elif name in mim_capacitor_plates:
+            terminal.kind = Device.Terminal.KIND_MIM_CAPACITOR_PLATE
         entry = terminal.region_by_layer.add()
         entry.layer.id = layer_id
         shapes_converter.klayout_region_to_pb(kdb.Region(shape), entry.region)

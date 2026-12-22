@@ -1684,15 +1684,22 @@ no layer fails alone, each layer of automatic tessellation counts as failing. Ot
 explicit `wire_algorithm` or `substrate_algorithm` of tessellation, KPEX stops and reports the net
 and the layers selected for automatic tessellation.
 
-Automatic tessellation keeps the center contact used for device terminals by square counting.
+Automatic tessellation keeps the contact of a MIM capacitor plate across its area. As KLayout fails to
+tessellate a sheet that a terminal covers, a rectilinear sheet with such a plate is counted on
+rectangles. For the other device terminals, it keeps the center contact used by square counting.
 If the center falls outside the overlap with metal, each separate overlap retains a contact.
 A shared edge also conducts, but touching at one corner does not. Extraction fails if a terminal
 has no unambiguous contact on the grid. The original terminal still owns all its connections.
 
 Point-contact resistances depend on mesh resolution. With no requested area limit, automatic
-tessellation of nonconvex metal estimates wire width as twice the metal area divided by its
-perimeter. The maximum triangle area is the larger of one tenth of the squared width and
-one 4096th of the layer's metal area on that net.
+tessellation estimates wire width as twice the metal area divided by its perimeter. The maximum
+triangle area is the larger of one tenth of the squared width and one 4096th of the layer's metal
+area on that net. The metal below MIM capacitor plates carries no current, so where these contact a
+tessellated sheet, the metal around them gives the width and the area.
+
+In a narrow part of a sheet with a large pad, which raises the average width, the mesh can stay too
+coarse between two pins, or a pin and a plate, that are close to each other. Two pins 1 square apart
+then count down to 0.52 squares (#1059).
 
 #### Contacts in square counting
 
@@ -1708,10 +1715,6 @@ So does a contact on the cross-section of a join (#922). Examples:
   600 nm sheet gave 0 or 1/600 square
 - **Via column on a plate:** on a 1200 nm plate with a 3 × 3 array of 60 nm vias at a pitch of 300 nm,
   the three vias of a column were one node
-- **MIM terminal by a via column:** the device terminal of the top plate `TOP2` of the `gf180mcuD`
-  `cap_mim_m4m5` lies on the center line of a column of 12 `Via4`, 260 nm wide at a pitch of 760 nm,
-  in the 500 nm gap between two of them. Plain square counting shorted it to all 12: 0.090 Ω from the
-  pin `TOP2`, where the grid below gives 0.243 Ω
 - **Gate end in a square pad:** a 150 nm wire that ends at the middle of the bottom of a 300 nm square
   pad, with a pin 150 nm above the end, lost the 0.5 square between them: counted along x, the pin lay
   on the cross-section of the join. The gate `Poly2` of the `gf180mcuD` `nfet_m1` counts 13.934 Ω
@@ -1720,7 +1723,7 @@ So does a contact on the cross-section of a join (#922). Examples:
 - **`licon` and `mcon` across `li1`:** in standard cells, a `licon` and an `mcon` often sit side by side
   across a piece of `li1`, e.g. 210 nm apart at the same position along it. They were one node
 
-On rectilinear wires, square counting locates and separates contacts by four rules:
+On rectilinear wires, square counting locates and separates contacts by five rules:
 
 - **Vias as areas:** a via whose cut is a rectangle contacts a rectangle of the conductor across its
   area. Along the axis, it covers the cross-sections between its edges, so the squares count from its
@@ -1736,7 +1739,15 @@ On rectilinear wires, square counting locates and separates contacts by four rul
   when contacted on one side, the Elmore resistance to the far end of the gate, and `W/(4L)` when
   contacted on both. Unlike a point at the center of the channel, the line does not depend on the grid
   around it. A gate whose channel is not a rectangle, or whose poly continues beyond both its source
-  and drain edges, stays a point at the center of its box, as do all other device terminals
+  and drain edges, stays a point at the center of its box, as do all other device terminals but the
+  plates below
+- **Plates of MIM capacitors as areas:** a rectangular plate contacts its conductor across its area, as
+  one node with the pins and vias on it. The current of the capacitor is distributed over the plate, and a
+  point at its center would concentrate it. The top plate thus adds nothing to its vias in parallel, and
+  the bottom plate counts only the metal beside it. The top plate of the `sg13g2` `rfcmim`, 7 × 7 µm at
+  13.36 Ω/sq, has 61 mΩ up to the metal above its 36 `TopVia1` of 2.2 Ω, rather than 1.485 Ω. A device of
+  KLayout's capacitor classes is a MIM capacitor if the tech info has both its plates on layers of
+  `KIND_DEVICE_CAPACITOR_PLATE`, and one of them on layers of `PURPOSE_MIM_CAP`
 - **A grid where contacts share a cross-section:** contacts of a rectangle closer to each other along
   the axis than across it form a group, and so do all contacts of a square. A join on a side of the
   rectangle, which square counting locates at its center, joins the group of a contact in the same way.
@@ -1745,10 +1756,10 @@ On rectilinear wires, square counting locates and separates contacts by four rul
   cross-section of the join once a pin near an end of the pad kept it along its longer side: 0.01 rather
   than at least 0.51 squares from just within the wire. Each group gets a zone along the axis, which
   takes in the contacts and joins that reach into it, with a finite-volume grid through their
-  coordinates: each point and polygon contact, each edge of a via or a gate line within the rectangle
-  and each join. Each node stands for the part of the rectangle nearest to it, and it joins its
-  neighbors by the squares between them over the width of that part. Vias, gate lines and joins take
-  the nodes they cover. A node where two joins meet, as at the inner corner of a bend, stands for both,
+  coordinates: each point and polygon contact, each edge of a via, a plate or a gate line within the
+  rectangle and each join. Each node stands for the part of the rectangle nearest to it, and it joins its
+  neighbors by the squares between them over the width of that part. Vias, plates, gate lines and joins
+  take the nodes they cover. A node where two joins meet, as at the inner corner of a bend, stands for both,
   so the current can turn around the corner there. Distinct contacts share a node only if they touch
 - **Lines of contact in a grid:** a point or polygon contact, such as a pin or a device terminal at the
   center of its box, also takes the nodes of lines through it that no other contact takes, as square
@@ -1763,8 +1774,7 @@ On rectilinear wires, square counting locates and separates contacts by four rul
     squares from it
   - **Two lines** otherwise, across the axis and along it, as for a terminal among vias on all sides.
     Each one ends where it would bridge more squares than it keeps. A contact at a single node would
-    count more squares with each via that refines the grid: the top plate of the `ihp-sg13g2`
-    `cap_rfcmim_w7u_l7u_metal5_routes_in_cells` counts 1.520 Ω rather than 4.841 Ω
+    count more squares with each via that refines the grid
   - **Shared squares:** two contacts with two lines each reach toward each other only with those lines
     that keep more than they bridge, as all four would bridge twice as much. The two lines of a pin also
     end at half of the larger distance. A pin in the middle of a 1200 nm pad among 2 × 2 vias, 260 nm
@@ -1774,7 +1784,7 @@ On rectilinear wires, square counting locates and separates contacts by four rul
     unless all contacts are pins or terminals on one diagonal. Four pins, two of them as far apart along
     x as along y, otherwise counted up to 18 times as many squares in one orientation as in another
 - **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections,
-  through each point and polygon contact, each edge of a via or a gate line and each join. A
+  through each point and polygon contact, each edge of a via, a plate or a gate line and each join. A
   cross-section next to a zone joins each node of the zone's nearest line. Between contacts on no
   common cross-section, such as along a wire, the squares are those of square counting
 
@@ -1816,9 +1826,22 @@ Known limitations:
   squares between them. In a randomized sweep of three to six pins on a plate, 0.3 % of the pairs count
   less than the strip bound, down to 0.83 of it. A device terminal with two lines conducts along both at
   once. It counts down to 0.66 of the squares between the edges of its box and vias tied together
-- Device terminals stay points at the center of their box. The terminal of the top plate `TOP2` above
-  is a point between two vias, so the resistance to it depends on the vias next to that point rather
-  than on the plate as a whole, whose distributed resistance #1025 covers
+- A MIM capacitor sees the mean potential of its plates. As one node, a plate misses the part of its
+  sheet resistance up to there (#1025):
+  - With `--blackbox y`, it is left to the device model, so that it doesn't count twice.
+    `sky130_fd_pr__cap_mim_m3_1` of `sky130A` has `rm3·lc/wc` for the bottom plate in series, and
+    `cap_cmim` and `cap_rfcmim` of `sg13g2` have a resistor in series. `cap_mim_2f0*` of `gf180mcuD` has
+    none, so its bottom plates come out too low: by 70 mΩ for the 5 × 5 µm and 128 mΩ for the 20 × 10 µm
+    plate of `cap_mim_m4m5`, from a finite-volume solution
+  - With `--blackbox n`, no model adds it, for any PDK. The capacitance of a plate is mostly on its node:
+    the one of the `sg13g2` `cap_rfcmim_w7u_l7u_over_m4_wire` sees 123 mΩ from the pin `MINUS`, where a
+    finite-volume solution up to the mean potential gives 208 mΩ
+- Current that only passes under a plate sees no resistance of the metal there. A strip of 40 × 10 µm with
+  a plate over its middle half counts 2 rather than 4 squares from end to end
+- Next to a plate, as elsewhere, a pin or a single via counts as a contact across the conductor. The pins
+  of these two bottom plates lie at a corner of the metal, 0.8 µm from the plate. They count 48 and 5 mΩ
+  up to it, where a finite-volume solution gives 97 and 95 mΩ for a contact of 280 × 280 nm around the
+  pin, as far as it is on the metal (#1027)
 - The lines of a grid are only the coordinates of its contacts and joins. Where the current spreads
   through it, the grid counts less than finer ones. The spreading resistance of a point or polygon
   contact whose lines end close to it still grows with each refinement (#1027)

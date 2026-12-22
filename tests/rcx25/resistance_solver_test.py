@@ -54,7 +54,7 @@ def problem() -> ResistanceProblem:
     return ResistanceProblem(net_name='N', database_unit_um=0.001, layers=layers,
                              shapes={0: (square,), 1: (square,), 2: (square,)},
                              point_terminals={0: ((0, 5), (10, 5))}, polygon_terminals={1: (square,)},
-                             lines_of_contact={})
+                             terminal_contacts={})
 
 
 def network() -> ResistanceNetwork:

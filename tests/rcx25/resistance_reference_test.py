@@ -32,12 +32,13 @@ Square counting replaces each terminal and each cut by the center of its boundin
 """
 
 import math
-from typing import Collection, Dict, Optional, Sequence
+from typing import Collection, Dict, Optional, Sequence, Tuple
 
 import allure
 import klayout.db as kdb
 import pytest
 
+from kpex.klayout._resistance_tech import KLayoutResistanceOptions
 from kpex.klayout.rex_core import KLayoutResistanceSolver
 from kpex.klayout.via_geometry import via_grid_scale
 from kpex.rcx25.r.r_extractor import RExtractor
@@ -63,10 +64,12 @@ def request_of(regions: Dict[int, kdb.Region],
                pins: Sequence[PinSpecification] = (),
                terminals: Sequence[TerminalSpecification] = (),
                layers: Optional[RExtractionLayers] = None,
-               mosfet_gates: Collection[str] = ()) -> RExtractionRequest:
+               mosfet_gates: Collection[str] = (),
+               mim_capacitor_plates: Collection[str] = ()) -> RExtractionRequest:
     """One net, on wires of 1 Ω per square unless layers are given, in a database unit of 1 nm"""
     request = RExtractionRequest(database_unit_um=0.001, layers=layers or resistance_layers([1.0]))
-    add_net(request, regions, pins, terminals, net_name=None if pins else 'N', mosfet_gates=mosfet_gates)
+    add_net(request, regions, pins, terminals, net_name=None if pins else 'N', mosfet_gates=mosfet_gates,
+            mim_capacitor_plates=mim_capacitor_plates)
     return request
 
 
@@ -167,8 +170,8 @@ def test_strip_at_45_degrees_with_the_default_options(kind: int):
     #       counting along x halves the strip at 45°, as its length in x shrinks and its width grows by √2. By
     #       default, each net and layer of a wire, a well or the substrate takes tessellation for sloping edges
     #       (#889, #992), and square counting otherwise, which counts the squares between the pins along x exactly.
-    #       The default mesh, between point pins and edges snapped to the grid, gives 0.24 % less at 45°. Implants
-    #       have no sheet resistance
+    #       The default mesh gives 0.44 % more at 45°, as the current spreads around the point pins. Implants have no
+    #       sheet resistance
     layers = resistance_layers([1.0])
     layers.conductors[0].kind = kind
     resistances = []
@@ -245,8 +248,29 @@ def test_disconnected_pieces(algorithm: RExtractorTech.Algorithm, within: float)
     assert network_resistance(network, 'B', 'C') == math.inf
 
 
+# NOTE: ideal contacts across the wire at both pins have the squares between them, and can only lower the resistance, so
+#       these are a lower bound of it. Tessellation of convex metal had no limit of the triangle size, and two pins
+#       1 square apart had 0.823 (45°) and 0.709 squares. At a small part of the width, at about one width, and where
+#       the current is uniform on most of the way
+@pytest.mark.parametrize('squares', [0.05, 0.5, 1.0, 2.0, 10.0])
+@pytest.mark.parametrize('metal, start, square', [
+    pytest.param(kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(-700, 700), kdb.Point(27300, 28700),
+                                         kdb.Point(28000, 28000)])), kdb.Point(9650, 10350), kdb.Vector(700, 700),
+                 id='straight wire at 45°'),
+    pytest.param(kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, UM), kdb.Point(40 * UM, UM),
+                                         kdb.Point(41 * UM, 0)])), kdb.Point(20 * UM, UM // 2), kdb.Vector(UM, 0),
+                 id='sloping end'),
+])
+def test_pins_close_to_each_other_on_convex_metal(metal: kdb.Region, start: kdb.Point, square: kdb.Vector,
+                                                  squares: float):
+    end = start + square * squares
+    request = request_of({0: metal}, pins=[(0, start.x, start.y, 'A'), (0, end.x, end.y, 'B')])
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert network_resistance(network, 'A', 'B') >= squares
+
+
 # A MOSFET gate contacts its gate poly along the line from the source edge to the drain edge at half the channel
-# width, as the far end of a gate with a uniform current along its width does (see RExtractor.lines_of_contact).
+# width, as the far end of a gate with a uniform current along its width does (see RExtractor.terminal_contacts).
 # Here on 1 µm long channels across the 1 µm wide poly, whose width is along the strip.
 
 def test_gate_fed_through_another_gate():
@@ -310,3 +334,110 @@ def test_gate_in_a_zone_grid(offset: Optional[int]):
     request = request_of({0: strip(30 * UM)}, pins=pins, terminals=[(0, kdb.Box(10 * UM, 0, 20 * UM, UM), 'G')],
                          mosfet_gates=['G'])
     assert resistance(request, 'A', 'G', SQUARE_COUNTING) == pytest.approx(14.0, rel=1e-9)
+
+
+# A plate of a MIM capacitor contacts its conductor across its area, as one node with the pins and vias on it (see
+# RExtractor.terminal_contacts). Here mostly on 1 µm wide strips, across their whole width
+
+SLOPING_END = kdb.Region(kdb.Polygon([kdb.Point(40 * UM, 0), kdb.Point(41 * UM, UM), kdb.Point(40 * UM, UM)]))
+
+
+# NOTE: a sloping edge anywhere on the conductor tessellates it, while the current between the plates stays uniform
+@pytest.mark.parametrize('metal', [
+    pytest.param(strip(40 * UM), id='rectilinear'),
+    pytest.param((strip(40 * UM) + SLOPING_END).merged(), id='with a sloping end'),
+])
+def test_plates_along_a_strip(metal: kdb.Region):
+    # NOTE: 6 and 10 squares between the edges of the plates. The 10 squares of the middle one, which the current from P
+    #       to R would take otherwise, are one node. Between their centers, there were 12, 17.5 and 29.5 squares
+    plates = [(0, kdb.Box(2 * UM, 0, 4 * UM, UM), 'P'), (0, kdb.Box(10 * UM, 0, 20 * UM, UM), 'Q'),
+              (0, kdb.Box(30 * UM, 0, 35 * UM, UM), 'R')]
+    request = request_of({0: metal}, terminals=plates, mim_capacitor_plates=['P', 'Q', 'R'])
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    expected = {('P', 'Q'): 6.0, ('Q', 'R'): 10.0, ('P', 'R'): 16.0}
+    assert {pair: network_resistance(network, *pair) for pair in expected} == pytest.approx(expected, rel=1e-6)
+
+
+# NOTE: as between two pins (see test_pins_close_to_each_other_on_convex_metal), the squares of the gap are a lower
+#       bound. The plate leaves two convex pieces of the strip. With few triangles between them, the pin 1 µm from the
+#       plate had 0.558 squares to it
+@pytest.mark.parametrize('from_edge', [UM // 2, UM // 10], ids=['in the middle', 'near an edge'])
+@pytest.mark.parametrize('gap', [UM // 20, UM // 4, UM // 2, UM, 2 * UM, 5 * UM])
+def test_pin_beside_a_plate_on_tessellated_metal(gap: int, from_edge: int):
+    metal = (strip(40 * UM) + SLOPING_END).merged()
+    for x in (10 * UM - gap, 20 * UM + gap):
+        request = request_of({0: metal}, pins=[(0, x, from_edge, 'A')],
+                             terminals=[(0, kdb.Box(10 * UM, 0, 20 * UM, UM), 'P')], mim_capacitor_plates=['P'])
+        network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+        assert network_resistance(network, 'A', 'P') >= gap / UM
+
+
+def test_given_mesh_limit_beside_a_plate():
+    # NOTE: the automatic limit, about 0.1 µm² here, must not replace a given one. The resistance of a pin grows where a
+    #       finer mesh resolves how the current spreads around it
+    request = request_of({0: (strip(40 * UM) + SLOPING_END).merged()}, pins=[(0, 21 * UM, UM // 2, 'A')],
+                         terminals=[(0, kdb.Box(10 * UM, 0, 20 * UM, UM), 'P')], mim_capacitor_plates=['P'])
+    automatic, fine, finer = (
+        network_resistance(network, 'A', 'P') for limit in (0.0, 0.01, 0.001)
+        for network in RExtractor(KLayoutResistanceSolver(KLayoutResistanceOptions(delaunay_amax=limit))
+                                  ).extract(request).networks)
+    assert 1.0 <= automatic < fine < finer
+
+
+# NOTE: current that only passes under a plate sees no resistance of the metal there, as the plate is one node: 2 of the
+#       4 squares between the ends of the strip are below it
+def test_current_that_passes_under_a_plate():
+    metal = kdb.Region(kdb.Box(0, 0, 40 * UM, 10 * UM))
+    for plates, squares in ([], 4.0), ([(0, kdb.Box(10 * UM, 0, 30 * UM, 10 * UM), 'P')], 2.0):
+        request = request_of({0: metal}, pins=[(0, 0, 5 * UM, 'A'), (0, 40 * UM, 5 * UM, 'B')], terminals=plates,
+                             mim_capacitor_plates=['P'])
+        assert resistance(request, 'A', 'B', SQUARE_COUNTING) == pytest.approx(squares, rel=1e-9)
+
+
+# NOTE: the boundary of the plate: a pin on it or at its edge has no resistance to it, and one beyond has the squares up
+#       to the edge, from one database unit
+@pytest.mark.parametrize('distance', [-5 * UM, -1, 0, 1, 2 * UM])
+def test_pin_at_the_edge_of_a_plate(distance: int):
+    for trans in (kdb.Trans.R0, kdb.Trans.R90, kdb.Trans.R180, kdb.Trans.R270):
+        pin = trans * kdb.Point(20 * UM + distance, UM // 2)
+        request = request_of({0: strip(40 * UM).transformed(trans)}, pins=[(0, pin.x, pin.y, 'A')],
+                             terminals=[(0, kdb.Box(10 * UM, 0, 20 * UM, UM).transformed(trans), 'P')],
+                             mim_capacitor_plates=['P'])
+        assert resistance(request, 'A', 'P', SQUARE_COUNTING) == pytest.approx(max(distance, 0) / UM, rel=1e-9)
+
+
+# NOTE: the top plate covers its conductor, whose vias all join the ideal metal above. The plate adds nothing to the
+#       vias in parallel, whatever its sheet resistance and wherever they are. A net can have a further plate of another
+#       shape (here with a sloping edge), which tessellates the layer. KLayout fails to tessellate a sheet that a port
+#       covers, so the rectangular plate is counted as before
+@pytest.mark.parametrize('sheet_resistance', [1e-3, 13.36])
+@pytest.mark.parametrize('sloping_plate', [False, True])
+@pytest.mark.parametrize('centers', [[(5, 5)], [(1, 1)], [(1, 1), (9, 1), (2, 7)],
+                                     [(x, y) for x in range(1, 10, 2) for y in range(1, 10, 2)]],
+                         ids=['at the center', 'in a corner', 'three', '5 x 5'])
+def test_top_plate_adds_nothing_to_its_vias(centers: Sequence[Tuple[int, int]], sloping_plate: bool,
+                                            sheet_resistance: float):
+    cut_resistance = 2.2
+    plate = kdb.Box(0, 0, 10 * UM, 10 * UM)
+    plates = kdb.Region(plate)
+    if sloping_plate:
+        plates += kdb.Region(kdb.Polygon([kdb.Point(20 * UM, 0), kdb.Point(20 * UM, 10 * UM), kdb.Point(25 * UM, 0)]))
+    cuts = kdb.Region([kdb.Box(x * UM - 100, y * UM - 100, x * UM + 100, y * UM + 100) for x, y in centers])
+    area_um2 = 0.2 * 0.2
+    request = request_of({0: plates, 1: kdb.Region(plate), 2: cuts}, pins=[(1, 5 * UM, 5 * UM, 'A')],
+                         terminals=[(0, plate, 'P')], mim_capacitor_plates=['P'],
+                         layers=resistance_layers([sheet_resistance, 0.0], [(0, 1, cut_resistance * area_um2)]))
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert network_resistance(network, 'A', 'P') == pytest.approx(cut_resistance / len(centers), rel=1e-6)
+
+
+def test_plate_across_rectangles_of_its_conductor():
+    # NOTE: square counting splits the conductor where the strip widens to a pad from 10 µm on. The plate covers the
+    #       last 2 µm of the strip and a part of the pad, and is one node on both, so the pin A is 7 squares from the
+    #       plate and from the pin B, on the part of the plate over the pad
+    metal = (strip(15 * UM) + kdb.Region(kdb.Box(10 * UM, 0, 15 * UM, 5 * UM))).merged()
+    request = request_of({0: metal}, pins=[(0, UM, UM // 2, 'A'), (0, 14 * UM, UM // 2, 'B')],
+                         terminals=[(0, kdb.Box(8 * UM, 0, 15 * UM, UM), 'P')], mim_capacitor_plates=['P'])
+    network = network_of(request, SQUARE_COUNTING)
+    expected = {('A', 'P'): 7.0, ('A', 'B'): 7.0, ('B', 'P'): 0.0}
+    assert {pair: network_resistance(network, *pair) for pair in expected} == pytest.approx(expected, rel=1e-9)
