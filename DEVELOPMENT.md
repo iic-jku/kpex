@@ -1864,6 +1864,17 @@ Known limitations:
   - With `--blackbox n`, no model adds it, for any PDK. The capacitance of a plate is mostly on its node:
     the one of the `sg13g2` `cap_rfcmim_w7u_l7u_over_m4_wire` sees 123 mΩ from the pin `MINUS`, where a
     finite-volume solution up to the mean potential gives 208 mΩ
+- With `--blackbox y`, the vias on the top plate of a MIM capacitor of `sky130A` count twice (#1026). The
+  extraction has the cuts of the layout, and `sky130_fd_pr__cap_mim_m3_1` and `_m3_2` add `rs2`, the
+  resistance of a plate full of cuts at a pitch of 0.56 µm (`via3`) or 0.73 µm (`via4`):
+  - The sum is too high by `rs2` at most, e.g. for `via3` at the typical corner 11 mΩ for 18.9 × 5.1 µm and
+    0.27 Ω for 2 × 2 µm. Times the capacitance of the model, these are 2.2 and 2.6 fs, and 5.0 and 6.1 fs at
+    `hh`, the corner with the largest product. `via4` has about a fifth of them
+  - Leaving out the extracted cuts would be much worse on a plate with few of them, as the model doesn't
+    know their number. Of the 3.41 Ω of a single `via3` on 20 × 20 µm, only its 2.7 mΩ would remain
+  - The PDK data can't tell the extraction to end above the vias. Without `via3_cap`, nothing connects the
+    terminal on `capm` to `met4`. Without `capm` too, the terminal is on `met4`, but in several pieces, and
+    the capacitances of `capm` to other nets are missing
 - Current that only passes under a plate sees no resistance of the metal there. A strip of 40 × 10 µm with
   a plate over its middle half counts 2 rather than 4 squares from end to end
 - Next to a plate, as elsewhere, a pin or a single via counts as a contact across the conductor. The pins
