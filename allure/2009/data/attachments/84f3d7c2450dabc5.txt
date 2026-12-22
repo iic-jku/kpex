@@ -1,0 +1,15 @@
+SUBPROCESS __kpex__:kpex_cli.py:4391 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_default_spice_symlink_pre0/one/moved.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_default_spice_symlink_pre0/out
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_default_spice_symlink_pre0/out/moved__overlap_plates_100um_x_100um_li1_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2630 Sidewall halo: 10000 µm (--from-pex-input)
+INFO     __kpex__:extractor.py:676 Peak memory (resident set size) after the capacitance extraction: 957.1 MiB
+INFO     __kpex__:kpex_cli.py:3834 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_default_spice_symlink_pre0/out/moved__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3894 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3894 C1;LOWER;sky130_gnd;382.938;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C2;LOWER;UPPER;301.287;
+SUBPROCESS __kpex__:kpex_cli.py:3894 C3;UPPER;sky130_gnd;206.03;
+SUBPROCESS __kpex__:kpex_cli.py:3963 /tmp/pytest-of-runner/pytest-0/test_default_spice_symlink_pre0/out/moved__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:3989 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_default_spice_symlink_pre0/out/moved__overlap_plates_100um_x_100um_li1_m1/overlap_plates_100um_x_100um_li1_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4022 Peak memory (resident set size) after the netlist: 957.1 MiB
+INFO     __kpex__:kpex_cli.py:4508 Peak memory (resident set size) after the run: 957.1 MiB
