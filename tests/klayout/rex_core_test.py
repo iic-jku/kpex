@@ -26,7 +26,7 @@ import dataclasses
 import logging
 import math
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 from unittest import mock
 
 import allure
@@ -402,16 +402,15 @@ def test_automatic_wire_algorithm_is_local_to_each_net_and_layer():
         assert tech.SerializeToString() == before
 
 
-def wire_squares(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
+def wire_network(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
                  terminals: Sequence[kdb.Polygon] = (), algorithm: Optional[RExtractorTech.Algorithm] = None,
-                 via_ends: bool = False, between: Tuple[int, int] = (0, 1)) -> float:
+                 via_ends: bool = False) -> Tuple[Dict[FrozenSet[str], float], List[str]]:
     """
-    One Ω per square. Keep the port kinds and indexes observable after reduction.
+    The network at one Ω per square. Keep the port kinds and indexes observable after reduction.
 
-    :param between: the indexes of the two ports to measure, the pins first, then the terminals
+    :return: the resistances by the nodes they are between, and the nodes of the ports, the pins first, then the
+             terminals
     """
-    from tests.rcx25.rcx25_test_helpers import effective_resistance
-
     tech, _ = via_stack('box')
     tech.skip_simplify = False
     if algorithm is None:
@@ -443,7 +442,21 @@ def wire_squares(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
             if node.type() != klp.RNodeType.Internal:
                 assert nodes[str(node.type()), node.port_index()] == str(node.object_id())
         resistances[frozenset((str(element.a().object_id()), str(element.b().object_id())))] = element.resistance()
-    return effective_resistance(resistances, nodes[ports[between[0]]], nodes[ports[between[1]]])
+    return resistances, [nodes[port] for port in ports]
+
+
+def wire_squares(metal: kdb.Region, pins: Sequence[kdb.Point] = (),
+                 terminals: Sequence[kdb.Polygon] = (), algorithm: Optional[RExtractorTech.Algorithm] = None,
+                 via_ends: bool = False, between: Tuple[int, int] = (0, 1)) -> float:
+    """
+    One Ω per square (see wire_network)
+
+    :param between: the indexes of the two ports to measure, the pins first, then the terminals
+    """
+    from tests.rcx25.rcx25_test_helpers import effective_resistance
+
+    resistances, ports = wire_network(metal, pins, terminals, algorithm, via_ends)
+    return effective_resistance(resistances, ports[between[0]], ports[between[1]])
 
 
 @pytest.mark.parametrize('simplify', [False, True])
@@ -916,10 +929,46 @@ def test_square_counting_keeps_contacts_in_the_corner_square_of_a_bend_apart(
     assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
 
 
-def squares_in_every_orientation(metal: kdb.Region, pins: Sequence[kdb.Point], via_ends: bool) -> List[float]:
-    """The squares between the first two pins, in the four rotations of the layout and of its mirror image"""
-    return [wire_squares(metal.transformed(trans), [trans * pin for pin in pins], via_ends=via_ends)
-            for trans in (kdb.Trans(rotation, mirror, 0, 0) for mirror in (False, True) for rotation in range(4))]
+def every_orientation() -> List[kdb.Trans]:
+    """The four rotations of a layout and of its mirror image"""
+    return [kdb.Trans(rotation, mirror, 0, 0) for mirror in (False, True) for rotation in range(4)]
+
+
+def squares_in_every_orientation(metal: kdb.Region, pins: Sequence[kdb.Point], via_ends: bool,
+                                 terminals: Sequence[kdb.Polygon] = (),
+                                 between: Tuple[int, int] = (0, 1)) -> List[float]:
+    """
+    The squares between two ports, in the four rotations of the layout and of its mirror image
+
+    :param between: the indexes of the two ports, the pins first, then the terminals (see wire_squares)
+    """
+    return [wire_squares(metal.transformed(trans), [trans * pin for pin in pins],
+                         [terminal.transformed(trans) for terminal in terminals], via_ends=via_ends, between=between)
+            for trans in every_orientation()]
+
+
+def network_in_every_orientation(metal: kdb.Region, pins: Sequence[kdb.Point], via_ends: bool,
+                                 terminals: Sequence[kdb.Polygon] = ()) \
+        -> List[List[Tuple[Tuple[Tuple[int, ...], ...], float]]]:
+    """
+    The elements of the network in the four rotations of the layout and of its mirror image (see wire_network),
+    each with the indexes of the ports at its ends, the pins first, then the terminals. As in effective_resistance,
+    a resistance of zero joins its ends, which then hold the ports of both. An internal node holds none.
+    """
+    networks = []
+    for trans in every_orientation():
+        resistances, ports = wire_network(metal.transformed(trans), [trans * pin for pin in pins],
+                                          [terminal.transformed(trans) for terminal in terminals], via_ends=via_ends)
+        joined = DisjointSets(sorted({node for nodes in resistances for node in nodes} | set(ports)))
+        for nodes, resistance in resistances.items():
+            if resistance == 0.0:
+                joined.union(*nodes)
+        held: Dict[str, List[int]] = defaultdict(list)
+        for index, node in enumerate(ports):
+            held[joined.find(node)].append(index)
+        networks.append(sorted((tuple(sorted(tuple(held[joined.find(node)]) for node in nodes)), resistance)
+                               for nodes, resistance in resistances.items() if resistance != 0.0))
+    return networks
 
 
 @pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
@@ -960,6 +1009,33 @@ def test_square_counting_keeps_a_contact_apart_from_the_join_of_the_corner_squar
     readings = squares_in_every_orientation(metal, pins, via_ends)
     assert min(readings) >= bound
     assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
+
+
+@pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
+@pytest.mark.parametrize('gap', [980, 1], ids=['980 nm below', '1 nm below'])
+@pytest.mark.parametrize('xs', [(180,), (180, 1020)], ids=['one contact', 'two contacts'])
+def test_square_counting_keeps_a_terminal_apart_from_contacts_beside_one_another(xs: Tuple[int, ...], gap: int,
+                                                                                via_ends: bool):
+    # The gate poly of a 10 V LDMOS of gf180mcuD, 1200 nm wide, with its contacts beside one another near its
+    # top, and the gate terminal over the channel, 600 nm of the width, 980 nm below them. Along y, two
+    # contacts lie on one cross-section. Along x, they lie apart, but the choice of the axis left out the
+    # terminal, whose center then lay 120 and 720 nm from them over the 5940 nm length of the strip. The
+    # current between a contact and the terminal crosses each horizontal cross-section between them, from
+    # the top of the terminal to the contact, or to the lower edge of the cut of a 60 nm via. One contact
+    # alone keeps the longer side. With the terminal 1 nm below the contacts, x misses fewer squares.
+    # The orientations give the same network. Its solution, though, depends on the order of the nodes by about
+    # 1e-9 with vias of 2.8e-7 Ω beside squares of 1 Ω, so the orientations compare the elements of the network.
+    metal = kdb.Region(kdb.Box(0, -660, 1200, 5280))
+    cut = 30 if via_ends else 0
+    pins = [kdb.Point(x, 5090) for x in xs]
+    terminal = kdb.Polygon(kdb.Box(0, 0, 600, 5090 - cut - gap))
+    networks = network_in_every_orientation(metal, pins, via_ends, [terminal])
+    assert [[ends for ends, _ in network] for network in networks] == [[ends for ends, _ in networks[0]]] * 8
+    assert [[resistance for _, resistance in network] for network in networks] == \
+           [pytest.approx([resistance for _, resistance in networks[0]], rel=1e-12)] * 8
+    for contact in range(len(pins)):
+        readings = squares_in_every_orientation(metal, pins, via_ends, [terminal], between=(contact, len(pins)))
+        assert min(readings) >= gap / 1200
 
 
 @pytest.mark.parametrize('trans', [kdb.Trans(rotation, mirror, 0, 0)
