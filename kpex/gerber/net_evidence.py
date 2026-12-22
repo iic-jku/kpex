@@ -38,7 +38,8 @@ import klayout.db as kdb
 from kpex.klayout.native_coordinates import is_supported_native_coordinate
 
 from .artwork import BoardArtwork, render_images
-from .commands import GRID_UM, Attribute, GerberCoordinates, GerberError, commands, decode_attribute, ordered_repeats
+from .commands import (GRID_UM, Attribute, CurrentPoint, GerberCoordinates, GerberError, commands, decode_attribute,
+                       ordered_repeats)
 from .drills import nc_image
 from .inventory import ArtworkFile, is_nc_program
 
@@ -64,7 +65,7 @@ def _attributed_program(item: ArtworkFile,
     """
     result = []
     active = None
-    operation = 2
+    point = CurrentPoint()
     in_region = False
     deposit = item.polarity == 'Positive'
 
@@ -103,13 +104,11 @@ def _attributed_program(item: ArtworkFile,
                 active = None
             append(body + '*', '')
             continue
-        body = ''.join(body.split())
+        body = point.materialized(''.join(body.split()))
         tokens = re.findall(r'([GDXYIJM])([+-]?\d+)', body)
         if any(key == 'G' and int(v) in (36, 37) for key, v in tokens):
             raise GerberError(f'{item.path}:{cmd.line}: combined region delimiters unsupported for attribution')
         d = next((int(v) for key, v in tokens if key == 'D'), None)
-        if d in (1, 2, 3):
-            operation = d
         if d in (1, 2, 3) or any(key in 'XY' for key, v in tokens):
             if d and d >= 10:
                 raise GerberError(f'{item.path}:{cmd.line}: combined aperture selection and coordinates')
@@ -117,7 +116,7 @@ def _attributed_program(item: ArtworkFile,
             move = ''.join(key + v for key, v in tokens if key not in 'DIJ')
             if flash_groups is not None:
                 active = flash_groups.get(cmd.offset)
-            append(f'{geometry}D{operation:02}*', f'{move}D02*')
+            append(f'{geometry}D{point.operation:02}*', f'{move}D02*')
         else:
             append(body + '*')
     return result
