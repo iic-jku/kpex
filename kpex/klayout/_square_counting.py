@@ -560,8 +560,8 @@ def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[i
                       across_size: int, joins: int, separating: Callable[[int, int], Fraction],
                       limit: Optional[Fraction] = None) -> Fraction:
     """
-    The most squares by which projecting the ports of a rectangle on one axis misses the bounds between two
-    of them
+    The most squares by which projecting the ports of a rectangle on one axis misses the bounds between a join
+    and another port
 
     The projection counts the distance of their centers along the axis over the width across it. The current
     between two ports crosses each cross-section of the polygon along the axis between them, from outer
@@ -597,11 +597,26 @@ def _projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[i
                                  (_gap(across[i], across[j]), _overlap(along[i], along[j]))):
                 if overlap and doubled * overlap > 2 * across_size * gap:
                     error = max(error, Fraction(doubled, 2 * across_size) - Fraction(gap, overlap))
+    return error
+
+
+def _contact_projection_error(along: Sequence[Tuple[int, int]], across: Sequence[Tuple[int, int]], across_size: int,
+                              separating: Callable[[int, int], Fraction]) -> Fraction:
+    """
+    The most squares by which projecting the point contacts of a rectangle on one axis misses the bounds between
+    two of them, those of the cross-sections between their contacts (see _projection_error)
+
+    :param along: the extents of their centers along the axis
+    :param across: the extents of their contacts across it
+    :param across_size: the extent of the rectangle across the axis
+    :param separating: the squares of the cross-sections along the axis between two heights across it
+    """
     # In their order along the axis, two contacts j after i miss the larger of L(j) − H(i) − (P(j) − P(i)) and
     # L(i) − H(j) − (P(j) − P(i)), with L and H the squares of the cross-sections up to the low and the high
     # end of a contact, and P its projection. Only for contacts apart across the axis is either positive. So
     # one pass finds the largest miss, without pairing every contact of e.g. a rail with every other.
-    contacts = sorted((low + high, across[k]) for k, (low, high) in enumerate(along) if k >= joins)
+    error = Fraction(0)
+    contacts = sorted((low + high, extent) for (low, high), extent in zip(along, across))
     if len(contacts) < 2:
         return error
     base = min(low for _, (low, _) in contacts)
@@ -659,9 +674,12 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
     A rectangle with contacts keeps the longer side unless that misses the bounds between two of its joins, pins
     and vias, as at a pad that holds a contact beside a narrower wire, or at two contacts across the
     corner square of a bend whose arms carry no current. It then takes the other axis if that misses fewer
-    squares, without putting two contacts on one cross-section. Where it misses more, contacts can stay on one
-    cross-section, such as two contacts across a wire between two joins (#922). A polygon port, located at the
-    center of its whole box, has no bounds.
+    squares between a join and another port, or as many there and fewer between two pins or vias, without
+    putting two contacts on one cross-section. The current between a contact and every port beyond the
+    rectangle crosses the squares to a join, but only that between two contacts the squares between them. So a
+    pad keeps the squares between a contact and a narrower wire beside it, even with another contact above the
+    first. Where the other axis misses more, contacts can stay on one cross-section, such as two contacts across
+    a wire between two joins (#922). A polygon port, located at the center of its whole box, has no bounds.
 
     :param ports: with their locations
     :param sections: of the polygon
@@ -684,26 +702,30 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
             return profiles[vertical].at(high) - profiles[vertical].at(low)
         return squares
 
-    def error(points: Sequence[Tuple[kdb.Box, kdb.Box]], along_y: bool, limit: Optional[Fraction] = None) -> Fraction:
-        # The squares are counted from the center of a point contact, and its contact bounds them across the axis
-        xs = [(location.left, location.right) for location in joins]
-        ys = [(location.bottom, location.top) for location in joins]
+    def errors(along_y: bool, limit: Optional[Fraction] = None) -> Tuple[Fraction, Fraction]:
+        # Between a join and another port, and between two point contacts. The squares are counted from the
+        # center of a point contact, and its contact bounds them across the axis.
+        centers_and_joins = joins + [center for center, _ in points]
+        contacts_and_joins = joins + [contact for _, contact in points]
         if along_y:
-            along = ys + [(center.bottom, center.top) for center, _ in points]
-            across = xs + [(contact.left, contact.right) for _, contact in points]
-            return _projection_error(along, across, box.height(), box.width(), len(joins), separating(True), limit)
-        along = xs + [(center.left, center.right) for center, _ in points]
-        across = ys + [(contact.bottom, contact.top) for _, contact in points]
-        return _projection_error(along, across, box.width(), box.height(), len(joins), separating(False), limit)
+            along = [(location.bottom, location.top) for location in centers_and_joins]
+            across = [(location.left, location.right) for location in contacts_and_joins]
+            along_size, across_size = box.height(), box.width()
+        else:
+            along = [(location.left, location.right) for location in centers_and_joins]
+            across = [(location.bottom, location.top) for location in contacts_and_joins]
+            along_size, across_size = box.width(), box.height()
+        squares = separating(along_y)
+        at_joins = _projection_error(along, across, along_size, across_size, len(joins), squares, limit)
+        return at_joins, _contact_projection_error(along[len(joins):], across[len(joins):], across_size, squares)
 
     if centers:
-        if not _shorts(box, centers, not longer_y) and error(points, longer_y, Fraction(0)):
-            turned = error(points, not longer_y)
-            if turned < error(points, longer_y, turned):
-                return not longer_y
-        return longer_y
-    error_x = error((), False)
-    error_y = error((), True, error_x)
+        if _shorts(box, centers, not longer_y):
+            return longer_y
+        longer = errors(longer_y)
+        return not longer_y if any(longer) and errors(not longer_y) < longer else longer_y
+    error_x, _ = errors(False)
+    error_y, _ = errors(True, error_x)
     if error_x != error_y:
         return error_y < error_x
     xs = [(location.left, location.right) for location in joins]

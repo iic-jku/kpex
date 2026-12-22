@@ -912,6 +912,52 @@ def test_square_counting_keeps_contacts_in_the_corner_square_of_a_bend_apart(
     assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
 
 
+def squares_in_every_orientation(metal: kdb.Region, pins: Sequence[kdb.Point], via_ends: bool) -> List[float]:
+    """The squares between the first two pins, in the four rotations of the layout and of its mirror image"""
+    return [wire_squares(metal.transformed(trans), [trans * pin for pin in pins], via_ends=via_ends)
+            for trans in (kdb.Trans(rotation, mirror, 0, 0) for mirror in (False, True) for rotation in range(4))]
+
+
+@pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
+@pytest.mark.parametrize('row', [0, 1], ids=['edge', 'first row'])
+def test_square_counting_keeps_a_pad_contact_apart_from_a_narrower_wire_beside_it(row: int, via_ends: bool):
+    # A pad 600 × 400 nm on a wire 100 nm wide, with contacts in the wire, 1 nm below the pad, and in the pad,
+    # 175 nm beside the wire, at the bottom edge of the pad and in the row above it. A third contact without
+    # current lies 1 nm beside that, 390 nm higher. Along x, the projection shorted these two, and along y the
+    # first one to the wire, as both lie on one cross-section. The current between the measured contacts
+    # crosses each vertical cross-section of the pad between them, and each horizontal one of the wire.
+    # Between 60 nm vias, the bounds start at the edges of their cuts, 30 nm farther in.
+    metal = kdb.Region([kdb.Box(250, -1000, 350, 0), kdb.Box(0, 0, 600, 400)])
+    cut = 30 if via_ends else 0
+    pins = [kdb.Point(300, -1 - cut), kdb.Point(75, row + cut), kdb.Point(76, 390 - cut)]
+    bound = (250 - 75 - cut) / 400 + 1 / 100
+    readings = squares_in_every_orientation(metal, pins, via_ends)
+    assert min(readings) >= bound
+    assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
+
+
+@pytest.mark.parametrize('via_ends', [False, True], ids=['pins', 'vias'])
+@pytest.mark.parametrize('offset', [-1, 0, 1], ids=['below the tie', 'at the tie', 'above the tie'])
+def test_square_counting_keeps_a_contact_apart_from_the_join_of_the_corner_square_of_a_bend(offset: int,
+                                                                                            via_ends: bool):
+    # The bend 400 nm wide, with contacts 1 nm before its corner square and 100 nm into it, 200 nm high, and
+    # a third contact without current 1 nm beside the second one, 105 nm higher. The upper arm carries no
+    # current and is left out. Along x, the projection counts 1/400 squares between the contacts in the
+    # corner square, which misses their bound by 0.05 squares, as much as along y, where the second contact
+    # lies on one cross-section with the join of the corner square. Below the tie, the corner square counted
+    # along x, above it, along y, and at it, either, depending on the orientation. Between 60 nm vias, the
+    # bounds start at the edges of their cuts: the first contact lies 40 nm before the corner square, and the
+    # tie 30 nm higher.
+    metal = kdb.Region([kdb.Box(0, 0, 2000, 400), kdb.Box(1600, 0, 2000, 2000)])
+    cut = 30 if via_ends else 0
+    first = 1560 if via_ends else 1599
+    pins = [kdb.Point(first, 200), kdb.Point(1700, 200), kdb.Point(1701, 305 + cut + offset)]
+    bound = (1600 - first - cut) / 400 + (1700 - cut - 1600) / 2000
+    readings = squares_in_every_orientation(metal, pins, via_ends)
+    assert min(readings) >= bound
+    assert readings == pytest.approx([readings[0]] * 8, rel=1e-12)
+
+
 @pytest.mark.parametrize('trans', [kdb.Trans(rotation, mirror, 0, 0)
                                    for mirror in (False, True) for rotation in range(4)],
                          ids=lambda trans: str(trans).split()[0])

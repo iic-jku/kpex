@@ -1633,7 +1633,11 @@ edges, KPEX divides the polygons into rectangles instead and counts their square
   wire, or at two contacts across the corner square of a bend. Between a pin or via and a join or another
   pin or via, only the cross-sections that separate them bound the squares, from the edges of the cut of
   a via, as the squares are counted from its center. The rectangle then takes the other axis if that
-  misses fewer squares, without putting two contacts on one cross-section. Elsewhere, its contacts can
+  misses fewer squares between a join and another port, or as many there and fewer between two pins or
+  vias, without putting two contacts on one cross-section. The current between a contact and every port
+  beyond the rectangle crosses the squares to a join, but only that between two contacts the squares
+  between them. So a pad keeps the squares between a contact and a narrower wire beside it, even with
+  another contact above the first. Elsewhere, its contacts can
   lie on one cross-section, with each other or with a join, such as two contacts across a wire between
   two joins, or two device terminals (#922)
 - A rectangle without contacts that joins only one other carries no current, nor does a branch of them.
