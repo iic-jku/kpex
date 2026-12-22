@@ -49,13 +49,14 @@ from kpex.rcx25.r.r_extraction_request import check_request
 from kpex.rcx25.r.r_extractor import (
     RExtractionTechError,
     RExtractor,
-    channel_line,
+    channel_line_direction,
     ideal_layer_id,
     keep_pins_of_top_circuit,
     label_names_net
 )
 from kpex.rcx25.r.resistance_solver import (
-    ResistanceElement, ResistanceNetwork, ResistanceNode, ResistanceNodeKind, ResistanceProblem,
+    LineOfContactDirection, ResistanceElement, ResistanceNetwork, ResistanceNode, ResistanceNodeKind,
+    ResistanceProblem,
 )
 from kpex.tech_info import TechInfo
 from kpex.util.number_range import DELAUNAY_B_MAX
@@ -636,35 +637,34 @@ def test_terminal_kinds(reference: str, kind: int, message: Optional[str]):
 
 # NOTE: the gate poly continues beyond both ends of the channel width, along which the gate current flows, and beyond
 #       at most one of the source and drain edges, over the drift region of an LDMOS: the line runs between these
-#       edges, through the middle of the channel width, down to the database unit (101 DBU wide). Where the poly
-#       continues beyond both sides of each pair, or of neither, the ends of the channel width are ambiguous. Poly
-#       that touches the channel only at a corner continues beyond no side
-@pytest.mark.parametrize('sides, line', [
-    pytest.param(('left', 'right'), ((1050, 0), (1050, 500)), id='width along x'),
-    pytest.param(('bottom', 'top'), ((1000, 250), (1101, 250)), id='width along y'),
-    pytest.param(('left', 'right', 'top'), ((1050, 0), (1050, 500)), id='drift region above'),
-    pytest.param(('left', 'right', 'bottom'), ((1050, 0), (1050, 500)), id='drift region below'),
-    pytest.param(('bottom', 'top', 'left'), ((1000, 250), (1101, 250)), id='drift region left'),
-    pytest.param(('left', 'right', 'corner'), ((1050, 0), (1050, 500)), id='poly at a corner'),
+#       edges. Where the poly continues beyond both sides of each pair, or of neither, the ends of the channel width
+#       are ambiguous. Poly that touches the channel only at a corner continues beyond no side
+@pytest.mark.parametrize('sides, direction', [
+    pytest.param(('left', 'right'), LineOfContactDirection.ALONG_Y, id='width along x'),
+    pytest.param(('bottom', 'top'), LineOfContactDirection.ALONG_X, id='width along y'),
+    pytest.param(('left', 'right', 'top'), LineOfContactDirection.ALONG_Y, id='drift region above'),
+    pytest.param(('left', 'right', 'bottom'), LineOfContactDirection.ALONG_Y, id='drift region below'),
+    pytest.param(('bottom', 'top', 'left'), LineOfContactDirection.ALONG_X, id='drift region left'),
+    pytest.param(('left', 'right', 'corner'), LineOfContactDirection.ALONG_Y, id='poly at a corner'),
     pytest.param(('left', 'right', 'bottom', 'top'), None, id='poly beyond all sides'),
     pytest.param(('left', 'corner'), None, id='poly beyond one side'),
     pytest.param((), None, id='poly beyond no side'),
 ])
-def test_channel_line(sides: Tuple[str, ...], line: Optional[Tuple[Tuple[int, int], Tuple[int, int]]]):
+def test_channel_line_direction(sides: Tuple[str, ...], direction: Optional[LineOfContactDirection]):
     channel = kdb.Box(1000, 0, 1101, 500)
     poly = {'left': kdb.Box(0, 0, 1000, 500), 'right': kdb.Box(1101, 0, 2000, 500),
             'bottom': kdb.Box(1000, -300, 1101, 0), 'top': kdb.Box(1000, 500, 1101, 800),
             'corner': kdb.Box(1101, 500, 1200, 600)}
     conductor = kdb.Region([channel, *(poly[side] for side in sides)])
-    assert channel_line(kdb.Polygon(channel), conductor) == (GridBox(*line) if line else None)
+    assert channel_line_direction(kdb.Polygon(channel), conductor) == direction
 
 
-def test_channel_line_of_a_channel_of_another_shape():
+def test_channel_line_direction_of_a_channel_of_another_shape():
     # NOTE: e.g. the star-shaped gate of the sky130A sonosfet_star, whose source and drain edges are not two opposite
     #       sides of a rectangle, so that it contacts the poly at the center of its box, as other terminals do
     channel = next(kdb.Region([kdb.Box(1000, 0, 1100, 500), kdb.Box(1000, 0, 1300, 100)]).each_merged())
     conductor = kdb.Region(channel.bbox().enlarged(500, 0)) - kdb.Region(kdb.Box(1100, 100, 1300, 500))
-    assert channel_line(channel, conductor) is None
+    assert channel_line_direction(channel, conductor) is None
 
 
 @allure.parent_suite("Unit Tests")

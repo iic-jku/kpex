@@ -39,6 +39,7 @@ import klayout.db as kdb
 import pytest
 
 from kpex.klayout.rex_core import KLayoutResistanceSolver
+from kpex.klayout.via_geometry import via_grid_scale
 from kpex.rcx25.r.r_extractor import RExtractor
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
@@ -258,6 +259,41 @@ def test_gate_fed_through_another_gate():
     network = network_of(request, SQUARE_COUNTING)
     expected = {('A', 'G1'): 14.0, ('A', 'G2'): 29.0, ('G1', 'G2'): 15.0}
     assert {pair: network_resistance(network, *pair) for pair in expected} == pytest.approx(expected, rel=1e-9)
+
+
+# NOTE: the line of a gate of odd width lies between two database units. Rounded to either one, the resistance would
+#       depend on the orientation (#1049), which also reverses the feed. A cut with diagonal edges, here beyond the gate
+#       and without current, refines the grid of all shapes. The width of 1 DBU is the smallest
+@pytest.mark.parametrize('with_diagonal_cut', [False, True], ids=['database grid', 'refined grid'])
+@pytest.mark.parametrize('width', [1, 999, 1000, 1001])
+def test_line_of_a_gate_of_odd_width(width: int, with_diagonal_cut: bool):
+    cut = kdb.Region(kdb.Polygon([kdb.Point(1405, 40), kdb.Point(1435, 75), kdb.Point(1405, 110), kdb.Point(1370, 75)]))
+    assert via_grid_scale(cut.each()) > 1
+    for trans in (kdb.Trans.R0, kdb.Trans.R90, kdb.Trans.R180, kdb.Trans.R270):
+        poly = kdb.Region(kdb.Box(0, 0, 1500, 150)).transformed(trans)
+        regions = {0: poly, 1: poly, 2: cut.transformed(trans)} if with_diagonal_cut else {0: poly}
+        pin = trans * kdb.Point(100, 75)
+        request = request_of(regions, pins=[(0, pin.x, pin.y, 'A')],
+                             terminals=[(0, kdb.Box(200, 0, 200 + width, 150).transformed(trans), 'G')],
+                             layers=resistance_layers([1.0, 1.0], [(0, 1, 1.0)] if with_diagonal_cut else ()),
+                             mosfet_gates=['G'])
+        assert resistance(request, 'A', 'G', SQUARE_COUNTING) == pytest.approx((100 + width / 2) / 150, rel=1e-9)
+
+
+def test_line_of_a_gate_of_odd_width_beside_a_step_of_the_poly():
+    # NOTE: the poly widens from 150 to 300 nm at half the channel width, rounded down, as over a drift region beyond the
+    #       drain edge. The line half a database unit further lies only in the wide part. The current runs 602 nm along the
+    #       narrow part, and half a nanometer on over a width between that of the channel and that of the poly
+    readings = []
+    for trans in (kdb.Trans.R0, kdb.Trans.R90, kdb.Trans.R180, kdb.Trans.R270):
+        poly = kdb.Region([kdb.Box(0, 0, 1500, 150), kdb.Box(702, 0, 1500, 300)]).merged().transformed(trans)
+        pin = trans * kdb.Point(100, 75)
+        request = request_of({0: poly}, pins=[(0, pin.x, pin.y, 'A')],
+                             terminals=[(0, kdb.Box(200, 0, 1205, 150).transformed(trans), 'G')], mosfet_gates=['G'])
+        readings.append(resistance(request, 'A', 'G', SQUARE_COUNTING))
+    assert 602 / 150 + 0.5 / 300 <= min(readings)
+    assert max(readings) <= 602.5 / 150 * (1 + 1e-9)
+    assert readings == pytest.approx([readings[0]] * 4, rel=1e-9)
 
 
 @pytest.mark.parametrize('offset', [None, 1, 10, 100])

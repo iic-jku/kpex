@@ -41,7 +41,8 @@ from kpex.klayout.via_geometry import (
 from kpex.log import warning
 from kpex.rcx25.r._materials import RExtractionTechError
 from kpex.rcx25.r.resistance_solver import (
-    ResistanceElement, ResistanceNetwork, ResistanceNode, ResistanceNodeKind, ResistanceProblem,
+    LineOfContactDirection, ResistanceElement, ResistanceNetwork, ResistanceNode, ResistanceNodeKind,
+    ResistanceProblem,
 )
 from kpex.types import NetName
 
@@ -500,18 +501,18 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                              vertex_ports: Dict[int, List[kdb.Point]],
                              polygon_ports: Dict[int, List[kdb.Polygon]],
                              dbu: float,
-                             lines_of_contact: Optional[Mapping[int, Mapping[int, kdb.Box]]] = None,
+                             lines_of_contact: Optional[Mapping[int, Mapping[int, LineOfContactDirection]]] = None,
                              net_name: Optional[NetName] = None) -> klp.RNetwork | _LocatedNetwork | _TerminalNetwork:
     """
     Scale conductors, cuts and ports together while retaining physical units.
 
-    :param lines_of_contact: of polygon ports, by layer and index: the segment along which each contacts a
-                             rectilinear conductor instead of at the center of its box (see ResistanceProblem).
-                             A tessellated conductor contacts a polygon port at the center of its box, which is the one
-                             of the line
+    :param lines_of_contact: of polygon ports, by layer and index: the direction of the center line along which each
+                             contacts a rectilinear conductor instead of at the center of its box (see
+                             ResistanceProblem). A tessellated conductor contacts a polygon port at the center of its
+                             box, which is the one of the line
     :param net_name: for warnings
     """
-    lines_of_contact = {layer: dict(lines) for layer, lines in (lines_of_contact or {}).items()}
+    lines_of_contact = lines_of_contact or {}
     net_tech, net_regions = prepare_via_regions(tech, regions)
     cut_layers = {via.layer.id for via in net_tech.vias}.intersection(net_regions)
     scales = {layer: via_grid_scale(net_regions[layer].each_merged()) for layer in cut_layers}
@@ -531,8 +532,6 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         vertex_ports = {layer: [transform * point for point in points] for layer, points in vertex_ports.items()}
         polygon_ports = {layer: [polygon.transformed(transform) for polygon in polygons]
                          for layer, polygons in polygon_ports.items()}
-        lines_of_contact = {layer: {index: line.transformed(transform) for index, line in lines.items()}
-                            for layer, lines in lines_of_contact.items()}
         for layer, layer_scale in scales.items():
             if layer_scale >= INTERIOR_CONTACT_SCALE:
                 net_regions[layer] = _via_ports(net_regions[layer], scale)
@@ -681,12 +680,9 @@ class KLayoutResistanceSolver:
                         for layer, points in problem.point_terminals.items()}
         polygon_ports = {layer: [klayout_polygon(polygon) for polygon in polygons]
                          for layer, polygons in problem.polygon_terminals.items()}
-        lines_of_contact = {layer: {index: kdb.Box(*lower_left, *upper_right)
-                                    for index, (lower_left, upper_right) in lines.items()}
-                            for layer, lines in problem.lines_of_contact.items()}
         try:
             network = extract_resistor_network(tech, regions, vertex_ports, polygon_ports, problem.database_unit_um,
-                                               lines_of_contact, problem.net_name)
+                                               problem.lines_of_contact, problem.net_name)
         except RuntimeError as exc:
             raise RExtractionTechError(f"KLayout's resistance extraction fails for net "
                                        f"{problem.net_name}: {exc}") from exc

@@ -66,6 +66,8 @@ from typing import Callable, Dict, Iterable, Iterator, List, Mapping, Optional, 
 import klayout.db as kdb
 import klayout.pex as klp
 
+from kpex.rcx25.r.resistance_solver import LineOfContactDirection
+
 
 @dataclass(frozen=True)
 class _ReflexVertex:
@@ -481,17 +483,17 @@ def _touching(tree: kdb.Shapes, box: kdb.Box) -> List[int]:
     return sorted(shape.prop_id for shape in tree.each_touching(box))
 
 
-# The keys of the ports of a polygon: joins between rectangles, point ports, polygon ports, the given lines of
-# contact of other polygon ports, via areas, and the nodes of the grid of a rectangle with contacts that are none of
-# these
+# The keys of the ports of a polygon: joins between rectangles, point ports, polygon ports, other polygon ports with a
+# given line of contact along x or y, via areas, and the nodes of the grid of a rectangle with contacts that are none
+# of these
 _Port = Tuple[int, int]  # (kind, index)
-_INTERNAL, _POINT, _POLYGON, _LINE, _AREA, _GRID = 0, 1, 2, 3, 4, 5
+_INTERNAL, _POINT, _POLYGON, _LINE_ALONG_X, _LINE_ALONG_Y, _AREA, _GRID = 0, 1, 2, 3, 4, 5, 6
+_LINE_KINDS = {LineOfContactDirection.ALONG_X: _LINE_ALONG_X, LineOfContactDirection.ALONG_Y: _LINE_ALONG_Y}
 # The kinds of ports located at a point: point ports, and polygon ports at the center of their box, as KLayout
 # locates them
 _AT_POINT = (_POINT, _POLYGON)
-# The kinds of ports that contact a rectangle across the part of their box within it: given lines of contact, a box
-# of zero width or height, and vias
-_ACROSS_AREA = (_LINE, _AREA)
+# The kinds of ports that contact a rectangle across the part of them within it: given lines of contact and vias
+_ACROSS_AREA = (_LINE_ALONG_X, _LINE_ALONG_Y, _AREA)
 
 
 def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
@@ -652,14 +654,14 @@ def _runs_along_y(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], sections
         join, = joins
         join_along_x = join.width() > join.height()
 
-        def extents(location: kdb.Box) -> Tuple[Tuple[int, int], Tuple[int, int]]:
+        def turned(extents: _Extents) -> _Extents:
             """Along the join and across it"""
-            xs, ys = (location.left, location.right), (location.bottom, location.top)
-            return (xs, ys) if join_along_x else (ys, xs)
+            return extents if join_along_x else extents[::-1]
 
-        side, position = extents(join)
+        side, position = turned(_doubled_sides(join))
         if all(_gap(side, along) <= _gap(position, across)
-               for along, across in (extents(location) for port, location in ports if port[0] != _INTERNAL)):
+               for along, across in (turned(_doubled_extents(port, location))
+                                     for port, location in ports if port[0] != _INTERNAL)):
             return join_along_x
     if len(joins) < 2:
         return longer_y
@@ -735,14 +737,30 @@ def _chain(box: kdb.Box, along_y: bool,
 _Extents = Tuple[Tuple[int, int], Tuple[int, int]]  # along x and along y
 
 
+def _doubled_sides(box: kdb.Box) -> _Extents:
+    return (2 * box.left, 2 * box.right), (2 * box.bottom, 2 * box.top)
+
+
+def _doubled_extents(port: _Port, location: kdb.Box) -> _Extents:
+    """
+    The doubled extents of a port along x and y: of a given line of contact, the center line of the box of its polygon
+    port, which can lie between two database units, and of another port, its whole box
+    """
+    xs, ys = _doubled_sides(location)
+    if port[0] == _LINE_ALONG_X:
+        return xs, (location.bottom + location.top,) * 2
+    if port[0] == _LINE_ALONG_Y:
+        return (location.left + location.right,) * 2, ys
+    return xs, ys
+
+
 def _extents(box: kdb.Box, port: _Port, location: kdb.Box) -> _Extents:
     """
     The doubled extents of a port within a rectangle along x and y: of a via or a given line of contact, the part of
-    its box within the rectangle, of a join, its edge, and of another contact, the center of its box, as KLayout
-    locates it
+    it within the rectangle, of a join, its edge, and of another contact, the center of its box, as KLayout locates it
     """
-    bounds = ((2 * box.left, 2 * box.right), (2 * box.bottom, 2 * box.top))
-    extents = ((2 * location.left, 2 * location.right), (2 * location.bottom, 2 * location.top))
+    bounds = _doubled_sides(box)
+    extents = _doubled_extents(port, location)
     if port[0] == _INTERNAL or port[0] in _ACROSS_AREA:
         return tuple((max(low, side_low), min(high, side_high))
                      for (low, high), (side_low, side_high) in zip(extents, bounds))
@@ -1189,12 +1207,13 @@ class _LocalNode:
 def _polygon_network(polygon: kdb.Polygon,
                      points: Sequence[Tuple[int, kdb.Point]],
                      terminals: Sequence[Tuple[int, kdb.Polygon]],
-                     lines: Sequence[Tuple[int, kdb.Box]],
+                     lines: Sequence[Tuple[_Port, kdb.Box]],
                      areas: Sequence[Tuple[int, kdb.Box]]) -> Tuple[klp.RNetwork, Dict[int, _LocalNode]]:
     """
     :param points: point ports, by index, which can lie outside the polygon
     :param terminals: polygon ports, by index, which can lie outside the polygon
-    :param lines: of the other polygon ports, by the index of the port, which contact the polygon where they touch it
+    :param lines: the polygon ports with a given line of contact, with their boxes, which contact the polygon where the
+                  center line of the box touches it
     :param areas: vias, by index, which contact the polygon where their boxes touch it
     :return: the simplified network of the polygon, in squares, with the ports and locations of its nodes
              by object ID (as KLayout's SquareCountingRExtractor::extract)
@@ -1223,11 +1242,12 @@ def _polygon_network(polygon: kdb.Polygon,
                 # KLayout locates a polygon port at the center of its whole box
                 locations[port] = terminal.bbox()
                 ports_of_box[box_index].append(port)
-    for index, line in lines:
-        for box_index in _touching(pieces, line):
-            port = (_LINE, index)
-            locations[port] = line
-            ports_of_box[box_index].append(port)
+    for port, location in lines:
+        line = _doubled_extents(port, location)
+        for box_index in _touching(pieces, location):
+            if all(_gap(extent, side) == 0 for extent, side in zip(line, _doubled_sides(boxes[box_index]))):
+                locations[port] = location
+                ports_of_box[box_index].append(port)
     for index, area in areas:
         for box_index in _touching(pieces, area):
             port = (_AREA, index)
@@ -1301,7 +1321,8 @@ def _polygon_network(polygon: kdb.Polygon,
         if port[0] in (_INTERNAL, _GRID):
             nodes[port] = network.create_node(klp.RNodeType.Internal, port[1])
         else:
-            port_type = klp.RNodeType.PolygonPort if port[0] in (_POLYGON, _LINE) else klp.RNodeType.VertexPort
+            port_type = (klp.RNodeType.PolygonPort if port[0] in (_POLYGON, _LINE_ALONG_X, _LINE_ALONG_Y)
+                         else klp.RNodeType.VertexPort)
             nodes[port] = network.create_node(port_type, next(port_indexes))
     for a, b, squares in elements:
         network.create_element(squares, nodes[a], nodes[b])
@@ -1319,7 +1340,7 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
                                   terminals: Sequence[Tuple[kdb.Polygon, Callable[[], klp.RNode]]],
                                   areas: Sequence[Tuple[kdb.Box, Callable[[], klp.RNode]]],
                                   dbu: float,
-                                  lines: Mapping[int, kdb.Box]) -> Dict[int, kdb.DBox]:
+                                  lines: Mapping[int, LineOfContactDirection]) -> Dict[int, kdb.DBox]:
     """
     Add the square counting networks of the polygons of a rectilinear conductor to the network of its net,
     as KLayout's RNetExtractor::extract_conductor does for its own square counting
@@ -1329,8 +1350,8 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
     :param terminals: the polygon ports, with their nodes
     :param areas: the via contacts across their boxes, with their nodes
     :param dbu: in µm
-    :param lines: of polygon ports, by index: the segment along which each contacts the conductor instead of at the
-                  center of its box, a box of zero width or height (see ResistanceProblem.lines_of_contact)
+    :param lines: of polygon ports, by index: the direction of the center line of its box along which each contacts the
+                  conductor instead of at the center (see ResistanceProblem.lines_of_contact)
     :return: the locations, in µm, of the nodes it creates, by object ID, as KLayout's API cannot set them
     """
     locations: Dict[int, kdb.DBox] = {}
@@ -1343,17 +1364,14 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
             node = network.create_node(klp.RNodeType.Internal, next(internal_indexes), layer)
             locations[node.object_id()] = local.location.to_dtype(dbu)
             return node
-        location = local.location
-        if kind == _LINE:
-            # As the box of the polygon port, which KLayout locates by it
-            location = location + terminals[index][0].bbox()
         node = created.get(local.port)
         if node is None:
-            node = {_POINT: points, _POLYGON: terminals, _LINE: terminals, _AREA: areas}[kind][index][1]()
+            node = {_POINT: points, _POLYGON: terminals, _LINE_ALONG_X: terminals, _LINE_ALONG_Y: terminals,
+                    _AREA: areas}[kind][index][1]()
             created[local.port] = node
             # The first polygon of a port gives its location, unless KLayout located it (a via)
             if node.location().empty():
-                locations.setdefault(node.object_id(), location.to_dtype(dbu))
+                locations.setdefault(node.object_id(), local.location.to_dtype(dbu))
         return node
 
     polygons = list(region.each_merged())
@@ -1363,15 +1381,15 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
     for index, (point, _) in enumerate(points):
         for polygon_index in _touching(tree, kdb.Box(point, point)):
             points_of[polygon_index].append((index, point))
-    lines_of: List[List[Tuple[int, kdb.Box]]] = [[] for _ in polygons]
+    lines_of: List[List[Tuple[_Port, kdb.Box]]] = [[] for _ in polygons]
     areas_of: List[List[Tuple[int, kdb.Box]]] = [[] for _ in polygons]
     for index, (terminal, _) in enumerate(terminals):
-        line = lines.get(index)
-        for polygon_index in _touching(tree, terminal.bbox() if line is None else line):
-            if line is None:
+        direction = lines.get(index)
+        for polygon_index in _touching(tree, terminal.bbox()):
+            if direction is None:
                 terminals_of[polygon_index].append((index, terminal))
             else:
-                lines_of[polygon_index].append((index, line))
+                lines_of[polygon_index].append(((_LINE_KINDS[direction], index), terminal.bbox()))
     for index, (area, _) in enumerate(areas):
         for polygon_index in _touching(tree, area):
             areas_of[polygon_index].append((index, area))
