@@ -1,7 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4357 kpex extract --pdk sky130A --magic --layout /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i3/input.oas --magicrc /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i3/magicrc --out-dir /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i3/out --magic-pre-flatten
-INFO     __kpex__:kpex_cli.py:1585 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1623 No explicit top cell specified, using top cell 'nfet_li1_in_subcell'
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i3/out/input__nfet_li1_in_subcell/kpex_result.json
-SUBPROCESS __kpex__:kpex_cli.py:2362 SPICE netlist saved at: /tmp/pytest-of-runner/pytest-0/test_magic_checks_the_actual_i3/out/input__nfet_li1_in_subcell/magic_CC/nfet_li1_in_subcell.pex.spice
-INFO     __kpex__:kpex_cli.py:4617 Peak memory (resident set size) after MAGIC: 462.2 MiB
-INFO     __kpex__:kpex_cli.py:4474 Peak memory (resident set size) after the run: 462.2 MiB
