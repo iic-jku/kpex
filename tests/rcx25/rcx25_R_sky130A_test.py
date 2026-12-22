@@ -208,6 +208,35 @@ def test_nfet_terminals_are_on_the_resistor_network():
     assert nfet_line.split()[1:5] == ['\\$3', 'G.P0.poly', '\\$2', 'sky130_gnd']  # D G S B
 
 
+def resistance_to_terminal(gds_dir: str, gds_name: str, net: str, terminal_layer: str) -> float:
+    """The resistance between the pin of a net and its only device terminal, in the written netlist"""
+    rows = pex_whiteboxed.written_netlist_rows(gds_dir, gds_name)
+    resistances = {pair(row['Net1'], row['Net2']): float(row['Resistance [Ω]']) for row in rows
+                   if row['Resistance [Ω]']}
+    return effective_resistance(resistances, net, f"{net}.P0.{terminal_layer}")
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_gate_resistance_does_not_depend_on_the_orientation():
+    # The same transistor in the four rotations of the layout and of its mirror image. The gate counted 21 Ω more in
+    # those that swap x and y (#1049)
+    readings = [resistance_to_terminal('test_patterns', 'nfet_li1_redux_orientations.gds.gz', f"${i}.G", 'poly')
+                for i in range(1, 9)]
+    assert readings == pytest.approx([readings[0]] * 8, rel=1e-5)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_base_resistance_does_not_depend_on_the_orientation():
+    # The same transistor as drawn, rotated by 90°, and mirrored. The base counted 1.862 Ω in the rotated one, and
+    # 1.894 Ω in the others (#1049)
+    readings = [resistance_to_terminal('bipolar_transistors', f"{cell}.gds.gz", 'B', 'li1')
+                for cell in ('sky130_npn_11v0_W1p00L1p00', 'sky130_npn_11v0_rotated',
+                             'sky130_npn_11v0_mirrored_with_poly_contact')]
+    assert readings == pytest.approx([readings[0]] * 3, rel=1e-3)
+
+
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_nwell_pfet_ntap_li1():
