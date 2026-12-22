@@ -495,11 +495,12 @@ kpex extract --pdk sky130A --2.5D --mode RC --layout inv.gds --schematic inv.spi
 - The netlists derive from the connectivity snapshot that the extraction saved next to the result,
   `<cell>_k25d_pex_connectivity.pb` (or `.pb.json`): the circuit as prepared from the LVS database,
   which is neither read nor prepared again. Keep it next to the result, like the extraction geometry
-  `<cell>_k25d_pex_geometry.pbi` (or `.pb.json`) and the LVS database of an extraction without `--lvsdb`, which are not
-  read, but whose SHA256 is still checked
+  `<cell>_k25d_pex_geometry.pbi` (or `.pb.json`) and the LVS database of an extraction without `--lvsdb`.
+  KPEX checks their SHA256. With `--cut`, it also reads the geometry, to find the devices of the cut cells
+  at their terminals
 - Before rebuilding the netlist, KPEX checks the cell, substrate, nets, device terminals and
-  exclusion references against the saved connectivity snapshot. A mismatch stops replay before
-  any netlist is written
+  exclusion references against the saved connectivity snapshot, and that the result leaves out exactly the
+  devices of the cut cells. A mismatch stops replay before any netlist is written
 - The netlists are those of the extraction with the same options, byte for byte apart from the date
 - It writes neither the report nor the result, and takes neither `--magic`, `--fastercap`, `--fastcap`,
   `--field-solver`, `--check-device-caps` nor `--report-caps`

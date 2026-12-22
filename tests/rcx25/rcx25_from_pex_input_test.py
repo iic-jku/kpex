@@ -1232,7 +1232,10 @@ def test_result_removes_exactly_the_devices_of_the_cut_cells(tmp_path: Path, pre
         assert rewritten.code == 0, rewritten.output
         assert_same_netlists(first, rewritten)
     else:
-        assert_rejected(rewritten, 'The devices the result removes differ from those of the cut cells')
+        problem = {'missing': f'the result keeps the device {cut_device_ids[0]} of the cut cells',
+                   'repeated': f'the result removes the device {cut_device_ids[0]} more than once'}[change]
+        assert_rejected(rewritten, f'The devices the result removes differ from those of the cut cells of the PEX '
+                                   f'input: {problem}')
 
 
 def test_grounded_input_cannot_request_coupled_output(tmp_path: Path, prepared_inputs: Callable[..., bytes]):

@@ -74,7 +74,9 @@ from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Extraction
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
 from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
-from kpex_protobuf.kpex.result.pex_result_pb2 import ExclusionOutcome, PEXResult, RCX25ExtractionSettings
+from kpex_protobuf.kpex.result.pex_result_pb2 import (
+    ExclusionOutcome, ExtractionInputProvenance, PEXResult, RCX25ExtractionSettings,
+)
 from tests.common.cli_runner import run_cli, run_cli_process
 from tests.common.file_system import LISTING_CAN_BE_DENIED, directory_the_os_creates, file_tree, without_listing
 from tests.common.klayout_resistor_networks import Resistor, ResistorNetwork
@@ -429,15 +431,17 @@ def renumbered_devices(tmp_path: Path, result_path: Path) -> Path:
     """
     :return: a copy of the result whose connectivity snapshot numbers the devices and subcircuit instances
              of its top circuit as another producer may: from other than 1, beyond 32 bits, with gaps,
-             in descending order in the snapshot, and with the names that KLayout's numbering gives them
+             in descending order in the snapshot, and with the names that KLayout's numbering gives them,
+             and its extraction geometry and result renumbered alike
     """
     def renumbered(object_id: int) -> int:
         return 2 ** 32 + 10 * object_id + 3
 
     copy = saved_copy(tmp_path, result_path, lambda result: None)
     inputs = read_pex_result(copy).inputs
-    # NOTE: the extraction geometry refers to the devices and the snapshot as well, the netlists don't need it
-    (copy.parent / inputs.extraction_geometry.path).unlink()
+    # NOTE: the extraction geometry refers to the devices and the snapshot as well, and a run finds the devices of the
+    #       cut cells in it
+    geometry = saved_geometry(copy)
     snapshot_path = copy.parent / inputs.connectivity_snapshot.path
     snapshot = read_connectivity_snapshot(snapshot_path)
     top = snapshot_top_circuit(snapshot)
@@ -453,9 +457,13 @@ def renumbered_devices(tmp_path: Path, result_path: Path) -> Path:
         objects.extend(reversed(changed))
     reference = write_connectivity_snapshot(snapshot_path, copy.parent, snapshot)
     assert reference.path == inputs.connectivity_snapshot.path
+    for region in geometry.terminal_regions:
+        region.device_id = renumbered(region.device_id)
+    geometry.connectivity_snapshot_sha256 = reference.sha256
+    geometry_reference = write_saved_geometry(copy, inputs, geometry)
 
     def change(result: PEXResult):
-        result.inputs.ClearField('extraction_geometry')
+        result.inputs.extraction_geometry.sha256 = geometry_reference.sha256
         result.inputs.connectivity_snapshot.sha256 = reference.sha256
         for network in result.top_cell_extraction_result.r_result.networks:
             for node in network.nodes:
@@ -492,8 +500,10 @@ def test_snapshot_of_other_device_ids_writes_the_same_netlists(tmp_path: Path, p
                                        *arguments))
 
 
-def assert_geometry_of_its_snapshot(result_path: Path):
-    """The geometry that the result refers to is that of its connectivity snapshot"""
+def saved_geometry(result_path: Path) -> ExtractionGeometry:
+    """
+    :return: the extraction geometry that the result refers to, as read for its connectivity snapshot
+    """
     inputs = read_pex_result(result_path).inputs
     snapshot = read_connectivity_snapshot(result_path.parent / inputs.connectivity_snapshot.path,
                                           sha256=inputs.connectivity_snapshot.sha256)
@@ -501,11 +511,32 @@ def assert_geometry_of_its_snapshot(result_path: Path):
     if path.name.endswith(INDEXED_FILE_SUFFIX):
         assert sha256_file(path) == inputs.extraction_geometry.sha256
         with IndexedExtractionGeometryReader(path, snapshot, inputs.connectivity_snapshot.sha256) as reader:
-            geometry = reader.read()
-    else:
-        geometry = read_extraction_geometry(path, sha256=inputs.extraction_geometry.sha256, snapshot=snapshot,
-                                            snapshot_sha256=inputs.connectivity_snapshot.sha256)
-    assert geometry.layers
+            return reader.read()
+    return read_extraction_geometry(path, sha256=inputs.extraction_geometry.sha256, snapshot=snapshot,
+                                    snapshot_sha256=inputs.connectivity_snapshot.sha256)
+
+
+def write_saved_geometry(result_path: Path, inputs: ExtractionInputProvenance,
+                         geometry: ExtractionGeometry) -> ArtifactReference:
+    """
+    Writes the extraction geometry in place of the one that the result refers to, in its encoding, for the connectivity
+    snapshot of the result, which the geometry names
+
+    :param inputs: of the result, as read before its artifacts changed
+    :return: the reference to the geometry, for the result
+    """
+    snapshot = read_connectivity_snapshot(result_path.parent / inputs.connectivity_snapshot.path,
+                                          sha256=geometry.connectivity_snapshot_sha256)
+    path = result_path.parent / inputs.extraction_geometry.path
+    write = write_indexed_extraction_geometry if path.name.endswith(INDEXED_FILE_SUFFIX) else write_extraction_geometry
+    reference = write(path, result_path.parent, geometry, snapshot, geometry.connectivity_snapshot_sha256)
+    assert reference.path == inputs.extraction_geometry.path
+    return reference
+
+
+def assert_geometry_of_its_snapshot(result_path: Path):
+    """The geometry that the result refers to is that of its connectivity snapshot"""
+    assert saved_geometry(result_path).layers
 
 
 def text_without_date(path: str) -> str:
@@ -1788,13 +1819,145 @@ def test_result_that_keeps_a_white_boxed_device_writes_no_netlist(tmp_path: Path
                                  '--mode', 'CC')
 
 
-def assert_inconsistent_snapshot(tmp_path: Path, design: Design, copy: Path, message: str, *arguments: str):
+def assert_rejected_before_netlists(tmp_path: Path, design: Design, copy: Path, messages: Sequence[str],
+                                    *arguments: str):
     with mock.patch('kpex.kpex_cli.connectivity_netlist', side_effect=AssertionError('rebuilt an inconsistent result')):
         run = extract_again(tmp_path / 'again', design, copy, *arguments)
     output = ' '.join(run.output.split())
     assert run.code == ExitCode.DIAGNOSTIC_ERRORS, output
-    assert message in output and 'the result is inconsistent with its connectivity snapshot' in output, output
+    for message in messages:
+        assert message in output, output
     assert not run.written(), output
+
+
+def assert_inconsistent_snapshot(tmp_path: Path, design: Design, copy: Path, message: str, *arguments: str):
+    assert_rejected_before_netlists(tmp_path, design, copy,
+                                    [message, 'the result is inconsistent with its connectivity snapshot'], *arguments)
+
+
+def top_device_ids(result_path: Path) -> List[int]:
+    """
+    :return: the devices of the top circuit of the connectivity snapshot of the saved result
+    """
+    result = read_pex_result(result_path)
+    return [device.id for device in snapshot_top_circuit(
+        read_connectivity_snapshot(result_path.parent / result.inputs.connectivity_snapshot.path)).devices]
+
+
+def removed_device_ids(result: PEXResult) -> MutableSequence[int]:
+    return result.top_cell_extraction_result.rcx25_extraction.exclusion_outcome.removed_device_ids
+
+
+CUT_NFET_ARGUMENTS = ('--mode', 'R', '--blackbox', 'y', '--layout', NFET_BESIDE_CUT.gds_path, '--cut', 'block=X')
+
+
+# NOTE: the netlists leave out the devices that a result removes, which must be those of its cut cells, each once
+#       (#1036). The cut cell has one of the two transistors. Without it, the netlists would have it besides the model
+#       of the cell, and with the other one, they would lack that one. A comparison of their numbers would accept the
+#       other one instead, and the one of the cell twice once their sets are compared. The run finds the one of the cell
+#       at the device terminals of the saved geometry: of a binary result in its indexed file, of a JSON result in its
+#       message. A result without geometry is rejected. The snapshot check rejects a device just above its IDs.
+#       The unchanged results are the controls
+@pytest.mark.parametrize('encoding,change,messages', [
+    ('pb', 'none', None),
+    ('json', 'none', None),
+    ('pb', 'extra', ['the result removes the device {kept}, which no cut cell has']),
+    ('pb', 'missing', ['the result keeps the device {cut} of the cut cells']),
+    ('pb', 'other', ['the result removes the device {kept}, which no cut cell has',
+                     'the result keeps the device {cut} of the cut cells']),
+    ('pb', 'repeated', ['the result removes the device {cut} more than once']),
+    ('pb', 'unknown', ['the connectivity snapshot has no device {unknown} that the exclusions removed',
+                       'the result is inconsistent with its connectivity snapshot']),
+    ('pb', 'without-geometry', ['the result has no extraction geometry']),
+])
+def test_result_removes_exactly_the_devices_of_its_cut_cells(tmp_path: Path, plain_extraction: Callable[..., Run],
+                                                             encoding: str, change: str,
+                                                             messages: Optional[Sequence[str]]):
+    # NOTE: the binary result of the default format is that of the other tests
+    arguments = CUT_NFET_ARGUMENTS if encoding == 'pb' else (*CUT_NFET_ARGUMENTS, '--pex-result-format', encoding)
+    direct = plain_extraction(NFET_BESIDE_CUT, *arguments)
+    cut, = removed_device_ids(read_pex_result(direct.result_path))
+    kept, = (device_id for device_id in top_device_ids(direct.result_path) if device_id != cut)
+    unknown = max(cut, kept) + 1
+
+    def changed(result: PEXResult):
+        removed = removed_device_ids(result)
+        match change:
+            case 'extra':
+                removed.append(kept)
+            case 'missing':
+                del removed[:]
+            case 'other':
+                removed[:] = [kept]
+            case 'repeated':
+                removed.append(cut)
+            case 'unknown':
+                removed.append(unknown)
+            case 'without-geometry':
+                result.inputs.ClearField('extraction_geometry')
+
+    copy = saved_copy(tmp_path, direct.result_path, changed)
+    if messages is None:
+        assert_same_netlists(direct, extract_again(tmp_path / 'again', NFET_BESIDE_CUT, copy, *arguments))
+    else:
+        assert_rejected_before_netlists(
+            tmp_path, NFET_BESIDE_CUT, copy,
+            [message.format(cut=cut, kept=kept, unknown=unknown) for message in messages], *arguments)
+
+
+# NOTE: a result and its geometry come from one extraction, on one grid. The run scales the blocks of the cut cells
+#       from the layout to the grid of the geometry, but the netlists take that of the result: with the geometry on a
+#       twice as coarse grid, it would find no device in the cut cell and accept a result that keeps it, the transistor
+#       beside the model of the cell, and with the result on it, the coordinates of a DSPF netlist would double.
+#       So either is rejected before any netlist, whether the result removes the device of the cell or not, of a binary
+#       and a JSON result. The unchanged results are the controls of
+#       test_result_removes_exactly_the_devices_of_its_cut_cells
+@pytest.mark.parametrize('encoding,changed,missing', [
+    ('pb', 'geometry', False),
+    ('pb', 'geometry', True),
+    ('json', 'geometry', True),
+    ('pb', 'result', False),
+])
+def test_result_and_its_geometry_are_on_one_grid(tmp_path: Path, plain_extraction: Callable[..., Run], encoding: str,
+                                                 changed: str, missing: bool):
+    arguments = CUT_NFET_ARGUMENTS if encoding == 'pb' else (*CUT_NFET_ARGUMENTS, '--pex-result-format', encoding)
+    direct = plain_extraction(NFET_BESIDE_CUT, *arguments)
+    unit = read_pex_result(direct.result_path).top_cell_extraction_result.rcx25_extraction.database_unit_um
+    copy = saved_copy(tmp_path, direct.result_path, lambda result: None)
+    geometry_reference: Optional[ArtifactReference] = None
+    if changed == 'geometry':
+        geometry = saved_geometry(copy)
+        geometry.database_unit_um = 2 * unit
+        geometry_reference = write_saved_geometry(copy, read_pex_result(copy).inputs, geometry)
+
+    def change(result: PEXResult):
+        if geometry_reference is None:
+            result.top_cell_extraction_result.rcx25_extraction.database_unit_um = 2 * unit
+        else:
+            result.inputs.extraction_geometry.CopyFrom(geometry_reference)
+        if missing:
+            del removed_device_ids(result)[:]
+
+    rewrite_result(copy, change)
+    geometry_unit, result_unit = (2 * unit, unit) if changed == 'geometry' else (unit, 2 * unit)
+    assert_rejected_before_netlists(tmp_path, NFET_BESIDE_CUT, copy,
+                                    [f'the database unit of its extraction geometry, {geometry_unit} µm, differs from '
+                                     f'that of the result, {result_unit} µm'], *arguments)
+
+
+# NOTE: without cut cells, a result removes no device (#1036), else the netlists would lack it: here the only
+#       transistor, also if the result has it twice
+@pytest.mark.parametrize('removed,messages', [
+    ([1], ['the result removes the device 1, which no cut cell has']),
+    ([1, 1], ['the result removes the device 1 more than once', 'the result removes the device 1, which no cut cell has']),
+])
+def test_result_without_cut_cells_removes_no_device(tmp_path: Path, nfet_result: Path, removed: List[int],
+                                                    messages: List[str]):
+    assert top_device_ids(nfet_result) == [1]
+    copy = saved_copy(tmp_path, nfet_result, lambda result: removed_device_ids(result).extend(removed))
+    assert_rejected_before_netlists(tmp_path, NFET, copy,
+                                    ['the devices the result removes differ from those of its cut cells', *messages],
+                                    '--mode', 'RC')
 
 
 def test_replay_rejects_swapped_terminals_on_same_net(tmp_path: Path, plain_extraction: Callable[..., Run]):

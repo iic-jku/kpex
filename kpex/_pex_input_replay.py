@@ -662,7 +662,7 @@ class PEXInputReplay:
 
         :param device_models: of the technology of the input, which tell the devices that white-box mode removes
         """
-        from .common.pex_result import stale_result_problems
+        from .common.pex_result import removed_device_problems, stale_result_problems
 
         if not result.inputs.HasField('pex_input'):
             raise ArtifactError('The result was not extracted from a PEX input')
@@ -677,10 +677,11 @@ class PEXInputReplay:
             raise ArtifactError('The database unit of the result differs from the PEX input')
         if extraction.exclusion_outcome.ListFields() and not self.message.HasField('exclusions'):
             raise ArtifactError('The result records exclusions absent from the PEX input')
-        # NOTE: the netlists of a result leave out the devices it removes, so they must be those of the cut cells
-        cut_device_ids = sorted(removed.device_id for removed in self.message.exclusions.removed_devices)
-        if sorted(extraction.exclusion_outcome.removed_device_ids) != cut_device_ids:
-            raise ArtifactError('The devices the result removes differ from those of the cut cells of the PEX input')
+        problems = removed_device_problems(extraction.exclusion_outcome.removed_device_ids,
+                                           [removed.device_id for removed in self.message.exclusions.removed_devices])
+        if problems:
+            raise ArtifactError('The devices the result removes differ from those of the cut cells of the PEX input: '
+                                + '; '.join(problems))
         problems = stale_result_problems(result, self.message.connectivity, device_models)
         if problems:
             raise ArtifactError('The result differs from the PEX input: ' + ', '.join(problems))
