@@ -227,18 +227,6 @@ jobs:
       run: |
         for plugin in gmsh palace elmer kqcircuits; do
           git clone --depth 1 "https://github.com/iic-jku/kpex-plugin-$plugin.git" "plugins/kpex-plugin-$plugin"
-          # Matching companion commits for the field-solver backend contract and finite PCB laminates.
-          # Remove coordinated source pins after the releases tracked in #748.
-          case "$plugin" in
-            gmsh) ref=608a0f30aed6554ea42cee0623bbfea1e6c0b82b ;;
-            palace) ref=4bb25fee409caf095f21ee654f4d4d9417184c1a ;;
-            kqcircuits) ref=5e1320e99590af52514f30d54f603abcb4d583db ;;
-            *) ref= ;;
-          esac
-          if [ -n "$ref" ]; then
-            git -C "plugins/kpex-plugin-$plugin" fetch --depth 1 origin "$ref"
-            git -C "plugins/kpex-plugin-$plugin" checkout --detach FETCH_HEAD
-          fi
         done
 
     - name: Configure Ubuntu package downloads
