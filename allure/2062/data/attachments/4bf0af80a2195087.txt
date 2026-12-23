@@ -1,0 +1,22 @@
+SUBPROCESS __kpex__:kpex_cli.py:4482 main extract --pdk sky130A --mode R --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\r_wire_voltage_divider_li1.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_sky130A' --2.5D --halo 10000 --scale n --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\r_wire_voltage_divider_li1.gds.gz'
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1651 No explicit top cell specified, using top cell 'r_wire_voltage_divider_li1'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_sky130A\r_wire_voltage_divider_li1__r_wire_voltage_divider_li1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4774 Peak memory (resident set size) after preparing the LVSDB: 641.4 MiB
+INFO     __kpex__:kpex_cli.py:4793 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4793 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_sky130A\r_wire_voltage_divider_li1__r_wire_voltage_divider_li1\r_wire_voltage_divider_li1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: D:\a\kpex\kpex\output_sky130A\r_wire_voltage_divider_li1__r_wire_voltage_divider_li1\r_wire_voltage_divider_li1_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 1pins
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 641.4 MiB
+INFO     __kpex__:kpex_cli.py:3861 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_sky130A\r_wire_voltage_divider_li1__r_wire_voltage_divider_li1\r_wire_voltage_divider_li1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3978 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3978 R1;A;A,B,C;;426.667
+SUBPROCESS __kpex__:kpex_cli.py:3978 R2;A,B,C;B;;413.867
+SUBPROCESS __kpex__:kpex_cli.py:3978 R3;A,B,C;C;;72.533
+SUBPROCESS __kpex__:kpex_cli.py:4048 D:\a\kpex\kpex\output_sky130A\r_wire_voltage_divider_li1__r_wire_voltage_divider_li1\r_wire_voltage_divider_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4074 Wrote expanded netlist to: D:\a\kpex\kpex\output_sky130A\r_wire_voltage_divider_li1__r_wire_voltage_divider_li1\r_wire_voltage_divider_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4112 Peak memory (resident set size) after the netlist: 641.4 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 641.4 MiB

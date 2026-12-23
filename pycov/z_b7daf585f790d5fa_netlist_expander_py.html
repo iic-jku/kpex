@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_b7daf585f790d5fa_pex_mode_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-23 06:42 +0000
+            created at 2026-12-23 06:44 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -239,7 +239,7 @@
     <p class="run"><span class="n"><a id="t157" href="#t157">157</a></span><span class="t">            <span class="nam">add_net_if_needed</span><span class="op">(</span><span class="nam">node_name</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t158" href="#t158">158</a></span><span class="t">            <span class="nam">device</span><span class="op">.</span><span class="nam">connect_terminal</span><span class="op">(</span><span class="nam">key</span><span class="op">.</span><span class="nam">terminal_id</span><span class="op">,</span> <span class="nam">name2net</span><span class="op">[</span><span class="nam">node_name</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t159" href="#t159">159</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t160" href="#t160">160</a></span><span class="t">        <span class="com"># the pin of a net of several labels (e.g. A,B) becomes a port per label (#211 &#167;11)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t160" href="#t160">160</a></span><span class="t">        <span class="com"># the pin of a net of several labels (e.g. A,B) becomes a port per label (#211 &#167;11), in every mode (#1063)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t161" href="#t161">161</a></span><span class="t">        <span class="key">if</span> <span class="nam">summary</span><span class="op">.</span><span class="nam">label_ports</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t162" href="#t162">162</a></span><span class="t">            <span class="nam">ports</span><span class="op">:</span> <span class="nam">List</span><span class="op">[</span><span class="nam">Tuple</span><span class="op">[</span><span class="nam">str</span><span class="op">,</span> <span class="nam">Optional</span><span class="op">[</span><span class="nam">kdb</span><span class="op">.</span><span class="nam">Net</span><span class="op">]</span><span class="op">]</span><span class="op">]</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t163" href="#t163">163</a></span><span class="t">            <span class="nam">nets_with_pin</span><span class="op">:</span> <span class="nam">Set</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span> <span class="op">=</span> <span class="nam">set</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -278,7 +278,7 @@
     <p class="run"><span class="n"><a id="t196" href="#t196">196</a></span><span class="t">            <span class="nam">pin_name</span><span class="op">,</span> <span class="nam">net</span> <span class="op">=</span> <span class="nam">port</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t197" href="#t197">197</a></span><span class="t">            <span class="com"># The SPICE writer emits net names, which may differ from KLayout pin names.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t198" href="#t198">198</a></span><span class="t">            <span class="nam">name</span> <span class="op">=</span> <span class="nam">net</span><span class="op">.</span><span class="nam">expanded_name</span><span class="op">(</span><span class="op">)</span> <span class="key">if</span> <span class="nam">net</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">else</span> <span class="nam">pin_name</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t199" href="#t199">199</a></span><span class="t">            <span class="com"># In CC mode several layout labels can remain a single exported port.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t199" href="#t199">199</a></span><span class="t">            <span class="com"># Several labels can remain a single exported port, e.g. one without a pin shape (P|Q, #405).</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t200" href="#t200">200</a></span><span class="t">            <span class="nam">rank</span> <span class="op">=</span> <span class="nam">min</span><span class="op">(</span><span class="nam">preferred</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="nam">alias</span><span class="op">.</span><span class="nam">casefold</span><span class="op">(</span><span class="op">)</span><span class="op">,</span> <span class="nam">len</span><span class="op">(</span><span class="nam">preferred</span><span class="op">)</span><span class="op">)</span> <span class="key">for</span> <span class="nam">alias</span> <span class="key">in</span> <span class="op">(</span><span class="nam">name</span><span class="op">,</span> <span class="op">*</span><span class="nam">name</span><span class="op">.</span><span class="nam">split</span><span class="op">(</span><span class="str">&#x27;,&#x27;</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t201" href="#t201">201</a></span><span class="t">            <span class="key">return</span> <span class="nam">rank</span><span class="op">,</span> <span class="nam">name</span><span class="op">.</span><span class="nam">casefold</span><span class="op">(</span><span class="op">)</span><span class="op">,</span> <span class="nam">name</span><span class="op">,</span> <span class="nam">pin_name</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t202" href="#t202">202</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -325,7 +325,7 @@
             <a class="nav" href="z_b7daf585f790d5fa_pex_mode_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-23 06:42 +0000
+            created at 2026-12-23 06:44 +0000
         </p>
     </div>
 </footer>
