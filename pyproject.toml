@@ -23,7 +23,7 @@ dependencies = [
     "protobuf>=6.33.5",
     "rich>=13.9.4",
     "rich-argparse>=1.6.0",
-    "scipy>=1.14",  # bounded sidewall coefficient fitting
+    "scipy>=1.14",  # bounded sidewall coefficient fitting, sparse factorization of tessellated metal
 ]
 # NOTE: Poetry adds the classifiers of the Python versions to those of [tool.poetry]
 dynamic = ["classifiers"]
