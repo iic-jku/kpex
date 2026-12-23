@@ -1261,13 +1261,14 @@ from the layout, whose cells tell them. The extraction finds again what the conn
 geometry tell: the nets that `--exclude-net` matches, and the nets within the blocks that nothing
 connects to the netlist.
 For `--mode R` and `RC`, it also contains the `RExtractionRequest` of the resistance extraction,
-as prepared from the LVS database: its conductors and vias, pins, devices and the shapes of each net.
-It repeats the shapes of the geometry on the conductor layers, as the resistance extraction takes
-its pins and the names of the nets in LVS from the LVS database, which the replay doesn't read.
+as prepared from the LVS database: its conductors and vias, pins, devices and nets, with the names of
+the nets in LVS. The nets come without their shapes, which the geometry has, and without their device
+terminals, which the devices of the request have. An input with a second copy of either is rejected.
 Before extracting, the replay checks that the request agrees with the geometry and technology:
-its layers, the shapes of each net, the regions of the device terminals on a net
-(see [physical inputs](#physical-inputs)) and the pins, all within the layout bounds of the geometry,
-each shape with the coordinates of its kind, a box or a polygon.
+its layers, its nets, the regions of the device terminals (see [physical inputs](#physical-inputs)) and
+the pins, all within the layout bounds of the geometry, each shape with the coordinates of its kind,
+a box or a polygon. Then `restored_r_extraction_request` adds the shapes and the device terminals of
+the nets, in the order in which a preparation has them, so that the resistances are the same.
 The geometry records no pins or labels, so the replay checks only the layers and bounds of the pins.
 The selection records the corner and dataset identities. The resolved technology keeps its
 original side halo. The engine applies the halo in the settings after validation. The layout,

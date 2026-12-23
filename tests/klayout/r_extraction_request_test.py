@@ -28,10 +28,15 @@ import allure
 import klayout.db as kdb
 import pytest
 
-from kpex.klayout.r_extraction_request import prepare_r_extraction_request
+from kpex.common.extraction_geometry import InMemoryExtractionGeometry
+from kpex.common.pex_input import _saved_r_extraction_request
+from kpex.klayout.extraction_geometry import ExtractionGeometryRegions
+from kpex.klayout.r_extraction_request import prepare_r_extraction_request, restored_r_extraction_request
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.rcx25.r.r_extraction_request import check_request
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
 from tests.common.pdk_test_config import PDKName
+from tests.klayout.extraction_geometry_test import exported, prepared
 from tests.klayout.lvsdb_extractor_test import pattern_context
 
 
@@ -131,3 +136,37 @@ def test_request_has_the_port_labels_and_lvs_names(pdk_name: PDKName, cell_name:
     assert {net.net_name: (net.lvs_name, sorted(p.label for p in net.pins), [p.label for p in net.subcell_pins])
             for net in request.net_extraction_requests if net.pins or net.subcell_pins} == pins
     assert list(request.circuit_net_names) == sorted(net.name for net in context.top_circuit.each_net())
+
+
+# NOTE: a PEX input has neither the shapes nor the device terminals of the nets a second time (#1080), so its extraction
+#       has to get the very request of the layout, in the same order, as the order of shapes and terminals is that of
+#       the nodes and thus of the rounding. Covered are nets with shapes only, terminals only (a bulk on the substrate)
+#       or pins only, an unconnected terminal, a tap layer, which is no conductor, layers the request lacks (wells),
+#       LVS layers that share a GDS pair, and rings, whose holes the geometry keeps but the request cuts open, also
+#       where LVS has cut them open at another corner (the ESD diode)
+@pytest.mark.parametrize('blackbox', [False, True], ids=['whitebox', 'blackbox'])
+@pytest.mark.parametrize('pdk_name,design', [
+    (PDKName.SKY130A, ('test_patterns', 'nfet_li1_redux.gds.gz')),
+    (PDKName.SKY130A, ('test_patterns', 'cap_var_lvt_without_ptap_ring.gds.gz')),
+    (PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_two_wires.gds.gz')),
+    (PDKName.SKY130A, ('test_patterns', 'r_wire_and_floating_branch_li1.gds.gz')),
+    (PDKName.GF180MCUD, ('test_patterns', 'r_ptap_pair_isolated_pwell_m1_m2.gds.gz')),
+    (PDKName.GF180MCUD, ('test_patterns', 'cap_mim_m4m5.gds.gz')),
+    (PDKName.IHP_SG13G2, ('test_patterns', 'internal_child_labels.gds.gz')),
+    (PDKName.IHP_SG13G2, ('test_patterns', 'esd_diodevdd_2kv.gds.gz')),
+])
+def test_saved_request_is_restored(pdk_name: PDKName, design: Tuple[str, ...], blackbox: bool):
+    context = prepared(pdk_name, design, blackbox)
+    expected = prepare_r_extraction_request(context)
+    assert any(net.region_by_layer for net in expected.net_extraction_requests)
+    saved = prepare_r_extraction_request(context, for_pex_input=True)
+    assert not any(net.region_by_layer or net.device_terminals for net in saved.net_extraction_requests)
+    # NOTE: an extraction that saves its input, too, has prepared the whole request
+    assert _saved_r_extraction_request(expected) == saved
+    snapshot, _, geometry = exported(context)
+    before = saved.SerializeToString(deterministic=True)
+    restored = restored_r_extraction_request(
+        saved, ExtractionGeometryRegions(InMemoryExtractionGeometry(geometry), snapshot, context.tech))
+    assert saved.SerializeToString(deterministic=True) == before
+    check_request(restored)
+    assert restored == expected
