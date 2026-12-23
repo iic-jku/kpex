@@ -370,17 +370,20 @@ class CapacitanceDistributor:
         if not area:
             return self.whole_capacitance(net_a, net_b)
 
-        # NOTE: relative to the center of its box, rounded down to the grid, to keep the coordinates small
-        xs = [x for polygon in area for x, _ in polygon.outer]
-        ys = [y for polygon in area for _, y in polygon.outer]
-        origin = (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
         sites_a = self.sites(net_a, layer_a)
         sites_b = self.sites(net_b, layer_b)
 
         fractions: Dict[NodePair, float] = defaultdict(float)
-        for node_a, part_a in Area.from_grid_area(area, origin).parts(sites_a, net_a, origin):
-            for node_b, part in part_a.parts(sites_b, net_b, origin):
-                fractions[(node_a, node_b)] += part.area()
+        # NOTE: each polygon by itself, as only the nodes near it matter: a power grid can have
+        #       thousands of polygons and of nodes
+        for polygon in area:
+            # NOTE: relative to the center of its box, rounded down to the grid, to keep the coordinates small
+            xs = [x for x, _ in polygon.outer]
+            ys = [y for _, y in polygon.outer]
+            origin = (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
+            for node_a, part_a in Area.from_grid_area((polygon,), origin).parts(sites_a, net_a, origin):
+                for node_b, part in part_a.parts(sites_b, net_b, origin):
+                    fractions[(node_a, node_b)] += part.area()
         return self._normalized(fractions, net_a, net_b)
 
     def edge_fractions(self,

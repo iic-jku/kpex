@@ -23,15 +23,19 @@
 # --------------------------------------------------------------------------------
 #
 
+from __future__ import annotations
+
 from typing import Tuple
 
 import klayout.db as kdb
 
-from kpex.klayout.planar_geometry import grid_area, grid_polygon
+from kpex.common.planar_geometry import GridArea
+from kpex.klayout.planar_geometry import grid_area, grid_polygon, grid_rectangles, klayout_region
 from kpex.tech_info import TechInfo
 
 from kpex.rcx25.c.capacitance_integrals import _overlap_capacitance
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
+from kpex.rcx25.c.overlap_sweep import StackedShape, overlap_areas, overlap_rectangles
 from kpex.rcx25.types import PolygonNeighborhood
 from kpex.rcx25.extraction_results import *
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
@@ -47,6 +51,12 @@ def polygon_order(polygon: kdb.PolygonWithProperties) -> Tuple[str, str]:
 
 
 class OverlapExtractor:
+    """
+    The overlap capacitances of each shape with those that it sees above it. A sweep in plain Python finds these
+    (see overlap_sweep), but for layers with sloping shapes on or above them. There KLayout's neighborhood visitor
+    does, as the points where sloping edges cross others round to the grid
+    """
+
     def __init__(self,
                  all_layer_names: List[LayerName],
                  layer_regions_by_name: Dict[LayerName, kdb.Region],
@@ -64,48 +74,159 @@ class OverlapExtractor:
         self.diagnostics = diagnostics
 
     def extract(self):
-        for idx, (layer_name, layer_region) in enumerate(self.layer_regions_by_name.items()):
-            ovl_visitor = self.PEXPolygonNeighborhoodVisitor(
-                layer_names=self.all_layer_names,
-                inside_layer_index=idx,
-                dbu=self.dbu,
-                tech_info=self.tech_info,
-                device_capacitor_plates=self.device_capacitor_plates,
-                results=self.results,
-                diagnostics=self.diagnostics
-            )
+        swept_layer_indexes = self.swept_layer_indexes()
+        for layer_index in range(len(self.all_layer_names)):
+            if layer_index not in swept_layer_indexes:
+                self.extract_with_visitor(layer_index)
+        self.extract_with_sweep(swept_layer_indexes)
 
-            # See comment above: as we use the layers in the stack order,
-            # the input index is also the metal layer index
-            ovl_children = [kdb.CompoundRegionOperationNode.new_secondary(r)
-                            for r in self.layer_regions_by_name.values()]
+    def swept_layer_indexes(self) -> Set[int]:
+        """
+        :return: the layers whose shapes are rectilinear, as are all shapes above that they meet
+        """
+        swept: Set[int] = set()
+        sloping_above = kdb.Region()
+        for layer_index, region in reversed(list(enumerate(self.layer_regions_by_name.values()))):
+            sloping = region.non_rectilinear()
+            if sloping.is_empty() and region.interacting(sloping_above).is_empty():
+                swept.add(layer_index)
+            sloping.remove_properties()
+            sloping_above += sloping
+        return swept
 
-            # We don't use a distance - hence only true overlaps will be considered
-            ovl_node = kdb.CompoundRegionOperationNode.new_polygon_neighborhood(ovl_children, ovl_visitor)
+    def extract_with_sweep(self, layer_indexes: Set[int]):
+        """
+        The overlap capacitances of the shapes on the layers with those above them, see swept_layer_indexes
+        """
+        polygons: List[kdb.PolygonWithProperties] = []
+        shapes: List[StackedShape] = []
+        for layer_index, region in enumerate(self.layer_regions_by_name.values()):
+            if not layer_indexes or layer_index < min(layer_indexes):
+                continue
+            # NOTE: in the same order for the same layout (see PEXPolygonNeighborhoodVisitor.neighbors)
+            for polygon in sorted(region.each_merged(), key=polygon_order):
+                if polygon.is_rectilinear():  # NOTE: the others are not above the layers
+                    polygons.append(polygon)
+                    shapes.append(StackedShape(layer_index, grid_rectangles(polygon)))
 
-            # Return ownership to Python, keeping the visitor alive through complex_op.
-            # https://github.com/KLayout/klayout/issues/2542#issuecomment-6778761319
-            ovl_visitor._manage()
+        needs_areas = self.needs_overlap_areas
+        overlaps = overlap_rectangles(shapes) if needs_areas else overlap_areas(shapes)
+        for (bottom, top), overlap in sorted(overlaps.items()):
+            bottom_layer_index, top_layer_index = shapes[bottom].layer_index, shapes[top].layer_index
+            if bottom_layer_index not in layer_indexes or \
+                    not self.can_couple(polygons[bottom], bottom_layer_index, polygons[top], top_layer_index):
+                continue
+            if needs_areas:
+                # NOTE: not merged, as small polygons are faster to distribute onto the nodes of a large net
+                overlap_area = tuple(rectangle.polygon() for rectangle in overlap)
+                area_dbu2 = sum((right - left) * (top - bottom) for left, bottom, right, top in overlap)
+            else:
+                area_dbu2, overlap_area = overlap, None
+            self.add_overlap(polygons[bottom], bottom_layer_index, polygons[top], top_layer_index,
+                             area_dbu2, overlap_area)
 
-            layer_region.complex_op(ovl_node)
+    def extract_with_visitor(self, layer_index: int):
+        """
+        The overlap capacitances of the shapes on the layer with those above them
+        """
+        layer_region = list(self.layer_regions_by_name.values())[layer_index]
+        ovl_visitor = self.PEXPolygonNeighborhoodVisitor(self, layer_index)
+
+        # NOTE: the layers are in the stack order, so the input index is also the layer index
+        ovl_children = [kdb.CompoundRegionOperationNode.new_secondary(r)
+                        for r in self.layer_regions_by_name.values()]
+
+        # We don't use a distance - hence only true overlaps will be considered
+        ovl_node = kdb.CompoundRegionOperationNode.new_polygon_neighborhood(ovl_children, ovl_visitor)
+
+        # Return ownership to Python, keeping the visitor alive through complex_op.
+        # https://github.com/KLayout/klayout/issues/2542#issuecomment-6778761319
+        ovl_visitor._manage()
+
+        layer_region.complex_op(ovl_node)
+
+    @property
+    def needs_overlap_areas(self) -> bool:
+        """
+        Whether the capacitances need the geometry of the overlaps, and not only the size of their areas
+        """
+        return self.results.needs_capacitance_geometry or self.diagnostics.contributions
+
+    def can_couple(self,
+                   bottom_polygon: kdb.PolygonWithProperties,
+                   bottom_layer_index: int,
+                   top_polygon: kdb.PolygonWithProperties,
+                   top_layer_index: int) -> bool:
+        """
+        :return: whether the polygons have an overlap capacitance to extract where they see each other,
+                 by their nets and layers
+        """
+        bottom_net = bottom_polygon.property('net')  # NOTE: the substrate's is the one of its well or the substrate net
+        bottom_layer_name = self.all_layer_names[bottom_layer_index]
+        top_net = top_polygon.property('net')
+
+        # NOTE: but for those that count (e.g. of the parts of a net that are apart in the netlist)
+        if top_net == bottom_net and not self.results.has_capacitances_within_net(top_net, bottom_layer_name):
+            return False
+
+        # NOTE: the capacitance of a device, which its model has (e.g. the junction of the diffusion
+        #       and the substrate), but the shape above shields (e.g. the substrate from the metal above)
+        return not self.tech_info.is_device_capacitance(self.all_layer_names[top_layer_index], bottom_layer_name)
+
+    def add_overlap(self,
+                    bottom_polygon: kdb.PolygonWithProperties,
+                    bottom_layer_index: int,
+                    top_polygon: kdb.PolygonWithProperties,
+                    top_layer_index: int,
+                    area_dbu2: int,
+                    overlap_area: Optional[GridArea]):
+        """
+        Adds the capacitance between two polygons that can couple to the results
+
+        :param area_dbu2: where the polygons see each other
+        :param overlap_area: the same as geometry, only if needs_overlap_areas
+        """
+        net_bot = bottom_polygon.property('net')
+        net_top = top_polygon.property('net')
+        bot_layer_name = self.all_layer_names[bottom_layer_index]
+        top_layer_name = self.all_layer_names[top_layer_index]
+
+        # NOTE: RCX25Extractor checked that the tech info has the overlap capacitance of each layer pair
+        overlap_cap_spec = self.tech_info.overlap_cap_by_layer_names[top_layer_name][bot_layer_name]
+        cap_femto = _overlap_capacitance(area_dbu2, self.dbu, overlap_cap_spec.capacitance)
+
+        # NOTE: the model of a device has the capacitance between its plates,
+        #       but the plate above still shields the one below from the layers further above
+        if self.device_capacitor_plates.are_plates_of_a_device(bottom_polygon, net_bot, top_polygon, net_top):
+            if self.device_capacitor_plates.checks is not None:
+                self.device_capacitor_plates.checks.record(
+                    bottom_polygon, net_bot, top_polygon, net_top, 'overlap', cap_femto)
+            return
+
+        if cap_femto > 0.0:
+            ovk = OverlapKey(layer_top=top_layer_name,
+                             net_top=net_top,
+                             layer_bot=bot_layer_name,
+                             net_bot=net_bot)
+            cap = OverlapCap(key=ovk,
+                             cap_value=cap_femto,
+                             shielded_area=0.0,  # TODO shielded_area_um2,
+                             unshielded_area=0.0,  # TODO unshielded_area_um2,
+                             tech_spec=overlap_cap_spec,
+                             area=overlap_area if self.results.needs_capacitance_geometry else None)
+
+            self.results.add_overlap_cap(cap)
+
+            if self.diagnostics.contributions:
+                self.diagnostics.add_overlap(cap=cap, bottom_polygon=grid_polygon(bottom_polygon),
+                                             top_polygon=grid_polygon(top_polygon),
+                                             overlap_area=grid_area(klayout_region(overlap_area).merged()))
 
     class PEXPolygonNeighborhoodVisitor(kdb.PolygonNeighborhoodVisitor):
-        def __init__(self,
-                     layer_names: List[LayerName],
-                     inside_layer_index: int,
-                     dbu: float,
-                     tech_info: TechInfo,
-                     device_capacitor_plates: DeviceCapacitorPlates,
-                     results: CellExtractionResults,
-                     diagnostics: CapacitanceDiagnostics):
+        def __init__(self, extractor: OverlapExtractor, inside_layer_index: int):
             super().__init__()
-            self.layer_names = layer_names
+            self.extractor = extractor
             self.inside_layer_index = inside_layer_index
-            self.dbu = dbu
-            self.tech_info = tech_info
-            self.device_capacitor_plates = device_capacitor_plates
-            self.results = results
-            self.diagnostics = diagnostics
 
         def neighbors(self,
                       layout: kdb.Layout,
@@ -114,9 +235,9 @@ class OverlapExtractor:
                       neighborhood: PolygonNeighborhood):
             # We just look "upwards", as we don't want to count areas twice
 
+            extractor = self.extractor
+            layer_names = extractor.all_layer_names
             bottom_region = kdb.Region(polygon)
-            bot_layer_name = self.layer_names[self.inside_layer_index]
-            net_bot = polygon.property('net')  # NOTE: the substrate's is the one of its well or the substrate net
 
             # NOTE: each polygon above shields the bottom polygon from the polygons above after it
             #       (e.g. on the layers above) where they overlap, whatever its net, as a conductor shields
@@ -130,42 +251,30 @@ class OverlapExtractor:
             #       depend on the order of the shapes, e.g. of a saved indexed geometry and of the layout (#1023)
             polygons_above_by_layer = {
                 other_layer_index: sorted(neighborhood[other_layer_index], key=polygon_order)
-                for other_layer_index in range(self.inside_layer_index + 1, len(self.layer_names))
+                for other_layer_index in range(self.inside_layer_index + 1, len(layer_names))
                 if other_layer_index in neighborhood
             }
 
             shields = kdb.Shapes()
             shield_count = 0
-            for other_layer_index in range(self.inside_layer_index + 1, len(self.layer_names)):
+            for other_layer_index in range(self.inside_layer_index + 1, len(layer_names)):
                 for polygon_above in polygons_above_by_layer.get(other_layer_index, []):
                     shields.insert(kdb.PolygonWithProperties(polygon_above, {'shield_index': shield_count}))
                     shield_count += 1
             shield_count = 0
 
-            for other_layer_index in range(self.inside_layer_index + 1, len(self.layer_names)):
+            for other_layer_index in range(self.inside_layer_index + 1, len(layer_names)):
                 polygons_above = polygons_above_by_layer.get(other_layer_index, None)
                 if polygons_above is None:
                     continue
 
                 for polygon_above in polygons_above:
-                    net_top = polygon_above.property('net')
-
                     shields_before = shield_count
                     shield_count += 1
 
-                    # NOTE: but for those that count (e.g. of the parts of a net that are apart in the netlist)
-                    if net_top == net_bot and not self.results.has_capacitances_within_net(net_top, bot_layer_name):
+                    # NOTE: saves the booleans below
+                    if not extractor.can_couple(polygon, self.inside_layer_index, polygon_above, other_layer_index):
                         continue
-
-                    top_layer_name = self.layer_names[other_layer_index]
-
-                    # NOTE: the capacitance of a device, which its model has (e.g. the junction of the diffusion
-                    #       and the substrate), but the shape above shields (e.g. the substrate from the metal above)
-                    if self.tech_info.is_device_capacitance(top_layer_name, bot_layer_name):
-                        continue
-
-                    # NOTE: RCX25Extractor checked that the tech info has the overlap capacitance of each layer pair
-                    overlap_cap_spec = self.tech_info.overlap_cap_by_layer_names[top_layer_name][bot_layer_name]
 
                     top_region = kdb.Region(polygon_above)
 
@@ -177,32 +286,6 @@ class OverlapExtractor:
 
                     overlap_area = top_region.__and__(bottom_region) - shielded_region
 
-                    cap_femto = _overlap_capacitance(overlap_area.area(), self.dbu, overlap_cap_spec.capacitance)
-
-                    # NOTE: the model of a device has the capacitance between its plates,
-                    #       but the plate above still shields the one below from the layers further above
-                    if self.device_capacitor_plates.are_plates_of_a_device(polygon, net_bot, polygon_above, net_top):
-                        if self.device_capacitor_plates.checks is not None:
-                            self.device_capacitor_plates.checks.record(
-                                polygon, net_bot, polygon_above, net_top, 'overlap', cap_femto)
-                        cap_femto = 0.0
-
-                    if cap_femto > 0.0:
-                        ovk = OverlapKey(layer_top=top_layer_name,
-                                         net_top=net_top,
-                                         layer_bot=bot_layer_name,
-                                         net_bot=net_bot)
-                        cap = OverlapCap(key=ovk,
-                                         cap_value=cap_femto,
-                                         shielded_area=0.0,  # TODO shielded_area_um2,
-                                         unshielded_area=0.0,  # TODO unshielded_area_um2,
-                                         tech_spec=overlap_cap_spec,
-                                         area=grid_area(overlap_area)
-                                         if self.results.needs_capacitance_geometry else None)
-
-                        self.results.add_overlap_cap(cap)
-
-                        if self.diagnostics.contributions:
-                            self.diagnostics.add_overlap(cap=cap, bottom_polygon=grid_polygon(polygon),
-                                                         top_polygon=grid_polygon(polygon_above),
-                                                         overlap_area=grid_area(overlap_area))
+                    extractor.add_overlap(polygon, self.inside_layer_index, polygon_above, other_layer_index,
+                                          overlap_area.area(),
+                                          grid_area(overlap_area) if extractor.needs_overlap_areas else None)

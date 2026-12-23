@@ -38,10 +38,11 @@ prepares them as for users, with its options, e.g. for exclusion markers. Compar
 from __future__ import annotations
 
 from collections import defaultdict
+from contextlib import contextmanager
 import copy
 from dataclasses import dataclass, fields, replace
 import math
-from typing import Any, Callable, Dict, List, Mapping, Sequence, Tuple, TypeVar
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Sequence, Tuple, TypeVar
 from unittest import mock
 
 import klayout.db as kdb
@@ -126,6 +127,23 @@ def extract_as_kpex(inputs: CapacitanceInputs, results: CellExtractionResults):
     OverlapExtractor(**common).extract()
     SidewallAndFringeExtractor(scale_ratio_to_fit_halo=inputs.scale_ratio_to_fit_halo,
                                mos_channels=inputs.mos_channels, **common).extract()
+
+
+@contextmanager
+def visitors_on_all_layers() -> Iterator[None]:
+    """
+    The capacitance extractors use KLayout's neighborhood visitors on all layers, as on those with sloping shapes
+    """
+    with mock.patch.object(OverlapExtractor, 'swept_layer_indexes', lambda self: set()):
+        yield
+
+
+def extract_with_visitors(inputs: CapacitanceInputs, results: CellExtractionResults):
+    """
+    Adds the capacitances to the results as RCX25Extractor does, but without its sweeps
+    """
+    with visitors_on_all_layers():
+        extract_as_kpex(inputs, results)
 
 
 def with_reversed_shapes(inputs: CapacitanceInputs) -> CapacitanceInputs:

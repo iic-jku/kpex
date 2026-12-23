@@ -33,7 +33,7 @@ from typing import Dict, Iterator, List, Tuple
 import klayout.db as kdb
 
 from ..common.planar_geometry import (
-    GridArea, GridPolygon, GridSegment, Ring, polygon_covered, polygons_meet, polygons_overlap,
+    GridArea, GridPolygon, GridRectangle, GridSegment, Ring, polygon_covered, polygons_meet, polygons_overlap,
 )
 from .extraction_geometry import exact_polygon
 
@@ -57,6 +57,17 @@ def grid_area(region: kdb.Region) -> GridArea:
     :return: the polygons of the region as they are, without merging them
     """
     return tuple(grid_polygon(polygon) for polygon in region.each())
+
+
+def grid_rectangles(polygon: kdb.Polygon) -> List[GridRectangle]:
+    """
+    :param polygon: rectilinear
+    :return: rectangles that make up the polygon without overlapping
+    """
+    if not polygon.is_rectilinear():
+        raise ValueError(f"The polygon isn't rectilinear: {polygon}")
+    boxes = [polygon.bbox()] if polygon.is_box() else [part.bbox() for part in polygon.decompose_trapezoids()]
+    return [GridRectangle(box.left, box.bottom, box.right, box.top) for box in boxes]
 
 
 def klayout_polygon(polygon: GridPolygon) -> kdb.Polygon:

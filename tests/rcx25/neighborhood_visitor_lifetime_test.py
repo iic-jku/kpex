@@ -40,6 +40,8 @@ from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.tech_info import TechInfo
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
+from tests.common.capacitance_comparison import visitors_on_all_layers
+
 
 @allure.parent_suite('Unit Tests')
 @allure.tag('RCX25', 'Capacitance', 'Lifetime')
@@ -111,11 +113,12 @@ def test_completed_extractions_release_visitors_and_results(
         if kind == 'edge':
             arguments.update(scale_ratio_to_fit_halo=False, mos_channels=kdb.Region())
         extractor = extractor_class(**arguments)
-        if case == 'callback_error':
-            with pytest.raises(RuntimeError, match='callback failed'):
+        with visitors_on_all_layers():
+            if case == 'callback_error':
+                with pytest.raises(RuntimeError, match='callback failed'):
+                    extractor.extract()
+            else:
                 extractor.extract()
-        else:
-            extractor.extract()
         gc.collect()
         # Keeping the extractor and its results must not retain finished visitors.
         assert all(reference() is None for reference in visitors)

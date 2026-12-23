@@ -1424,15 +1424,16 @@ of a file with `--list`, or prints a selection (`--net`, `--layer`, `--window`),
 
 ### Analytical capacitance and shielding
 
-The analytical engine divides into geometry operations and models. `KLayout` runs the
-geometry operations on the regions of the conductor layers, in batches of its neighborhood
-visitors, which live for one pass over a layer. The models compute the capacitances from
+The analytical engine divides into geometry operations and models. The geometry operations
+run on the regions of the conductor layers in batches. `KLayout` runs them in its neighborhood
+visitors, which live for one pass over a layer, except most overlap patches, which a sweep
+in plain Python finds. The models compute the capacitances from
 the numbers that the operations hand over, and place them on the nodes of the resistor
 networks, without `KLayout`.
 
-| Batch | Geometry operation in `KLayout` | Handed to the models |
+| Batch | Geometry operation | Handed to the models |
 |---|---|---|
-| Overlap patches | Each polygon with the polygons of the layers above it | Area of each patch in DBU², and its polygons |
+| Overlap patches | Each polygon with the polygons of the layers above it that it sees | Area of each patch in DBU², and its polygons |
 | Neighboring edges | Each directed edge with the polygons within the halo, in the frame of the edge | Sidewall: length, and distance at both ends of the nearest edge on the layer. Fringe: width, near and far distances of each visible part of a receiver |
 | Shielding | Polygon subtraction of the polygons between, except full-width rectangular shields | Visible strips and trapezoids of the receivers |
 | Exclusion clipping | Boolean operations of the capacitance geometry with the blocks and the pieces of nets | Kept parts with their areas or edge intervals, and their pieces of nets |
@@ -1462,6 +1463,15 @@ metal1  A   ├─────────────────────�
 
 Each patch gets the overlap coefficient of its two layers. `A` hides `S` from the substrate
 entirely. `S` hides `A` from `B` between 4 and 7 µm, also if it were on the net of `A` or `B`.
+
+So at each point, a plate couples only with the next one above it. The sweep cuts the
+rectangles of all layers into parts of the layout with few of them, and finds the plates on
+top of each other along X and Y in each part. All coordinates and areas are integers, so
+neither the parts nor their order change a result.
+
+`KLayout`'s visitor subtracts the shields from each pair of polygons instead. It finds the
+patches on layers that have sloping shapes or are covered by some, as the points where their
+edges cross others round to the grid. The sweep takes the other layers.
 
 #### Neighboring edges and fringe
 
@@ -1529,8 +1539,8 @@ on the fixtures and invariant tests:
   drop the half grid units of diagonal polygons
 - The end points of a clipped part of a segment round to the nearest grid point, half
   a grid step to the even one
-- The Voronoi split of an area by the nodes is computed relative to the center of its
-  bounding box, rounded down to the grid
+- The Voronoi split by the nodes takes each polygon of an area by itself, relative to the
+  center of its bounding box, rounded down to the grid
 - The capacitances of each kind add up separately, in a fixed order, as the merging of
   small capacitances depends on the rounding of their sums (#500)
 
