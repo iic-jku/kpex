@@ -739,7 +739,9 @@ class KLayoutExtractionContext:
         (#704), so that the output of every engine has it, and the nodes of its RC network (e.g. net1.P0.nSD)
 
         The substrate net is named by a label, else by its schematic net, else by the LVS script (e.g. sub!), so the
-        one without a label gets the name of its schematic net, and so does its port (e.g. substrate, #1108)
+        one without a label gets the name of its schematic net, and so does its port (e.g. substrate, #1108).
+        Only a label that KLayout named it after counts, i.e. one in the top cell, not one in a subcell
+        (e.g. VNB of each standard cell), which names no port either (see label_names_net)
 
         NOTE: before the extraction takes the names (e.g. the annotated layout, see build_all_nets).
               The labeled nets, the ports and the other nets the LVS script names keep their names,
@@ -753,12 +755,19 @@ class KLayoutExtractionContext:
                  with another net, a label, or a name of the substrate net of the LVS script, which identifies it
                  (see substrate_net_name), rejects the whole assignment
         """
+        def named_by_label(net: kdb.Net) -> bool:
+            return any(label_names_net(label, net.name) for label in labels_by_net_name.get(net.name, ()))
+
         new_names = [(net, schematic_net_names[net.cluster_id]) for net in circuit.each_net()
-                     if net.cluster_id in schematic_net_names and not labels_by_net_name.get(net.name)
-                     and ((net.name.startswith('$') and net.pin_count() == 0) or net.name in substrate_net_names)]
+                     if net.cluster_id in schematic_net_names
+                     and ((net.name.startswith('$') and net.pin_count() == 0 and not labels_by_net_name.get(net.name))
+                          or (net.name in substrate_net_names and not named_by_label(net)))]
         renamed = {net.cluster_id for net, _ in new_names}
+        # NOTE: the labels of a renamed net named neither it nor a port (e.g. VNB in a subcell on the substrate)
+        renamed_names = {net.name for net, _ in new_names}
         taken_names = {net.name.casefold() for net in circuit.each_net() if net.cluster_id not in renamed} | \
-                      {label.casefold() for labels in labels_by_net_name.values() for label in labels}
+                      {label.casefold() for name, labels in labels_by_net_name.items() if name not in renamed_names
+                       for label in labels}
         substrate_names = {name.casefold() for name in substrate_net_names}
         counts = Counter(new_name.casefold() for _, new_name in new_names)
         collisions = sorted({new_name.casefold() for net, new_name in new_names

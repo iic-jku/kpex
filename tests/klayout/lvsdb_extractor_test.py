@@ -434,19 +434,22 @@ class SchematicNetNamesTest(unittest.TestCase):
     def test_only_nets_named_by_klayout_and_the_substrate_without_label_get_schematic_names(self):
         # NOTE: a decision table of what names a net: a label (also a text that is no pin), a pin,
         #       the LVS script (e.g. a global net), or nothing, so that KLayout names it. The substrate net is named
-        #       by a label, else by the schematic, else by the LVS script (sub!, also of a label sub!),
-        #       with or without its pin (e.g. of the bulks only)
-        for nets, pin_net_names, labels_by_net_name, new_names, pin_names in (
+        #       by a label that KLayout named it after, else by the schematic, else by the LVS script
+        #       (sub!, also of a label sub!), with or without its pin (e.g. of the bulks only). A label in a subcell
+        #       (e.g. VNB of a standard cell) names it neither, nor collides with the schematic's name, also its own
+        for nets, pin_net_names, labels_by_net_name, schematic_names, new_names, pin_names in (
                 (['$4', '$5', '$6', 'sub!', 'A,B', 'vdd!'], {'$5', 'sub!', 'A,B', 'vdd!'},
-                 {'$6': {'note'}, 'A,B': {'A', 'B'}},
+                 {'$6': {'note'}, 'A,B': {'A', 'B'}}, ['net1', 'net2', 'net3', 'sub', 'x', 'vdd'],
                  ['net1', '$5', '$6', 'sub', 'A,B', 'vdd!'], ['$5', 'sub', 'A,B', 'vdd!']),
-                (['$4', 'sub!'], set(), {}, ['net1', 'net2'], []),
-                (['$4', 'sub!'], {'sub!'}, {'sub!': {'sub!'}}, ['net1', 'sub!'], ['sub!']),
-                (['$4', 'VSS'], {'VSS'}, {'VSS': {'VSS'}}, ['net1', 'VSS'], ['VSS'])):
-            with self.subTest(nets=nets, pin_net_names=pin_net_names, labels_by_net_name=labels_by_net_name):
+                (['$4', 'sub!'], set(), {}, ['net1', 'net2'], ['net1', 'net2'], []),
+                (['$4', 'sub!'], {'sub!'}, {'sub!': {'sub!'}}, ['net1', 'net2'], ['net1', 'sub!'], ['sub!']),
+                (['$4', 'VSS'], {'VSS'}, {'VSS': {'VSS'}}, ['net1', 'net2'], ['net1', 'VSS'], ['VSS']),
+                (['$4', 'sub!'], {'sub!'}, {'sub!': {'VNB'}}, ['net1', 'vsub'], ['net1', 'vsub'], ['vsub']),
+                (['$4', 'sub!'], {'sub!'}, {'sub!': {'VNB'}}, ['net1', 'VNB'], ['net1', 'VNB'], ['VNB'])):
+            with self.subTest(nets=nets, labels_by_net_name=labels_by_net_name, schematic_names=schematic_names):
                 netlist = self.netlist(nets, pin_net_names)
                 circuit = netlist.circuit_by_name('TOP')
-                schematic_net_names = dict(enumerate(['net1', 'net2', 'net3', 'sub', 'x', 'vdd'][:len(nets)], start=1))
+                schematic_net_names = dict(enumerate(schematic_names, start=1))
                 warnings = KLayoutExtractionContext.name_nets_after_schematic(
                     circuit, schematic_net_names, labels_by_net_name, substrate_net_names=['sub!'])
                 self.assertEqual([], warnings)
