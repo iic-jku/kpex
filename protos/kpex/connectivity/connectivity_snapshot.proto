@@ -96,6 +96,10 @@ message Circuit {
         // The texts of the labels on the shapes of the net, also in subcells, each once, in code point order.
         // Of the top circuit only, empty in the others
         repeated string labels = 3;
+        // Of a net of several ports of its labels: the labels on pin shapes of the top cell that the net is named
+        // after, each a port of its own in every mode, each once, in code point order, among its labels (e.g. A and B
+        // of the net A,B). Of the top circuit only, empty for a net of one port
+        repeated string port_labels = 4;
     }
 
     message Port {

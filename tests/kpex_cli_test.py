@@ -172,11 +172,14 @@ def test_written_netlist_csv_is_logged_as_written(tmp_path):
 def test_extraction_summary_is_computed_once_for_all_netlist_outputs(mode: str, tmp_path: Path):
     summaries: List[ExtractionSummary] = []
     net_names: List[Collection[str]] = []
+    port_labels: List[Mapping[str, Sequence[str]]] = []
 
-    def record_summary(result: PEXResult, circuit_net_names: Collection[str]) -> ExtractionSummary:
-        summary = rcx25_result_summary(result, circuit_net_names)
+    def record_summary(result: PEXResult, circuit_net_names: Collection[str],
+                       port_labels_by_net: Mapping[str, Sequence[str]]) -> ExtractionSummary:
+        summary = rcx25_result_summary(result, circuit_net_names, port_labels_by_net)
         summaries.append(summary)
         net_names.append(circuit_net_names)
+        port_labels.append(port_labels_by_net)
         return summary
 
     cli = KpexCLI()
@@ -189,7 +192,7 @@ def test_extraction_summary_is_computed_once_for_all_netlist_outputs(mode: str, 
     # NOTE: CSV writing, expansion and checks leave the shared summary's values unchanged, bit for bit,
     #       which is that of the result as saved
     saved = read_pex_result(tmp_path / 'nfet_li1__nfet_li1' / 'nfet_li1_k25d_pex_result.pb')
-    assert summaries[0] == rcx25_result_summary(saved, net_names[0])
+    assert summaries[0] == rcx25_result_summary(saved, net_names[0], port_labels[0])
 
 
 @allure.parent_suite("Unit Tests")

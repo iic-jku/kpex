@@ -157,7 +157,7 @@ class RCX25NetlistExpander:
             add_net_if_needed(node_name)
             device.connect_terminal(key.terminal_id, name2net[node_name])
 
-        # the pin of a net of several labels (e.g. A,B) becomes a port per label (#211 §11)
+        # the pin of a net of several labels (e.g. A,B) becomes a port per label (#211 §11), in every mode (#1063)
         if summary.label_ports:
             ports: List[Tuple[str, Optional[kdb.Net]]] = []
             nets_with_pin: Set[str] = set()
@@ -196,7 +196,7 @@ class RCX25NetlistExpander:
             pin_name, net = port
             # The SPICE writer emits net names, which may differ from KLayout pin names.
             name = net.expanded_name() if net is not None else pin_name
-            # In CC mode several layout labels can remain a single exported port.
+            # Several labels can remain a single exported port, e.g. one without a pin shape (P|Q, #405).
             rank = min(preferred.get(alias.casefold(), len(preferred)) for alias in (name, *name.split(',')))
             return rank, name.casefold(), name, pin_name
 

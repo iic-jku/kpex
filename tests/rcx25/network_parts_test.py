@@ -93,7 +93,7 @@ def _netlist_problems(saved: SavedRCX25Result) -> List[str]:
     """
     result = read_pex_result(saved.path)
     connectivity = connectivity_netlist(read_connectivity_snapshot(saved.connectivity_snapshot))
-    summary = rcx25_result_summary(result, connectivity.net_names)
+    summary = rcx25_result_summary(result, connectivity.net_names, connectivity.port_labels_by_net_name)
     rc_netlist = RCX25NetlistExpander.expand(extracted_netlist=connectivity.netlist,
                                              top_cell_name=connectivity.top_cell_name,
                                              summary=summary,
@@ -187,7 +187,7 @@ def test_small_capacitance_goes_within_the_part_of_its_node(tmp_path: Path, capa
 
     saved = save_rcx25_result(tmp_path / 'run')
     rewrite_result(saved.path, change)
-    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names())
+    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names(), saved.port_labels_by_net_name())
     if joined and capacitance < MIN_NODE_CAPACITANCE:
         expected = {NetCoupleKey('A', 'B'): approx(1.0 + capacitance)}
     else:
@@ -210,10 +210,10 @@ def test_node_takes_no_name_of_a_net_without_resistor_network(tmp_path: Path, mo
     saved = save_rcx25_result(tmp_path / 'run', mode=mode, other_net_names=[net_name])
     rewrite_result(saved.path, located)
     result = read_pex_result(saved.path)
-    summary = rcx25_result_summary(result, saved.net_names())
+    summary = rcx25_result_summary(result, saved.net_names(), saved.port_labels_by_net_name())
     assert summary.resistances == {NetCoupleKey('A', 'A.n2$1'): 1.5, NetCoupleKey('B', 'B.n6'): 1.5}
     locations = NodeLocations.from_networks(result.top_cell_extraction_result.r_result.networks,
                                             result.top_cell_extraction_result.rcx25_extraction.database_unit_um,
-                                            saved.net_names())
+                                            saved.net_names(), saved.port_labels_by_net_name())
     assert set(locations.by_node_name) == {'A', 'A.n2$1'}
     assert _netlist_problems(saved) == []

@@ -30,14 +30,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Collection, Dict, Final, FrozenSet, Iterable, List, Mapping, Optional, Set, Type
+from typing import Collection, Dict, Final, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Set, Type
 
 import klayout.db as kdb
 
 from ..common.artifacts import ArtifactError
 from ..common.connectivity_snapshot import (
     CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, snapshot_device_name, snapshot_subcircuit_instance_name,
-    snapshot_net_names, snapshot_substrate_net_name, snapshot_top_circuit,
+    snapshot_net_names, snapshot_port_labels_by_net_name, snapshot_substrate_net_name, snapshot_top_circuit,
 )
 from ..schematic_names import SchematicNames
 from ..types import Label, NetName
@@ -76,6 +76,8 @@ class ConnectivityNetlist:
     device_ids: Mapping[int, int]
     # the names of the nets of the top circuit and of the substrate net (see snapshot_net_names)
     net_names: FrozenSet[NetName]
+    # the labels of the ports of the nets of the top circuit of several (see snapshot_port_labels_by_net_name)
+    port_labels_by_net_name: Mapping[NetName, Sequence[Label]]
 
     @property
     def top_circuit(self) -> kdb.Circuit:
@@ -107,6 +109,7 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
                                  top_cell_name: str,
                                  substrate_net_name: NetName,
                                  labels_by_net_name: Mapping[NetName, Collection[Label]],
+                                 port_labels_by_net_name: Mapping[NetName, Sequence[Label]],
                                  schematic_names: SchematicNames,
                                  kpex_version: str) -> ExtractionConnectivity:
     """
@@ -114,6 +117,8 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
                     whose nets have unique names
     :param substrate_net_name: see KLayoutExtractionContext.substrate_net_name
     :param labels_by_net_name: of the nets of the top circuit (see KLayoutExtractionContext.labels_by_net_name)
+    :param port_labels_by_net_name: of the nets of the top circuit of several ports
+                                    (see KLayoutExtractionContext.port_labels_by_net_name)
     :param schematic_names: of the devices of the top circuit, by device ID, and the schematic's port order
     :return: of the circuits, with the IDs of their devices and subcircuit instances,
              to which extraction results refer
@@ -148,7 +153,8 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
         net_ids: Dict[str, int] = {}
         for net in circuit.each_net():
             labels = sorted(set(labels_by_net_name.get(net.expanded_name(), ()))) if is_top else []
-            message.nets.add(id=len(net_ids) + 1, name=net.expanded_name(), labels=labels)
+            port_labels = sorted(set(port_labels_by_net_name.get(net.expanded_name(), ()))) if is_top else []
+            message.nets.add(id=len(net_ids) + 1, name=net.expanded_name(), labels=labels, port_labels=port_labels)
             net_ids[net.expanded_name()] = len(net_ids) + 1
 
         def net_id(net: Optional[kdb.Net]) -> int:
@@ -258,4 +264,5 @@ def connectivity_netlist(snapshot: ExtractionConnectivity) -> ConnectivityNetlis
     return ConnectivityNetlist(netlist=netlist, top_cell_name=top.name,
                                substrate_net_name=snapshot_substrate_net_name(snapshot),
                                schematic_names=schematic_names, device_ids=MappingProxyType(device_ids),
-                               net_names=snapshot_net_names(snapshot))
+                               net_names=snapshot_net_names(snapshot),
+                               port_labels_by_net_name=MappingProxyType(snapshot_port_labels_by_net_name(snapshot)))

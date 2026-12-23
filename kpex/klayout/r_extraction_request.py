@@ -30,7 +30,6 @@ from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.log import info, warning
 from kpex.rcx25.r._materials import RExtractionTechError, resistance_materials
-from kpex.rcx25.r.r_extractor import label_names_net
 from kpex.types import NetName
 import kpex_protobuf.kpex.request.pex_request_pb2 as pex_request_pb2
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
@@ -99,23 +98,8 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
     rex_request.devices.MergeFrom(pex_context.devices_by_name.values())
 
     # prepare pins
-    for pin_list in pex_context.pins_pb2_by_layer.values():
-        rex_request.pins.MergeFrom(pin_list)
-
-    # NOTE: a label without a pin shape makes no port of its net (e.g. of a wire without devices),
-    #       but where the net has a port anyway (e.g. as it has devices), a label that names the net
-    #       is the node of that port, rather than a device terminal (#405).
-    #       It stands in for a missing pin label only: beside a pin label that names the net, it would short
-    #       the metal to that one (of its name) or be a port of its own (of another name)
-    top_circuit = pex_context.top_circuit
-    nets_named_by_pins = {pin.net_name for pin in rex_request.pins
-                         if pex_context.pin_can_be_port(pin) and label_names_net(pin.label, pin.net_name)}
-    for pin_list in pex_context.text_label_pins_pb2_by_layer.values():
-        for pin in pin_list:
-            net = top_circuit.net_by_name(pin.net_name) if pin.net_name else None
-            if net is not None and net.pin_count() > 0 and pin.net_name not in nets_named_by_pins and \
-                    label_names_net(pin.label, pin.net_name):
-                rex_request.pins.add().CopyFrom(pin)
+    # NOTE: a label without a pin shape makes no port of its net (e.g. of a wire without devices) (#405)
+    rex_request.pins.extend(pex_context.port_pins_pb2())
 
     net_request_by_name: Dict[NetName, pex_request_pb2.RNetExtractionRequest] = {}
 
@@ -192,5 +176,5 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
                     raise NotImplementedError(f"Preparing the shapes of the resistance extraction request "
                                               f"for layer kind {LK.Name(li.kind)} of GDS pair {lvs_gds_pair}")
 
-    rex_request.circuit_net_names.extend(sorted({net.name for net in top_circuit.each_net() if net.name}))
+    rex_request.circuit_net_names.extend(sorted({net.name for net in pex_context.top_circuit.each_net() if net.name}))
     return rex_request

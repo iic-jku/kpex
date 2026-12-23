@@ -1769,10 +1769,11 @@ def test_excluded_net_has_no_resistance():
     assert ignored
 
     cli = Extraction('exclusion_wire_through', PEXMode.R).run(ExclusionMarkerMode.IGNORE, '--exclude-net', 'A,B')
-    assert resistances(cli) == {}
+    # NOTE: the one node of the net, as in --mode CC, a SPICE name can't have a comma, with a port of each label
+    #       tied to it, as a net of several labels has in every mode (#1063)
+    assert resistances(cli) == {pair('A', 'A,B'): 1e-3, pair('B', 'A,B'): 1e-3}
     assert cli.rcx25_netlist_problems == []
-    # NOTE: the one node of the net, as in --mode CC, a SPICE name can't have a comma
-    assert netlist_ports(cli) == ['A|B']
+    assert netlist_ports(cli) == ['A', 'B']
 
 
 @allure.parent_suite(parent_suite)

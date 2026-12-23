@@ -77,9 +77,8 @@ def test_child_only_ports_can_be_disabled(mode: PEXMode, policy: str, expected: 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 @pytest.mark.parametrize('gds_name, mode, ports', [
-    # NOTE: the wire of the pins A, B and C is the net A,B,C, which has a port per label in R and RC mode
-    #       (#211 §11), and one node in CC mode
-    ('r_wire_voltage_divider_li1.gds.gz', PEXMode.CC, ['A|B|C', 'sky130_gnd']),
+    # NOTE: the wire of the pins A, B and C is the net A,B,C, which has a port per label (#211 §11)
+    ('r_wire_voltage_divider_li1.gds.gz', PEXMode.CC, ['A', 'B', 'C', 'sky130_gnd']),
     ('r_wire_voltage_divider_li1.gds.gz', PEXMode.R, ['A', 'B', 'C']),
     ('r_wire_voltage_divider_li1.gds.gz', PEXMode.RC, ['A', 'B', 'C', 'sky130_gnd']),
     # NOTE: the met2 wire D under the MIM cap has no device, the plates A and B have
@@ -88,6 +87,22 @@ def test_child_only_ports_can_be_disabled(mode: PEXMode, policy: str, expected: 
 ])
 def test_nets_without_devices_have_the_ports_of_their_pins(gds_name: str, mode: PEXMode, ports: List[str]):
     assert ports_of(PDKName.SKY130A, gds_name, mode) == ports
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('mode', [PEXMode.C, PEXMode.CC, PEXMode.R, PEXMode.RC])
+@pytest.mark.parametrize('pdk_name, gds_name, ports', [
+    # NOTE: the drain wire of the MOS has the pin labels D and X, so LVS has one net D,X with one pin, a port of each
+    #       label, where the parent connects, also in C and CC mode, which have no resistor network (#1063)
+    (PDKName.IHP_SG13G2, 'nmos_metal1_redux_two_drain_labels.gds.gz', ['D', 'S', 'X']),
+    # NOTE: the same of a net without devices, the wire between the pins A, B and C of the net A,B,C
+    (PDKName.SKY130A, 'r_wire_voltage_divider_li1.gds.gz', ['A', 'B', 'C']),
+])
+def test_a_net_of_several_pin_labels_has_a_port_of_each_in_every_mode(pdk_name: PDKName, gds_name: str,
+                                                                        ports: List[str], mode: PEXMode):
+    # NOTE: but the substrate, which is a port in R mode only with devices on it
+    assert [port for port in ports_of(pdk_name, gds_name, mode) if port not in ('sub!', 'sky130_gnd')] == ports
 
 
 @allure.parent_suite(parent_suite)

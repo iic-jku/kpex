@@ -41,7 +41,7 @@ import pytest
 
 from kpex.common.artifacts import ArtifactError, ProtobufEncoding
 from kpex.common.connectivity_snapshot import (
-    read_connectivity_snapshot, snapshot_net_names, validate_connectivity_snapshot,
+    read_connectivity_snapshot, snapshot_net_names, snapshot_port_labels_by_net_name, validate_connectivity_snapshot,
 )
 from kpex.common.pex_result import read_pex_result, stale_result_problems
 from kpex.rcx25.extraction_result import FEMTOFARADS_PER_FARAD, node_name_of, node_names_by_network, \
@@ -493,7 +493,7 @@ def test_values_at_their_bounds_are_accepted(saved: SavedRCX25Result, change: Ca
 def test_summary_keeps_the_resistors_of_the_networks(saved: SavedRCX25Result):
     # Each node of the networks is a netlist node of its own, the first of a network that of its net:
     # none of their resistors is shorted
-    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names())
+    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names(), saved.port_labels_by_net_name())
     assert summary.resistances == {NetCoupleKey('A', 'A.n2').normed(): 1.5, NetCoupleKey('B', 'B.n6').normed(): 1.5}
 
 
@@ -537,8 +537,9 @@ _check_saved_summary(Path({str(saved.path)!r}), Path({str(saved.connectivity_sna
 
 def _check_saved_summary(path: Path, snapshot_path: Path):
     result = read_pex_result(path)
-    net_names = snapshot_net_names(read_connectivity_snapshot(snapshot_path))
-    summary = rcx25_result_summary(result, net_names)
+    snapshot = read_connectivity_snapshot(snapshot_path)
+    net_names = snapshot_net_names(snapshot)
+    summary = rcx25_result_summary(result, net_names, snapshot_port_labels_by_net_name(snapshot))
     reference = result.top_cell_extraction_result.c_result.analytical_result.substrate_net_name
     assert apply_coupling_policy(summary, CouplingPolicy.COUPLED, reference) is summary
     # Declared ports protect A even if the caller considers it floating.
@@ -563,7 +564,7 @@ def _check_saved_summary(path: Path, snapshot_path: Path):
         apply_coupling_policy(summary, CouplingPolicy.GROUNDED, reference, floating_net_names=['B'])
     capacitances(result)[0].node_a.node_id = 3
     with pytest.raises(ArtifactError, match='on the netlist node Q as A, node 3, not as A, node 1'):
-        rcx25_result_summary(result, net_names)
+        rcx25_result_summary(result, net_names, snapshot_port_labels_by_net_name(snapshot))
 
 
 def _joined_nodes_of_a(result: PEXResult):
@@ -586,12 +587,12 @@ def test_capacitance_the_netlist_cannot_have_is_rejected(saved: SavedRCX25Result
     rewrite_result(saved.path, change)
     result = read_pex_result(saved.path)
     with pytest.raises(ArtifactError, match=message):
-        rcx25_result_summary(result, saved.net_names())
+        rcx25_result_summary(result, saved.net_names(), saved.port_labels_by_net_name())
 
 
 def test_largest_capacitance_finite_in_ff_is_accepted(saved: SavedRCX25Result):
     rewrite_result(saved.path, _capacitance(1.7976931348623157e+293))
-    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names())
+    summary = rcx25_result_summary(read_pex_result(saved.path), saved.net_names(), saved.port_labels_by_net_name())
     assert math.isfinite(max(summary.capacitances.values()))
 
 
@@ -639,10 +640,10 @@ def test_netlists_derive_from_the_saved_result(pex_mode: PEXMode):
     result = read_pex_result(result_path)
     cell_results, = cli.rcx25_extraction_results.cell_extraction_results.values()
     # NOTE: the netlists of the saved result name the nodes as the extraction does, avoiding the same names
-    net_names = snapshot_net_names(read_connectivity_snapshot(result_path.parent
-                                                              / result.inputs.connectivity_snapshot.path))
+    snapshot = read_connectivity_snapshot(result_path.parent / result.inputs.connectivity_snapshot.path)
+    net_names = snapshot_net_names(snapshot)
     assert cell_results.net_names() == net_names
-    from_result = rcx25_result_summary(result, net_names)
+    from_result = rcx25_result_summary(result, net_names, snapshot_port_labels_by_net_name(snapshot))
     from_extraction = cli.rcx25_extraction_results.summarize()
 
     for field in fields(from_result):
@@ -654,7 +655,8 @@ def test_netlists_derive_from_the_saved_result(pex_mode: PEXMode):
     # Each saved capacitance (F) differs from the extraction's (fF) by the rounding of the conversion only:
     # at most one unit in the last place
     extracted = cell_results.distributed_capacitances()
-    names = node_names_by_network(result.top_cell_extraction_result.r_result.networks, net_names)
+    names = node_names_by_network(result.top_cell_extraction_result.r_result.networks, net_names,
+                                  snapshot_port_labels_by_net_name(snapshot))
     saved = {NetCoupleKey(node_name_of(c.node_a, names), node_name_of(c.node_b, names)).normed():
              c.capacitance * FEMTOFARADS_PER_FARAD for c in capacitances(result)}
     assert saved.keys() == extracted.keys()

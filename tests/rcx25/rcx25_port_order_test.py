@@ -64,7 +64,7 @@ def expand_ports(order: Sequence[str], preferred: Sequence[str] = (),
         if connections[name] is not None:
             circuit.connect_pin(pin, nets[connections[name]])
     expanded = RCX25NetlistExpander.expand(
-        source, 'chip', summary if summary is not None else summarize_networks([], {}, ()),
+        source, 'chip', summary if summary is not None else summarize_networks([], {}, (), {}),
         substrate_net_name='bulk', schematic_port_names=preferred)
     return source, expanded
 
@@ -154,9 +154,22 @@ def test_all_added_ports_are_ordered_after_label_expansion(tmp_path: Path):
         ('D', 'X'): 10.0, ('G', 'cut.z'): 20.0, ('G', 'cut.a'): 30.0}
 
 
-def test_coalesced_cc_labels_use_the_first_matching_schematic_position(tmp_path: Path):
+def test_one_port_of_several_labels_uses_their_first_matching_schematic_position(tmp_path: Path):
+    # NOTE: e.g. of a pin label and a label without pin shape (P|Q, #405)
     _, expanded = expand_ports(('C', 'A,B'), ['B', 'C', 'A'])
     assert write_netlist(expanded, tmp_path / 'coalesced.cir').subcircuits[0].ports == ['A|B', 'C']
+
+
+def test_port_labels_of_a_net_without_resistor_network_follow_the_schematic_order(tmp_path: Path):
+    # NOTE: a net of several pin labels has a port of each in every mode, also without resistor network (#1063),
+    #       e.g. of --mode C and CC, tied to the net, which carries its capacitances
+    summary = summarize_networks([], {NetCoupleKey('A,B', 'bulk'): 1.0}, ('A,B', 'C', 'bulk'), {'A,B': ['A', 'B']})
+    _, expanded = expand_ports(('C', 'A,B'), ['B', 'C', 'A'], summary=summary)
+    written = write_netlist(expanded, tmp_path / 'tied.cir').subcircuits[0]
+    assert written.ports == ['B', 'C', 'A', 'bulk']
+    assert {tuple(element.nodes): element.value for element in written.elements if element.kind == 'R'} == {
+        ('A', 'A|B'): 1e-3, ('A|B', 'B'): 1e-3}
+    assert {tuple(element.nodes) for element in written.elements if element.kind == 'C'} == {('A|B', 'bulk')}
 
 
 def test_reordering_neither_invents_missing_ports_nor_hides_membership_problems(tmp_path: Path):

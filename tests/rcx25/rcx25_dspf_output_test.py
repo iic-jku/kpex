@@ -353,12 +353,13 @@ def test_dspf_of_metal_resistors_ihp_sg13g2():
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
-def test_dspf_of_net_of_two_labels_ihp_sg13g2():
-    # NOTE: each label of the net is a port (#211 §11), so the net has two pins
-    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=PEXMode.RC, blackbox=True)
+@pytest.mark.parametrize('pex_mode', [PEXMode.C, PEXMode.CC, PEXMode.R, PEXMode.RC])
+def test_dspf_of_net_of_two_labels_ihp_sg13g2(pex_mode: PEXMode):
+    # NOTE: each label of the net is a port (#211 §11), in every mode (#1063), so the net has two pins
+    extraction = RCX25Extraction(pdk=IHP_SG13G2, pex_mode=pex_mode, blackbox=True)
     dspf, _, _ = assert_dspf_is_consistent(extraction, 'test_patterns', 'nmos_metal1_redux_two_drain_labels.gds.gz')
     nets_with_pins = {net.name: sorted(net.pins) for net in dspf.nets.values() if len(net.pins) > 1}
-    assert len(nets_with_pins) == 1, nets_with_pins
+    assert list(nets_with_pins.values()) == [['D', 'X']], nets_with_pins
 
 
 @allure.parent_suite(parent_suite)

@@ -42,8 +42,10 @@ if TYPE_CHECKING:
     )
     from kpex_protobuf.kpex.result.artifact_pb2 import ArtifactReference
 
-# NOTE: 2 added the schematic port order, without which the netlists of a snapshot of 1 would have the layout's
-CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION: Final[int] = 2
+# NOTE: 2 added the schematic port order, without which the netlists of a snapshot of 1 would have the layout's,
+#       3 the port labels of the nets, without which the netlists of --mode C and CC of a snapshot of 2 would have
+#       one port for a net of several pin labels
+CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION: Final[int] = 3
 
 
 def snapshot_top_circuit(snapshot: ExtractionConnectivity) -> Circuit:
@@ -98,6 +100,14 @@ def snapshot_net_names(snapshot: ExtractionConnectivity) -> FrozenSet[NetName]:
 def snapshot_labels_by_net_name(snapshot: ExtractionConnectivity) -> Dict[NetName, Set[Label]]:
     """The labels of the nets of the top circuit that have any, by net name, in a validated snapshot."""
     return {net.name: set(net.labels) for net in snapshot_top_circuit(snapshot).nets if net.labels}
+
+
+def snapshot_port_labels_by_net_name(snapshot: ExtractionConnectivity) -> Dict[NetName, List[Label]]:
+    """
+    The labels of the ports of the nets of the top circuit of several, by net name, in a validated snapshot
+    (see Circuit.Net.port_labels)
+    """
+    return {net.name: list(net.port_labels) for net in snapshot_top_circuit(snapshot).nets if net.port_labels}
 
 
 def fixed_terminal_count(device_type: DeviceClass.Type) -> int:
@@ -182,7 +192,7 @@ def validate_connectivity_snapshot(snapshot: ExtractionConnectivity):
     for circuit in snapshot.circuits:
         if circuit.id != snapshot.top_circuit_id:
             for net in circuit.nets:
-                if net.labels:
+                if net.labels or net.port_labels:
                     raise ValueError(f"net {net.id} of circuit '{circuit.name}' has labels, "
                                      f"which only nets of the top circuit have")
     top_net_names = net_names_by_circuit[snapshot.top_circuit_id]
@@ -266,6 +276,14 @@ def _validated_circuit(circuit: Circuit,
             raise ValueError(f"the net name '{net.name}' of {where} is not unique regardless of case")
         if list(net.labels) != sorted(set(net.labels)):
             raise ValueError(f"the labels of net {net.id} of {where} are not each once in code point order")
+        if list(net.port_labels) != sorted(set(net.port_labels)):
+            raise ValueError(f"the port labels of net {net.id} of {where} are not each once in code point order")
+        if len(net.port_labels) == 1:
+            raise ValueError(f"net {net.id} of {where} has one port label, which only a net of several has")
+        missing = sorted(set(net.port_labels) - set(net.labels))
+        if missing:
+            raise ValueError(f"the port labels {', '.join(missing)} of net {net.id} of {where} "
+                             f"are no labels of the net")
         net_names[net.id] = net.name
         folded_names.add(net.name.casefold())
 

@@ -315,7 +315,7 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
                     network.model_joins.add(node_ids=node_ids)
 
                 summary = summarize_networks([network], {NetCoupleKey('A', 'B'): 1.0,
-                                                         NetCoupleKey('A.n3', 'B'): 0.0005}, {'A', 'B'})
+                                                         NetCoupleKey('A.n3', 'B'): 0.0005}, {'A', 'B'}, {})
 
                 self.assertEqual(set(expected), set(summary.capacitances))
                 for key, capacitance in expected.items():
@@ -667,6 +667,86 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
                 self.assertEqual({NetCoupleKey('W', 'W.$1.met1$1'): 10.0}, summary.resistances)
                 self.assertEqual({NetCoupleKey(other, 'W').normed(): 1.0,
                                   NetCoupleKey(other, 'W.$1.met1$1').normed(): 1.0}, summary.capacitances)
+
+    def test_summarize_names_the_ports_of_labels_alike_whichever_nets_have_resistor_networks(self):
+        # the nets A,B and A,C have the label A, whose port is A of the net first by name, A$1 of the other:
+        # also with one of the networks left out (e.g. with --exclude-net) or both (--mode C and CC), where the port
+        # A of the other net would drive the net of A$1 in a positional call (#1063)
+        K = r_network_pb2.RNode.Kind
+        port_labels = {'A,B': ['A', 'B'], 'A,C': ['A', 'C']}
+        resistance_by_net = {'A,B': 1.0, 'A,C': 2.0}
+        # NOTE: the resistances of each net, with its network between its two pins, the first tied to the net,
+        #       and without, of the ties of its ports to the net
+        with_network = {'A,B': {NetCoupleKey('A', 'B'): 1.0, NetCoupleKey('A', 'A,B'): LABEL_TIE_RESISTANCE},
+                        'A,C': {NetCoupleKey('A$1', 'C'): 2.0, NetCoupleKey('A$1', 'A,C'): LABEL_TIE_RESISTANCE}}
+        without_network = {'A,B': {NetCoupleKey('A', 'A,B'): LABEL_TIE_RESISTANCE,
+                                   NetCoupleKey('A,B', 'B'): LABEL_TIE_RESISTANCE},
+                           'A,C': {NetCoupleKey('A$1', 'A,C'): LABEL_TIE_RESISTANCE,
+                                   NetCoupleKey('A,C', 'C'): LABEL_TIE_RESISTANCE}}
+        for networks in [('A,B', 'A,C'), ('A,C',), ('A,B',), ()]:
+            with self.subTest(networks=networks):
+                results = CellExtractionResults(cell_name='Cell', circuit_net_names=frozenset(port_labels),
+                                                circuit_port_labels=port_labels)
+                for net_name in networks:
+                    first, second = port_labels[net_name]
+                    self.add_network(results, net_name,
+                                     nodes=[(1, K.KIND_PIN, first), (2, K.KIND_PIN, second)],
+                                     elements=[(1, 2, resistance_by_net[net_name])])
+
+                summary = results.summarize()
+
+                self.assertEqual({'A,B': ['A', 'B'], 'A,C': ['A$1', 'C']}, summary.label_ports)
+                expected: Dict[NetCoupleKey, float] = {}
+                for net_name in port_labels:
+                    expected.update((with_network if net_name in networks else without_network)[net_name])
+                self.assertEqual(expected, summary.resistances)
+
+    def test_summarize_a_node_takes_no_name_of_a_port_of_a_net_without_resistor_network(self):
+        # the wire junction n3 of W would be W.n3, the name of the port of the label W.n3 of the net W.n3,X:
+        # the port keeps its name whether its net has a resistor network or not, and the junction its own,
+        # in the capacitances on it, their references in the saved result and the locations of DSPF netlists (#1063)
+        # NOTE: imported here, as the distribution runs without KLayout (see test_distribution_needs_no_klayout)
+        from kpex.rcx25.dspf_netlist import NodeLocations
+        from kpex.rcx25.extraction_result import rcx25_pex_result, rcx25_result_summary
+        from kpex_protobuf.kpex.result.pex_result_pb2 import ExtractionInputProvenance, RCX25ExtractionSettings
+
+        K = r_network_pb2.RNode.Kind
+        port_labels = {'W.n3,X': ['W.n3', 'X']}
+        for with_network in (True, False):
+            with self.subTest(with_network=with_network):
+                results = CellExtractionResults(cell_name='Cell', distribute_by_geometry=True,
+                                                circuit_net_names=frozenset({'V', 'W', 'W.n3,X'}),
+                                                circuit_port_labels=port_labels)
+                add_wire_network(results.r_extraction_result, 'W', 'met1', [(0, 500, 'W'), (100000, 500, 'n3')])
+                if with_network:
+                    self.add_network(results, 'W.n3,X', nodes=[(1, K.KIND_PIN, 'W.n3'), (2, K.KIND_PIN, 'X')],
+                                     elements=[(1, 2, 3.0)])
+                results.add_sidewall_cap(SidewallCap(key=SidewallKey('met1', 'W', 'V'),
+                                                     cap_value=2.0, distance=2.0, length=100.0, tech_spec=None,
+                                                     inside_edge=GridSegment(0, 1000, 100000, 1000),
+                                                     outside_edge=GridSegment(0, 3000, 100000, 3000)))
+
+                summary = results.summarize()
+
+                self.assertEqual({'W.n3,X': ['W.n3', 'X']}, summary.label_ports)
+                ties = {NetCoupleKey('W.n3', 'W.n3,X'): LABEL_TIE_RESISTANCE}
+                ties.update({NetCoupleKey('W.n3', 'X'): 3.0} if with_network
+                            else {NetCoupleKey('W.n3,X', 'X'): LABEL_TIE_RESISTANCE})
+                self.assertEqual({NetCoupleKey('W', 'W.n3$1'): 10.0, **ties}, summary.resistances)
+                self.assertEqual({NetCoupleKey('V', 'W'): 1.0, NetCoupleKey('V', 'W.n3$1'): 1.0}, summary.capacitances)
+
+                result = rcx25_pex_result(cell_name='Cell', r_result=results.r_extraction_result,
+                                          capacitances=results.distributed_capacitances(),
+                                          circuit_net_names=results.net_names(), port_labels_by_net=port_labels,
+                                          substrate_net_name=None, settings=RCX25ExtractionSettings(),
+                                          exclusions=None, white_boxed_device_ids=[], database_unit_um=0.001,
+                                          inputs=ExtractionInputProvenance())
+                replayed = rcx25_result_summary(result, results.net_names(), port_labels)
+                self.assertEqual(summary.resistances, replayed.resistances)
+                self.assertEqual(set(summary.capacitances), set(replayed.capacitances))
+                locations = NodeLocations.from_networks(result.top_cell_extraction_result.r_result.networks, 0.001,
+                                                        results.net_names(), port_labels)
+                self.assertEqual({'W', 'W.n3$1'}, set(locations.by_node_name))
 
     def test_summarize_the_port_of_a_label_is_unique_regardless_of_case(self):
         # the label D is the name of the net d too, for SPICE, which reads names case-insensitively

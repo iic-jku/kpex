@@ -77,7 +77,7 @@ def capacitances_by_net_pair(pex_mode: PEXMode, *path_components) -> Dict[NetCou
 
     net_by_node: Dict[str, str] = {}
     for net_name, node_names in node_names_by_network(results.r_extraction_result.networks,
-                                                      results.net_names()).items():
+                                                      results.net_names(), results.circuit_port_labels).items():
         for node_name in node_names.by_node_id.values():
             net_by_node[node_name] = net_name
 

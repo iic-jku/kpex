@@ -276,7 +276,7 @@ def test_result_of_earlier_snapshot_schema_writes_no_netlist(tmp_path: Path, pla
     snapshot.write_bytes(serialize_message(earlier, ProtobufEncoding.of_path(snapshot)))
     rewrite_result(copy, lambda result: setattr(result.inputs.connectivity_snapshot, 'sha256', sha256_file(snapshot)))
     output = rejected(tmp_path, copy, *arguments, design=A21O)
-    assert 'unsupported schema version 1, supported: 2, regenerate it from the original inputs' in output, output
+    assert 'unsupported schema version 1, supported: 3, regenerate it from the original inputs' in output, output
 
 
 def test_connectivity_snapshot_replaced_after_writing_is_not_published(tmp_path: Path):

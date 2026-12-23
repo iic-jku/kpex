@@ -2802,6 +2802,7 @@ class KpexCLI:
                                                 top_cell_name=pex_context.annotated_top_cell.name,
                                                 substrate_net_name=pex_context.substrate_net_name,
                                                 labels_by_net_name=pex_context.labels_by_net_name,
+                                                port_labels_by_net_name=pex_context.port_labels_by_net_name(),
                                                 schematic_names=pex_context.schematic_names,
                                                 kpex_version=__version__)
         # NOTE: takes the shapes before anything is written, as it fails for an inconsistent LVS database
@@ -3831,6 +3832,7 @@ class KpexCLI:
             r_result=cell_results.r_extraction_result,
             capacitances=cell_results.distributed_capacitances() if args.pex_mode.need_capacitance() else None,
             circuit_net_names=cell_results.net_names(),
+            port_labels_by_net=cell_results.circuit_port_labels,
             substrate_net_name=connectivity.substrate_net_name,
             settings=settings,
             exclusions=exclusions,
@@ -3988,7 +3990,8 @@ class KpexCLI:
         #       snapshot's
         removed_device_ids = connectivity.netlist_device_ids(outcome.removed_device_ids)
         white_boxed_device_ids = connectivity.netlist_device_ids(extraction.white_boxed_device_ids)
-        summary = rcx25_result_summary(result, connectivity.net_names).with_device_ids(connectivity.device_ids)
+        summary = rcx25_result_summary(result, connectivity.net_names, connectivity.port_labels_by_net_name) \
+            .with_device_ids(connectivity.device_ids)
         capacitance_by_undriven_net = undriven_nets(
             lvs_netlist=connectivity.netlist,
             top_cell_name=connectivity.top_cell_name,
@@ -4165,6 +4168,7 @@ class KpexCLI:
                             result.top_cell_extraction_result.r_result.networks,
                             result.top_cell_extraction_result.rcx25_extraction.database_unit_um,
                             connectivity.net_names,
+                            connectivity.port_labels_by_net_name,
                         ).with_device_ids(connectivity.device_ids),
                         device_models=tech_info.device_models,
                         ground_net_name=connectivity.substrate_net_name,
