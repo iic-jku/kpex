@@ -90,8 +90,7 @@ def test_restored_coefficients_give_same_live_and_saved_capacitances(tmp_path: P
     assert message.settings.side_halo_um == message.technology.process_parasitics.side_halo
     replay = prepare_extraction(
         message.connectivity, InMemoryExtractionGeometry(message.extraction_geometry), pex_input_technology(message),
-        message.technology_selection, message.settings, snapshot_sha256=connectivity_sha256(message.connectivity),
-        report_path=str(tmp_path / 'replay.rdb'), report_caps=False)
+        message.technology_selection, message.settings, snapshot_sha256=connectivity_sha256(message.connectivity))
     pairs = replay.extract().summarize().capacitances
     assert len(pairs) == 3
     assert live.cli.rcx25_extraction_results.summarize().capacitances == approx(pairs)
@@ -195,7 +194,7 @@ def test_lvs_deck_changed_during_the_run_publishes_nothing(tmp_path: Path, prepa
 
 @pytest.mark.parametrize('arguments', [
     ('--from-result', 'missing.pb'), ('--magic',), ('--fastercap',), ('--check-device-caps',),
-    ('--report-caps', 'y'), ('--out-netlist', 'out.spice'), ('--coupling', 'grounded'),
+    ('--report-caps', 'y'), ('--report-resistances', 'y'), ('--out-netlist', 'out.spice'), ('--coupling', 'grounded'),
     ('--out-pex-input', 'invalid.txt'), ('--jobs', '2'),
 ])
 def test_unsupported_preparation_options_fail_before_loading_inputs(tmp_path: Path, arguments: Tuple[str, ...]):

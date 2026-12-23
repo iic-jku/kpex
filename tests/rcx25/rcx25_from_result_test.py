@@ -1198,6 +1198,7 @@ def nfet_result(plain_extraction: Callable[..., Run]) -> Path:
      '--from-result writes netlists without extracting, not with --magic'),
     (('--2.5D', '--fastercap', '--fastcap'), 'nfet_li1_k25d_pex_result.pb', 'not with --fastercap, --fastcap'),
     (('--2.5D', '--report-caps', 'y'), 'nfet_li1_k25d_pex_result.pb', 'not with --report-caps'),
+    (('--2.5D', '--report-resistances', 'y'), 'nfet_li1_k25d_pex_result.pb', 'not with --report-resistances'),
     (('--2.5D', '--check-device-caps'), 'nfet_li1_k25d_pex_result.pb', 'not with --check-device-caps'),
     (('--2.5D', '--jobs', '2'), 'nfet_li1_k25d_pex_result.pb', 'not with --jobs'),
     (('--2.5D',), 'nfet_li1_k25d_pex_result.json', 'valid are: .pb (pb), .pb.json (json)'),
@@ -1365,7 +1366,8 @@ def test_linked_gds_output(tmp_path: Path, case: str):
 
 @pytest.mark.parametrize('format_name', ['spice', 'dspf', 'vacask'])
 def test_regular_extraction_outputs_allow_rerun(tmp_path: Path, format_name: str):
-    options = ('--mode', 'CC', '--netlist-format', format_name, '--out-netlist', str(tmp_path / 'external.inc'))
+    options = ('--mode', 'CC', '--netlist-format', format_name, '--out-netlist', str(tmp_path / 'external.inc'),
+               '--report-caps', 'y')
     first = extract(tmp_path, NFET, *options)
     assert first.code == 0, first.output
     directory = first.result_path.parent

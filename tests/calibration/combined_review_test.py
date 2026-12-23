@@ -105,7 +105,7 @@ def test_only_overlap_changes(reviews: Path, fitted_overlap: float):
 
 
 def _check_prediction(holdout: CalibrationProductionComparison, case: CalibrationQualificationCaseResult,
-                      base: TechInfo, candidate: TechInfo, tmp_path: Path, *, changed_mutual: bool):
+                      base: TechInfo, candidate: TechInfo, *, changed_mutual: bool):
     assert holdout.fringe_scale_mode == HALO_NORMALIZED and holdout.technology_side_halo_um == 8
     assert case.status == CalibrationQualificationStatus.STABILIZED
     assert case.pattern == holdout.case and case.units == holdout.units
@@ -116,8 +116,8 @@ def _check_prediction(holdout: CalibrationProductionComparison, case: Calibratio
     bindings = {'A': holdout.conductor_a}
     if holdout.HasField('conductor_b'):
         bindings['B'] = holdout.conductor_b
-    before = _predict(base, bindings, case, True, tmp_path / 'base.rdb')
-    after = _predict(candidate, bindings, case, True, tmp_path / 'candidate.rdb')
+    before = _predict(base, bindings, case, True)
+    after = _predict(candidate, bindings, case, True)
     # A missing direction or a second copy of the reverse must not pass.
     remaining = set(permutations([*bindings, 'subs'], 2))
     for value in holdout.couplings:
@@ -248,7 +248,7 @@ def test_combined_holdouts(reviews: Path, fitted_overlap: float, tmp_path: Path)
                 assert holdout.HasField('conductor_b') == (decision is not plate)
                 case = cases[holdout.case.id]
                 assert case.primary_derivation == (SURFACE_CHARGE if decision is wire else FIELD_ENERGY)
-                _check_prediction(holdout, case, base, candidate, tmp_path,
+                _check_prediction(holdout, case, base, candidate,
                                   changed_mutual=decision is overlap or decision is fringe)
         if common is None:
             common = overlap, wire, fringe, report.candidate.resolved_technology_sha256

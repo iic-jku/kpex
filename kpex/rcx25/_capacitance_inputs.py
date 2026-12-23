@@ -42,6 +42,7 @@ from .side_halo import check_side_halo
 if TYPE_CHECKING:
     from .c.device_capacitance_checks import DeviceCapacitanceChecks
     from .exclusion import Exclusions
+    from .extraction_reporter import ReportRequest
     from .r.r_extractor import RExtractor
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
     from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
@@ -68,7 +69,7 @@ def _with_side_halo(selected: TechInfo, side_halo_um: float, geometry: Extractio
 
 def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeometrySource,
                        selected: TechInfo, recorded: TechnologySelectionRecord, settings: Settings,
-                       *, snapshot_sha256: str, report_path: str, report_caps: bool,
+                       *, snapshot_sha256: str, report: Optional[ReportRequest] = None,
                        r_extractor: Optional[RExtractor] = None,
                        r_request: Optional[RExtractionRequest] = None,
                        exclusions: Optional[Exclusions] = None,
@@ -97,7 +98,6 @@ def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeo
         raise ArtifactError(f"Unsupported extraction mode {settings.mode}")
     return RCX25Extractor(geometry=regions, recorded_technology=recorded, pex_mode=mode,
                           scale_ratio_to_fit_halo=settings.scale_ratio_to_fit_halo,
-                          report_path=report_path, report_caps=report_caps, r_extractor=r_extractor,
-                          r_request=r_request,
+                          r_extractor=r_extractor, r_request=r_request,
                           exclusions=exclusions, device_capacitance_checks=device_capacitance_checks,
-                          process_count=process_count)
+                          report=report, process_count=process_count)

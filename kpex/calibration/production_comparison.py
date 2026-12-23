@@ -27,7 +27,6 @@
 from fractions import Fraction
 from itertools import permutations
 import math
-from pathlib import Path
 from typing import Dict, List, Set, Tuple
 
 import klayout.db as kdb
@@ -100,8 +99,7 @@ def _plate_boxes(case: CalibrationQualificationCaseResult, halo_grid: Fraction) 
 
 
 def _predict(technology: TechInfo, bindings: Dict[str, LayerProfileBinding],
-             case: CalibrationQualificationCaseResult, scale: bool, report_path: Path
-             ) -> Dict[Tuple[str, str], float]:
+             case: CalibrationQualificationCaseResult, scale: bool) -> Dict[Tuple[str, str], float]:
     dbu = float(micrometers(1, case.units))
     side_halo_um = technology.tech.process_parasitics.side_halo
     if not math.isfinite(side_halo_um) or side_halo_um < 0:
@@ -115,8 +113,7 @@ def _predict(technology: TechInfo, bindings: Dict[str, LayerProfileBinding],
         context = KLayoutExtractionContext.from_isolated_plates(technology, dbu, boxes)
         geometry = extraction_geometry_regions(context)
         extractor = RCX25Extractor(geometry=geometry, recorded_technology=None,
-                                   pex_mode=PEXMode.CC, scale_ratio_to_fit_halo=scale,
-                                   report_path=str(report_path), report_caps=False)
+                                   pex_mode=PEXMode.CC, scale_ratio_to_fit_halo=scale)
         capacitances_ff = extractor.extract().summarize().capacitances
     except (LVSDBError, CExtractionTechError, RuntimeError) as exc:
         raise CalibrationError(f"Case '{case.case_id}' failed KPEX/2.5D extraction: {exc}") from exc
@@ -136,7 +133,7 @@ def _predict(technology: TechInfo, bindings: Dict[str, LayerProfileBinding],
     return result
 
 
-def compare_production(evidence: QualificationEvaluation, base: TechInfo, candidate: TechInfo, scratch: Path,
+def compare_production(evidence: QualificationEvaluation, base: TechInfo, candidate: TechInfo,
                        additional_validation_case_ids: Set[str]) -> List[CalibrationProductionComparison]:
     """Compare production extraction on length and geometry holdouts, without fitted end terms."""
     cases = {case.case_id: case for case in evidence.report.cases}
@@ -176,8 +173,8 @@ def compare_production(evidence: QualificationEvaluation, base: TechInfo, candid
                 raise CalibrationError(f"Case '{case.case_id}' has no gap or offset to hold out")
             comparison.validation_dimensions.append(GAP_HOLDOUT if family == PARALLEL_WIRES else OFFSET_HOLDOUT)
         scale = preparation.fringe_scale_mode == HALO_NORMALIZED
-        baseline = _predict(base, bindings, case, scale, scratch / 'base.rdb')
-        proposed = _predict(candidate, bindings, case, scale, scratch / 'candidate.rdb')
+        baseline = _predict(base, bindings, case, scale)
+        proposed = _predict(candidate, bindings, case, scale)
         values = charge_rows(native)
         positions = {name: index for index, name in enumerate(native.conductor_ids)}
         expected_names = {*bindings, case.pattern.measurement.reference.profile}

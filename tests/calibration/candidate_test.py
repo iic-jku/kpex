@@ -224,7 +224,7 @@ def test_overlap_holdout_compares_all_directed_pairs_in_production(review_bundle
         assert not item.below_resolution
 
 
-def test_comparison_uses_reference_boundary_and_physical_margin(overlap_evidence: RectangleEvidence, tmp_path: Path):
+def test_comparison_uses_reference_boundary_and_physical_margin(overlap_evidence: RectangleEvidence):
     _, evidence = read_verified_qualification(overlap_evidence.study, overlap_evidence.qualification)
     reference = evidence.references['held_out']
     # At the comparison boundary, give the same solver options a finite exterior
@@ -234,7 +234,7 @@ def test_comparison_uses_reference_boundary_and_physical_margin(overlap_evidence
         matrix.boundary_conditions.outer_boundary = Boundary.GROUND
     reference.run.preparation.domain_margin_grid = 72500
     nominal = TechInfo.from_catalog(str(overlap_evidence.source), None)
-    holdout, = compare_production(evidence, nominal, nominal, tmp_path, set())
+    holdout, = compare_production(evidence, nominal, nominal, set())
     assert holdout.boundary_conditions.outer_boundary == Boundary.GROUND
     assert micrometers(holdout.domain_margin_grid, holdout.units) == 7.25
     assert holdout.technology_side_halo_um == 8
@@ -832,9 +832,9 @@ def test_export_rechecks_specification_and_evidence_after_extraction(
         changed = collection.parent / saved.run_manifest.path
 
     def change_after_extraction(evaluation: QualificationEvaluation, base: TechInfo, candidate: TechInfo,
-                                scratch: Path, additional_validation_case_ids: Set[str]
+                                additional_validation_case_ids: Set[str]
                                 ) -> List[CalibrationProductionComparison]:
-        comparisons = compare_production(evaluation, base, candidate, scratch, additional_validation_case_ids)
+        comparisons = compare_production(evaluation, base, candidate, additional_validation_case_ids)
         with changed.open('ab') as stream:
             stream.write(b'\n')
         return comparisons

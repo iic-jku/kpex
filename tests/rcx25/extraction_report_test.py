@@ -23,15 +23,25 @@
 #
 from __future__ import annotations
 
+import contextlib
 import os
-import tempfile
+from pathlib import Path
 from typing import *
+from unittest import mock
 
 import allure
 import klayout.rdb as rdb
 import pytest
 
+from kpex.env import Env
 from kpex.kpex_cli import KpexCLI
+from kpex.pex25d.diagnostics import ExitCode
+from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
+from kpex.rcx25.extraction_reporter import ReportRequest
+from kpex.rcx25.extractor import RCX25Extractor
+from kpex.rcx25.r.r_extractor import RExtractionTechError
+from kpex.run_result import FileKind
+from tests.common.cli_runner import run_cli
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 
 
@@ -40,18 +50,35 @@ GDS_PATH = os.path.realpath(os.path.join(__file__, '..', '..', '..', 'testdata',
                                          'test_patterns', f"{CELL}.gds.gz"))
 
 
-def extraction_report(*report_caps_args: str) -> rdb.ReportDatabase:
-    with tempfile.TemporaryDirectory() as out_dir:
-        KpexCLI().main(['main', 'extract',
-                        '--pdk', 'sky130A',
-                        '--lvsdb', lvsdb_fixture_path('sky130A', GDS_PATH),
-                        '--out-dir', out_dir,
-                        '--2.5D',
-                        '--mode', 'CC',
-                        *report_caps_args])
-        report = rdb.ReportDatabase('')
-        report.load(os.path.join(out_dir, f"{CELL}__{CELL}", f"{CELL}_k25d_pex_report.rdb.gz"))
-        return report
+def extract(out_dir: Path, *arguments: str) -> Tuple[KpexCLI, int, str]:
+    """
+    :return: the run, its exit code and its output
+    """
+    cli = KpexCLI()
+    code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D',
+                                      '--lvsdb', lvsdb_fixture_path('sky130A', GDS_PATH),
+                                      '--out-dir', str(out_dir), *arguments])
+    return cli, code, output
+
+
+def report_path(out_dir: Path) -> Path:
+    return out_dir / f"{CELL}__{CELL}" / f"{CELL}_k25d_pex_report.rdb.gz"
+
+
+def listed_reports(cli: KpexCLI) -> List[str]:
+    """
+    :return: the paths of the reports that the result file of the run lists
+    """
+    return [item.path for item in cli.run_result.files if item.kind == FileKind.REPORT]
+
+
+def extraction_report(out_dir: Path, *arguments: str) -> rdb.ReportDatabase:
+    cli, code, output = extract(out_dir, *arguments)
+    assert code == 0, output
+    assert listed_reports(cli) == [str(report_path(out_dir))]
+    report = rdb.ReportDatabase('')
+    report.load(str(report_path(out_dir)))
+    return report
 
 
 def item_values(report: rdb.ReportDatabase, category: rdb.RdbCategory) -> List[List[str]]:
@@ -60,12 +87,98 @@ def item_values(report: rdb.ReportDatabase, category: rdb.RdbCategory) -> List[L
 
 @allure.parent_suite("kpex/2.5D Extraction Tests")
 @allure.tag("PEX", "2.5D", "Report")
-def test_report_has_the_capacitances_only_with_report_caps():
-    # NOTE: a category for each capacitance contribution takes much memory and time on large layouts
-    names = [c.name() for c in extraction_report().each_category()]
-    assert [n for n in names if n.startswith('[C]')] == []
+@pytest.mark.parametrize('options,markers', [
+    (('--report-resistances', 'y'), {'[R] Extraction Result'}),
+    (('--report-caps', 'y'), {'[C] Overlap', '[C] Fringe / Side Overlap'}),
+    (('--report-caps', 'y', '--log-level', 'debug'),
+     {'[C] Overlap', '[C] Fringe / Side Overlap', '[C] Edge Neighborhood Visitor'}),
+    (('--report-resistances', 'y', '--report-caps', 'y'),
+     {'[R] Extraction Result', '[C] Overlap', '[C] Fringe / Side Overlap'}),
+])
+def test_report_has_the_markers_its_options_ask_for(tmp_path: Path, options: Tuple[str, ...], markers: Set[str]):
+    # NOTE: the resistor networks and the contributions each take much memory and time on large layouts (#1104), so
+    #       neither comes with the other. Any report of the mode has the request
+    report = extraction_report(tmp_path, '--mode', 'RC', *options)
+    assert {c.name() for c in report.each_category()} == {'[R] Extraction Request', *markers}
 
-    report = extraction_report('--report-caps', 'y')
+
+@allure.parent_suite("kpex/2.5D Extraction Tests")
+@allure.tag("PEX", "2.5D", "Report", "Memory")
+@pytest.mark.parametrize('options', [
+    (), ('--report-resistances', 'n', '--report-caps', 'n'), ('--log-level', 'debug'),
+], ids=['default', 'off', 'debug'])
+def test_run_without_a_report_makes_nothing_of_it(tmp_path: Path, options: Tuple[str, ...]):
+    # NOTE: #1104: for a digital block, the report took some 8 GB in memory, whether anyone opens it or not.
+    #       At debug level, the neighborhoods of the edges are for the report only
+    diagnostics: List[CapacitanceDiagnostics] = []
+    initialize = CapacitanceDiagnostics.__init__
+
+    def record(self: CapacitanceDiagnostics, *args, **kwargs):
+        initialize(self, *args, **kwargs)
+        diagnostics.append(self)
+
+    with mock.patch.object(rdb, 'ReportDatabase', side_effect=AssertionError('makes a report')), \
+         mock.patch.object(CapacitanceDiagnostics, '__init__', record):
+        cli, code, output = extract(tmp_path, '--mode', 'RC', *options)
+    assert code == 0, output
+    assert diagnostics and not any(d.categories() for d in diagnostics)
+    assert listed_reports(cli) == [] and not report_path(tmp_path).exists()
+
+
+@allure.parent_suite("kpex/2.5D Extraction Tests")
+@allure.tag("PEX", "2.5D", "Report")
+@pytest.mark.parametrize('fail', [False, True])
+@pytest.mark.parametrize('again', ['--lvsdb', '--from-pex-input'])
+def test_rerun_leaves_no_report_of_the_earlier_run(tmp_path: Path, again: str, fail: bool):
+    # NOTE: the report has the name of the cell, so that of an earlier run would pass as the report of the rerun,
+    #       also if the rerun fails, and also in the run directory of a prepared input, which has the input's name
+    source = tmp_path / f'{CELL}.pb'
+    extraction_report(tmp_path, '--mode', 'RC', '--report-resistances', 'y', '--out-pex-input', str(source))
+    failure = RExtractionTechError("the tech info has no sheet resistance of li1")
+    with mock.patch.object(RCX25Extractor, 'extract', side_effect=failure) if fail else contextlib.nullcontext():
+        if again == '--lvsdb':
+            cli, code, output = extract(tmp_path, '--mode', 'RC')
+        else:
+            cli = KpexCLI()
+            code, output = run_cli(cli.main, ['kpex', 'extract', '--2.5D', again, str(source),
+                                              '--out-dir', str(tmp_path)])
+    assert code == (ExitCode.DIAGNOSTIC_ERRORS if fail else 0), output
+    assert cli.run_result.run_dir == str(report_path(tmp_path).parent)
+    assert listed_reports(cli) == [] and not report_path(tmp_path).exists()
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "PEX", "2.5D", "Report")
+@pytest.mark.parametrize('arguments,message', [
+    (('--2.5D', '--report-resistances', 'y'), '--report-resistances needs --mode R or RC; CC extracts'),
+    (('--2.5D', '--mode', 'C', '--report-resistances', 'y'), '--report-resistances needs --mode R or RC; C extracts'),
+    (('--2.5D', '--mode', 'R', '--report-caps', 'y'), '--report-caps needs --mode C, CC or RC; R extracts'),
+    (('--magic', '--report-resistances', 'y'), '--report-resistances: only the 2.5D engine writes a report'),
+    (('--magic', '--report-caps', 'y'), '--report-caps: only the 2.5D engine writes a report'),
+])
+def test_report_options_need_what_they_report(arguments: Tuple[str, ...], message: str,
+                                              capsys: pytest.CaptureFixture):
+    def parse(*options: str):
+        KpexCLI.parse_args(['extract', '--pdk', 'sky130A', '--layout', GDS_PATH, *options], Env.from_os_environ())
+
+    with pytest.raises(SystemExit) as exit_info:
+        parse(*arguments)
+    assert exit_info.value.code == ExitCode.USAGE
+    assert message in ' '.join(capsys.readouterr().err.split())
+    parse(*arguments[:-1], 'n')  # NOTE: only a report that is on needs something
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("PEX", "2.5D", "Report")
+def test_request_of_an_empty_report_is_rejected():
+    with pytest.raises(ValueError, match='needs the resistances, the capacitances or both'):
+        ReportRequest(path='report.rdb.gz', resistances=False, capacitances=False)
+
+
+@allure.parent_suite("kpex/2.5D Extraction Tests")
+@allure.tag("PEX", "2.5D", "Report")
+def test_report_shows_the_shapes_of_each_capacitance(tmp_path: Path):
+    report = extraction_report(tmp_path, '--mode', 'CC', '--report-caps', 'y')
     categories = {c.name(): c for c in report.each_category()}
     assert '[C] Overlap' in categories
     assert '[C] Fringe / Side Overlap' in categories
@@ -104,7 +217,8 @@ def test_report_has_the_capacitances_only_with_report_caps():
 
 @allure.parent_suite("kpex/2.5D Extraction Tests")
 @allure.tag("PEX", "2.5D", "Report")
-def test_report_caps_rejects_an_invalid_value(capsys: pytest.CaptureFixture):
+@pytest.mark.parametrize('option', ['--report-resistances', '--report-caps'])
+def test_report_options_reject_an_invalid_value(option: str, capsys: pytest.CaptureFixture):
     with pytest.raises(SystemExit):
-        KpexCLI().main(['main', 'extract', '--pdk', 'sky130A', '--layout', GDS_PATH, '--2.5D', '--report-caps', 'maybe'])
-    assert "argument --report-caps: Boolean value expected" in capsys.readouterr().err
+        KpexCLI().main(['main', 'extract', '--pdk', 'sky130A', '--layout', GDS_PATH, '--2.5D', option, 'maybe'])
+    assert f"argument {option}: Boolean value expected" in capsys.readouterr().err

@@ -22,6 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
+from dataclasses import dataclass
 from functools import cached_property
 
 import klayout.rdb as rdb
@@ -41,6 +42,21 @@ import kpex_protobuf.kpex.request.pex_request_pb2 as pex_request_pb2
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 
 VarShapes = kdb.Shapes | kdb.Region | List[kdb.Edge] | List[kdb.Polygon | kdb.Box]
+
+
+@dataclass(frozen=True)
+class ReportRequest:
+    """
+    The KLayout report to write of an extraction. In modes R and RC, it also has the request of the resistance
+    extraction: its layers, devices and pins, and the shapes of each net
+    """
+    path: str
+    resistances: bool  # NOTE: each node and resistor of the resistor networks, about 2 kB each in memory (#1104)
+    capacitances: bool  # NOTE: each capacitance contribution with its shapes (see CapacitanceDiagnostics)
+
+    def __post_init__(self):
+        if not self.resistances and not self.capacitances:
+            raise ValueError(f"Report {self.path} needs the resistances, the capacitances or both")
 
 
 class ExtractionReporter:

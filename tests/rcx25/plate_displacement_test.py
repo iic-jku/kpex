@@ -26,7 +26,6 @@
 import math
 from copy import deepcopy
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Dict, Tuple
 
 import klayout.db as kdb
@@ -63,8 +62,7 @@ def nominal_technology() -> TechInfo:
 
 @pytest.mark.parametrize(('marked', 'angle'), [(False, 0), (True, 0), (True, 45)],
                          ids=['unmarked', 'fully-marked', 'fully-marked-diagonal'])
-def test_fringe_at_fractional_halo_crossing_respects_exclusion(nominal_technology: TechInfo, tmp_path: Path,
-                                                               marked: bool, angle: int):
+def test_fringe_at_fractional_halo_crossing_respects_exclusion(nominal_technology: TechInfo, marked: bool, angle: int):
     # All vertices are on a 5 nm grid. The slanted met2 edge crosses the 8 µm halo
     # between grid points, leaving a contributing strip less than one DBU wide.
     a = kdb.Polygon(kdb.Box(0, -100, 2000, 0))
@@ -73,7 +71,7 @@ def test_fringe_at_fractional_halo_crossing_respects_exclusion(nominal_technolog
     rotation = kdb.ICplxTrans(1.0, angle, False, 0, 0)
     plates = (a.transformed(rotation), b.transformed(rotation))
     pins = (rotation * kdb.Point(1000, -50), rotation * kdb.Point(1000, 300))
-    capacitances, _ = extract_two_plates(nominal_technology, plates, pins, tmp_path / 'fringe.rdb',
+    capacitances, _ = extract_two_plates(nominal_technology, plates, pins,
                                          scale_ratio_to_fit_halo=True, marker=marker)
     coupling_af = 1000 * capacitances.get(NetCoupleKey('A', 'B').normed(), 0.0)
 
@@ -85,8 +83,7 @@ def test_fringe_at_fractional_halo_crossing_respects_exclusion(nominal_technolog
 
 @pytest.mark.parametrize('scale', [False, True])
 @pytest.mark.parametrize('halo_um', [NOMINAL_HALO_UM, 1.00025])
-def test_lower_plate_substrate_fringe_stops_at_halo(nominal_technology: TechInfo, tmp_path: Path,
-                                                    halo_um: float, scale: bool):
+def test_lower_plate_substrate_fringe_stops_at_halo(nominal_technology: TechInfo, halo_um: float, scale: bool):
     # Extending met2 enlarges the substrate bounding box but cannot shield met1
     # from below. A fractional DBU halo also tests the extent at aligned edges.
     tech = deepcopy(nominal_technology.tech)
@@ -99,7 +96,6 @@ def test_lower_plate_substrate_fringe_stops_at_halo(nominal_technology: TechInfo
     # Probe the first two extra DBU returned by the edge search and a full process grid step.
     for extension_nm in (0, 1, 2, 5):
         _, lower_af, _ = extract_pairs_af(technology, 3000, extension_nm, 'extended',
-                                          tmp_path / f'extension_{extension_nm}.rdb',
                                           scale_ratio_to_fit_halo=scale)
         assert lower_af == approx(expected_af), extension_nm
 
@@ -152,10 +148,9 @@ def substrate_fringe_beyond_halo_af(layer: str, width_nm: int) -> float:
     (6000, 540, 'translated', (7856.71, 2609.22, 1177.44)),
     (6000, -540, 'translated', (7856.71, 2609.22, 1177.44)),
 ])
-def test_plate_capacitance_matches_magic(magic_plate_technology: TechInfo, tmp_path: Path,
-                                         width: int, shift: int, motion: str, magic_af: Tuple[float, float, float]):
-    actual = extract_pairs_af(magic_plate_technology, width, shift, motion, tmp_path / 'plate.rdb',
-                              scale_ratio_to_fit_halo=False)
+def test_plate_capacitance_matches_magic(magic_plate_technology: TechInfo, width: int, shift: int, motion: str,
+                                         magic_af: Tuple[float, float, float]):
+    actual = extract_pairs_af(magic_plate_technology, width, shift, motion, scale_ratio_to_fit_halo=False)
     expected = np.array(magic_af)
     if magic_plate_technology.tech.process_parasitics.side_halo == NOMINAL_HALO_UM:
         left, right = EDGE_MOTION[motion]
@@ -170,17 +165,15 @@ def test_plate_capacitance_matches_magic(magic_plate_technology: TechInfo, tmp_p
 
 @pytest.fixture(scope='module', params=WIDTH_SHIFT_NM,
                 ids=['1um-shift540nm', '3um-shift200nm', '6um-shift540nm'])
-def plates(request: pytest.FixtureRequest, nominal_technology: TechInfo,
-           tmp_path_factory: pytest.TempPathFactory) -> PlateStudy:
+def plates(request: pytest.FixtureRequest, nominal_technology: TechInfo) -> PlateStudy:
     width, shift = request.param
-    reports = tmp_path_factory.mktemp(f'plates_{width}')
-    extracted = plate_totals_af(nominal_technology, width, shift, reports)
+    extracted = plate_totals_af(nominal_technology, width, shift)
     palace, cartesian = plate_references_af(width, shift)
     translations = {0: extracted['aligned'], shift: extracted['translated']}
     offsets = (-shift, -50, -5, 5, 50) if width == 3000 else (-shift,)
     for offset in offsets:
         translations[offset] = extract_pairs_af(nominal_technology, width, offset, 'translated',
-                                                 reports / f'shift_{offset}.rdb', scale_ratio_to_fit_halo=True)
+                                                 scale_ratio_to_fit_halo=True)
     return PlateStudy(width, extracted, palace, cartesian, translations)
 
 
