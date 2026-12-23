@@ -39,6 +39,8 @@ Result = TypeVar('Result')
 
 _CGROUP: Final[Path] = Path('/sys/fs/cgroup')
 
+_MAX_EXIT_SECONDS: Final[float] = 2.0  # from the end of the results of a process to its exit
+
 
 class ProcessError(Exception):
     """
@@ -89,6 +91,13 @@ def _work(results: Connection, next_task: Any, task_count: int, pickled_preparat
         results.send((task_index, function(task_index)))
 
 
+def _error_of_ended_process(process: multiprocessing.process.BaseProcess, process_count: int) -> ProcessError:
+    process.join(_MAX_EXIT_SECONDS)  # NOTE: for its exit code. It may even live on, if only its pipe is broken
+    exit_code = '' if process.exitcode is None else f", with exit code {process.exitcode}"
+    return ProcessError(f"One of {process_count} processes ended before its work was done{exit_code}. "
+                        f"If the memory was short, use fewer")
+
+
 def results_of_processes(prepare: Callable[..., Callable[[int], Result]],
                          arguments: Tuple[Any, ...],
                          task_count: int,
@@ -97,7 +106,7 @@ def results_of_processes(prepare: Callable[..., Callable[[int], Result]],
     :param prepare: a function of a module, which each process imports anew. Called once in each with the arguments,
                     it returns what gives the result of a task by its index
     :return: the results in the order of the tasks, whichever processes have them
-    :raise ProcessError: if a process ends early, e.g. as the system stops it for lack of memory
+    :raise ProcessError: if a process doesn't start or ends early, e.g. as the system stops it for lack of memory
     """
     # NOTE: new processes rather than forks, which can block if this one has threads, and alike on all platforms
     context = multiprocessing.get_context('spawn')
@@ -111,8 +120,13 @@ def results_of_processes(prepare: Callable[..., Callable[[int], Result]],
             process = context.Process(target=_work, args=(sender, next_task, task_count, pickled_preparation),
                                       daemon=True)
             process_by_connection[receiver] = process
-            process.start()
-            sender.close()  # NOTE: so that the receiver notices the end of the process
+            try:
+                process.start()
+            except OSError as exc:  # NOTE: also if it ends while it reads the arguments
+                raise ProcessError(f"Failed to start one of {process_count} processes: {exc}. "
+                                   f"If the memory was short, use fewer") from exc
+            finally:
+                sender.close()  # NOTE: so that the receiver notices the end of the process
             working[receiver] = process
 
         waiting: Dict[int, Result] = {}  # for those of the tasks before them
@@ -121,11 +135,8 @@ def results_of_processes(prepare: Callable[..., Callable[[int], Result]],
             for receiver in wait(list(working)):
                 try:
                     message = receiver.recv()
-                except EOFError as exc:
-                    process = working[receiver]
-                    process.join()
-                    raise ProcessError(f"One of {process_count} processes ended before its work was done, with exit "
-                                       f"code {process.exitcode}. If the memory was short, use fewer") from exc
+                except (EOFError, OSError) as exc:  # NOTE: OSError if it ends in the middle of a message
+                    raise _error_of_ended_process(working[receiver], process_count) from exc
                 if message is None:
                     del working[receiver]
                 else:

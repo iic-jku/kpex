@@ -24,10 +24,15 @@
 from __future__ import annotations
 
 import multiprocessing
+from multiprocessing import resource_tracker, spawn
+from multiprocessing.connection import Connection
 import os
 from pathlib import Path
+import shutil
+import sys
+import threading
 import time
-from typing import Callable, Dict, Optional
+from typing import Any, Callable, Dict, Final, Optional, Tuple
 from unittest import mock
 
 import allure
@@ -37,6 +42,8 @@ from kpex.common import processes
 from kpex.common.processes import ProcessError, results_of_processes, usable_core_count
 
 pytestmark = [allure.parent_suite('Unit Tests'), allure.tag('Processes')]
+
+LARGE: Final[bytes] = b'0' * 10_000_000
 
 
 # ------------------------------------------------------------------------------------- run in the processes
@@ -65,6 +72,27 @@ def ending_at(last_index: int, exit_code: Optional[int]) -> Callable[[int], int]
     return end
 
 
+class ResultThatEndsItsProcess:
+    """
+    A result that is too large for the buffer of a pipe, whose process ends soon after it starts to send it
+    """
+    def __reduce__(self) -> Tuple[Any, ...]:
+        threading.Timer(0.5, os._exit, (3,)).start()
+        return bytes, (LARGE,)
+
+
+def ending_while_sending(last_index: int) -> Callable[[int], Any]:
+    return lambda index: index if index < last_index else ResultThatEndsItsProcess()
+
+
+def without_results(results: Connection, *_: Any):
+    """
+    In place of the work of a process: breaks its pipe, but lives on
+    """
+    results.close()
+    time.sleep(10)
+
+
 # ----------------------------------------------------------------------------------------------------------
 
 
@@ -85,6 +113,39 @@ def test_process_that_ends_early_is_an_error(exit_code: Optional[int], reported_
     # NOTE: a normal end of the other process, or results so far, must not hide it
     with pytest.raises(ProcessError, match=f"exit code {reported_code}"):
         list(results_of_processes(ending_at, (3, exit_code), task_count=5, process_count=2))
+    assert not multiprocessing.active_children()
+
+
+def test_process_that_ends_while_it_sends_a_result_is_an_error():
+    results = results_of_processes(ending_while_sending, (1,), task_count=2, process_count=1)
+    assert next(results) == 0
+    # NOTE: nobody receives the next result until the process has ended, so only the start of it arrives
+    for process in multiprocessing.active_children():
+        process.join()
+    with pytest.raises(ProcessError, match='exit code 3'):
+        next(results)
+    assert not multiprocessing.active_children()
+
+
+def test_process_that_lives_on_without_its_pipe_is_an_error():
+    with mock.patch.object(processes, '_work', without_results), \
+         mock.patch.object(processes, '_MAX_EXIT_SECONDS', 0.1), \
+         pytest.raises(ProcessError, match='ended before its work was done. If'):
+        list(results_of_processes(squares, (0,), task_count=1, process_count=1))
+    assert not multiprocessing.active_children()
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='needs a program that ends at once, whatever its arguments')
+def test_process_that_ends_while_it_starts_is_an_error():
+    # NOTE: the arguments are too large for the buffer of a pipe, and the process ends without reading them
+    resource_tracker.ensure_running()  # NOTE: a process of the same program, which should be the right one
+    python = spawn.get_executable()
+    spawn.set_executable(shutil.which('false'))
+    try:
+        with pytest.raises(ProcessError, match='Failed to start one of 2 processes'):
+            list(results_of_processes(squares, (LARGE,), task_count=1, process_count=2))
+    finally:
+        spawn.set_executable(python)
     assert not multiprocessing.active_children()
 
 
