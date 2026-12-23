@@ -1,0 +1,32 @@
+SUBPROCESS __kpex__:kpex_cli.py:4499 main extract --pdk ihp-sg13g2 --mode RC --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/esd_diodevss_2kv_pair.lvsdb.gz --out-dir /tmp/tmp2_g291ei --2.5D --check n
+INFO     __kpex__:kpex_cli.py:1612 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/tmp2_g291ei/esd_diodevss_2kv_pair__esd_diodevss_2kv_pair/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4791 Peak memory (resident set size) after preparing the LVSDB: 585.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4810 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:4810 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:4810 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4810 (65, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:4810 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:4810 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4810 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:4810 (10, 0) -> (metal2_n_mom)
+INFO     __kpex__:kpex_cli.py:4810 (6, 4404) -> (cont_ntap_con)
+INFO     __kpex__:kpex_cli.py:4810 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:4810 (10, 2) -> (metal2_pin_con)
+INFO     __kpex__:kpex_cli.py:2926 Wrote connectivity snapshot to: /tmp/tmp2_g291ei/esd_diodevss_2kv_pair__esd_diodevss_2kv_pair/esd_diodevss_2kv_pair_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2956 Wrote extraction geometry to: /tmp/tmp2_g291ei/esd_diodevss_2kv_pair__esd_diodevss_2kv_pair/esd_diodevss_2kv_pair_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 1pins
+WARNING  __kpex__:r_extraction_request.py:55 The resistance network leaves out these wells, as the tech info has no sheet resistance for them, so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets:
+  - NWell (LVS nwell_drw)
+INFO     __kpex__:kpex_cli.py:2672 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+WARNING  __kpex__:extractor.py:608 Only the substrate, a well or a tap joins pieces of the metal of these nets, which the resistance network has no resistance for, so the pieces are ideally on their nets: sub!
+INFO     __kpex__:extractor.py:611 Peak memory (resident set size) after the resistance extraction: 585.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:extractor.py:682 Peak memory (resident set size) after the capacitance extraction: 585.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:3878 Wrote 2.5D extraction result to: /tmp/tmp2_g291ei/esd_diodevss_2kv_pair__esd_diodevss_2kv_pair/esd_diodevss_2kv_pair_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3997 Not shown, as it has more than 100 lines: 1602 capacitors and 2988 resistors, in /tmp/tmp2_g291ei/esd_diodevss_2kv_pair__esd_diodevss_2kv_pair/esd_diodevss_2kv_pair_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4065 /tmp/tmp2_g291ei/esd_diodevss_2kv_pair__esd_diodevss_2kv_pair/esd_diodevss_2kv_pair_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4091 Wrote expanded netlist to: /tmp/tmp2_g291ei/esd_diodevss_2kv_pair__esd_diodevss_2kv_pair/esd_diodevss_2kv_pair_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4129 Peak memory (resident set size) after the netlist: 585.8 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4616 Peak memory (resident set size) after the run: 585.8 MiB, largest subprocess 713.5 MiB

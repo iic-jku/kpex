@@ -1,0 +1,33 @@
+SUBPROCESS __kpex__:kpex_cli.py:4499 main extract --pdk ihp-sg13g2 --mode CC --blackbox y --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/nmos_metal1_redux_two_drain_labels.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n --netlist-format dspf --reduce none
+INFO     __kpex__:kpex_cli.py:1612 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/nmos_metal1_redux_two_drain_labels__nmos_metal1_redux_two_drain_labels/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4791 Peak memory (resident set size) after preparing the LVSDB: 814.2 MiB
+INFO     __kpex__:kpex_cli.py:4810 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4810 (5, 0) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4810 (7, 0) -> (nsd_fet)
+INFO     __kpex__:kpex_cli.py:4810 (6, 4403) -> (cont_poly_con)
+INFO     __kpex__:kpex_cli.py:4810 (6, 4401) -> (cont_nsd_con)
+INFO     __kpex__:kpex_cli.py:4810 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4810 (5, 2) -> (poly_pin_con)
+INFO     __kpex__:kpex_cli.py:4810 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:2926 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/nmos_metal1_redux_two_drain_labels__nmos_metal1_redux_two_drain_labels/nmos_metal1_redux_two_drain_labels_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2956 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/nmos_metal1_redux_two_drain_labels__nmos_metal1_redux_two_drain_labels/nmos_metal1_redux_two_drain_labels_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2672 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:682 Peak memory (resident set size) after the capacitance extraction: 814.2 MiB
+INFO     __kpex__:kpex_cli.py:3878 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/nmos_metal1_redux_two_drain_labels__nmos_metal1_redux_two_drain_labels/nmos_metal1_redux_two_drain_labels_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3995 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3995 C1;$1;D,X;0.035;
+SUBPROCESS __kpex__:kpex_cli.py:3995 C2;$1;S;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:3995 C3;$1;sub!;0.117;
+SUBPROCESS __kpex__:kpex_cli.py:3995 C4;D,X;S;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:3995 C5;D,X;sub!;0.078;
+SUBPROCESS __kpex__:kpex_cli.py:3995 C6;S;sub!;0.085;
+SUBPROCESS __kpex__:kpex_cli.py:3995 R1;D;D,X;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3995 R2;D,X;X;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:4065 /home/runner/work/kpex/kpex/output_ihp-sg13g2/nmos_metal1_redux_two_drain_labels__nmos_metal1_redux_two_drain_labels/nmos_metal1_redux_two_drain_labels_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4091 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/nmos_metal1_redux_two_drain_labels__nmos_metal1_redux_two_drain_labels/nmos_metal1_redux_two_drain_labels_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4129 Peak memory (resident set size) after the netlist: 814.2 MiB
+INFO     __kpex__:kpex_cli.py:4218 Wrote expanded DSPF netlist to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/nmos_metal1_redux_two_drain_labels__nmos_metal1_redux_two_drain_labels/nmos_metal1_redux_two_drain_labels_k25d_pex_netlist.dspf
+INFO     __kpex__:kpex_cli.py:4616 Peak memory (resident set size) after the run: 814.2 MiB
