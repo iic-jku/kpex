@@ -816,18 +816,29 @@ def test_substrate_without_label_has_name_of_schematic(mode: str, tmp_path):
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic", "Substrate")
-@pytest.mark.parametrize('replacements', [
-    (('VSS sub! VDD', 'VSS VDD'), ('sub!', 'substrate'), ('.subckt', '.global substrate\n.subckt')),
-    (('VSS sub! VDD', 'VSS VDD'), ('sub!', '0')),
-], ids=['global', 'ground'])
-def test_substrate_keeps_name_of_lvs_script_at_global_or_ground_node_of_schematic(
-        replacements: Sequence[Tuple[str, str]], tmp_path):
-    # NOTE: a global or ground node of the schematic would connect the substrate outside the circuit, so the substrate
-    #       keeps its name sub!, which follows the schematic's ports (a name that collides: see SchematicNetNamesTest,
+@pytest.mark.parametrize('replacements, mode, warning', [
+    ((('VSS sub! VDD', 'VSS VDD'), ('sub!', 'substrate'), ('.subckt', '.global substrate\n.subckt')), 'CC', None),
+    ((('VSS sub! VDD', 'VSS VDD'), ('sub!', '0')), 'CC', None),
+    *[((('sub!', 'substrate'), ('net1', 'sub!')), mode,
+       'Schematic net names retained from layout: names would collide: sub!') for mode in ('CC', 'R', 'RC')],
+], ids=['global-CC', 'ground-CC', 'reused-CC', 'reused-R', 'reused-RC'])
+def test_substrate_keeps_name_of_lvs_script_without_unique_schematic_name(
+        replacements: Sequence[Tuple[str, str]], mode: str, warning: Optional[str], tmp_path):
+    # NOTE: a global or ground node of the schematic would connect the substrate outside the circuit, and the name
+    #       the LVS script gives the substrate (sub!), by which the extraction finds it, is no other net's, as its
+    #       capacitances and port went to that net (net1) otherwise. So the substrate keeps its name sub!,
+    #       which follows the schematic's ports (other collisions: see SchematicNetNamesTest,
     #       a schematic that doesn't match names no net: see schematic_names_test)
-    lines, output = a21o_without_taps_netlist(tmp_path, 'CC', a21o_without_taps_schematic(*replacements))
+    lines, output = a21o_without_taps_netlist(tmp_path, mode, a21o_without_taps_schematic(*replacements))
     subckt_line, = [line for line in lines if line.startswith('.SUBCKT ')]
     assert subckt_line == '.SUBCKT a21o_without_taps_nwell_label VSS VDD nwell A1 A2 B1 X sub!', output
+    nmos_bulks = [line.split()[4] for line in lines if line.startswith('X') and 'sg13_lv_nmos' in line.split()]
+    assert nmos_bulks == ['sub!'] * 4, lines
+    substrate_capacitors = [line for line in lines if line.startswith('C') and 'sub!' in line.split()[1:3]]
+    assert bool(substrate_capacitors) == (mode != 'R'), lines
+    assert not [line for line in lines if 'substrate' in line.split()], lines
+    if warning is not None:
+        assert warning in output
 
 
 @allure.parent_suite("Unit Tests")

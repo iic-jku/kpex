@@ -469,16 +469,27 @@ class SchematicNetNamesTest(unittest.TestCase):
                                  warnings)
                 self.assertEqual(['$1', '$2', 'VDD', 'A,B'], [net.name for net in circuit.each_net()])
 
-    def test_a_collision_of_the_substrate_keeps_all_layout_names(self):
-        # NOTE: the name of the substrate net and its port, as the others, e.g. of an output X of the layout,
-        #       which the schematic names out, and calls its substrate x
-        netlist = self.netlist(['$1', 'sub!', 'X'], pin_net_names={'sub!', 'X'})
-        circuit = netlist.circuit_by_name('TOP')
-        warnings = KLayoutExtractionContext.name_nets_after_schematic(
-            circuit, {1: 'net1', 2: 'x', 3: 'out'}, {'X': {'X'}}, substrate_net_names=['sub!'])
-        self.assertEqual(["Schematic net names retained from layout: names would collide: x"], warnings)
-        self.assertEqual(['$1', 'sub!', 'X'], [net.name for net in circuit.each_net()])
-        self.assertEqual(['sub!', 'X'], [pin.name() for pin in circuit.each_pin()])
+    def test_a_collision_with_the_substrate_keeps_all_layout_names(self):
+        # NOTE: the name of the substrate net and its port collide as the others, e.g. with the label X of an output,
+        #       which the schematic names out, and calls its substrate x. The name the LVS script gives the substrate
+        #       (sub!), by which substrate_net_name finds it, is no other net's, also when the schematic renames the
+        #       substrate, or a label names it (VSS), as the capacitances to the substrate went to that net otherwise
+        for nets, pin_net_names, labels_by_net_name, schematic_net_names, collision in (
+                (['$1', 'sub!', 'X'], {'sub!', 'X'}, {'X': {'X'}}, ['net1', 'x', 'out'], 'x'),
+                (['$1', 'sub!'], {'sub!'}, {}, ['sub!', 'substrate'], 'sub!'),
+                (['$1', 'sub!'], {'sub!'}, {}, ['SUB!', 'substrate'], 'sub!'),
+                (['$1', 'VSS'], {'VSS'}, {'VSS': {'VSS'}}, ['sub!', 'VSS'], 'sub!')):
+            with self.subTest(nets=nets, schematic_net_names=schematic_net_names):
+                netlist = self.netlist(nets, pin_net_names)
+                circuit = netlist.circuit_by_name('TOP')
+                warnings = KLayoutExtractionContext.name_nets_after_schematic(
+                    circuit, dict(enumerate(schematic_net_names, start=1)), labels_by_net_name,
+                    substrate_net_names=['sub!'])
+                self.assertEqual([f"Schematic net names retained from layout: names would collide: {collision}"],
+                                 warnings)
+                self.assertEqual(nets, [net.name for net in circuit.each_net()])
+                self.assertEqual([name for name in nets if name in pin_net_names],
+                                 [pin.name() for pin in circuit.each_pin()])
 
     def test_the_extraction_has_the_schematic_names_of_unlabeled_nets(self):
         # NOTE: the annotated layout has the names, which the engines identify the nets by (#211 §10)

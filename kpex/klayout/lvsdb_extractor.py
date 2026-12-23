@@ -745,7 +745,8 @@ class KLayoutExtractionContext:
         :param labels_by_net_name: the labels on each net (see labels_of_nets)
         :param substrate_net_names: the names the LVS script gives the substrate net (see TechInfo substrate.net_names)
         :return: why the nets keep their layout names: a name that collides, regardless of case, as SPICE reads names,
-                 with another net or a label rejects the whole assignment
+                 with another net, a label, or a name of the substrate net of the LVS script, which identifies it
+                 (see substrate_net_name), rejects the whole assignment
         """
         new_names = [(net, schematic_net_names[net.cluster_id]) for net in circuit.each_net()
                      if net.cluster_id in schematic_net_names and not labels_by_net_name.get(net.name)
@@ -753,8 +754,11 @@ class KLayoutExtractionContext:
         renamed = {net.cluster_id for net, _ in new_names}
         taken_names = {net.name.casefold() for net in circuit.each_net() if net.cluster_id not in renamed} | \
                       {label.casefold() for labels in labels_by_net_name.values() for label in labels}
+        substrate_names = {name.casefold() for name in substrate_net_names}
         counts = Counter(new_name.casefold() for _, new_name in new_names)
-        collisions = sorted(name for name, count in counts.items() if count > 1 or name in taken_names)
+        collisions = sorted({new_name.casefold() for net, new_name in new_names
+                             if counts[new_name.casefold()] > 1 or new_name.casefold() in taken_names
+                             or (new_name.casefold() in substrate_names and net.name not in substrate_net_names)})
         if collisions:
             return [f"Schematic net names retained from layout: names would collide: {', '.join(collisions)}"]
         for net, new_name in new_names:
