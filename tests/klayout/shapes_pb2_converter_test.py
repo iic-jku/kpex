@@ -25,14 +25,15 @@
 import allure
 import unittest
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, List, Optional, Tuple
 
 import pytest
 import klayout.pex as klp
 
 import klayout.db as kdb
+import kpex_protobuf.kpex.geometry.planar_shapes_pb2 as planar_shapes_pb2
 import kpex_protobuf.kpex.geometry.shapes_pb2 as shapes_pb2
-from kpex.klayout.shapes_pb2_converter import ShapesConverter
+from kpex.klayout.shapes_pb2_converter import ShapesConverter, add_hull_points
 from kpex.netlist.rc_network import RCNetwork
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.xyce import xyce_port_admittance, requires_xyce
@@ -65,15 +66,6 @@ class ShapesConverterTest(unittest.TestCase):
         p_kly = conv.klayout_point(p_pb)
         self.assertEqual(p_pb.x, p_kly.x)
         self.assertEqual(p_pb.y, p_kly.y)
-
-    def test_klayout_point_to_pb(self):
-        conv = ShapesConverter(self.dbu)
-
-        p_kly = kdb.Point(10, 20)
-        p_pb = shapes_pb2.Point()
-        conv.klayout_point_to_pb(p_kly, p_pb)
-        self.assertEqual(p_kly.x, p_pb.x)
-        self.assertEqual(p_kly.y, p_pb.y)
 
     def test_klayout_box(self):
         conv = ShapesConverter(self.dbu)
@@ -223,6 +215,48 @@ def test_polygon_round_trip_preserves_holes_and_net(holes: int, net: Optional[st
     assert shape.polygon.net == (net or '')
     if net is not None:
         assert restored.property('net') == net
+
+
+# NOTE: a box takes a shortcut, so that it must not change its points or their order. The last three have no area,
+#       but KLayout's is_box is true for them, too
+@pytest.mark.parametrize('points', [
+    [(-5, -7), (-5, 9), (3, 9), (3, -7)],
+    [(3, 9), (-5, 9), (-5, -7), (3, -7)],  # counterclockwise, from another corner
+    [(0, 0), (0, 5), (0, 10), (10, 10), (10, 0)],  # a box with a point on an edge
+    [(0, 0), (5, 10), (15, 10), (10, 0)],
+    [(0, 0), (0, 10), (10, 10), (0, 10)],  # there and back
+    [(0, 0), (0, 10), (0, 10), (0, 0)],
+    [(2, 2), (2, 2), (2, 2), (2, 2)],
+])
+def test_points_of_a_polygon_are_kept_with_their_order(points: List[Tuple[int, int]]):
+    polygon = kdb.Polygon([kdb.Point(x, y) for x, y in points], True)
+    ring = planar_shapes_pb2.Ring()
+    add_hull_points(polygon, ring.points)
+    assert [(point.x, point.y) for point in ring.points] == \
+           [(point.x, point.y) for point in polygon.each_point_hull()]
+    assert len(ring.points) == len(points)
+    shape = shapes_pb2.Shape()
+    ShapesConverter(0.001).klayout_polygon_to_pb(polygon, shape)
+    assert [(point.x, point.y) for point in shape.polygon.hull_points] == \
+           [(point.x, point.y) for point in polygon.resolved_holes().each_point_hull()]
+
+
+# NOTE: a layout can have the hole of a ring cut open at either corner. The cut line of the shape is the one that KLayout
+#       gives the hole, so that the same area gives the same points, e.g. of a layout and of a saved input
+def test_cut_line_does_not_depend_on_the_one_of_the_layout():
+    outer, hole = kdb.Box(0, 0, 100, 100), kdb.Box(20, 20, 80, 80)
+    ring = kdb.Polygon(outer)
+    ring.insert_hole(hole)
+    cut_at_the_bottom = kdb.Polygon([kdb.Point(x, y) for x, y in [
+        (0, 0), (0, 20), (80, 20), (80, 80), (20, 80), (20, 20), (0, 20), (0, 100), (100, 100), (100, 0)]], True)
+    points = []
+    for polygon in (ring, cut_at_the_bottom):
+        shape = shapes_pb2.Shape()
+        ShapesConverter(0.001).klayout_polygon_to_pb(polygon, shape)
+        points.append([(point.x, point.y) for point in shape.polygon.hull_points])
+        assert kdb.Region(kdb.Polygon([kdb.Point(x, y) for x, y in points[-1]])).area() == ring.area()
+    assert points[0] == points[1]
+    assert points[0] != [(point.x, point.y) for point in cut_at_the_bottom.each_point_hull()]
 
 
 def test_empty_polygon_and_region_round_trip():

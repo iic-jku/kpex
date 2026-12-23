@@ -22,8 +22,31 @@
 # --------------------------------------------------------------------------------
 #
 
+from typing import Any
+
 import klayout.db as kdb
 import kpex_protobuf.kpex.geometry.shapes_pb2 as shapes_pb2
+
+
+def add_hull_points(polygon: kdb.Polygon, points: Any, resolve_holes: bool = False):
+    """
+    :param points: the repeated field of the points of a ring, to add those of the outer ring of the polygon to
+    :param resolve_holes: join the holes to the outer ring by cut lines. KLayout also moves those of a polygon that has
+                          its holes as cut lines already, so that they don't depend on where the layout has them
+    """
+    add = points.add
+    # NOTE: most polygons of a layout are boxes, and their bounds take fewer calls than their points.
+    #       is_box is also true for four points without an area, which can fold back on themselves
+    if polygon.is_box() and polygon.area() > 0:
+        box = polygon.bbox()
+        left, bottom, right, top = box.left, box.bottom, box.right, box.top
+        add(x=left, y=bottom)
+        add(x=left, y=top)
+        add(x=right, y=top)
+        add(x=right, y=bottom)
+    else:
+        for point in (polygon.resolved_holes() if resolve_holes else polygon).each_point_hull():
+            add(x=point.x, y=point.y)
 
 
 class ShapesConverter:
@@ -33,12 +56,6 @@ class ShapesConverter:
     def klayout_point(self, point: shapes_pb2.Point) -> kdb.Point:
         # FIXME: there is no PointWithProperties yet
         return kdb.Point(point.x, point.y)
-
-    def klayout_point_to_pb(self,
-                            point_kly: kdb.Point,
-                            point_pb: shapes_pb2.Point):
-        point_pb.x = point_kly.x
-        point_pb.y = point_kly.y
 
     def klayout_box(self, box: shapes_pb2.Box) -> kdb.Box:
         box_kly = kdb.Box(box.lower_left.x,
@@ -80,8 +97,7 @@ class ShapesConverter:
         # The protobuf stores one contour. KLayout represents holes in that
         # contour with retraced cutlines, preserving occupied area without
         # changing the input polygon or adding filled bridges across holes.
-        for p_kly in polygon_kly.resolved_holes().each_point_hull():
-            self.klayout_point_to_pb(p_kly, shape_pb.polygon.hull_points.add())
+        add_hull_points(polygon_kly, shape_pb.polygon.hull_points, resolve_holes=True)
 
     def klayout_shape(self, shape: shapes_pb2.Shape) -> kdb.Shape:
         match shape.kind:

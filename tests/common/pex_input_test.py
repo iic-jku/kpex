@@ -192,6 +192,17 @@ def rejected(tmp_path: Path, prepared: PEXInput, problem: str):
         read_pex_input(path)
 
 
+# NOTE: only the preparation itself may skip the validation, as it has just done it. A caller can't mark a message as
+#       validated: neither with True, for a message changed since then, nor with a string, which would be true as well
+@pytest.mark.parametrize('validated', [True, 'false'])
+def test_caller_cannot_mark_changed_input_as_validated(tmp_path: Path, prepared: PEXInput, validated: object):
+    prepared.settings.side_halo_um = 5
+    path = tmp_path / 'input.pb'
+    with pytest.raises(TypeError, match='validated'):
+        write_pex_input(path, prepared, validated=validated)
+    assert not path.exists()
+
+
 @pytest.mark.parametrize('change', [
     lambda m: setattr(m.settings, 'scale_ratio_to_fit_halo', True),
     lambda m: setattr(m.settings, 'side_halo_um', 5.0),

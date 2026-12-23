@@ -77,7 +77,7 @@ from .common.extraction_geometry import (
 )
 from .common.indexed_extraction_geometry import IndexedExtractionGeometryReader
 from .common.indexed_file import INDEXED_FILE_SUFFIX
-from .common.pex_input import connectivity_sha256, prepare_pex_input, write_pex_input
+from .common.pex_input import _write_validated_pex_input, connectivity_sha256, prepare_pex_input
 from .common.pex_result import (
     extraction_input_provenance, read_pex_result, remove_pex_result, removed_device_problems, result_artifacts,
     stale_result_problems, write_pex_result,
@@ -2903,7 +2903,7 @@ class KpexCLI:
                 path = create_file_directory(args.out_pex_input_path)
             except OSError as exc:
                 raise ArtifactError(f"Cannot create PEX input at '{args.out_pex_input_path}': {exc}") from exc
-            written = write_pex_input(path, prepared)
+            written = _write_validated_pex_input(path, prepared)
             self.run_result.add_file(FileKind.PEX_INPUT, str(written), engine=ExtractionEngine.K25D)
             info(f"Wrote PEX input to: {written}")
         return settings
