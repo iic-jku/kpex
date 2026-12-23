@@ -25,7 +25,7 @@
 from collections import Counter, defaultdict
 import math
 from pathlib import Path
-from typing import Dict, FrozenSet, Set
+from typing import Dict, FrozenSet, Set, Tuple
 
 import allure
 import klayout.db as kdb
@@ -427,6 +427,25 @@ def test_licons_between_li1_and_poly_shield_of_mom_cap(pex: RCX25Extraction):
     rows = pex.written_netlist_rows('test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_shieldpo_floatm3.gds.gz')
     assert [row['Resistance [Ω]'] for row in rows
             if {row['Net1'].split('.')[-1], row['Net2'].split('.')[-1]} == {'li1', 'poly'}] == ['152.0'] * 44
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('path_components, max_nodes, max_resistors', [
+    (('test_patterns', 'cap_vpp_04p4x04p6_l1m1m2_shieldpo_floatm3.gds.gz'), 350, 1550),
+    (('test_patterns', 'cap_vpp_routing_across.gds.gz'), 1100, 3900),
+    (('cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5', 'cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5.gds.gz'), 1450, 2400),
+], ids=['floating plate', 'routing across', 'shielded'])
+def test_networks_of_mom_caps_have_few_nodes(path_components: Tuple[str, str], max_nodes: int, max_resistors: int):
+    # NOTE: the size of the networks decides how long an RC extraction takes, as each node receives its part of the
+    #       capacitances, and how long a simulation does. Counted rather than timed, as the time depends on the machine.
+    #       The limits are about 10 % above the networks of these many contacts close to each other. With the nodes of
+    #       the grids between them, they had 973, 2734 and 2277 nodes, and RC took up to 15 times as long (#1084)
+    cli = pex_whiteboxed.run_kpex(*path_components)
+    results, = cli.rcx25_extraction_results.cell_extraction_results.values()
+    networks = results.r_extraction_result.networks
+    assert sum(len(network.nodes) for network in networks) <= max_nodes
+    assert sum(len(network.elements) for network in networks) <= max_resistors
 
 
 @allure.parent_suite(parent_suite)

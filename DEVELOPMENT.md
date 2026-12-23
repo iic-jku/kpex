@@ -1834,6 +1834,13 @@ On rectilinear wires, square counting locates and separates contacts by five rul
     depend on that. A line from side to side must keep more squares than it bridges, along x and along y,
     unless all contacts are pins or terminals on one diagonal. Four pins, two of them as far apart along
     x as along y, otherwise counted up to 18 times as many squares in one orientation as in another
+- **Only contacts and joins as nodes:** each other node of a grid is replaced by resistors between its
+  neighbors (star-mesh transformation), the one with the fewest neighbors first. That keeps the
+  resistances between contacts and joins, with about as many nodes as plain square counting. The time of
+  an RC extraction grows with the nodes, as each receives its part of the capacitances: with the nodes of
+  the grids, `ota_top` of `sg13g2` took 443 rather than 3 s (#1084). A new resistor is left out if it has
+  less than 10⁻¹² of the conductance at both of its nodes, as between contacts far apart in a long zone.
+  This changes a resistance by less than 10⁻⁶ of it and never opens a connection
 - **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections,
   through each point and polygon contact, each edge of a via, a plate or a gate line and each join. A
   cross-section next to a zone joins each node of the zone's nearest line. Between contacts on no

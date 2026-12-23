@@ -22,14 +22,18 @@
 # --------------------------------------------------------------------------------
 #
 import sys
+from collections import defaultdict
+from itertools import combinations
+import random
 from types import FrameType
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, FrozenSet, List, Sequence, Tuple
 
 import allure
 import klayout.db as kdb
 import pytest
 
-from kpex.klayout._square_counting import rectangles, shared_edges
+from kpex.klayout._square_counting import _GRID, _POINT, _VIA_AREA, _without_grid_nodes, rectangles, shared_edges
+from tests.rcx25.rcx25_test_helpers import effective_resistance
 
 
 pytestmark = allure.parent_suite("KLayout resistance extraction adapter")
@@ -155,3 +159,65 @@ def test_rectangles_and_their_edges_take_work_in_proportion_to_the_bumps_of_a_wi
         assert (kdb.Region(pieces) ^ kdb.Region(polygon)).is_empty()
         work[bumps] = (calls(lambda: rectangles(polygon)), calls(lambda: shared_edges(pieces)))
     assert all(more <= 2.5 * fewer for fewer, more in zip(work[32], work[64])), work
+
+
+Elements = List[Tuple[Tuple[int, int], Tuple[int, int], float]]
+
+
+def resistances_between(elements: Elements, ports: Sequence[Tuple[int, int]]) -> List[float]:
+    """The resistance between each two of the ports, infinite where nothing joins them"""
+    conductances: Dict[FrozenSet[str], float] = defaultdict(float)
+    for a, b, resistance in elements:
+        conductances[frozenset((str(a), str(b)))] += 1.0 / resistance
+    resistances = {nodes: 1.0 / conductance for nodes, conductance in conductances.items()}
+    return [effective_resistance(resistances, str(a), str(b)) for a, b in combinations(ports, 2)]
+
+
+@pytest.mark.parametrize('seed', range(5))
+def test_networks_without_grid_nodes_have_the_same_resistances(seed: int):
+    # A mesh of 9 × 8 nodes, every sixth of them a contact, with squares over six decades, as between lines of the grid
+    # 1 nm and 1 µm apart. Two elements between the same nodes, contacts joined directly, a contact that a grid node
+    # joins to nothing else and a second mesh without a connection to the first keep their resistances too.
+    rng = random.Random(seed)
+
+    def mesh(offset: int) -> Elements:
+        ports = {(i, j): (_VIA_AREA if rng.randrange(6) == 0 else _GRID, offset + 8 * i + j)
+                 for i in range(9) for j in range(8)}
+        ports[0, 0], ports[8, 7] = (_POINT, offset), (_POINT, offset + 1)
+        return [(port, ports[neighbor], 10 ** rng.uniform(-3, 3)) for (i, j), port in ports.items()
+                for neighbor in ((i + 1, j), (i, j + 1)) if neighbor in ports]
+
+    elements = mesh(0) + mesh(100)
+    elements.append((elements[0][1], elements[0][0], 0.5))
+    elements.append(((_POINT, 0), (_POINT, 1), 7.0))
+    elements.append(((_POINT, 200), (_GRID, 200), 1.0))
+    contacts = sorted({port for element in elements for port in element[:2] if port[0] != _GRID})
+    reduced = _without_grid_nodes(elements)
+    assert {port[0] for element in reduced for port in element[:2]} <= {_POINT, _VIA_AREA}
+    assert resistances_between(reduced, contacts) == pytest.approx(resistances_between(elements, contacts),
+                                                                   rel=1e-9, abs=0)
+
+
+@pytest.mark.parametrize('squares', [1e9, 1e12, 1e15])
+def test_a_tiny_conductance_that_alone_joins_contacts_is_kept(squares: float):
+    # Beside the conductances of its ends to the contact next to each, the one in the middle is negligible from about
+    # 1e12 squares. Left out, the network would be open there
+    a, b, c, d = ((_POINT, index) for index in range(4))
+    elements = [(a, (_GRID, 0), 0.5), ((_GRID, 0), b, 0.5), (b, (_GRID, 1), squares / 2),
+                ((_GRID, 1), c, squares / 2), (c, (_GRID, 2), 0.5), ((_GRID, 2), d, 0.5)]
+    reduced = {frozenset(ports): resistance for *ports, resistance in _without_grid_nodes(elements)}
+    assert reduced == pytest.approx({frozenset((a, b)): 1.0, frozenset((b, c)): squares, frozenset((c, d)): 1.0},
+                                    rel=1e-12, abs=0)
+
+
+def test_a_grid_without_contacts_leaves_no_nodes():
+    # Vias that only touch a side of the rectangle from outside take no nodes of its grid
+    contacts = ((_VIA_AREA, 0), (_VIA_AREA, 1), 1.0)
+    assert _without_grid_nodes([((_GRID, 0), (_GRID, 1), 1.0), contacts, ((_GRID, 1), (_GRID, 2), 2.0)]) == [contacts]
+
+
+def test_networks_without_a_grid_stay_as_they_are():
+    # Contacts that touch, with zero squares between them, included
+    elements = [((_POINT, 0), (_VIA_AREA, 0), 2.0), ((_VIA_AREA, 0), (_VIA_AREA, 1), 0.0)]
+    assert _without_grid_nodes(elements) == elements
+    assert _without_grid_nodes([]) == []

@@ -1556,6 +1556,24 @@ def test_square_counting_finds_cross_sections_once_per_rectangle():
     assert counts[16] <= 2 * counts[8] and counts[32] <= 2 * counts[16], counts
 
 
+def test_square_counting_leaves_no_nodes_of_its_grids():
+    # Vias in two staggered rows along a plate, closer to each other along it than across it, form one zone. With the
+    # first and the last via beside the other edge, lines of the grid run past all others. The time of an RC extraction
+    # grows with the nodes, as each receives its part of the capacitances: the nodes of the grids, about ten per via
+    # here, took `ota_top` from 3 to 443 s (#1084).
+    # - Each via has a node on the plate and one on the pad above it, and there are no others
+    # - Replacing the nodes joins each via to the others that no contacts screen from it. Conductances to vias far away
+    #   are negligible, so twice as many vias have about twice as many resistors, not four times
+    resistors = {}
+    for vias in (128, 256):
+        plate = kdb.Region(kdb.Box(0, 0, 200 * vias + 200, 1000))
+        pins = [kdb.Point(200 * i + 200, 900 if i in (0, vias - 1) else 100 + 300 * (i % 2)) for i in range(vias)]
+        resistances, _ = wire_network(plate, pins, via_ends=True)
+        assert len({node for nodes in resistances for node in nodes}) == 2 * vias
+        resistors[vias] = len(resistances)
+    assert resistors[256] <= 2.5 * resistors[128], resistors
+
+
 @pytest.mark.parametrize('width', [149, 150, 151])
 def test_square_counting_divides_a_bend_at_a_tap(width: int):
     # A tap at the center of the corner square, whether the narrower vertical arm (149), the horizontal one (151)

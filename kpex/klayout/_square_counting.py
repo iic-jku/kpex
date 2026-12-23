@@ -46,8 +46,9 @@ cross-section, which shorts them, and so can a contact and a join on a side of t
 Each group of such contacts and joins therefore counts its squares on a finite-volume grid through
 their coordinates, between the cross-sections of square counting, and each via contacts the rectangle
 across its area, as a plate of a MIM capacitor does, and a given line of contact does along its length
-(see _contact_network). A rectangle with one join, such as at the end of a wire, counts across it if
-its contacts face the join.
+(see _contact_network). The other nodes of the grids are then replaced by equivalent resistances between
+the contacts and joins (see _without_grid_nodes). A rectangle with one join, such as at the end of a wire,
+counts across it if its contacts face the join.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -497,6 +498,10 @@ _AT_POINT = (_POINT, _POLYGON)
 # The kinds of ports that contact a rectangle across the part of them within it: given lines of contact, and the areas
 # of polygon ports and vias
 _ACROSS_AREA = (_LINE_ALONG_X, _LINE_ALONG_Y, _TERMINAL_AREA, _VIA_AREA)
+# The share of the conductance at a node below which one to a single other node is left out (see _without_grid_nodes).
+# As many small shares add up, the largest change of a resistance is 2e-11 of it in the test designs, and 1e-8 in a zone
+# of 447 vias. A share of 1e-7 changes some by 1e-4 of them, even in the test designs
+_NEGLIGIBLE_SHARE = 1e-12
 
 
 def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
@@ -1206,6 +1211,72 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
     return columns[0], columns[-1], face(0), face(len(columns) - 1)
 
 
+def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[Tuple[_Port, _Port, float]]:
+    """
+    An equivalent network without the inner nodes of the grids
+
+    The star-mesh transformation replaces a node by an element between each two of its neighbors, which leaves the
+    resistances between all other nodes as they are. The node with the fewest neighbors goes first, as in the minimum
+    degree ordering of sparse elimination, to keep the number of elements low.
+
+    The contacts between two others screen them from each other, so that the conductance between the two falls off
+    exponentially with their distance. One that is negligible at both of its nodes is left out, but not to the
+    neighbor with the largest conductance to a replaced node, through which all its neighbors stay connected.
+
+    :param elements: in squares, with more than zero squares at each grid node
+    """
+    result = [element for element in elements if element[0][0] != _GRID and element[1][0] != _GRID]
+    if len(result) == len(elements):
+        return result
+
+    # As numbers, which are faster to look up. Those of the grid nodes are the last ones
+    ports = sorted({port for a, b, _ in elements if a[0] == _GRID or b[0] == _GRID for port in (a, b)})
+    numbers = {port: number for number, port in enumerate(ports)}
+    first_grid_node = bisect_left(ports, (_GRID,))
+    conductances: List[Dict[int, float]] = [{} for _ in ports]
+    for a, b, squares in elements:
+        if a[0] == _GRID or b[0] == _GRID:
+            for port, other in ((numbers[a], numbers[b]), (numbers[b], numbers[a])):
+                conductances[port][other] = conductances[port].get(other, 0.0) + 1.0 / squares
+    totals = [sum(others.values()) for others in conductances]
+
+    # NOTE: an entry whose number of neighbors has changed since is outdated, and a newer one follows it
+    queue = [(len(conductances[node]), node) for node in range(first_grid_node, len(ports))]
+    heapq.heapify(queue)
+    eliminated = [False] * len(ports)
+    while queue:
+        degree, node = heapq.heappop(queue)
+        if eliminated[node] or degree != len(conductances[node]):
+            continue
+        eliminated[node] = True
+        if degree == 0:  # the last one of a grid without contacts, such as below vias that only touch a side of it
+            continue
+        total = sum(conductances[node].values())
+        nearest = max(conductances[node], key=conductances[node].__getitem__)
+        neighbors = []
+        for port, conductance in conductances[node].items():
+            others = conductances[port]
+            del others[node]
+            totals[port] -= conductance * conductance / total
+            neighbors.append((port, conductance, others, _NEGLIGIBLE_SHARE * totals[port] if port != nearest else 0.0))
+        conductances[node] = {}
+        while neighbors:
+            a, conductance_a, others_a, negligible_a = neighbors.pop()
+            share = conductance_a / total
+            for b, conductance_b, others_b, negligible_b in neighbors:
+                conductance = share * conductance_b
+                if b in others_a:
+                    conductance += others_a[b]
+                elif conductance < negligible_a and conductance < negligible_b:
+                    continue
+                others_a[b] = others_b[a] = conductance
+            if a >= first_grid_node:
+                heapq.heappush(queue, (len(others_a), a))
+    result.extend((ports[a], ports[b], 1.0 / conductance) for a, others in enumerate(conductances)
+                  for b, conductance in others.items() if a < b)
+    return result
+
+
 @dataclass(frozen=True)
 class _LocalNode:
     port: _Port
@@ -1317,7 +1388,7 @@ def _polygon_network(polygon: kdb.Polygon,
             if internal and port != survivor:
                 locations[survivor] = locations[survivor] + locations[port]
 
-    elements = [(alias[a], alias[b], squares) for a, b, squares in links if alias[a] != alias[b]]
+    elements = _without_grid_nodes([(alias[a], alias[b], squares) for a, b, squares in links if alias[a] != alias[b]])
     # A contact has a node once it touches the polygon. A join whose nodes on a grid all belong to contacts has
     # none of its own.
     used = {port for port in alias.values() if port[0] not in (_INTERNAL, _GRID)}
