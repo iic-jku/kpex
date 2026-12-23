@@ -22,11 +22,13 @@
 # --------------------------------------------------------------------------------
 #
 
+import builtins
 from copy import deepcopy
+import io
 import math
 from pathlib import Path
 from shutil import copytree
-from typing import Callable, List, Set, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 from unittest.mock import patch
 
 import pytest
@@ -62,6 +64,7 @@ from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyCatalog
 from kpex_protobuf.kpex.tech.tech_diff_pb2 import TechnologyChange
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
+from scripts.gen_tech_pb.corner_data import write_bundled_corner_catalog
 from tests.common.calibration_fringe import nominal_fringe_evidence, reference_weights
 from tests.common.calibration_candidate import (
     RectangleEvidence, export_candidate, make_rectangle_evidence, review_technologies, write_candidate_specification,
@@ -522,6 +525,40 @@ def test_export_rejects_a_base_catalog_its_review_cannot_reproduce(overlap_evide
     code, output = overlap_evidence.export(destination, base=catalog)
     assert code != 0 and 'not in the JSON that kpex writes technology catalogs in' in output
     assert not destination.exists()
+
+
+def _windows_text_writes(real_open: Callable) -> Callable:
+    def open_with_windows_newlines(file, mode: str = 'r', buffering: int = -1, encoding: Optional[str] = None,
+                                   errors: Optional[str] = None, newline: Optional[str] = None, closefd: bool = True,
+                                   opener: Optional[Callable] = None):
+        # NOTE: without a newline argument, text written on Windows has os.linesep, '\r\n', for each '\n'
+        if 'b' not in mode and newline is None and set(mode) & set('wax+'):
+            newline = '\r\n'
+        return real_open(file, mode, buffering, encoding, errors, newline, closefd, opener)
+    return open_with_windows_newlines
+
+
+def _written_files(directory: Path) -> Dict[str, bytes]:
+    return {path.relative_to(directory).as_posix(): path.read_bytes()
+            for path in sorted(directory.rglob('*')) if path.is_file()}
+
+
+@pytest.mark.parametrize('pdk', list(PDK))
+def test_bundled_catalog_is_a_base_on_every_platform(pdk: PDK, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # NOTE: a catalog written as text has '\r\n' line ends on Windows: CI's Windows unit jobs generated such
+    #       bundled catalogs, which the export rejected as base, as their review catalogs can't reproduce their
+    #       digests (#1069). Text writes of Windows are emulated, so that this fails on every platform
+    technology = TechInfo.parse_tech_def(pdk.config.tech_pb_json_path)
+    write_bundled_corner_catalog(technology, tmp_path / 'native/catalog.pb.json')
+    windows_open = _windows_text_writes(io.open)
+    monkeypatch.setattr(io, 'open', windows_open)
+    monkeypatch.setattr(builtins, 'open', windows_open)
+    write_bundled_corner_catalog(technology, tmp_path / 'windows/catalog.pb.json')
+    monkeypatch.undo()
+    files = _written_files(tmp_path / 'windows')
+    assert files == _written_files(tmp_path / 'native')
+    catalog = tmp_path / 'windows/catalog.pb.json'
+    assert review_base_catalog_sha256(read_catalog(catalog)) == sha256_file(catalog)
 
 
 @pytest.mark.parametrize('change', [_device_model, _resistance], ids=['device model', 'resistance'])

@@ -348,8 +348,9 @@ def _stage_catalog(base_path: Path, catalog_sha256: str, candidate_path: Path,
     else:
         scenario.description = 'Review scenario retaining nominal capacitance coefficients after fit rejection'
     if review_base_catalog_sha256(catalog) != catalog_sha256:
-        raise CalibrationError('The base catalog is not in the JSON that kpex writes technology catalogs in '
-                               '(e.g. scripts/gen_tech_pb), from which its review catalog keeps its identity')
+        raise CalibrationError(f"Base catalog '{base_path}' is not in the JSON that kpex writes technology catalogs "
+                               'in, e.g. it has other line ends, so its review catalog cannot keep its identity. '
+                               'Write it again with kpex, a bundled one with ./gen_tech_pb.sh')
     write_message(candidate_path, catalog, replace=True)
 
 

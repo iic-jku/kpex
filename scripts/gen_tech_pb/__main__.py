@@ -58,7 +58,7 @@ def write_tech(output_directory: Path, tech: Technology):
     json_str = google.protobuf.json_format.MessageToJson(tech,
                                                          preserving_proto_field_name=True,
                                                          ensure_ascii=False, sort_keys=True)
-    json_pb_path.write_text(json_str, encoding='utf-8')
+    json_pb_path.write_text(json_str, encoding='utf-8', newline='\n')
     for path in write_bundled_corner_catalog(
             tech, output_directory / 'tech' / tech.name / 'catalog.pb.json'):
         print(f"Writing technology catalog data to '{path}'.")

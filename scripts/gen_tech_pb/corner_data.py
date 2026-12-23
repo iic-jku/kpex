@@ -30,10 +30,10 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Tuple, Type
 
-from google.protobuf.json_format import MessageToJson, Parse, ParseDict
+from google.protobuf.json_format import Parse, ParseDict
 from google.protobuf.message import Message
 
-from kpex.tech_catalog import write_nominal_catalog
+from kpex.tech_catalog import catalog_file_data, write_nominal_catalog
 from kpex.tech_diff import change_text, compare_messages
 from kpex.tech_tables import declared_quantity, quantity_problems, row_key_problems
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import (
@@ -272,7 +272,7 @@ def write_bundled_corner_catalog(technology: Technology, catalog_path: Path) -> 
     for kind, directory, dataset in components_to_write:
         relative = f'{directory}/{dataset.id}.pb.json'
         path = catalog_path.parent / relative
-        data = (MessageToJson(dataset, preserving_proto_field_name=True, ensure_ascii=False, sort_keys=True) + '\n').encode('utf-8')
+        data = catalog_file_data(dataset)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         written.append(path)
@@ -284,6 +284,6 @@ def write_bundled_corner_catalog(technology: Technology, catalog_path: Path) -> 
             catalog.scenarios.add().CopyFrom(ParseDict(scenario, TechnologyScenario()))
     if physical_datasets:
         catalog.scenarios.extend(physical_corner_scenarios(technology))
-    catalog_path.write_text(MessageToJson(catalog, preserving_proto_field_name=True, ensure_ascii=False, sort_keys=True) + '\n',
-                            encoding='utf-8')
+    # NOTE: bytes, so that the catalog is the same on every platform, as its digest is its identity (#1069)
+    catalog_path.write_bytes(catalog_file_data(catalog))
     return written
