@@ -262,6 +262,19 @@ class SpiceReaderTest(unittest.TestCase):
                           SpiceElement('D6', ['a', 'k'], model='dmod', parameters={'area': 3e-12})],
                          netlist.elements)
 
+    def test_diode_with_area_and_perimeter(self):
+        # NOTE: the CDL of the gf180mcuD standard cells writes both after the model (#1061),
+        #       also after a third node; a third value has no meaning
+        netlist = parse('d0 VPW I diode_nd2ps_06v0 0.2052p 1.86u $m=1\n'
+                        'D2 a k sub dmod 2 {p0} m=2\n')
+        self.assertEqual([SpiceElement('d0', ['VPW', 'I'], model='diode_nd2ps_06v0',
+                                       parameters={'area': 0.2052e-12, 'pj': 1.86e-6}),
+                          SpiceElement('D2', ['a', 'k', 'sub'], model='dmod',
+                                       parameters={'area': 2.0, 'pj': expression('p0'), 'm': 2.0})],
+                         netlist.elements)
+        self.assertIn('line 1: the element D3 has 3 where a parameter is expected',
+                      parse_error('D3 a k dmod 1 2 3\n'))
+
     def test_subcircuit_with_parameters(self):
         netlist = parse('.subckt res a b params: W=1u L=2u\n'
                         '.ends\n'

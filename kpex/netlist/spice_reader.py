@@ -29,7 +29,8 @@ Reads:
     - the elements R, C, L, K, D, M, V, I, E, F, G, H and X, the subcircuits (.subckt, .ends),
       .global, .param, .option/.options scale and .end
     - diodes with a third node (e.g. a substrate), told from the area of a two-terminal diode by it being no value:
-      D1 a k sub dmod is a diode with three nodes, D1 a k dmod 2 (or {...}, '...') one with an area
+      D1 a k sub dmod is a diode with three nodes, D1 a k dmod 2 (or {...}, '...') one with an area.
+      A second value after the area is the perimeter pj, as CDL writes it: D1 a k dmod 0.2p 1.8u
     - CDL annotations on `R`, `C` and `L`: `$[model]` names the model, `$SUB=net` adds the substrate terminal
     - the lines as ngspice reads them (see spice_syntax): continuation lines, also across comment lines,
       comments, the title of a deck
@@ -409,9 +410,13 @@ class SpiceReader:
                     raise SpiceReaderError(f"the element {name} has no model")
                 element.model = tokens[1 + count]
                 rest = tokens[2 + count:]
-                if kind == 'D' and rest and '=' not in rest[0]:  # the area
-                    element.parameters['area'] = self._value(rest[0], f"area of {name}")
-                    rest = rest[1:]
+                if kind == 'D':
+                    # NOTE: CDL writes the perimeter after the area, D1 a k dmod 0.2p 1.8u
+                    for parameter, what in (('area', 'area'), ('pj', 'perimeter')):
+                        if not rest or '=' in rest[0]:
+                            break
+                        element.parameters[parameter] = self._value(rest[0], f"{what} of {name}")
+                        rest = rest[1:]
                 element.parameters.update(parameters(rest))
                 return element
             case 'X':
