@@ -1,0 +1,61 @@
+SUBPROCESS __kpex__:kpex_cli.py:4482 main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/diode_schottky_nbl1.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/diode_schottky_nbl1__diode_schottky_nbl1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4774 Peak memory (resident set size) after preparing the LVSDB: 722.5 MiB
+INFO     __kpex__:kpex_cli.py:4793 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:4793 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:4793 (32, 0) -> (nbulay_drw)
+INFO     __kpex__:kpex_cli.py:4793 (10, 2) -> (metal2_pin_con)
+INFO     __kpex__:kpex_cli.py:4793 (46, 0) -> (pwell iso_pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4793 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:4793 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:4793 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4793 (10, 0) -> (metal2_n_mom)
+INFO     __kpex__:kpex_cli.py:4793 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/diode_schottky_nbl1__diode_schottky_nbl1/diode_schottky_nbl1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/diode_schottky_nbl1__diode_schottky_nbl1/diode_schottky_nbl1_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 3pins
+WARNING  __kpex__:r_extraction_request.py:52 The resistance network leaves out these wells, as the tech info has no sheet resistance for them, so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets:
+  - NWell (LVS nwell_drw)
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 722.5 MiB
+INFO     __kpex__:kpex_cli.py:3861 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/diode_schottky_nbl1__diode_schottky_nbl1/diode_schottky_nbl1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3978 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3978 R1;A;A.$10.Metal2;;0.021
+SUBPROCESS __kpex__:kpex_cli.py:3978 R2;A.$0.Metal1;A.$11.Metal2;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R3;A.$0.Metal1;A.$3.Metal1;;0.037
+SUBPROCESS __kpex__:kpex_cli.py:3978 R4;A.$0.Metal1;A.$7.Metal1;;0.081
+SUBPROCESS __kpex__:kpex_cli.py:3978 R5;A.$10.Metal2;A.$11.Metal2;;0.325
+SUBPROCESS __kpex__:kpex_cli.py:3978 R6;A.$10.Metal2;A.$16.Metal2;;0.325
+SUBPROCESS __kpex__:kpex_cli.py:3978 R7;A.$11.Metal2;A.$14.Metal2;;0.034
+SUBPROCESS __kpex__:kpex_cli.py:3978 R8;A.$11.Metal2;A.$16.Metal2;;0.024
+SUBPROCESS __kpex__:kpex_cli.py:3978 R9;A.$12.Metal2;A.$14.Metal2;;0.034
+SUBPROCESS __kpex__:kpex_cli.py:3978 R10;A.$12.Metal2;A.$15.Metal2;;0.034
+SUBPROCESS __kpex__:kpex_cli.py:3978 R11;A.$12.Metal2;A.$17.Metal2;;0.063
+SUBPROCESS __kpex__:kpex_cli.py:3978 R12;A.$12.Metal2;A.P0.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R13;A.$13.Metal2;A.$15.Metal2;;0.034
+SUBPROCESS __kpex__:kpex_cli.py:3978 R14;A.$13.Metal2;A.$18.Metal2;;0.025
+SUBPROCESS __kpex__:kpex_cli.py:3978 R15;A.$13.Metal2;A.$2.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R16;A.$14.Metal2;A.$16.Metal2;;0.034
+SUBPROCESS __kpex__:kpex_cli.py:3978 R17;A.$14.Metal2;A.$17.Metal2;;0.034
+SUBPROCESS __kpex__:kpex_cli.py:3978 R18;A.$15.Metal2;A.$17.Metal2;;0.034
+SUBPROCESS __kpex__:kpex_cli.py:3978 R19;A.$15.Metal2;A.$18.Metal2;;0.034
+SUBPROCESS __kpex__:kpex_cli.py:3978 R20;A.$16.Metal2;A.$7.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R21;A.$17.Metal2;A.P0.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R22;A.$18.Metal2;A.$9.Metal1;;9.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R23;A.$2.Metal1;A.$6.Metal1;;0.037
+SUBPROCESS __kpex__:kpex_cli.py:3978 R24;A.$2.Metal1;A.$9.Metal1;;0.081
+SUBPROCESS __kpex__:kpex_cli.py:3978 R25;A.$3.Metal1;A.$4.Metal1;;0.118
+SUBPROCESS __kpex__:kpex_cli.py:3978 R26;A.$3.Metal1;A.$7.Metal1;;0.037
+SUBPROCESS __kpex__:kpex_cli.py:3978 R27;A.$3.Metal1;A.P0.Metal1;;0.022
+SUBPROCESS __kpex__:kpex_cli.py:3978 R28;A.$4.Metal1;A.P0.Metal1;;0.021
+SUBPROCESS __kpex__:kpex_cli.py:3978 R29;A.$5.Metal1;A.$6.Metal1;;0.118
+SUBPROCESS __kpex__:kpex_cli.py:3978 R30;A.$5.Metal1;A.P0.Metal1;;0.021
+SUBPROCESS __kpex__:kpex_cli.py:3978 R31;A.$6.Metal1;A.$9.Metal1;;0.037
+SUBPROCESS __kpex__:kpex_cli.py:3978 R32;A.$6.Metal1;A.P0.Metal1;;0.022
+SUBPROCESS __kpex__:kpex_cli.py:3978 R33;K;K.P0.Metal1;;0.052
+SUBPROCESS __kpex__:kpex_cli.py:4048 /home/runner/work/kpex/kpex/output_ihp-sg13g2/diode_schottky_nbl1__diode_schottky_nbl1/diode_schottky_nbl1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4074 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/diode_schottky_nbl1__diode_schottky_nbl1/diode_schottky_nbl1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4112 Peak memory (resident set size) after the netlist: 722.5 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 722.5 MiB
