@@ -746,6 +746,24 @@ def test_schematic_with_diode_of_three_nodes_is_no_check_problem(tmp_path):
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic")
+@pytest.mark.parametrize('ports, device', [
+    # NOTE: the reader stopped at the perimeter, which the CDL of the gf180mcuD standard cells writes
+    #       after the area, so no cell of the library was checked (#1061)
+    (['VPW', 'I'], 'd0 VPW I diode_nd2ps_06v0 0.2052p 1.86u $m=1'),
+    # NOTE: the reader took IHP's inductor3 as a two-terminal L and stopped at its third node (#1062),
+    #       also at nodes that read as numbers: ground and numbered ones
+    (['la', 'lb', 'lc', 'VSS'], 'LL1 la lc lb VSS inductor3 w=4e-6 s=4e-6 d=52e-6 nr_r=2 m=1'),
+    (['la', 'lb', 'lc'], 'LL1 la lc lb 0 inductor3 w=4e-6 s=4e-6 d=52e-6 nr_r=2 m=1'),
+    (['1', '2', '3'], 'LL1 1 2 3 0 inductor3 w=4e-6 s=4e-6 d=52e-6 nr_r=2 m=1'),
+], ids=['diode_with_perimeter', 'inductor3', 'inductor3_to_ground', 'inductor3_of_numbered_nodes'])
+def test_schematic_with_cdl_devices_is_no_check_problem(ports: List[str], device: str, tmp_path):
+    schematic_path = tmp_path / 'chip.spice'
+    schematic_path.write_text(f".subckt chip {' '.join(ports)}\n{device}\n.ends chip\n", encoding='utf-8')
+    assert schematic_problems(str(schematic_path), ports) == []
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic")
 def test_pins_of_the_schematic_other_than_the_ports_are_check_problems(tmp_path):
     # NOTE: regardless of case, as SPICE reads names (#406)
     schematic_path = tmp_path / 'chip.spice'

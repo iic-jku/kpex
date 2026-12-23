@@ -262,6 +262,50 @@ class SpiceReaderTest(unittest.TestCase):
                           SpiceElement('D6', ['a', 'k'], model='dmod', parameters={'area': 3e-12})],
                          netlist.elements)
 
+    def test_diode_with_area_and_perimeter(self):
+        # NOTE: the CDL of the gf180mcuD standard cells writes both after the model (#1061),
+        #       also after a third node; a third value has no meaning
+        netlist = parse('d0 VPW I diode_nd2ps_06v0 0.2052p 1.86u $m=1\n'
+                        'D2 a k sub dmod 2 {p0} m=2\n')
+        self.assertEqual([SpiceElement('d0', ['VPW', 'I'], model='diode_nd2ps_06v0',
+                                       parameters={'area': 0.2052e-12, 'pj': 1.86e-6}),
+                          SpiceElement('D2', ['a', 'k', 'sub'], model='dmod',
+                                       parameters={'area': 2.0, 'pj': expression('p0'), 'm': 2.0})],
+                         netlist.elements)
+        self.assertIn('line 1: the element D3 has 3 where a parameter is expected',
+                      parse_error('D3 a k dmod 1 2 3\n'))
+
+    def test_inductor_with_more_than_two_nodes(self):
+        # NOTE: IHP's LVS reads its inductor3 with four nodes (#1062). The names before the value and parameters
+        #       are the nodes and the model, which is the last of more than two; two names are two nodes.
+        #       Nodes may be numbers, as ground (0) or numbered nodes, which read as values too: the model still
+        #       ends them, only SPICE's value before the model of two nodes is none.
+        netlist = parse('LL1 la lc lb VSS inductor3 w=4e-6 s=4e-6 d=52e-6 nr_r=2 m=1\n'
+                        'L2 a b c lmod l=1n\n'
+                        'L3 a b lmod\n'
+                        'L4 a b 1n\n'
+                        'L5 a b c lmod $SUB=sub\n'
+                        'L6 la lc lb 0 inductor3 w=4e-6\n'
+                        'L7 1 2 3 0 inductor3 w=4e-6\n'
+                        'L8 a b 1n lmod\n'
+                        'L9 1 2 lmod\n'
+                        'L10 1 0 1n\n')
+        self.assertEqual([SpiceElement('LL1', ['la', 'lc', 'lb', 'VSS'], model='inductor3',
+                                       parameters={'w': 4e-6, 's': 4e-6, 'd': 52e-6, 'nr_r': 2.0, 'm': 1.0}),
+                          SpiceElement('L2', ['a', 'b', 'c'], model='lmod', value=1e-9),
+                          SpiceElement('L3', ['a', 'b'], model='lmod'),
+                          SpiceElement('L4', ['a', 'b'], value=1e-9),
+                          SpiceElement('L5', ['a', 'b', 'c', 'sub'], model='lmod'),
+                          SpiceElement('L6', ['la', 'lc', 'lb', '0'], model='inductor3', parameters={'w': 4e-6}),
+                          SpiceElement('L7', ['1', '2', '3', '0'], model='inductor3', parameters={'w': 4e-6}),
+                          SpiceElement('L8', ['a', 'b'], model='lmod', value=1e-9),
+                          SpiceElement('L9', ['1', '2'], model='lmod'),
+                          SpiceElement('L10', ['1', '0'], value=1e-9)],
+                         netlist.elements)
+        # NOTE: with a CDL model, the last name is still a model
+        self.assertIn('line 1: the element L1 has two models', parse_error('L1 a b c $[lmod]\n'))
+        self.assertIn('line 1: the element L1 needs 2 nodes', parse_error('L1 a\n'))
+
     def test_subcircuit_with_parameters(self):
         netlist = parse('.subckt res a b params: W=1u L=2u\n'
                         '.ends\n'

@@ -29,7 +29,10 @@ Reads:
     - the elements R, C, L, K, D, M, V, I, E, F, G, H and X, the subcircuits (.subckt, .ends),
       .global, .param, .option/.options scale and .end
     - diodes with a third node (e.g. a substrate), told from the area of a two-terminal diode by it being no value:
-      D1 a k sub dmod is a diode with three nodes, D1 a k dmod 2 (or {...}, '...') one with an area
+      D1 a k sub dmod is a diode with three nodes, D1 a k dmod 2 (or {...}, '...') one with an area.
+      A second value after the area is the perimeter pj, as CDL writes it: D1 a k dmod 0.2p 1.8u
+    - inductors with more than two nodes (e.g. a center tap and a substrate), whose model is the last name
+      before their value and parameters: L1 a c b sub ind3 w=2u
     - CDL annotations on `R`, `C` and `L`: `$[model]` names the model, `$SUB=net` adds the substrate terminal
     - the lines as ngspice reads them (see spice_syntax): continuation lines, also across comment lines,
       comments, the title of a deck
@@ -58,6 +61,7 @@ NOTE: imports neither KLayout nor generated protobuf code, so that format-only p
 
 from __future__ import annotations
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
 import math
 import re
@@ -351,11 +355,21 @@ class SpiceReader:
 
         match kind:
             case 'R' | 'C' | 'L':
-                element = SpiceElement(name=name, nodes=nodes(2))
+                count = 2
+                if kind == 'L':
+                    # NOTE: an inductor with more than two nodes, L1 a c b 0 inductor3, lists them before its model,
+                    #       the last name before its parameters and CDL annotations (so L1 a b lmod has two). Nodes
+                    #       may be numbers, but one right before the model of two nodes is SPICE's value of
+                    #       L1 a b 1n lmod, the reading of L1 a b 0 lmod too
+                    positional = list(takewhile(lambda t: '=' not in t and not t.startswith('$['), tokens[1:]))
+                    names = [index for index, token in enumerate(positional) if not _is_value(token)]
+                    if names and names[-1] > 2 and not (names[-1] == 3 and _is_value(positional[2])):
+                        count = names[-1]
+                element = SpiceElement(name=name, nodes=nodes(count))
                 rest: List[str] = []
                 cdl_model: Optional[str] = None
                 substrate: Optional[str] = None
-                for token in tokens[3:]:
+                for token in tokens[1 + count:]:
                     if token.startswith('$['):
                         annotation = re.fullmatch(r'\$\[([^\[\]\s=]+)\]', token)
                         if annotation is None:
@@ -409,9 +423,13 @@ class SpiceReader:
                     raise SpiceReaderError(f"the element {name} has no model")
                 element.model = tokens[1 + count]
                 rest = tokens[2 + count:]
-                if kind == 'D' and rest and '=' not in rest[0]:  # the area
-                    element.parameters['area'] = self._value(rest[0], f"area of {name}")
-                    rest = rest[1:]
+                if kind == 'D':
+                    # NOTE: CDL writes the perimeter after the area, D1 a k dmod 0.2p 1.8u
+                    for parameter, what in (('area', 'area'), ('pj', 'perimeter')):
+                        if not rest or '=' in rest[0]:
+                            break
+                        element.parameters[parameter] = self._value(rest[0], f"{what} of {name}")
+                        rest = rest[1:]
                 element.parameters.update(parameters(rest))
                 return element
             case 'X':
