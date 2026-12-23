@@ -39,6 +39,7 @@ from .pdk_config import PDK
 from .netlist.coupling import CouplingPolicy
 from .rcx25.extraction_result import mode_setting, port_label_policy_setting
 from .rcx25.pex_mode import PEXMode
+from .util.argparse_helpers import number_as_given, y_or_n
 
 if TYPE_CHECKING:
     import klayout.db as kdb
@@ -79,6 +80,17 @@ def _file_digest(path: Path) -> str:
     if entry.st_size > MAX_PEX_INPUT_BYTES:
         raise ArtifactError(f"PEX input '{path}' exceeds {MAX_PEX_INPUT_BYTES} bytes")
     return sha256_file(path)
+
+
+def _shown(value: Any) -> str:
+    """
+    :return: the value of a preparation option as the option takes it
+    """
+    if isinstance(value, bool):
+        return y_or_n(value)
+    if isinstance(value, float):
+        return number_as_given(value)
+    return str(value)
 
 
 _REQUEST_PROBLEM: Final[str] = \
@@ -372,7 +384,7 @@ class PEXInputReplay:
                 ('--diel', args.dielectric_filter.pattern if args.dielectric_filter is not None else None,
                  settings.dielectric_filter)):
             if option in getattr(args, 'preparation_options', ()) and given != saved:
-                raise ArtifactError(f"{option} {given} conflicts with the saved value {saved}")
+                raise ArtifactError(f"{option} {_shown(given)} conflicts with the saved value {_shown(saved)}")
         if mode == PEXMode.C and args.coupling_policy == CouplingPolicy.COUPLED:
             raise ArtifactError('--mode C means grounded coupling, use a CC input for coupled output')
         # NOTE: checked here rather than with the other options, as the input has the mode

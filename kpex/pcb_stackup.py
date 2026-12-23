@@ -32,7 +32,7 @@ from importlib.resources import files
 import math
 from pathlib import Path
 import re
-from typing import Iterable, Optional, Set, Tuple, Union
+from typing import Final, Iterable, Optional, Set, Tuple, Union
 
 from google.protobuf.json_format import ParseError
 
@@ -58,6 +58,11 @@ class StackConflictPolicy(Enum):
     REJECT = 'reject'
     PREFER_JOB = 'prefer-job'
     PREFER_PRESET = 'prefer-preset'
+
+
+# NOTE: by the names of the policies, which the settings of 'pex25d import' take, as their protobuf enum
+_SELECT_POLICY: Final[str] = (f'select the stack conflict policy {StackConflictPolicy.PREFER_JOB.name} or '
+                              f'{StackConflictPolicy.PREFER_PRESET.name} explicitly')
 
 
 def available_board_stackups() -> Tuple[str, ...]:
@@ -243,7 +248,7 @@ def _apply_job(dataset: TechnologyDataset, job: BoardJobStackup, policy: StackCo
             return
         difference = f'{key} {field}: job {measurement(value)}, preset {measurement(item.value)}'
         if policy == StackConflictPolicy.REJECT:
-            raise TechDefError(f'{difference}; select prefer-job or prefer-preset explicitly')
+            raise TechDefError(f'{difference}; {_SELECT_POLICY}')
         record(f'{key}-{field}', difference, f'Explicit {policy.value} conflict policy', item.source_ids)
         if policy == StackConflictPolicy.PREFER_JOB:
             item.value = value
@@ -260,12 +265,13 @@ def _apply_job(dataset: TechnologyDataset, job: BoardJobStackup, policy: StackCo
             difference = (f'Finished thickness: job {measurement(requested)} µm, '
                           f'nominal preset {measurement(nominal.value)} µm')
             if policy == StackConflictPolicy.REJECT:
-                raise TechDefError(f'{difference}; select prefer-job or prefer-preset explicitly')
+                raise TechDefError(f'{difference}; {_SELECT_POLICY}')
             if policy == StackConflictPolicy.PREFER_JOB:
                 measured = {l.name for l in job.layers if l.HasField('thickness_um')
                             or l.HasField('base_foil_thickness_um')}
                 if measured != set(layers):
-                    raise TechDefError(f'{difference}; prefer-job requires a matching stack with every ply thickness')
+                    raise TechDefError(f'{difference}; {StackConflictPolicy.PREFER_JOB.name} requires a matching '
+                                       f'stack with every ply thickness')
             record('finished-thickness', difference, f'Explicit {policy.value} selection; no rescaling of plies',
                    nominal.source_ids)
 

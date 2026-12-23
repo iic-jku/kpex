@@ -63,6 +63,27 @@ class SceneCapability(Enum):
     """Ground reference net and FLOATING identity independent of output labels."""
 
 
+def _requiring_content(capability: SceneCapability) -> str:
+    """
+    :return: what in a scene requires the capability, as the rejection of an exporter names it
+    """
+    match capability:
+        case SceneCapability.CAPACITANCE_ACCOUNTING:
+            return 'what the extraction leaves out, e.g. by exclusion markers, cut cells or excluded nets'
+        case SceneCapability.FINITE_REFERENCE:
+            return 'finite reference copper apart from the exterior boundary'
+        case SceneCapability.DIELECTRIC_SLABS:
+            return 'dielectric layers with explicit elevations'
+        case SceneCapability.DIELECTRIC_SLAB_FOOTPRINTS:
+            return 'dielectric layers with finite footprints or voids'
+        case SceneCapability.GROUND_CUTOUTS:
+            return 'openings in the ground plane'
+        case SceneCapability.ELECTRICAL_IDENTITY:
+            return 'a ground net named other than the ground plane, or a floating conductor named like a net'
+        case _:
+            raise NotImplementedError(f'No description of the scene content requiring {capability}')
+
+
 class PEX25DSceneExporter(Protocol):
     """Write solver inputs from a resolved ``PEX25DScene`` without running it.
 
@@ -152,9 +173,12 @@ def require_scene_capabilities(exporter: Union[PEX25DSceneExporter, Type[PEX25DS
                               "a frozenset of SceneCapability members")
     missing = required - supported
     if missing:
-        names = ', '.join(sorted(capability.value for capability in missing))
-        raise ExportError(f"Exporter '{target}' does not support required scene capabilities: "
-                          f"{names}; update the exporter before using this scene")
+        # NOTE: names what requires each capability rather than asking for an update, which need not exist (#1094).
+        #       The plugins' tests find the names right after 'required scene capabilities:'
+        names = ', '.join(f'{capability.value} (for {_requiring_content(capability)})'
+                          for capability in sorted(missing, key=lambda capability: capability.value))
+        raise ExportError(f"Exporter '{target}' does not support required scene capabilities: {names}, "
+                          f"so it cannot export this scene")
 
 
 __all__ = ['ExportError', 'ExporterUnavailable', 'PEX25DSceneExporter', 'SceneCapability', 'require_scene_capabilities']

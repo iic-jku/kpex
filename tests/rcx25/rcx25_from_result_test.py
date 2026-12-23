@@ -1624,6 +1624,8 @@ def rejected(tmp_path: Path, result_path: Path, *arguments: str, design: Design 
 @pytest.mark.parametrize('arguments,messages', [
     (('--mode', 'CC'), ['--mode: the result was extracted with RC, this run has CC']),
     (('--mode', 'RC', '--halo', '3'), ['--halo: the result was extracted with 8 µm, this run has 3 µm']),
+    # NOTE: beside the saved halo in the seventh significant digit, which 6 significant digits would show as it
+    (('--mode', 'RC', '--halo', '8.000001'), ['--halo: the result was extracted with 8 µm, this run has 8.000001 µm']),
     (('--mode', 'RC', '--scale', 'n', '--blackbox', 'y'),
      ['--blackbox: the result was extracted with n, this run has y',
       '--scale: the result was extracted with y, this run has n']),

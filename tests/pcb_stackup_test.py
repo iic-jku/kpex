@@ -25,7 +25,8 @@
 import hashlib
 import json
 from pathlib import Path
-from typing import Optional
+import re
+from typing import Callable, Optional, Tuple, Union
 
 from google.protobuf.json_format import MessageToJson
 import pytest
@@ -36,6 +37,8 @@ from kpex.pex25d.reader import read_pex25d_text
 from kpex.pex25d.resolver import resolve
 from kpex.pex25d.writer import write_pex25d_text
 from kpex.tech_info import TechDefError, TechInfo
+from kpex.util.protobuf_json import parse_protobuf_json
+from kpex_protobuf.kpex.gerber.coupon_import_pb2 import GerberCouponSettings
 from kpex_protobuf.kpex.pex25d.pex25d_domain_pb2 import DomainBox
 from kpex_protobuf.kpex.pex25d.pex25d_file_pb2 import ShapeRecord
 from kpex_protobuf.kpex.pex25d.pex25d_ground_pb2 import ElectricalReference
@@ -80,11 +83,8 @@ def test_material_scenario_defaults_to_the_only_one_of_the_stack(no_scenario: Op
         load_board_stackup(FOUR_LAYER, no_scenario)
 
 
-def test_conflicting_job_needs_a_decision_and_moves_layers_above_the_changed_ply():
-    job = BoardJobStackup()
-    job.source.id, job.source.uri = 'order', 'urn:example:order:1'
-    job.source.revision, job.source.description = '1', 'Test order'
-    job.layers.add(name='TopPrepreg', thickness_um=215.4, relative_permittivity=4.2)
+def test_conflicting_job_needs_a_decision_and_moves_layers_above_the_changed_ply(tmp_path: Path):
+    _, job = conflicting_permittivity(tmp_path)
     with pytest.raises(TechDefError, match=r'TopPrepreg relative_permittivity: job 4.2, preset 4.4'):
         load_board_stackup(FOUR_LAYER, 'fabrication', job=job)
     for policy, top_z, prepreg, source in (
@@ -102,6 +102,36 @@ def test_conflicting_job_needs_a_decision_and_moves_layers_above_the_changed_ply
     job.layers[0].thickness_um = float('nan')
     with pytest.raises(TechDefError, match='Invalid job value'):
         load_board_stackup(FOUR_LAYER, 'fabrication', job=job, conflicts=StackConflictPolicy.PREFER_PRESET)
+
+
+def conflicting_permittivity(tmp_path: Path) -> Tuple[str, BoardJobStackup]:
+    job = BoardJobStackup()
+    job.source.id, job.source.uri = 'order', 'urn:example:order:1'
+    job.source.revision, job.source.description = '1', 'Test order'
+    job.layers.add(name='TopPrepreg', thickness_um=215.4, relative_permittivity=4.2)
+    return FOUR_LAYER, job
+
+
+def conflicting_finished_thickness(tmp_path: Path) -> Tuple[str, Path]:
+    path = tmp_path / 'order.gbrjob'
+    path.write_text(json.dumps({'GeneralSpecs': {'BoardThickness': 0.8}}), encoding='utf-8')
+    return TWO_LAYER, path
+
+
+# NOTE: the message of either conflict asked for prefer-job or prefer-preset, which the settings of pex25d import
+#       reject: they take the names of the protobuf enum, as the Python API the members of StackConflictPolicy
+@pytest.mark.parametrize('conflict', [conflicting_permittivity, conflicting_finished_thickness])
+def test_conflict_asks_for_the_policies_by_the_names_of_the_settings(
+        tmp_path: Path, conflict: Callable[[Path], Tuple[str, Union[Path, BoardJobStackup]]]):
+    preset, job = conflict(tmp_path)
+    scenario = 'fabrication' if preset == FOUR_LAYER else 'd887'
+    with pytest.raises(TechDefError) as error:
+        load_board_stackup(preset, scenario, job=job)
+    names = re.search(r'select (?:the stack conflict policy )?(\S+) or (\S+) explicitly', str(error.value)).groups()
+    for name in names:
+        settings = parse_protobuf_json(json.dumps({'stack_conflicts': name}), GerberCouponSettings())
+        assert settings.stack_conflicts == GerberCouponSettings.ConflictPolicy.Value(name)
+    assert names == (StackConflictPolicy.PREFER_JOB.name, StackConflictPolicy.PREFER_PRESET.name)
 
 
 def test_external_stack_rejects_duplicate_material_thickness_aliases(tmp_path: Path):
@@ -224,7 +254,7 @@ def test_finished_thickness_alone_cannot_rescale_nominal_plies(tmp_path: Path):
         path.write_text(json.dumps({'GeneralSpecs': {'BoardThickness': mm}}), encoding='utf-8')
         with pytest.raises(TechDefError, match='Finished thickness'):
             load_board_stackup(TWO_LAYER, 'd887', job=path)
-        with pytest.raises(TechDefError, match='every ply thickness'):
+        with pytest.raises(TechDefError, match='PREFER_JOB requires a matching stack with every ply thickness'):
             load_board_stackup(TWO_LAYER, 'd887', job=path, conflicts=StackConflictPolicy.PREFER_JOB)
         selected = load_board_stackup(TWO_LAYER, 'd887', job=path, conflicts=StackConflictPolicy.PREFER_PRESET)
         stack = selected.process_stack.board_stackup

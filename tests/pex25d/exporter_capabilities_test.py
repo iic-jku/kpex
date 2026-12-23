@@ -33,8 +33,10 @@ import pytest
 from kpex import pex25d
 from kpex.fastercap.pex25d_exporter import FasterCapSceneExporter, FastCap2SceneExporter
 from kpex.plugin_api.v1 import PEX25DSceneExporter, SceneCapability
+from kpex.plugin_api.v1.pex25d_scene_exporter import _requiring_content
 from kpex.stl.pex25d_exporter import STLSceneExporter
 from tests.common.pex25d_ground import GROUND_CUTOUT_TEXT
+from tests.pex25d.pex25d_fixtures import buried_accounting_part_scene
 
 
 @pytest.fixture
@@ -105,6 +107,61 @@ def test_exact_required_subset_controls_export(
         with pytest.raises(pex25d.ExportError, match='does not support required scene capabilities'):
             pex25d.export_with_backend(Exporter(), ground_scene, 'test', str(output))
         assert not output.exists()
+
+
+def test_rejection_names_what_requires_each_missing_capability(ground_scene: Any, tmp_path: Path):
+    # NOTE: no update of the field-solver plugins adds capacitance accounting, which kpex extract --cut, --exclude-net
+    #       and --exclusion-markers require: the message names what in the scene requires each capability instead
+    class Exporter(PEX25DSceneExporter):
+        def export(self, scene: Any, **kwargs: Any) -> List[str]:
+            raise AssertionError('exports')
+
+    for scene, expected in (
+            (buried_accounting_part_scene(),
+             'capacitance-accounting (for what the extraction leaves out, e.g. by exclusion markers, cut cells or '
+             'excluded nets)'),
+            (ground_scene, 'electrical-identity (for a ground net named other than the ground plane, or a floating '
+                           'conductor named like a net), ground-cutouts (for openings in the ground plane)')):
+        with pytest.raises(pex25d.ExportError) as error:
+            pex25d.export_with_backend(Exporter(), scene, 'test', str(tmp_path / 'output'))
+        assert str(error.value) == f"Exporter 'test' does not support required scene capabilities: {expected}, " \
+                                   f"so it cannot export this scene"
+
+
+# NOTE: the two ways a scene needs electrical identity, and a conductor whose net differs from its name as the
+#       control, which needs it not: the solver keeps net labels, and labels the ground plane and floating bodies
+@pytest.mark.parametrize('ground_net,conductor,rejected', [
+    ('VSS', 'pin pin', True),
+    ('subs', 'subs FLOATING', True),
+    ('subs', 'pin signal', False),
+], ids=['ground net beside ground plane', 'floating body named like ground net', 'net beside conductor name'])
+def test_electrical_identity_names_what_requires_it(tmp_path: Path, ground_net: str, conductor: str, rejected: bool):
+    class Exporter(PEX25DSceneExporter):
+        def export(self, scene: Any, *, output_dir_path: str, **kwargs: Any) -> List[str]:
+            return [output_dir_path]
+
+    name = conductor.split()[0]
+    scene = pex25d.resolve(pex25d.read_text(
+        GROUND_CUTOUT_TEXT.replace('GROUND_CUTOUT subs OUTER -1 -1 2 -1 2 2 -1 2\n', '')
+        .replace('Z_OFFSETS 0 0.2', 'Z_OFFSETS 0.001 0.2')
+        .replace('GROUND_PLANE subs NET VSS', f'GROUND_PLANE subs NET {ground_net}')
+        .replace('CONDUCTOR pin signal', f'CONDUCTOR {conductor}')
+        .replace('BOX CONDUCTOR pin', f'BOX CONDUCTOR {name}').encode('utf-8')))
+    output = str(tmp_path / 'output')
+    if rejected:
+        with pytest.raises(pex25d.ExportError) as error:
+            pex25d.export_with_backend(Exporter(), scene, 'test', output)
+        assert str(error.value) == "Exporter 'test' does not support required scene capabilities: electrical-identity " \
+                                   "(for a ground net named other than the ground plane, or a floating conductor " \
+                                   "named like a net), so it cannot export this scene"
+    else:
+        assert pex25d.export_with_backend(Exporter(), scene, 'test', output) == [output]
+
+
+@pytest.mark.parametrize('capability', list(SceneCapability))
+def test_every_capability_names_what_requires_it(capability: SceneCapability):
+    # NOTE: a capability without it would raise NotImplementedError in place of the ExportError of its rejection
+    assert _requiring_content(capability)
 
 
 @pytest.mark.parametrize('declaration', [

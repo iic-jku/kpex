@@ -63,9 +63,11 @@ from kpex.rcx25.extractor import RCX25Extractor
 from kpex.rcx25.r.r_extractor import RExtractionTechError
 from kpex.run_result import RESULT_FILE_NAME
 from kpex.tech_info import TechDefError, TechInfo
+from kpex.util.protobuf_json import parse_protobuf_json
 from kpex.version import __version__
 from tests.common.file_system import file_system_identifies, file_tree
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
+from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyCatalog
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 from tests.common.cli_runner import run_cli, run_cli_process, run_python_script, run_result
 from tests.common.device_model_mappings import NMOS, device_models
@@ -1467,6 +1469,45 @@ def run_to_engine_validation(out_dir: Path, engine: str, *options: str) -> Tuple
             mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
             mock.patch.object(KpexCLI, 'run_extraction', side_effect=AssertionError('runs')):
         return run_cli(KpexCLI().main, args)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Options")
+def test_corner_help_names_the_scenarios_of_every_bundled_catalog(tmp_path: Path):
+    # NOTE: the help said that the bundled catalogs provide nominal only, which they outgrew: it names the scenarios
+    #       that each of them has, and refers to the message of an unknown scenario for the others
+    catalogs = [parse_protobuf_json(Path(pdk.config.tech_catalog_path).read_text(encoding='utf-8'),
+                                    TechnologyCatalog()) for pdk in PDK]
+    scenarios = [{scenario.id for scenario in catalog.scenarios} for catalog in catalogs]
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--help'])
+    assert code == 0, output
+    words = set(re.findall(r'[\w.-]+', output))
+    assert words & set.union(*scenarios) == set.intersection(*scenarios), output
+    assert {catalog.default_scenario for catalog in catalogs} == {'nominal'}
+    code, output = run_to_engine_validation(tmp_path, '--2.5D', '--corner', 'typo')
+    assert "Unknown corner 'typo'" in output and ', '.join(sorted(scenarios[list(PDK).index(PDK.SKY130A)])) in \
+        ' '.join(output.split()), output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Options")
+@pytest.mark.parametrize('engine', ['--magic', '--fastercap', '--field-solver=palace'])
+@pytest.mark.parametrize('mode', ['R', 'RC', 'CC', 'C'])
+def test_mode_needs_the_analytical_engine(tmp_path: Path, engine: str, mode: str):
+    # NOTE: the other engines extract capacitances only, so they ignored --mode R and RC without a word. C, which
+    #       grounds the coupling, was rejected, and CC, the default, means nothing for them either
+    code, output = run_to_engine_validation(tmp_path, engine, '--mode', mode)
+    assert code == ExitCode.USAGE, output
+    assert '--mode and --coupling apply to the analytical engine and need --2.5D' in output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Options")
+@pytest.mark.parametrize('mode', ['R', 'RC'])
+def test_mode_of_the_analytical_engine_beside_another(tmp_path: Path, mode: str):
+    # NOTE: with --2.5D, --mode chooses what the analytical engine extracts, beside the capacitances of the other
+    with pytest.raises(AssertionError, match='runs'):
+        run_to_engine_validation(tmp_path, '--fastercap', '--2.5D', '--mode', mode)
 
 
 @allure.parent_suite("Unit Tests")

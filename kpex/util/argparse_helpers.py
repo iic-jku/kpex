@@ -123,6 +123,22 @@ def true_or_false(arg) -> bool:
             raise argparse.ArgumentTypeError('Boolean value expected.')
 
 
+def y_or_n(value: bool) -> str:
+    """
+    :return: the value of an option of true_or_false, as messages show it
+    """
+    return 'y' if value else 'n'
+
+
+def number_as_given(value: float) -> str:
+    """
+    :return: the value of a numeric option, as messages show it: the shortest text that reads back as the value,
+             so unequal values never look alike, without the '.0' of an integer
+    """
+    text = repr(value)
+    return text[:-2] if text.endswith('.0') else text
+
+
 class SectionedHelpFormatter(RichHelpFormatter):
     """
     Leave the subcommands out of the option groups.

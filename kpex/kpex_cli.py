@@ -238,6 +238,7 @@ from .util.argparse_helpers import (
     non_negative_micrometers,
     non_negative_number,
     non_negative_square_micrometers,
+    number_as_given,
     positive_integer,
     positive_micrometers,
     positive_number,
@@ -247,6 +248,7 @@ from .util.argparse_helpers import (
     render_enum_help,
     true_or_false,
     warn_deprecated_options,
+    y_or_n,
 )
 from .util.number_range import DELAUNAY_B_DEFAULT, DELAUNAY_B_MAX
 from .version import __version__
@@ -453,8 +455,10 @@ class KpexCLI:
                                help=pdk_help, default=default_pdk)
 
         group_pex.add_argument("--corner", metavar="SCENARIO", action=PreparationOption, default=None,
-                               help="Explicit technology scenario for KPEX engines (default: catalog default). "
-                                    "Bundled catalogs currently provide nominal only; no transistor-model corner "
+                               help="Explicit technology scenario for KPEX engines (default: catalog default, "
+                                    "nominal for the bundled catalogs). The bundled catalogs also have resistance "
+                                    "and capacitance corners, e.g. capiche-low-c and capiche-high-c, and an "
+                                    "unknown scenario lists those of the catalog. No transistor-model corner "
                                     "or MAGIC extraction style is inferred")
         group_pex.add_argument("--tech-catalog", dest="tech_catalog_path", metavar="PATH", default=None,
                                help="Technology catalog for --pdk (default: bundled catalog). Selects complete "
@@ -1042,9 +1046,11 @@ class KpexCLI:
                 parser_extract.error('the following arguments are required: --pdk')
             if args.run_magic and args.magicrc_path is None:
                 args.magicrc_path = env.magicrc_path(args.pdk)
+            # NOTE: the other engines extract capacitances, regardless of --mode
+            if (args.coupling_policy is not None or '--mode' in getattr(args, 'preparation_options', ())) \
+                    and not args.run_2_5D:
+                parser_extract.error('--mode and --coupling apply to the analytical engine and need --2.5D')
             if args.coupling_policy is not None or args.pex_mode == PEXMode.C:
-                if not args.run_2_5D:
-                    parser_extract.error('--mode C and --coupling apply to the analytical engine and need --2.5D')
                 if not args.pex_mode.need_capacitance():
                     parser_extract.error('--coupling needs --mode C, CC or RC; R extracts no capacitance')
                 if args.pex_mode == PEXMode.C and args.coupling_policy not in (None, CouplingPolicy.GROUNDED):
@@ -3567,9 +3573,6 @@ class KpexCLI:
         :param field_name: of RCX25ExtractionSettings
         :return: the option of the setting, and how it shows a saved value
         """
-        def yes_or_no(value: bool) -> str:
-            return 'y' if value else 'n'
-
         def names(values: Sequence[str]) -> str:
             return ' '.join(values) if values else 'none'
 
@@ -3577,11 +3580,11 @@ class KpexCLI:
             case 'mode':
                 return '--mode', lambda value: {mode_setting(mode): str(mode) for mode in PEXMode}[value]
             case 'blackbox_devices':
-                return '--blackbox', yes_or_no
+                return '--blackbox', y_or_n
             case 'side_halo_um':
-                return '--halo', lambda value: f"{value:g} µm"
+                return '--halo', lambda value: f"{number_as_given(value)} µm"
             case 'scale_ratio_to_fit_halo':
-                return '--scale', yes_or_no
+                return '--scale', y_or_n
             case 'port_label_policy':
                 return '--port-labels', lambda value: {port_label_policy_setting(policy): policy
                                                        for policy in PORT_LABEL_MODES}[value]
