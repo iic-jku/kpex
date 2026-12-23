@@ -1,0 +1,29 @@
+SUBPROCESS __kpex__:kpex_cli.py:4484 main extract --pdk gf180mcuD --mode RC --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/gf180mcuD/test_patterns/r_comb_m1.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_gf180mcuD --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /home/runner/work/kpex/kpex/output_gf180mcuD/r_comb_m1__r_comb_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4776 Peak memory (resident set size) after preparing the LVSDB: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:4795 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:2908 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_gf180mcuD/r_comb_m1__r_comb_m1/r_comb_m1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2938 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_gf180mcuD/r_comb_m1__r_comb_m1/r_comb_m1_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 1pins
+INFO     __kpex__:kpex_cli.py:2655 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 1.1 GiB
+INFO     __kpex__:extractor.py:678 Peak memory (resident set size) after the capacitance extraction: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:3863 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_gf180mcuD/r_comb_m1__r_comb_m1/r_comb_m1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3980 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3980 C1;A;SUB;0.265;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C2;A,B,C;SUB;0.113;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C3;A,B,C.$1.Metal1;SUB;0.082;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C4;B;SUB;0.203;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C5;C;SUB;0.098;
+SUBPROCESS __kpex__:kpex_cli.py:3980 R1;A;A,B,C;;2.16
+SUBPROCESS __kpex__:kpex_cli.py:3980 R2;A,B,C;A,B,C.$1.Metal1;;0.039
+SUBPROCESS __kpex__:kpex_cli.py:3980 R3;A,B,C;B;;0.028
+SUBPROCESS __kpex__:kpex_cli.py:3980 R4;A,B,C.$1.Metal1;B;;0.081
+SUBPROCESS __kpex__:kpex_cli.py:3980 R5;A,B,C.$1.Metal1;C;;0.649
+SUBPROCESS __kpex__:kpex_cli.py:4050 /home/runner/work/kpex/kpex/output_gf180mcuD/r_comb_m1__r_comb_m1/r_comb_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4076 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_gf180mcuD/r_comb_m1__r_comb_m1/r_comb_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4114 Peak memory (resident set size) after the netlist: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:4601 Peak memory (resident set size) after the run: 1.1 GiB
