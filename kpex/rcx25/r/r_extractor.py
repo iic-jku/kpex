@@ -110,7 +110,7 @@ def channel_line(channel: kdb.Polygon, conductor: kdb.Region) -> Optional[Termin
     The gate poly continues beyond both ends of the channel width, to its contact and to its end cap or another gate,
     and beyond at most one of the source and drain edges, as over the drift region of an LDMOS.
 
-    :param conductor: the gate poly of the net
+    :param conductor: the gate poly of the net, at least the polygons that touch the channel
     :return: the line from the source edge to the drain edge of a rectangular channel, across its channel width,
              or None for a channel of another shape, or one whose ends of the channel width are ambiguous: where the
              poly continues beyond both sides of each pair of opposite sides, or of neither
@@ -420,6 +420,7 @@ class RExtractor:
         :return: by layer ID and port index
         """
         contacts: Dict[int, Dict[int, TerminalContact]] = {}
+        conductors_near = RegionIndex(merged=False)  # a net can have thousands of channels (#1077)
         for layer_id, ports in polygon_ports.items():
             for index, (port, terminal) in enumerate(zip(ports, polygon_port_device_terminals[layer_id])):
                 if terminal is None:
@@ -428,7 +429,8 @@ class RExtractor:
                     case device_pb2.Device.Terminal.KIND_UNSPECIFIED:
                         continue
                     case device_pb2.Device.Terminal.KIND_MOSFET_GATE:
-                        line = channel_line(port, regions[layer_id])
+                        line = channel_line(port, conductors_near.near(regions[layer_id],
+                                                                       port.bbox().enlarged(1, 1)))
                         if line is not None:
                             contacts.setdefault(layer_id, {})[index] = line
                     case device_pb2.Device.Terminal.KIND_MIM_CAPACITOR_PLATE:
