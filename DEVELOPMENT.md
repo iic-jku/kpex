@@ -726,6 +726,11 @@ Solver runs, collected matrices, qualification evidence and fit reports have sep
 protobuf contracts. The fit commands write reports with candidate coefficients and their
 validation results. They leave technology tables unchanged. `kpex calibrate export-candidate`
 replays each fit and compares the shipped and candidate catalogs on the held-out layouts.
+The cases of each fit must have the nominal technology of the base catalog in all data but its
+device models and resistances, which no calibration pattern has or uses. A change of these keeps
+the evidence valid. The reports keep the full technology selections as provenance. The nominal
+scenario of the base must declare its physical stack. The base catalog must be in the JSON that
+kpex writes catalogs in, so that the review catalog reproduces its digest.
 
 A later fit must separate numerical error from model error. In particular, dividing one
 finite wire's capacitance by its length mixes distributed capacitance with end effects.

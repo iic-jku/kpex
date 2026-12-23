@@ -32,14 +32,17 @@ from typing import Optional, Tuple
 from google.protobuf.json_format import MessageToDict
 import pytest
 
+from kpex.calibration.candidate import review_base_catalog_sha256
 from kpex.calibration.rectangle_report import RectangleFitFamily, fit_qualified_rectangles
 from kpex.calibration.qualification import qualify_study
-from kpex.common.artifacts import write_message
+from kpex.common.artifacts import read_message, write_message
 from kpex.kpex_cli import KpexCLI
 from kpex.tech_info import TechInfo
-from kpex_protobuf.kpex.calibration.candidate_pb2 import CalibrationCandidateSpecification
+from kpex_protobuf.kpex.calibration.candidate_pb2 import CalibrationCandidateReport, CalibrationCandidateSpecification
 from kpex_protobuf.kpex.calibration.coefficients_pb2 import UNSCALED
 from kpex_protobuf.kpex.calibration.fit_pb2 import CalibrationFitInput
+from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyCatalog
+from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 from tests.common.calibration_study import (
     make_study, mock_solver, overlap_patterns_and_coupling, substrate_patterns_and_coupling,
 )
@@ -75,6 +78,35 @@ def export_candidate(specification: Path, base: Path, output: Path) -> Tuple[int
         'kpex', 'calibrate', 'export-candidate', '--base-catalog', str(base),
         '--specification', str(specification), '--out-dir', str(output),
     ])
+
+
+def review_technologies(bundle: Path) -> Tuple[CalibrationCandidateReport, TechInfo, TechInfo]:
+    """
+    The report of a review bundle of export-candidate, with its base and candidate technologies, which must be those
+    the report records: whatever the shipped technology is now, the bundle keeps the identity of its export (#1069)
+    """
+    report = read_message(bundle / 'candidate.pb.json', CalibrationCandidateReport())
+    if not report.candidate.scenario_id or report.candidate.scenario_id == report.base.scenario_id:
+        raise ValueError('Expected a separate review scenario')
+    catalog = bundle / 'catalog.pb.json'
+    # NOTE: the catalog is the base catalog with the candidate scenario added, with the base's data,
+    #       but not its digest, which the base catalog without the candidate has
+    if review_base_catalog_sha256(read_message(catalog, TechnologyCatalog())) != report.base.catalog_sha256:
+        raise ValueError('The review catalog does not reproduce the recorded base catalog')
+    base = TechInfo.from_catalog(str(catalog), None, scenario_id=report.base.scenario_id)
+    candidate = TechInfo.from_catalog(str(catalog), None, scenario_id=report.candidate.scenario_id)
+    for field, tech in (('base', base), ('candidate', candidate)):
+        if not tech.selection.physical_stack_matches:
+            raise ValueError(f'The {field} scenario of the review has no matching physical stack')
+        recorded = TechnologySelectionRecord()
+        recorded.CopyFrom(getattr(report, field))
+        # NOTE: a standalone bundle may have moved since its export
+        recorded.catalog_path = tech.selection.catalog_path
+        if field == 'base':
+            recorded.catalog_sha256 = tech.selection.catalog_sha256
+        if tech.selection.to_proto() != recorded:
+            raise ValueError(f'The review catalog does not match the recorded {field} selection')
+    return report, base, candidate
 
 
 def make_rectangle_evidence(root: Path, family: RectangleFitFamily, catalog_path: Path, *,

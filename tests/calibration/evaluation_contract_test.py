@@ -168,6 +168,7 @@ def test_refinement_rejects_changed_physical_boundary_or_derivation(
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunOptions
     from kpex_protobuf.kpex.calibration.qualification_pb2 import CalibrationRefinementStudy, CalibrationQualificationStatus as Status
     from kpex_protobuf.kpex.pex25d.pex25d_scene_pb2 import PEX25DScene
+    from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 
     levels = {}
     for index, name in enumerate(('coarse', 'medium', 'reference')):
@@ -175,7 +176,7 @@ def test_refinement_rejects_changed_physical_boundary_or_derivation(
                                        primary_derivation=Derivation.FIELD_ENERGY,
                                        evaluations=[evaluation(), evaluation(Derivation.FIELD_ENERGY)])
         run = QualificationRun(Path('.'), str(index), CalibrationCollection(), CalibrationRunManifest(),
-                               CalibrationManifest(), {})
+                               CalibrationManifest(), Technology(), {})
         levels[name] = QualificationMeasurement(run, CalibrationCase(id='pattern'), record, PEX25DScene(), ())
     changed = levels['coarse'].record
     if change == 'boundary':

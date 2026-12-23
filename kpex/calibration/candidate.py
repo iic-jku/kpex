@@ -34,7 +34,7 @@ from typing import Dict, Iterator, List, Optional, Set, Tuple
 from ..common.artifacts import (
     ArtifactError, artifact_path, read_message, sha256_file, validate_output_directory, write_message,
 )
-from ..tech_catalog import ResolvedTechnology, load_technology_catalog, read_catalog_component
+from ..tech_catalog import ResolvedTechnology, catalog_file_data, load_technology_catalog, read_catalog_component
 from ..tech_info import TechDefError, TechInfo
 from ..version import __version__
 from .coefficient_bindings import (
@@ -43,6 +43,7 @@ from .coefficient_bindings import (
 )
 from .production_comparison import compare_production
 from .fit_replay import FitReport, VerifiedFit, fit_input_paths, replay_fit, verify_fit_sources
+from .prepared_input import fitted_technology
 from .validation import CalibrationError
 from kpex_protobuf.kpex.calibration.candidate_pb2 import (
     CalibrationCandidateFit, CalibrationCandidateReport, CalibrationCandidateRow,
@@ -57,7 +58,6 @@ from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFit
 from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import CalibrationSubstrateFitReport
 from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyCatalog, TechnologyDataset, TechnologyDatasetFile
-from kpex_protobuf.kpex.tech.tech_selection_pb2 import TechnologySelectionRecord
 
 _CANDIDATE_ID: str = 'calibration-candidate'
 
@@ -140,7 +140,7 @@ def export_candidate(specification_path: Path, base_catalog_path: Path, output_d
                 verified = replay_fit(fit_path, study_path, qualification_path, prototype, overlaps=overlaps)
             fit = verified.report
             targets = _fit_targets(fit)
-            _verify_nominal_selection(base, fit, targets)
+            _verify_nominal_technology(base, verified, targets)
             bindings = read_targets(targets)
             rows = validate_coefficient_rows(base_technology, bindings)
             for binding in bindings:
@@ -237,22 +237,33 @@ def _verify_fixed_overlap(candidate: TechInfo, fit: CalibrationFringeFitReport):
                                f"'{fit.receiver_to_edge_target.id}' with the proposed overlap coefficient")
 
 
-def _verify_nominal_selection(base: ResolvedTechnology, report: FitReport, targets: Tuple[CalibrationTarget, ...]):
-    base_selection = base.selection.to_proto()
+def _verify_nominal_technology(base: ResolvedTechnology, verified: VerifiedFit,
+                               targets: Tuple[CalibrationTarget, ...]):
+    """
+    The case technologies of the fit must be the base's nominal one in the data that their measurements and the
+    fit depend on (see fitted_technology), whose physical stack the base must declare as that of its scenario,
+    as the preparation of the cases does. Their selections, which the reports keep as provenance, may differ in
+    the rest, e.g. in the device models (#1069)
+    """
+    report = verified.report
     if not report.case_technologies:
         raise CalibrationError('Fit has no case technology selections')
+    if not base.selection.physical_stack_matches:
+        raise CalibrationError(f"Base scenario '{base.selection.scenario_id}' has no matching physical stack, "
+                               'which the fits are measured with')
+    fitted = fitted_technology(base.tech)
     for case_id, technology in report.case_technologies.items():
-        recorded = TechnologySelectionRecord()
-        recorded.CopyFrom(technology.selection)
-        # The stored catalog path is audit-only. All data identities must match.
-        recorded.catalog_path = base_selection.catalog_path
-        if (recorded != base_selection or technology.name != base.selection.technology_id
-                or technology.resolved_technology_sha256 != base.selection.resolved_technology_sha256
+        # NOTE: the technology of a case is the preparation snapshot of its reference measurement
+        reference = verified.qualification.references[case_id]
+        if (technology.name != base.selection.technology_id
+                or technology.selection.technology_id != base.selection.technology_id
+                or technology.selection.scenario_id != base.selection.scenario_id
                 or technology.physical_stack_sha256 != base.selection.process_stack.sha256
-                or report.physical_stack_sha256 != technology.physical_stack_sha256):
+                or report.physical_stack_sha256 != technology.physical_stack_sha256
+                or fitted_technology(reference.run.technology) != fitted):
             names = ', '.join(target.id for target in targets)
-            raise CalibrationError(f"Case '{case_id}' for target '{names}' "
-                                   'does not match the base nominal technology selection')
+            raise CalibrationError(f"Case '{case_id}' for target '{names}' does not match the base nominal "
+                                   'technology in its layers, process stack or capacitances')
 
 
 def _resolve_values(base: TechInfo, fit: FitReport, target: CalibrationTarget, row: CoefficientRow
@@ -336,7 +347,29 @@ def _stage_catalog(base_path: Path, catalog_sha256: str, candidate_path: Path,
         scenario.description = 'Review scenario assembled from replayed calibration fits'
     else:
         scenario.description = 'Review scenario retaining nominal capacitance coefficients after fit rejection'
+    if review_base_catalog_sha256(catalog) != catalog_sha256:
+        raise CalibrationError(f"Base catalog '{base_path}' is not in the JSON that kpex writes technology catalogs "
+                               'in, e.g. it has other line ends, so its review catalog cannot keep its identity. '
+                               'Write it again with kpex, a bundled one with ./gen_tech_pb.sh')
     write_message(candidate_path, catalog, replace=True)
+
+
+def review_base_catalog_sha256(catalog: TechnologyCatalog) -> str:
+    """
+    The digest of the base catalog of a review catalog, which is the base catalog with the review scenario and its
+    capacitance dataset added: without them, in the JSON that kpex writes catalogs in, which the export requires
+    of the base, so that a review keeps the identity of its base (#1069)
+    """
+    base = TechnologyCatalog()
+    base.CopyFrom(catalog)
+    scenarios = [scenario for scenario in base.scenarios if scenario.id != _CANDIDATE_ID]
+    datasets = [dataset for dataset in base.datasets
+                if dataset.id != _CANDIDATE_ID or dataset.kind != TechnologyDatasetFile.CAPACITANCE]
+    del base.scenarios[:]
+    base.scenarios.extend(scenarios)
+    del base.datasets[:]
+    base.datasets.extend(datasets)
+    return sha256(catalog_file_data(base)).hexdigest()
 
 
 def _apply_coefficients(tables: CapacitanceInfo, coefficients: CandidateCapacitanceCoefficients, row_index: int):

@@ -86,7 +86,7 @@ def archived_collection(path: Path, digest: str) -> QualificationRun:
                 excluded.add(name)
     verify_artifacts(path.parent, [a for a in collection.artifacts if a.path not in excluded])
     return QualificationRun(path.parent, collection.run_manifest.sha256, collection, manifest,
-                            prepared.manifest, hashes)
+                            prepared.manifest, prepared.technology, hashes)
 
 
 def archived_measurement(run: QualificationRun, case_id: str) -> QualificationMeasurement:

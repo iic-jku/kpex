@@ -32,15 +32,14 @@ import tarfile
 import pytest
 
 from kpex.calibration.coefficient_bindings import to_attofarads
+from kpex.calibration.prepared_input import fitted_technology
 from kpex.calibration.production_comparison import _predict
 from kpex.calibration.qualification import charge_rows
 from kpex.common.artifacts import read_message, sha256_file
 from kpex.pdk_config import PDK
 from kpex.tech_catalog import load_technology_catalog
 from kpex.tech_info import TechInfo
-from kpex_protobuf.kpex.calibration.candidate_pb2 import (
-    CalibrationCandidateFit, CalibrationCandidateReport, CalibrationCandidateSpecification,
-)
+from kpex_protobuf.kpex.calibration.candidate_pb2 import CalibrationCandidateFit, CalibrationCandidateSpecification
 from kpex_protobuf.kpex.calibration.coefficients_pb2 import HALO_NORMALIZED
 from kpex_protobuf.kpex.calibration.overlap_fit_pb2 import CalibrationOverlapFitReport
 from kpex_protobuf.kpex.calibration.production_comparison_pb2 import (
@@ -50,6 +49,7 @@ from kpex_protobuf.kpex.calibration.qualification_pb2 import (
     CalibrationQualificationCaseResult, CalibrationQualificationReport, CalibrationQualificationStatus,
 )
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import FIELD_ENERGY, SURFACE_CHARGE
+from tests.common.calibration_candidate import review_technologies
 from tests.common.calibration_study_evidence import STUDY_ROOT
 from tests.common.numeric_assertions import approx
 from tests.common.tech_catalog import read_catalog
@@ -86,23 +86,22 @@ def fitted_overlap() -> float:
 
 
 def test_only_overlap_changes(reviews: Path, fitted_overlap: float):
-    # This check needs no solver plugin. Removing the extra scenario and its
-    # dataset must restore every authored scenario, file reference and digest.
-    source = Path(PDK.SKY130A.config.tech_catalog_path)
-    nominal = load_technology_catalog(source)
-    expected = deepcopy(nominal.tech)
-    row, = (r for r in expected.process_parasitics.capacitance.overlaps
-            if (r.top_layer_name, r.bottom_layer_name) == ('met2', 'met1'))
-    row.capacitance = fitted_overlap
+    # This check needs no solver plugin, so it reads no report (see test_combined_holdouts for the selections
+    # it records). Each review catalog adds the candidate scenario and its dataset to its base, and the candidate
+    # changes only the fitted overlap row. The shipped nominal technology may differ from that base only in data
+    # that no capacitance depends on (#1069).
+    shipped = load_technology_catalog(Path(PDK.SKY130A.config.tech_catalog_path))
     for size in ('narrow', 'wide'):
         path = reviews / size / 'export/review/catalog.pb.json'
         catalog = read_catalog(path)
-        assert catalog.scenarios.pop().id == 'calibration-candidate'
-        assert catalog.datasets.pop().id == 'calibration-candidate'
-        assert catalog == read_catalog(source)
-        assert load_technology_catalog(path).tech == nominal.tech
-        resolved = load_technology_catalog(path, 'calibration-candidate')
-        assert resolved.tech == expected
+        assert catalog.scenarios[-1].id == catalog.datasets[-1].id == 'calibration-candidate'
+        base = load_technology_catalog(path)
+        expected = deepcopy(base.tech)
+        row, = (r for r in expected.process_parasitics.capacitance.overlaps
+                if (r.top_layer_name, r.bottom_layer_name) == ('met2', 'met1'))
+        row.capacitance = fitted_overlap
+        assert load_technology_catalog(path, 'calibration-candidate').tech == expected
+        assert fitted_technology(base.tech) == fitted_technology(shipped.tech)
 
 
 def _check_prediction(holdout: CalibrationProductionComparison, case: CalibrationQualificationCaseResult,
@@ -188,15 +187,12 @@ def test_combined_holdouts(reviews: Path, fitted_overlap: float, tmp_path: Path)
             archive.extract(f'fringe/{path}', tmp_path, filter='data')
     spec_path = ROOT / 'candidate-specification.pb.json'
     spec = read_message(spec_path, CalibrationCandidateSpecification())
-    base = TechInfo.from_catalog(PDK.SKY130A.config.tech_catalog_path, None, scenario_id='nominal')
     common = None
     for size in ('narrow', 'wide'):
+        # The predictions of the base are those of the review's own, which
+        # test_only_overlap_changes compares with the shipped technology
         bundle = reviews / size / 'export/review'
-        report = read_message(bundle / 'candidate.pb.json', CalibrationCandidateReport())
-        candidate = TechInfo.from_catalog(str(bundle / 'catalog.pb.json'), None, scenario_id='calibration-candidate')
-        for selection, tech in [(report.base, base), (report.candidate, candidate)]:
-            selection.catalog_path = tech.selection.catalog_path
-            assert selection == tech.selection.to_proto()
+        report, base, candidate = review_technologies(bundle)
         assert report.specification_sha256 == sha256_file(spec_path)
         assert [f.input for f in report.fits] == list(spec.fits)
         overlap, wire, plate, fringe = report.fits

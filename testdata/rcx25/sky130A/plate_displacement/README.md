@@ -65,9 +65,11 @@ poetry run python -m tests.rcx25.plate_displacement_review \
   rectangle-review/review plate-comparison.md
 ```
 
-The report compares the shipped nominal `sky130A` technology and the review
-scenario with the same archived fields. It checks the recorded technology
-selections and requires the physical stack and side halo to remain unchanged.
+The report compares the nominal and candidate scenarios of the review with the
+same archived fields and names the technologies the review recorded. Both must
+match their recorded selections. The nominal scenario must have the layers,
+physical stack, side halo and capacitances of the shipped nominal `sky130A`
+technology. The candidate may differ from it only in capacitance coefficients.
 The displacement experiment always uses `--scale y`, independently of the
 fit's scale mode. Keep the matched-coefficient `MAGIC` test separate.
 
