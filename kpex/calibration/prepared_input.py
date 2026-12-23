@@ -50,6 +50,21 @@ class PreparedInput:
     technology: Technology
 
 
+def fitted_technology(tech: Technology) -> Technology:
+    """
+    The technology data that calibration measurements and the fits of their coefficients depend on: all but
+    the device models and the resistances, which no calibration pattern has or uses, so that a change of them
+    (e.g. the schematic models of a device class) keeps the evidence of the technology valid (#1069)
+    """
+    from kpex_protobuf.kpex.tech.tech_pb2 import Technology
+
+    fitted = Technology()
+    fitted.CopyFrom(tech)
+    fitted.ClearField('device_models')
+    fitted.process_parasitics.ClearField('resistance')
+    return fitted
+
+
 def read_preparation(path: Path) -> PreparedInput:
     from .patterns import read_patterns
     from ..tech_identity import message_sha256

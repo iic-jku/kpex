@@ -520,6 +520,14 @@ def read_technology_catalog(catalog_path: Path) -> TechnologyCatalogContents:
                                      datasets)
 
 
+def catalog_file_data(message: Message) -> bytes:
+    """
+    A file of a technology catalog, the catalog or a dataset, in the JSON that kpex writes them in
+    """
+    return (MessageToJson(message, preserving_proto_field_name=True, ensure_ascii=False, sort_keys=True)
+            + '\n').encode('utf-8')
+
+
 def write_nominal_catalog(tech: Technology, catalog_path: Path, provenance: TechnologyProvenance,
                           description: str,
                           dataset_provenance: Dict[str, TechnologyProvenance]) -> List[Path]:
@@ -537,7 +545,7 @@ def write_nominal_catalog(tech: Technology, catalog_path: Path, provenance: Tech
     def write(relative: str, message: Message) -> TechnologyFile:
         path = catalog_path.parent / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        data = (MessageToJson(message, preserving_proto_field_name=True, ensure_ascii=False, sort_keys=True) + '\n').encode('utf-8')
+        data = catalog_file_data(message)
         path.write_bytes(data)
         written.append(path)
         return TechnologyFile(path=relative, sha256=hashlib.sha256(data).hexdigest())

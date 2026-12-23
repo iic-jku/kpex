@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from ..plugin_api.v1.calibration import CalibrationQualification
     from kpex_protobuf.kpex.calibration.preparation_pb2 import CalibrationCase, CalibrationManifest
     from kpex_protobuf.kpex.result.solver_run_pb2 import SolverRunCase
+    from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,8 @@ class QualificationRun:
     collection: CalibrationCollection
     manifest: CalibrationRunManifest
     preparation: 'CalibrationManifest'
+    # the snapshot of the preparation, whose identity its manifest records
+    technology: 'Technology'
     artifacts: Dict[str, str]
 
     def artifact(self, path: Path) -> Path:
@@ -144,7 +147,7 @@ def read_collection(path: Path, expected_hash: str) -> QualificationRun:
             or case_ids != [case.id for case in prepared.manifest.cases]):
         raise CalibrationError('Collection case IDs differ from the run or preparation')
     return QualificationRun(root, collection.run_manifest.sha256,
-                            collection, run, prepared.manifest, hashes)
+                            collection, run, prepared.manifest, prepared.technology, hashes)
 
 
 def read_measurement(run: QualificationRun, case_id: str) -> QualificationMeasurement:

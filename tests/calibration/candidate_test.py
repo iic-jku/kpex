@@ -26,11 +26,12 @@ from copy import deepcopy
 import math
 from pathlib import Path
 from shutil import copytree
-from typing import List, Set, Tuple
+from typing import Callable, List, Set, Tuple
 from unittest.mock import patch
 
 import pytest
 
+from kpex.calibration.candidate import review_base_catalog_sha256
 from kpex.calibration.fit_evidence import micrometers, read_verified_qualification
 from kpex.calibration.fringe_report import fit_qualified_fringe
 from kpex.calibration.sidewall_report import fit_qualified_sidewall
@@ -41,7 +42,7 @@ from kpex.common.artifacts import read_message, sha256_file, write_message
 from kpex.kpex_cli import KpexCLI
 from kpex.netlist.spice_rc_netlist import SpiceRCNetlist
 from kpex.pdk_config import PDK
-from kpex.tech_catalog import load_technology_catalog
+from kpex.tech_catalog import catalog_file_data, load_technology_catalog
 from kpex.tech_diff import compare_catalogs, path_text
 from kpex.tech_info import TechInfo
 from kpex_protobuf.kpex.calibration.candidate_pb2 import CalibrationCandidateReport
@@ -57,17 +58,20 @@ from kpex_protobuf.kpex.calibration.production_comparison_pb2 import (
 from kpex_protobuf.kpex.calibration.solving_pb2 import CalibrationCollection
 from kpex_protobuf.kpex.calibration.substrate_fit_pb2 import CalibrationSubstrateFitReport
 from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import ElectrostaticBoundaryConditions as Boundary
+from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
+from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyCatalog
 from kpex_protobuf.kpex.tech.tech_diff_pb2 import TechnologyChange
+from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 from tests.common.calibration_fringe import nominal_fringe_evidence, reference_weights
 from tests.common.calibration_candidate import (
-    RectangleEvidence, export_candidate, make_rectangle_evidence, write_candidate_specification,
+    RectangleEvidence, export_candidate, make_rectangle_evidence, review_technologies, write_candidate_specification,
 )
 from tests.common.calibration_study import nominal_sidewall_evidence
 from tests.common.cli_runner import run_cli
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
-from tests.common.tech_catalog import write_test_catalog
+from tests.common.tech_catalog import edit_dataset, read_catalog, write_test_catalog
 from tests.rcx25.plate_displacement_review import displacement_review
 
 
@@ -250,13 +254,39 @@ def test_review_against_independent_plate_references(review_bundle: Path, tmp_pa
     assert '| translated | `B`–`subs` | change | 5.938 | 5.914 | 15.643 | +9.705 / +9.729 | pass |' in middle
 
 
-@pytest.mark.parametrize('selection', ['base', 'candidate'])
-def test_displacement_review_rejects_mismatched_selection(review_bundle: Path, selection: str):
+def _edit_review_catalog(bundle: Path, report: CalibrationCandidateReport, edit: Callable[[Path], None]):
+    # NOTE: a bundle consistent in itself: its report records the selections of the edited catalog
+    catalog = bundle / 'catalog.pb.json'
+    edit(catalog)
+    for selection in (report.base, report.candidate):
+        selection.CopyFrom(TechInfo.from_catalog(str(catalog), None, scenario_id=selection.scenario_id)
+                           .selection.to_proto())
+    report.base.catalog_sha256 = review_base_catalog_sha256(read_message(catalog, TechnologyCatalog()))
+
+
+@pytest.mark.parametrize('change', ['base', 'candidate', 'catalog of the base', 'capacitances of the base',
+                                    'physical stack'])
+def test_displacement_review_rejects_a_bundle_of_other_technology(review_bundle: Path, change: str):
     report_path = review_bundle / 'candidate.pb.json'
     report = read_message(report_path, CalibrationCandidateReport())
-    getattr(report, selection).resolved_technology_sha256 = 'f' * 64
+    if change == 'capacitances of the base':
+        # NOTE: of other capacitances than the shipped technology
+        _edit_review_catalog(review_bundle, report, lambda catalog: edit_dataset(
+            catalog, 'capacitance', lambda dataset: _raise_fitted_overlap(dataset.capacitance.capacitance)))
+        message = 'shipped nominal'
+    elif change == 'physical stack':
+        # NOTE: as an export from a base without it would be
+        _edit_review_catalog(review_bundle, report, _without_physical_stack)
+        message = 'base scenario of the review has no matching physical stack'
+    elif change == 'catalog of the base':
+        # NOTE: a stale digest of the base catalog, whose resolved technology the review still has (#1069)
+        report.base.catalog_sha256 = '0' * 64
+        message = 'recorded base catalog'
+    else:
+        getattr(report, change).resolved_technology_sha256 = 'f' * 64
+        message = f'recorded {change} selection'
     write_message(report_path, report, replace=True)
-    with pytest.raises(ValueError, match='nominal' if selection == 'base' else 'recorded selection'):
+    with pytest.raises(ValueError, match=message):
         displacement_review(review_bundle)
 
 
@@ -400,15 +430,114 @@ def test_export_checks_source_identity_and_directed_binding(
     assert not destination.exists()
 
 
-def test_export_rejects_stale_base_catalog(overlap_evidence: RectangleEvidence, tmp_path: Path):
-    base = load_technology_catalog(overlap_evidence.source).tech
-    base.process_parasitics.capacitance.overlaps[0].capacitance += 1
-    other_catalog = tmp_path / 'technology/catalog.pb.json'
-    write_test_catalog(base, other_catalog)
+def _raise_fitted_overlap(capacitance: CapacitanceInfo):
+    row, = (r for r in capacitance.overlaps if (r.top_layer_name, r.bottom_layer_name) == ('met2', 'met1'))
+    row.capacitance += 1
+
+
+def _fitted_overlap_coefficient(tech: Technology):
+    _raise_fitted_overlap(tech.process_parasitics.capacitance)
+
+
+def _metal_thickness(tech: Technology):
+    next(layer for layer in tech.process_stack.layers if layer.name == 'met1').metal_layer.thickness += 0.001
+
+
+def _permittivity(tech: Technology):
+    next(layer for layer in tech.process_stack.layers
+         if layer.HasField('simple_dielectric_layer')).simple_dielectric_layer.dielectric_k += 0.1
+
+
+def _layer_mapping(tech: Technology):
+    # met2 drawn on another datatype, as are the LVS computed layers on its GDS pair, which name it
+    drawn = next(layer for layer in tech.layers if layer.name == 'met2').drw_gds_pair
+    pair = drawn.layer, drawn.datatype
+    for info in (*tech.layers, *(computed.layer_info for computed in tech.lvs_computed_layers)):
+        if (info.drw_gds_pair.layer, info.drw_gds_pair.datatype) == pair:
+            info.drw_gds_pair.datatype = 99
+
+
+def _side_halo(tech: Technology):
+    tech.process_parasitics.side_halo += 1
+
+
+def _device_model(tech: Technology):
+    # e.g. the schematic models of a device class, or as here, its VACASK netlists
+    mapping = tech.device_models.device_model_mappings[0]
+    mapping.vacask_declares_m = not mapping.vacask_declares_m
+
+
+def _resistance(tech: Technology):
+    tech.process_parasitics.resistance.layers[0].resistance += 1
+
+
+def _without_physical_stack(catalog_path: Path):
+    # NOTE: a scenario may name the nominal process stack for the identities of its layers alone,
+    #       which the preparation of calibration cases rejects
+    catalog = read_catalog(catalog_path)
+    for scenario in catalog.scenarios:
+        scenario.physical_stack_matches = False
+    catalog_path.write_bytes(catalog_file_data(catalog))
+
+
+def _export_from_changed_base(evidence: RectangleEvidence, change: Callable[[Technology], None],
+                              tmp_path: Path) -> Tuple[int, str, Path, Path]:
+    tech = load_technology_catalog(evidence.source).tech
+    change(tech)
+    catalog = tmp_path / 'technology/catalog.pb.json'
+    write_test_catalog(tech, catalog)
     destination = tmp_path / 'export'
-    code, output = overlap_evidence.export(destination, base=other_catalog)
-    assert code != 0 and 'does not match the base nominal' in output
+    code, output = evidence.export(destination, base=catalog)
+    return code, output, catalog, destination
+
+
+@pytest.mark.parametrize('change', [_fitted_overlap_coefficient, _metal_thickness, _permittivity, _layer_mapping,
+                                    _side_halo],
+                         ids=['fitted coefficient', 'thickness', 'permittivity', 'layer mapping', 'side halo'])
+def test_export_rejects_a_base_of_other_data_than_the_fit(overlap_evidence: RectangleEvidence, tmp_path: Path,
+                                                          change: Callable[[Technology], None]):
+    code, output, _, destination = _export_from_changed_base(overlap_evidence, change, tmp_path)
+    assert code != 0 and 'does not match the base nominal technology' in output
     assert not destination.exists()
+
+
+def test_export_rejects_a_base_without_matching_physical_stack(overlap_evidence: RectangleEvidence, tmp_path: Path):
+    code, output, catalog, _ = _export_from_changed_base(overlap_evidence, lambda tech: None, tmp_path)
+    assert code == 0, output
+    _without_physical_stack(catalog)
+    destination = tmp_path / 'without-stack'
+    code, output = overlap_evidence.export(destination, base=catalog)
+    assert code != 0 and "Base scenario 'nominal' has no matching physical stack" in output
+    assert not destination.exists()
+
+
+def test_export_rejects_a_base_catalog_its_review_cannot_reproduce(overlap_evidence: RectangleEvidence,
+                                                                   tmp_path: Path):
+    # NOTE: the same catalog with Windows line ends, as an editor may save it: its review catalog, written anew,
+    #       couldn't reproduce the digest of the base catalog, whose identity the review keeps (#1069)
+    catalog = tmp_path / 'technology/catalog.pb.json'
+    write_test_catalog(load_technology_catalog(overlap_evidence.source).tech, catalog)
+    catalog.write_bytes(catalog.read_bytes().replace(b'\n', b'\r\n'))
+    destination = tmp_path / 'export'
+    code, output = overlap_evidence.export(destination, base=catalog)
+    assert code != 0 and 'not in the JSON that kpex writes technology catalogs in' in output
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize('change', [_device_model, _resistance], ids=['device model', 'resistance'])
+def test_export_accepts_a_base_changed_in_data_no_fit_depends_on(overlap_evidence: RectangleEvidence, tmp_path: Path,
+                                                                 change: Callable[[Technology], None]):
+    # NOTE: the fits recorded another technology selection, but no calibration pattern has devices or resistances.
+    #       The review is one of this base, whose identity also its displacement comparison keeps (#1069).
+    code, output, catalog, destination = _export_from_changed_base(overlap_evidence, change, tmp_path)
+    assert code == 0, output
+    report, base, _ = review_technologies(destination / 'review')
+    selection = load_technology_catalog(catalog).selection
+    assert report.base.catalog_sha256 == selection.catalog_sha256
+    assert base.selection.resolved_technology_sha256 == selection.resolved_technology_sha256
+    if change is _device_model:
+        assert f'Nominal technology `{selection.resolved_technology_sha256}`' in displacement_review(
+            destination / 'review')
 
 
 @pytest.mark.parametrize('fixture,applied', [('substrate_evidence', True), ('rejected_substrate_evidence', False)])

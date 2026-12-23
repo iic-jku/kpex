@@ -29,10 +29,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Tuple
 
-from kpex.common.artifacts import read_message
+from kpex.calibration.prepared_input import fitted_technology
 from kpex.pdk_config import PDK
 from kpex.tech_info import TechInfo
-from kpex_protobuf.kpex.calibration.candidate_pb2 import CalibrationCandidateReport
+from tests.common.calibration_candidate import review_technologies
 from tests.common.plate_displacement import (
     BUDGET_AF, EDGE_MOTION, NOMINAL_HALO_UM, PAIRS, WIDTH_SHIFT_NM,
     observable_af, plate_references_af, plate_totals_af, within_plate_budget,
@@ -40,19 +40,14 @@ from tests.common.plate_displacement import (
 
 
 def _technologies(bundle: Path) -> Tuple[TechInfo, TechInfo]:
-    """The saved fields describe only the shipped stack and plate geometry."""
-    report = read_message(bundle / 'candidate.pb.json', CalibrationCandidateReport())
-    base = TechInfo.from_catalog(PDK.SKY130A.config.tech_catalog_path, None, scenario_id='nominal')
-    if report.base.resolved_technology_sha256 != base.selection.resolved_technology_sha256:
+    """
+    The saved fields describe only the shipped stack and plate geometry, which the base of the review must have,
+    unchanged in all data of capacitances (see fitted_technology), but it keeps its own identity
+    """
+    _, base, candidate = review_technologies(bundle)
+    shipped = TechInfo.from_catalog(PDK.SKY130A.config.tech_catalog_path, None, scenario_id='nominal')
+    if fitted_technology(base.tech) != fitted_technology(shipped.tech):
         raise ValueError('The displacement references require the shipped nominal sky130A technology')
-    if not report.candidate.scenario_id or report.candidate.scenario_id == base.selection.scenario_id:
-        raise ValueError('Expected a separate review scenario')
-    candidate = TechInfo.from_catalog(str(bundle / 'catalog.pb.json'), None, scenario_id=report.candidate.scenario_id)
-    # A standalone review bundle may have moved since its export.
-    recorded = report.candidate
-    recorded.catalog_path = candidate.selection.catalog_path
-    if candidate.selection.to_proto() != recorded:
-        raise ValueError('The candidate catalog does not match the recorded selection')
     unchanged = deepcopy(candidate.tech)
     unchanged.process_parasitics.capacitance.CopyFrom(base.tech.process_parasitics.capacitance)
     if unchanged != base.tech or base.tech.process_parasitics.side_halo != NOMINAL_HALO_UM:
