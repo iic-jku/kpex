@@ -556,9 +556,15 @@ def build_device_models_info(dmi: DeviceModelsInfo):
     mos = [lvs_param(name, name.upper(), schematic_factors={'M': factor})
            for name, factor in (('l', 1e-6), ('w', 1e-6), ('as', 1e-12), ('ad', 1e-12),
                                 ('ps', 1e-6), ('pd', 1e-6))]
+    # NOTE: the schematics of sky130_fd_sc_hd also have special_nfet_01v8 and special_pfet_01v8_hvt (#1060),
+    #       which the layout extracts as nfet_01v8 and pfet_01v8_hvt. sky130.lvs, converting subcircuits,
+    #       reads special_nfet_01v8 as nfet_01v8, but lacks that rename of special_pfet_01v8_hvt
+    schematic_models = {'nfet_01v8': ['sky130_fd_pr__special_nfet_01v8'],
+                        'pfet_01v8_hvt': ['sky130_fd_pr__special_pfet_01v8_hvt']}
     for fet in ('nfet_01v8', 'nfet_01v8_lvt', 'nfet_03v3_nvt', 'nfet_05v0_nvt', 'nfet_g5v0d10v5',
                 'pfet_01v8', 'pfet_01v8_hvt', 'pfet_01v8_lvt', 'pfet_g5v0d10v5'):
-        add_device_model_mapping(dmi, f"sky130_fd_pr__{fet}", "X", ["D", "G", "S", "B"], mos)
+        add_device_model_mapping(dmi, f"sky130_fd_pr__{fet}", "X", ["D", "G", "S", "B"], mos,
+                                 schematic_model_names=schematic_models.get(fet, []))
 
     # the SONOS FET of the flash cells
     #

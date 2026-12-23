@@ -79,17 +79,38 @@ class DeviceModels:
     def mappings_by_spice_model(self) -> Dict[Tuple[str, str], List[device_models_pb2.DeviceModelMapping]]:
         """
         The mappings by the SPICE prefix and the model they write, in uppercase (SPICE reads names regardless of case),
-        e.g. ('X', 'SG13_LV_NMOS') for sg13_lv_nmos and rfnmos
+        e.g. ('X', 'SG13_LV_NMOS') for sg13_lv_nmos and rfnmos, and by their further models of schematics,
+        e.g. ('X', 'SKY130_FD_PR__SPECIAL_NFET_01V8') for sky130_fd_pr__nfet_01v8
         """
         mappings: Dict[Tuple[str, str], List[device_models_pb2.DeviceModelMapping]] = defaultdict(list)
         for m in self.device_models.device_model_mappings:
-            mappings[(m.spice_prefix.upper(), (m.model_name or m.lvs_device_class_name).upper())].append(m)
+            for model in (m.model_name or m.lvs_device_class_name, *m.schematic_model_names):
+                mappings[(m.spice_prefix.upper(), model.upper())].append(m)
         return mappings
+
+    def schematic_model_problems(self) -> List[str]:
+        """
+        The further models of schematics (schematic_model_names) of which a schematic device could be of another
+        device class too (see mappings_of_model): a model of another class, or its name, regardless of case
+        """
+        problems: List[str] = []
+        for m in self.device_models.device_model_mappings:
+            # NOTE: a mapping without SPICE prefix is of no schematic device (see mapping_problems)
+            if not m.spice_prefix:
+                continue
+            for model in m.schematic_model_names:
+                others = dict.fromkeys(o.lvs_device_class_name
+                                       for o in self.mappings_of_model(SpiceElement(name=m.spice_prefix, model=model))
+                                       if o.lvs_device_class_name != m.lvs_device_class_name)
+                if others:
+                    problems.append(f"the schematic model {model} of the device class {m.lvs_device_class_name} "
+                                    f"is a model of {', '.join(others)} too")
+        return problems
 
     def lvs_device_class_name(self, element: SpiceElement) -> Optional[LVSDeviceClassName]:
         """
         The LVS device class of a device of a schematic, the reverse of the mappings:
-        a model the mappings write with their constant parameters
+        a model the mappings write, or a further model of schematics, with their constant parameters
         (e.g. X1 d g s b sg13_lv_nmos w=1u l=0.13u rfmode=1 is an rfnmos, without rfmode an sg13_lv_nmos),
         or else a model named as an LVS device class (e.g. M1 d g s b sky130_fd_pr__nfet_01v8, as LVS reads it)
 

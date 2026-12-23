@@ -77,6 +77,7 @@ from tests.rcx25.rcx25_test_helpers import spice_netlist_ports
 
 NFET_GDS_PATH = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', 'nfet_li1.gds.gz')
 NFET_IN_SUBCELL_GDS_PATH = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', 'nfet_li1_in_subcell.gds.gz')
+INV_1_GDS_PATH = PDKTestConfig(PDKName.SKY130A).gds_path('sky130_fd_sc_hd__inv_1', 'sky130_fd_sc_hd__inv_1.gds.gz')
 
 SCHEMATIC_WARNING = "--schematic supplies matched names of nets without a label, and device names and port order " \
                     "for 2.5D output. --check checks device classes, totals and top pins. " \
@@ -965,6 +966,27 @@ def test_device_totals_of_the_schematic_that_differ_from_the_layout_fail_the_rc_
     assert code == ExitCode.DIAGNOSTIC_ERRORS, output
     assert "the schematic has Σ W·L = 0.195 of class sky130_fd_pr__nfet_01v8, the LVS netlist 0.0975" in output
     assert "the schematic has Σ W = 1.3 of class sky130_fd_pr__nfet_01v8, the LVS netlist 0.65" in output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic")
+def test_schematic_devices_of_further_models_are_checked_as_their_device_classes(tmp_path: Path):
+    # NOTE: the flip-flops and latches of sky130_fd_sc_hd have these models, whose layout LVS extracts as
+    #       nfet_01v8 and pfet_01v8_hvt. The check left them out, and failed on the totals (#1060)
+    schematic_path = tmp_path / 'sky130_fd_sc_hd__inv_1.spice'
+    schematic_path.write_text('.subckt sky130_fd_sc_hd__inv_1 A VGND VNB VPB VPWR Y\n'
+                              'X0 VGND A Y VNB sky130_fd_pr__special_nfet_01v8 w=650000u l=150000u\n'
+                              'X1 VPWR A Y VPB sky130_fd_pr__special_pfet_01v8_hvt w=1e+06u l=150000u\n'
+                              '.ends\n', encoding='utf-8')
+    netlist_path = tmp_path / 'extracted.spice'
+    code, output = rc_run_from_lvsdb(INV_1_GDS_PATH, tmp_path / 'out', '--schematic', str(schematic_path),
+                                     '--out-netlist', str(netlist_path))
+    assert code == 0, output
+    assert 'retained from layout' not in output and 'leaves out' not in output, output
+    # NOTE: with the names of the schematic, but the models of the device classes
+    devices = [e for e in SpiceReader().read(str(netlist_path)).subcircuits[0].elements if e.kind == 'X']
+    assert sorted((d.name, d.model) for d in devices) == [('X0', 'sky130_fd_pr__nfet_01v8'),
+                                                          ('X1', 'sky130_fd_pr__pfet_01v8_hvt')]
 
 
 @allure.parent_suite("Unit Tests")

@@ -85,6 +85,12 @@ message DeviceModelMapping {
     // the LVS device class name if empty (ELEMENT_UNSPECIFIED only)
     string model_name = 20;
 
+    // further models of devices of the class in schematics, with the spice_prefix, terminal_names and parameters
+    // of model_name, e.g. "sky130_fd_pr__special_nfet_01v8" of the class "sky130_fd_pr__nfet_01v8":
+    // the schematic check reads them as devices of the class, the extracted netlist writes model_name.
+    // No other mapping may have one as its model, further model or LVS device class name, regardless of case
+    repeated string schematic_model_names = 21;
+
     // LVS terminal names, in the order of the model's ports, e.g. ["D", "G", "S", "B"]
     repeated string terminal_names = 30;
 
