@@ -741,9 +741,48 @@ def test_ports_of_labels_only_in_a_subcell_are_named_after_them(mode: str, tmp_p
     netlist_path = tmp_path / 'nfet_li1_in_subcell__nfet_li1_in_subcell' / 'nfet_li1_in_subcell_k25d_pex_netlist.spice'
     with open(netlist_path, encoding='utf-8') as f:
         netlist = f.read()
-    assert re.search(r'^\.SUBCKT nfet_li1_in_subcell D G S sky130_gnd$', netlist, re.MULTILINE), netlist
+    # NOTE: the schematic names the substrate VNB (#1108)
+    assert re.search(r'^\.SUBCKT nfet_li1_in_subcell D G S VNB$', netlist, re.MULTILINE), netlist
     assert "Ports named after labels in subcells: D, G, S (label them in the top cell to name ports explicitly)" \
            in output
+
+
+A21O_WITHOUT_TAPS_GDS_PATH = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('test_patterns',
+                                                                        'a21o_without_taps_nwell_label.gds.gz')
+
+
+def a21o_without_taps_netlist(tmp_path: Path, mode: str, schematic: Optional[str] = None) -> Tuple[List[str], str]:
+    """
+    Extracts the test pattern a21o_without_taps_nwell_label, whose nwell and substrate are floating,
+    with its label nwell, with --layout and --check y, and its schematic, whose substrate is sub!
+
+    :param schematic: instead of that schematic
+    :return: the lines of the 2.5D SPICE netlist, and the output
+    """
+    schematic_path = A21O_WITHOUT_TAPS_GDS_PATH.replace('.gds.gz', '.spice')
+    if schematic is not None:
+        schematic_path = str(tmp_path / 'a21o_without_taps_nwell_label.spice')
+        Path(schematic_path).write_text(schematic, encoding='utf-8')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'ihp-sg13g2', '--2.5D', '--mode', mode,
+                                            '--lvsdb', lvsdb_fixture_path('ihp-sg13g2', A21O_WITHOUT_TAPS_GDS_PATH),
+                                            '--layout', A21O_WITHOUT_TAPS_GDS_PATH, '--schematic', schematic_path,
+                                            '--check', 'y', '--out-dir', str(tmp_path / 'out')])
+    assert code == 0, output
+    netlist_path = tmp_path / 'out' / 'a21o_without_taps_nwell_label__a21o_without_taps_nwell_label' / \
+        'a21o_without_taps_nwell_label_k25d_pex_netlist.spice'
+    return netlist_path.read_text(encoding='utf-8').splitlines(), output
+
+
+def a21o_without_taps_schematic(*replacements: Tuple[str, str]) -> str:
+    """
+    :param replacements: of texts of the schematic of a21o_without_taps_nwell_label, in order, e.g. of sub!
+    :return: that schematic with them
+    """
+    text = Path(A21O_WITHOUT_TAPS_GDS_PATH.replace('.gds.gz', '.spice')).read_text(encoding='utf-8')
+    for old, new in replacements:
+        assert old in text, old
+        text = text.replace(old, new)
+    return text
 
 
 @allure.parent_suite("Unit Tests")
@@ -753,18 +792,42 @@ def test_label_on_a_well_keeps_its_port_beside_pin_labels(mode: str, tmp_path):
     # NOTE: the label nwell names the floating nwell of a cell without taps, the bulk of its PMOS transistors.
     #       With --layout, the pin labels of the top cell make --port-labels auto keep only the ports of nets
     #       named by labels of the top cell, which left out those named by labels off metal (#1108)
-    gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('test_patterns', 'a21o_without_taps_nwell_label.gds.gz')
-    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'ihp-sg13g2', '--2.5D', '--mode', mode,
-                                            '--lvsdb', lvsdb_fixture_path('ihp-sg13g2', gds_path),
-                                            '--layout', gds_path,
-                                            '--schematic', gds_path.replace('.gds.gz', '.spice'), '--check', 'y',
-                                            '--out-dir', str(tmp_path)])
-    assert code == 0, output
-    netlist_path = tmp_path / 'a21o_without_taps_nwell_label__a21o_without_taps_nwell_label' / \
-        'a21o_without_taps_nwell_label_k25d_pex_netlist.spice'
-    subckt_line, = [line for line in netlist_path.read_text(encoding='utf-8').splitlines()
-                    if line.startswith('.SUBCKT ')]
+    lines, _ = a21o_without_taps_netlist(tmp_path, mode)
+    subckt_line, = [line for line in lines if line.startswith('.SUBCKT ')]
     assert subckt_line == '.SUBCKT a21o_without_taps_nwell_label VSS sub! VDD nwell A1 A2 B1 X'
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Substrate")
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+def test_substrate_without_label_has_name_of_schematic(mode: str, tmp_path):
+    # NOTE: no label names the floating substrate, the bulk of the NMOS transistors, so the LVS script names it sub!.
+    #       The schematic names it substrate, which its port, the bulks and the capacitances to the substrate get,
+    #       in the order of the schematic's ports, rather than sub! after them (#1108)
+    lines, _ = a21o_without_taps_netlist(tmp_path, mode, a21o_without_taps_schematic(('sub!', 'substrate')))
+    subckt_line, = [line for line in lines if line.startswith('.SUBCKT ')]
+    assert subckt_line == '.SUBCKT a21o_without_taps_nwell_label VSS substrate VDD nwell A1 A2 B1 X'
+    assert [line for line in lines if 'sub!' in line] == []
+    nmos_bulks = [line.split()[4] for line in lines if line.startswith('X') and 'sg13_lv_nmos' in line.split()]
+    assert nmos_bulks == ['substrate'] * 4, lines
+    substrate_capacitors = [line for line in lines if line.startswith('C') and 'substrate' in line.split()[1:3]]
+    assert bool(substrate_capacitors) == (mode != 'R'), lines
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Substrate")
+@pytest.mark.parametrize('replacements', [
+    (('VSS sub! VDD', 'VSS VDD'), ('sub!', 'substrate'), ('.subckt', '.global substrate\n.subckt')),
+    (('VSS sub! VDD', 'VSS VDD'), ('sub!', '0')),
+], ids=['global', 'ground'])
+def test_substrate_keeps_name_of_lvs_script_at_global_or_ground_node_of_schematic(
+        replacements: Sequence[Tuple[str, str]], tmp_path):
+    # NOTE: a global or ground node of the schematic would connect the substrate outside the circuit, so the substrate
+    #       keeps its name sub!, which follows the schematic's ports (a name that collides: see SchematicNetNamesTest,
+    #       a schematic that doesn't match names no net: see schematic_names_test)
+    lines, output = a21o_without_taps_netlist(tmp_path, 'CC', a21o_without_taps_schematic(*replacements))
+    subckt_line, = [line for line in lines if line.startswith('.SUBCKT ')]
+    assert subckt_line == '.SUBCKT a21o_without_taps_nwell_label VSS VDD nwell A1 A2 B1 X sub!', output
 
 
 @allure.parent_suite("Unit Tests")
@@ -942,6 +1005,7 @@ def edited_schematic_path(gds_path: str, tmp_path: Path, old: str, new: str) -> 
 def test_schematic_names_reach_the_extracted_netlist(mode: str, hierarchical: bool, tmp_path: Path):
     # Schematic naming and port ordering must retain the RC nodes and geometry.
     # Child labels exercise the difference between LVS pins and ports.
+    # The hierarchical schematic names the substrate VNB, the flat one sky130_gnd, as the LVS script does (#1108).
     gds_path = NFET_IN_SUBCELL_GDS_PATH if hierarchical else NFET_GDS_PATH
     if hierarchical:
         schematic_path = edited_schematic_path(gds_path, tmp_path, 'XM1', 'Xtail')
@@ -967,9 +1031,15 @@ def test_schematic_names_reach_the_extracted_netlist(mode: str, hierarchical: bo
     new_device = next(device for device in after.subcircuits[0].elements if device.kind == 'X')
     assert new_device.name == expected_name, after
     assert after.subcircuits[0].ports[:3] == (['D', 'G', 'S'] if hierarchical else ['S', 'G', 'D'])
-    assert set(before.subcircuits[0].ports) == set(after.subcircuits[0].ports)
+    schematic_names = {'sky130_gnd': 'VNB'} if hierarchical else {}
+    assert {schematic_names.get(port, port) for port in before.subcircuits[0].ports} == \
+        set(after.subcircuits[0].ports)
     new_device.name = old_device.name
     after.subcircuits[0].ports = before.subcircuits[0].ports
+    layout_names = {new: old for old, new in schematic_names.items()}
+    for subcircuit in after.subcircuits:
+        for element in subcircuit.elements:
+            element.nodes = [layout_names.get(node, node) for node in element.nodes]
     assert before == after
 
 

@@ -369,7 +369,8 @@ of the SPICE netlist, grouped by net:
   of the other net
 
 With `--schematic`, the nets without a label and the devices that match the schematic unambiguously
-have its names (e.g. `net1` rather than `$4`), in the other netlists as well.
+have its names (e.g. `net1` rather than `$4`), in the other netlists as well. The substrate net, and its port,
+is named by a label in the layout, else by its schematic net, else by the PDK (e.g. `sub!`).
 
 A device terminal is a node of its own. Where it shares its node with a port, a node SPICE reads as ground
 or other terminals, a 1 mΩ resistor `Rtie_<n>` ties it to that node. The names of these resistors skip those

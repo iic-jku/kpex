@@ -468,7 +468,8 @@ class KLayoutExtractionContext:
                 for message in device_warnings:
                     warning(message)
             for message in cls.name_nets_after_schematic(lvsdb.netlist().circuit_by_name(top_cell),
-                                                         schematic_names.net_names, labels_by_net_name):
+                                                         schematic_names.net_names, labels_by_net_name,
+                                                         tech.tech.substrate.net_names):
                 warning(message)
             port_names = schematic_port_names(schematic, top_cell)
             if port_names is None:
@@ -726,24 +727,29 @@ class KLayoutExtractionContext:
     @staticmethod
     def name_nets_after_schematic(circuit: kdb.Circuit,
                                   schematic_net_names: Mapping[int, NetName],
-                                  labels_by_net_name: Mapping[NetName, Set[Label]]) -> List[str]:
+                                  labels_by_net_name: Mapping[NetName, Set[Label]],
+                                  substrate_net_names: Collection[NetName]) -> List[str]:
         """
         Names each net that KLayout named (e.g. $4), as it has no label, and that has no pin, after its schematic net
         (#704), so that the output of every engine has it, and the nodes of its RC network (e.g. net1.P0.nSD)
 
+        The substrate net is named by a label, else by its schematic net, else by the LVS script (e.g. sub!), so the
+        one without a label gets the name of its schematic net, and so does its port (e.g. substrate, #1108)
+
         NOTE: before the extraction takes the names (e.g. the annotated layout, see build_all_nets).
-              The labeled nets, the ports and the nets the LVS script names (e.g. a global substrate net)
-              keep their names, as do the names of their ports (e.g. A and B of the net A,B, see label_port_names)
+              The labeled nets, the ports and the other nets the LVS script names keep their names,
+              as do the names of their ports (e.g. A and B of the net A,B, see label_port_names)
 
         :param circuit: the top circuit, with unique names (see make_net_names_unique)
         :param schematic_net_names: by cluster ID (see match_schematic_names)
         :param labels_by_net_name: the labels on each net (see labels_of_nets)
+        :param substrate_net_names: the names the LVS script gives the substrate net (see TechInfo substrate.net_names)
         :return: why the nets keep their layout names: a name that collides, regardless of case, as SPICE reads names,
                  with another net or a label rejects the whole assignment
         """
         new_names = [(net, schematic_net_names[net.cluster_id]) for net in circuit.each_net()
-                     if net.cluster_id in schematic_net_names and net.name.startswith('$')
-                     and net.pin_count() == 0 and not labels_by_net_name.get(net.name)]
+                     if net.cluster_id in schematic_net_names and not labels_by_net_name.get(net.name)
+                     and ((net.name.startswith('$') and net.pin_count() == 0) or net.name in substrate_net_names)]
         renamed = {net.cluster_id for net, _ in new_names}
         taken_names = {net.name.casefold() for net in circuit.each_net() if net.cluster_id not in renamed} | \
                       {label.casefold() for labels in labels_by_net_name.values() for label in labels}
@@ -752,6 +758,9 @@ class KLayoutExtractionContext:
         if collisions:
             return [f"Schematic net names retained from layout: names would collide: {', '.join(collisions)}"]
         for net, new_name in new_names:
+            for pin_ref in list(net.each_pin()):
+                if circuit.pin_by_id(pin_ref.pin_id()).name() == net.name:
+                    circuit.rename_pin(pin_ref.pin_id(), new_name)
             net.name = new_name
         return []
 
@@ -1027,7 +1036,7 @@ class KLayoutExtractionContext:
         """
         The net the capacitances to the substrate go to: the substrate net of the LVS netlist,
         by a name of the tech info (e.g. sky130_gnd), or by a shape on its LVS layers,
-        when a label names it otherwise (e.g. VSS, through the taps), else the first name,
+        when a label or the schematic names it otherwise (e.g. VSS, through the taps), else the first name,
         for a port of its own (e.g. a metal test pattern without taps or transistors)
         """
         substrate = self.tech.tech.substrate
