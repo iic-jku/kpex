@@ -1,0 +1,11 @@
+SUBPROCESS __kpex__:kpex_cli.py:4496 kpex extract --pdk gf180mcuD --2.5D --lvsdb 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\prepare10\original.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\prepare10\out' --halo 10000 --scale n --mode R --prepare-only --out-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\prepare10\input.pb'
+INFO     __kpex__:kpex_cli.py:1606 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\prepare10\out\original__cap_mim_m4m5\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4788 Peak memory (resident set size) after preparing the LVSDB: 614.2 MiB
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 4pins
+INFO     __kpex__:kpex_cli.py:2910 Wrote PEX input to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\prepare10\input.pb
+INFO     __kpex__:kpex_cli.py:4613 Peak memory (resident set size) after the run: 614.2 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4496 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_has_the_device_te26\changed.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_has_the_device_te26\out'
+ERROR    __kpex__:kpex_cli.py:1540 --from-pex-input C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_has_the_device_te26\changed.pb: The resistance extraction request differs from the one of the saved layers and technology: the terminal A of device $1 is of kind KIND_UNSPECIFIED rather than KIND_MIM_CAPACITOR_PLATE
