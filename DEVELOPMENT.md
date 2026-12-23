@@ -2335,6 +2335,14 @@ keeps its own footprint and the earlier prisms it touches, so that a mesher with
 booleans forms the interface without rounding it to the grid. Its grid cross-section
 can then be empty, for a sliver narrower than a grid unit.
 
+The ground plane has no such footprint yet: all exporters get it on the grid, which rounds
+the points where sloped edges of its cutouts cross each other or the field. KPEX decides on
+the cutouts as drawn whether a conductor touches the ground. An export fails if only the
+rounded ground touches it, and logs a warning if the grid changes more than 0.1 % of the
+ground's area in the export field. `pex25d validate --strict` warns of both, but without
+a domain it only knows the bounds of the finite geometry, not the margin of the exporter.
+Both need a finer `GRID`.
+
 Each FEM backend owns its mesh: physical
 groups, element type and order, mesh sizes and refinement. Its solver input keeps the
 length unit, one region per dielectric with its permittivity, one boundary per

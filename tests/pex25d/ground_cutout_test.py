@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Optional
 from unittest.mock import patch
 
 import klayout.db as kdb
@@ -188,10 +189,12 @@ def test_cutout_native_grid_limits_report_domain_diagnostics(coordinate: int, ac
         assert {d.code for d in report.diagnostics} == {'PEX25D-E0311'}
 
 
-@pytest.mark.parametrize('right,accepted', [(2 ** 31 - 3, True),
-                                          (2 ** 31 - 2, False),
-                                          (2 ** 31 - 1, False)])
-def test_ground_contact_envelope_limit_is_checked_before_native_arithmetic(right: int, accepted: bool):
+# The opening reaches the last supported coordinate, which the conductor may not touch: one grid unit less clears it,
+# and the endpoint beyond is no supported coordinate
+@pytest.mark.parametrize('right,code', [(2 ** 31 - 3, None),
+                                        (2 ** 31 - 2, 'PEX25D-E0310'),
+                                        (2 ** 31 - 1, 'PEX25D-E0311')])
+def test_upper_ground_contact_limit(right: int, code: Optional[str]):
     from kpex.pex25d.exporters import validate_export_scene
     scene = pex25d.resolve(pex25d.read_text(BASE.encode('utf-8')))
     points = scene.ground_plane.cutouts[0].polygon.outer.points
@@ -201,18 +204,19 @@ def test_ground_contact_envelope_limit_is_checked_before_native_arithmetic(right
     box.lower_left.x = 2 ** 31 - 51
     box.upper_right.x = right
     report = pex25d.DiagnosticsReport()
-    if accepted:
+    if code is None:
         validate_export_scene(scene, report=report)
+        assert not report.diagnostics
     else:
         with pytest.raises(pex25d.InvalidSceneError):
             validate_export_scene(scene, report=report)
-        assert {d.code for d in report.diagnostics} == {'PEX25D-E0311'}
+        assert {d.code for d in report.diagnostics} == {code}
 
 
-@pytest.mark.parametrize('left,accepted', [(-(2 ** 31) + 2, True),
-                                          (-(2 ** 31) + 1, False),
-                                          (-(2 ** 31), False)])
-def test_lower_contact_envelope_limit(left: int, accepted: bool):
+@pytest.mark.parametrize('left,code', [(-(2 ** 31) + 2, None),
+                                       (-(2 ** 31) + 1, 'PEX25D-E0310'),
+                                       (-(2 ** 31), 'PEX25D-E0311')])
+def test_lower_ground_contact_limit(left: int, code: Optional[str]):
     from kpex.pex25d.exporters import validate_export_scene
     scene = pex25d.resolve(pex25d.read_text(BASE.encode('utf-8')))
     for point in scene.ground_plane.cutouts[0].polygon.outer.points:
@@ -221,12 +225,13 @@ def test_lower_contact_envelope_limit(left: int, accepted: bool):
     box.lower_left.x = left
     box.upper_right.x = -(2 ** 31) + 50
     report = pex25d.DiagnosticsReport()
-    if accepted:
+    if code is None:
         validate_export_scene(scene, report=report)
+        assert not report.diagnostics
     else:
         with pytest.raises(pex25d.InvalidSceneError):
             validate_export_scene(scene, report=report)
-        assert {d.code for d in report.diagnostics} == {'PEX25D-E0311'}
+        assert {d.code for d in report.diagnostics} == {code}
 
 
 @pytest.mark.parametrize('coordinate,accepted', [(-(2 ** 31), False),
@@ -255,7 +260,8 @@ def test_export_field_range_checked_before_native_construction(coordinate: int, 
 
 @pytest.mark.parametrize('axis', ['x', 'y'])
 @pytest.mark.parametrize('offset,code', [(10000, 'PEX25D-E0310'),
-                                         (-(2 ** 31) + 1, 'PEX25D-E0311'),
+                                         (-(2 ** 31), 'PEX25D-E0311'),
+                                         (-(2 ** 31) + 1, 'PEX25D-E0310'),
                                          (-(2 ** 31) + 2, 'PEX25D-E0310')])
 def test_ground_overlap_near_lower_native_limit_is_never_silently_accepted(
         axis: str, offset: int, code: str):
@@ -263,9 +269,8 @@ def test_ground_overlap_near_lower_native_limit_is_never_silently_accepted(
     scene = pex25d.resolve(pex25d.read_text(BASE.encode('utf-8')))
     scene.ClearField('domain')
     # The contact is far from the opening, so all its XY area touches ground.
-    # At MIN+1 the one-grid envelope reaches MIN: native `interacting` returns
-    # a false negative there, even though the translated MIN+2 control overlaps.
-    # https://github.com/KLayout/klayout/issues/2552
+    # Native `interacting` misses overlaps of regions that reach MIN, so MIN is
+    # rejected: https://github.com/KLayout/klayout/issues/2552
     for point in (scene.conductors[0].regions[0].boxes[0].lower_left,
                   scene.conductors[0].regions[0].boxes[0].upper_right):
         if axis == 'x':

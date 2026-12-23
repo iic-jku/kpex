@@ -286,26 +286,42 @@ def crossing_x(a1: Tuple[int, int], a2: Tuple[int, int],
     return a1[0] + t * (a2[0] - a1[0])
 
 
-def _interior_intervals(active: List[_Edge], x: Fraction) -> Iterator[Tuple[Fraction, Fraction]]:
-    """Open material intervals along a column that passes through no vertex."""
-    crossings = []
-    for edge in active:
-        (x1, y1), (x2, y2) = edge.left, edge.right
-        height = y1 + (x - x1) * (y2 - y1) / (x2 - x1)
-        crossings.append((height, edge.ring))
+def _height(edge: _Edge, x: Fraction) -> Fraction:
+    """Where an edge that is not vertical passes a column."""
+    (x1, y1), (x2, y2) = edge.left, edge.right
+    return y1 + (x - x1) * (y2 - y1) / (x2 - x1)
+
+
+class _Span(NamedTuple):
+    """
+    Material of an open column between two edges, which bound it over the whole width of the column.
+    """
+    low: _Edge
+    high: _Edge
+
+
+def _interior_spans(active: List[_Edge], x: Fraction) -> Iterator[Tuple[Fraction, Fraction, _Span]]:
+    """Material along a column that passes through no vertex: both ends at x, and the edges there."""
     inside: Set[int] = set()
     previous = None
-    for height, coincident in groupby(sorted(crossings), key=lambda hit: hit[0]):
+    crossings = sorted(((_height(edge, x), edge) for edge in active), key=lambda hit: hit[0])
+    for height, coincident in groupby(crossings, key=lambda hit: hit[0]):
+        coinciding = [edge for _, edge in coincident]
         if inside == {0}:
-            yield previous, height
+            yield previous[0], height, _Span(previous[1], coinciding[0])
         # Ring zero is the hull. A hole subtracts material independently of
         # its winding; a tangency toggles the same ring twice.
-        for _, ring in coincident:
-            if ring in inside:
-                inside.remove(ring)
+        for edge in coinciding:
+            if edge.ring in inside:
+                inside.remove(edge.ring)
             else:
-                inside.add(ring)
-        previous = height
+                inside.add(edge.ring)
+        previous = height, coinciding[0]
+
+
+def _interior_intervals(active: List[_Edge], x: Fraction) -> Iterator[Tuple[Fraction, Fraction]]:
+    """Open material intervals along a column that passes through no vertex."""
+    return ((low, high) for low, high, _ in _interior_spans(active, x))
 
 
 def _intervals_overlap(first: Iterator[Tuple[Fraction, Fraction]],
@@ -372,10 +388,107 @@ def polygon_covered(polygon: GridPolygon, covers: Sequence[GridPolygon]) -> bool
     crossing of two edges, covers' edges among themselves included, so that in each
     column a gap among the covers is open over its whole width or nowhere.
     """
-    lo = min(x for x, _ in polygon.outer)
-    hi = max(x for x, _ in polygon.outer)
-    candidates = [[e for e in p._sweep_edges if e.left[0] <= hi and e.right[0] >= lo]
-                  for p in (polygon, *covers)]
+    candidates, cuts = _sweep((polygon, *covers), *_x_range(polygon))
+    for material, *covered in _column_intervals(candidates, cuts):
+        if material and _intervals_uncovered(material, sorted(chain.from_iterable(covered))):
+            return False
+    return True
+
+
+def polygon_enclosed(polygon: GridPolygon, covers: Sequence[GridPolygon]) -> bool:
+    """
+    Whether the filled polygon, its boundary included, lies in the interior of the covers' union, with exact grid
+    arithmetic: it then shares no point with what the covers leave free
+
+    The covers may overlap or abut one another: the interior of their union includes the edge between two of them, but
+    not a point where only their corners meet
+    """
+    # NOTE: a point is in the interior if the covers fill the columns on both sides around it. This also holds at the
+    #       ends of the polygon, so the columns start and end beyond them
+    lo, hi = _x_range(polygon)
+    candidates, cuts = _sweep((polygon, *covers), lo - 1, hi + 1)
+    material_before: List[_Span] = []
+    union_before: List[_Span] = []
+    for left, right, (edges, *cover_edges) in _columns(candidates, cuts):
+        middle = Fraction(left + right, 2)
+        material = [span for *_, span in _interior_spans(edges, middle)]
+        union = _merged_spans(sorted(chain.from_iterable(_interior_spans(e, middle) for e in cover_edges),
+                                     key=lambda span: span[:2]))
+        if not _spans_enclosed(material, union, middle):
+            return False
+        boundary = Fraction(left)
+        if not all(_spans_enclosed(spans, enclosing, boundary)
+                   for spans in (material_before, material) for enclosing in (union_before, union)):
+            return False
+        material_before, union_before = material, union
+    return True
+
+
+def _merged_spans(spans: Iterable[Tuple[Fraction, Fraction, _Span]]) -> List[_Span]:
+    """The union of the spans of a column, sorted by lower end, where those that abut join."""
+    merged: List[_Span] = []
+    reach = None
+    for low, high, span in spans:
+        if reach is None or low > reach:
+            merged.append(span)
+            reach = high
+        elif high > reach:
+            merged[-1] = _Span(merged[-1].low, span.high)
+            reach = high
+    return merged
+
+
+def _spans_enclosed(spans: List[_Span], enclosing: List[_Span], x: Fraction) -> bool:
+    """Whether each span, its ends included, lies strictly inside of one of the enclosing ones at x."""
+    outer = [(_height(span.low, x), _height(span.high, x)) for span in enclosing]
+    return all(any(low < _height(span.low, x) and _height(span.high, x) < high for low, high in outer)
+               for span in spans)
+
+
+def difference_area(first: Sequence[GridPolygon], second: Sequence[GridPolygon], window: GridPolygon) -> Fraction:
+    """
+    :return: the area of the window that the union of only one of both groups covers, in grid units², with exact
+             arithmetic. The polygons of a group may overlap one another
+    """
+    candidates, cuts = _sweep((window, *first, *second), *_x_range(window))
+    area = Fraction(0)
+    columns = sorted(cuts)
+    for left, right, (inside, *covered) in zip(columns, columns[1:], _column_intervals(candidates, cuts)):
+        a, b = (list(chain.from_iterable(group)) for group in (covered[:len(first)], covered[len(first):]))
+        if a or b:
+            # The boundaries are straight over the column, so its area is its width times its length at the middle
+            area += (right - left) * (2 * _shared_length(a + b, inside)
+                                      - _shared_length(a, inside) - _shared_length(b, inside))
+    return area
+
+
+def _shared_length(first: List[Tuple[Fraction, Fraction]], second: List[Tuple[Fraction, Fraction]]) -> Fraction:
+    return _union_length(first) + _union_length(second) - _union_length(first + second)
+
+
+def _union_length(intervals: List[Tuple[Fraction, Fraction]]) -> Fraction:
+    length = Fraction(0)
+    reach = None
+    for low, high in sorted(intervals):
+        if reach is None or low > reach:
+            length += high - low
+            reach = high
+        elif high > reach:
+            length += high - reach
+            reach = high
+    return length
+
+
+def _x_range(polygon: GridPolygon) -> Tuple[int, int]:
+    return min(x for x, _ in polygon.outer), max(x for x, _ in polygon.outer)
+
+
+def _sweep(polygons: Sequence[GridPolygon], lo: int, hi: int) -> Tuple[List[List[_Edge]], Set[Any]]:
+    """
+    :return: the edges of each polygon that reach the range, and the x of the ends and crossings of all of them in it,
+             between which the order of the edges doesn't change
+    """
+    candidates = [[e for e in p._sweep_edges if e.left[0] <= hi and e.right[0] >= lo] for p in polygons]
     cuts = {lo, hi}
     for side_edges in candidates:
         cuts.update(x for edge in side_edges for x in (edge.left[0], edge.right[0]) if lo < x < hi)
@@ -383,32 +496,38 @@ def polygon_covered(polygon: GridPolygon, covers: Sequence[GridPolygon]) -> bool
         cross = crossing_x(edge.left, edge.right, neighbour.left, neighbour.right)
         if cross is not None and lo < cross < hi:
             cuts.add(cross)
-    for material, *covered in _column_intervals(candidates, cuts):
-        if material and _intervals_uncovered(material, sorted(chain.from_iterable(covered))):
-            return False
-    return True
+    return candidates, cuts
 
 
-def _column_intervals(candidates: Sequence[List[_Edge]], cuts: Set[Any]
-                      ) -> Iterator[List[List[Tuple[Fraction, Fraction]]]]:
+def _columns(candidates: Sequence[List[_Edge]], cuts: Set[Any]) -> Iterator[Tuple[Any, Any, List[List[_Edge]]]]:
     """
-    Per open column between consecutive cuts, the open material intervals of each
-    polygon along its middle, the polygons given by their edges sorted by left end.
-
-    No edge may end or cross another inside a column: their order is then the same
-    over its width, and an area that the polygons' boolean leaves there has a positive
-    height at the middle.
+    Per open column between consecutive cuts, both of them, and the edges of each
+    polygon that pass it, the polygons given by their edges sorted by left end.
     """
     active: List[List[_Edge]] = [[] for _ in candidates]
     positions = [0] * len(candidates)
     columns = sorted(cuts)
     for left, right in zip(columns, columns[1:]):
-        x = Fraction(left + right, 2)
         for side, side_edges in enumerate(candidates):
             while positions[side] < len(side_edges) and side_edges[positions[side]].left[0] <= left:
                 active[side].append(side_edges[positions[side]])
                 positions[side] += 1
             active[side] = [edge for edge in active[side] if edge.right[0] > left]
+        yield left, right, active
+
+
+def _column_intervals(candidates: Sequence[List[_Edge]], cuts: Set[Any]
+                      ) -> Iterator[List[List[Tuple[Fraction, Fraction]]]]:
+    """
+    Per open column between consecutive cuts (see _columns), the open material
+    intervals of each polygon along its middle.
+
+    No edge may end or cross another inside a column: their order is then the same
+    over its width, and an area that the polygons' boolean leaves there has a positive
+    height at the middle.
+    """
+    for left, right, active in _columns(candidates, cuts):
+        x = Fraction(left + right, 2)
         yield [list(_interior_intervals(side_edges, x)) for side_edges in active]
 
 

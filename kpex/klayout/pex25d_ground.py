@@ -32,35 +32,25 @@ from .native_coordinates import (
     NATIVE_COORDINATE_MAX,
     is_supported_native_coordinate,
 )
-
-
+from .planar_geometry import region_enclosed
 from ..plugin_api.v1.pex25d_scene_tools import GroundGeometryError
 
 
-def check_native_ground_coordinates(ground: Any):
-    for cutout in ground.cutouts:
-        polygon = cutout.polygon
-        for ring in (polygon.outer, *polygon.holes):
-            for point in ring.points:
-                check_native_ground_coordinate(point.x)
-                check_native_ground_coordinate(point.y)
+def ground_openings(ground: Any) -> kdb.Region:
+    """The cutouts as drawn, which may overlap: merging them would round where their edges cross between grid points."""
+    openings = kdb.Region()
+    insert_polygons(openings, (cutout.polygon for cutout in ground.cutouts))
+    return openings
 
 
 def retained_ground_region(ground: Any, field: kdb.Region) -> kdb.Region:
-    check_native_ground_coordinates(ground)
+    openings = ground_openings(ground)
     if field.is_empty():
         return field.dup()
     bounds = field.bbox()
     for coordinate in (bounds.left, bounds.bottom, bounds.right, bounds.top):
         check_native_ground_coordinate(coordinate)
-    cutouts = kdb.Region()
-    for cutout in ground.cutouts:
-        polygon = cutout.polygon
-        shape = kdb.Polygon([kdb.Point(p.x, p.y) for p in polygon.outer.points])
-        for hole in polygon.holes:
-            shape.insert_hole([kdb.Point(p.x, p.y) for p in hole.points])
-        cutouts.insert(shape)
-    return field - cutouts.merged()
+    return field - openings.merged()
 
 
 def region_of(conductor_region: Any) -> kdb.Region:
@@ -89,22 +79,12 @@ def insert_polygons(region: kdb.Region, polygons: Iterable[Any]):
         region.insert(shape)
 
 
-def region_touches_ground(ground: Any, conductor_region: Any) -> bool:
-    # A one-grid envelope retains both sides of a possible shared boundary.
-    # Cropping at the conductor's own bbox would erase exact edge contacts.
-    for box in conductor_region.boxes:
-        for point in (box.lower_left, box.upper_right):
-            _check_envelope_coordinate(point.x)
-            _check_envelope_coordinate(point.y)
-    for polygon in conductor_region.polygons:
-        for ring in (polygon.outer, *polygon.holes):
-            for point in ring.points:
-                _check_envelope_coordinate(point.x)
-                _check_envelope_coordinate(point.y)
-    region = region_of(conductor_region)
-    field = kdb.Region(region.bbox().enlarged(1))
-    retained = retained_ground_region(ground, field)
-    return not region.interacting(retained).is_empty()
+def region_touches_ground(openings: kdb.Region, conductor_region: Any) -> bool:
+    """
+    :return: whether the conductor's shapes share a point with the ground plane that the openings (see ground_openings)
+             leave, decided on both as drawn: the ground on the grid can miss a contact, or have one that is none
+    """
+    return not region_enclosed(region_of(conductor_region), openings)
 
 
 def check_native_ground_coordinate(value: int):
@@ -115,10 +95,3 @@ def check_native_ground_coordinate(value: int):
     if not is_supported_native_coordinate(value):
         raise GroundGeometryError(
             f"Ground geometry reaches unsupported native coordinate endpoint {value}")
-
-
-def _check_envelope_coordinate(value: int):
-    if not (is_supported_native_coordinate(value - 1)
-            and is_supported_native_coordinate(value + 1)):
-        raise GroundGeometryError(
-            "Ground contact geometry needs a one-grid envelope within supported native coordinates")
