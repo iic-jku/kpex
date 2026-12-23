@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import allure
+import math
 import random
 from typing import *
 import unittest
@@ -196,6 +197,49 @@ class Test(unittest.TestCase):
         sites = NodeSites(NodeSite(x, 0, f"N{x}") for x in range(0, 100001, 10000))
         candidates = sites.candidates((42000, -500, 48000, 500), (45000, 0))
         self.assertEqual(['N40000', 'N50000'], [s.node_name for s in candidates])
+
+    def test_candidates_are_the_ones_of_all_sites(self):
+        # NOTE: many sites at the same x or y, and equally near ones, as on a coarse grid, a long wire along x or y,
+        #       clusters far from each other, and coordinates between the grid points (see NodeSite.from_node)
+        rng = random.Random(1112)
+        for case, width, height, count in (('coarse grid', 12, 12, 100), ('grid', 300, 300, 300),
+                                           ('along x', 5000, 2, 300), ('along y', 2, 5000, 300),
+                                           ('on a line along x', 5000, 1, 300), ('on a line along y', 1, 5000, 300),
+                                           ('sparse', 10 ** 9, 10 ** 9, 40), ('few', 100, 100, 3)):
+            points = [(rng.randrange(width) + rng.choice((0, 0.5)), rng.randrange(height)) for _ in range(count)]
+            clusters = [(x % 20 + 10 ** 6 * (i % 3), y % 20 + 10 ** 6 * (i % 2)) for i, (x, y) in enumerate(points)]
+            for spread, locations in (('evenly', points), ('in clusters', clusters)):
+                sites = NodeSites(NodeSite(x, y, f"N{i}") for i, (x, y) in enumerate(locations))
+                self.assertEqual(sorted(set(locations)), [(site.x, site.y) for site in sites.sites])
+                for _ in range(100):
+                    x, y = rng.choice(locations)
+                    x, y = int(x) + rng.randrange(-15, 16), y + rng.randrange(-15, 16)
+                    right, top = x + rng.choice((0, 1, 30)), y + rng.choice((0, 1, 30))
+                    center = (x + right) // 2, (y + top) // 2
+                    nearest = min(sites.sites, key=lambda s: math.hypot(s.x - center[0], s.y - center[1]))
+                    radius = math.hypot(max(abs(nearest.x - x), abs(nearest.x - right)),
+                                        max(abs(nearest.y - y), abs(nearest.y - top)))
+                    with self.subTest(case=case, spread=spread, box=(x, y, right, top)):
+                        self.assertIs(nearest, sites.nearest(*center))
+                        self.assertEqual([s for s in sites.sites if len(sites.sites) == 1 or math.hypot(
+                                              max(x - s.x, 0, s.x - right), max(y - s.y, 0, s.y - top)) <= radius],
+                                         sites.candidates((x, y, right, top), center))
+
+    def test_candidates_of_a_power_net_come_from_the_sites_near_the_box(self):
+        # NOTE: in a list by x alone, each lookup went through all sites above and below, of which a power net
+        #       has hundreds (#1112)
+        n = 100
+        grid = [(i, j) for i in range(n) for j in range(n)]
+        for case, points in (('grid', [(100 * i, 100 * j) for i, j in grid]),
+                             ('staggered grid', [(100 * i + j % 7, 100 * j + i % 7) for i, j in grid]),
+                             ('along x', [(100 * i, j) for i in range(n * n // 3) for j in range(3)]),
+                             ('along y', [(i, 100 * j) for i in range(3) for j in range(n * n // 3)])):
+            sites = NodeSites(NodeSite(x, y, f"N{i}") for i, (x, y) in enumerate(points))
+            x, y = points[len(points) // 2 + 7]
+            with self.subTest(case), \
+                    mock.patch('kpex.rcx25.capacitance_distributor.math.hypot', wraps=math.hypot) as distances:
+                self.assertIn((x, y), [(s.x, s.y) for s in sites.candidates((x, y, x + 20, y + 20), (x + 10, y + 10))])
+                self.assertLessEqual(distances.call_count, 100)
 
     def test_wire_area_is_split_between_its_end_nodes(self):
         # NOTE: the capacitance of a wire between 2 nodes is half on each (π model)

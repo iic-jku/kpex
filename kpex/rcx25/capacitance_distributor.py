@@ -32,6 +32,7 @@ NOTE: each part of the geometry of a capacitance (its area, or its edge) goes to
 
 from __future__ import annotations
 
+from array import array
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
@@ -84,9 +85,27 @@ class NodeSite:
                 return None
 
 
+class _Band(NamedTuple):
+    """
+    The sites within a range of y, ascending by x
+    """
+    bottom: float
+    top: float
+    xs: array
+    indexes: array  # in NodeSites.sites
+
+
+# NOTE: fewer sites would take less memory than the band itself
+MIN_SITES_PER_BAND: Final[int] = 16
+
+
 class NodeSites:
     """
     The sites of the nodes of a net (on a layer)
+
+    NOTE: they are looked up by x within bands of y, as a power net has hundreds of thousands of them,
+          and hundreds at nearly the same x all over the layout (#1112). A band has at least one site,
+          so there are never more bands than sites, however large or empty the layout is
     """
     def __init__(self, sites: Iterable[NodeSite]):
         # NOTE: one site per location, as nodes at the same location would share the same part of the geometry
@@ -94,21 +113,54 @@ class NodeSites:
         for site in sorted(sites, key=lambda s: (s.node_name, s.x, s.y)):
             by_location.setdefault((site.x, site.y), site)
         self.sites: List[NodeSite] = sorted(by_location.values(), key=lambda s: (s.x, s.y, s.node_name))
-        self.xs: List[float] = [s.x for s in self.sites]
+        self._bands: List[_Band] = list(self._bands_of_sites())
+        self._tops: List[float] = [band.top for band in self._bands]
+
+    def _bands_of_sites(self) -> Iterator[_Band]:
+        """
+        :return: the bands from the bottom to the top, without common y, each about as high as
+                 the sites are apart if they are spread evenly
+        """
+        if not self.sites:
+            return
+        ys = [site.y for site in self.sites]
+        width, height = self.sites[-1].x - self.sites[0].x, max(ys) - min(ys)
+        count = len(self.sites)
+        band_size = max(MIN_SITES_PER_BAND, round(math.sqrt(count * width / height))) if height > 0 else count
+        by_y = sorted(range(count), key=ys.__getitem__)
+        start = 0
+        while start < count:
+            stop = min(start + band_size, count)
+            while stop < count and ys[by_y[stop]] == ys[by_y[stop - 1]]:
+                stop += 1
+            indexes = array('q', sorted(by_y[start:stop]))  # NOTE: the sites are in the order of x
+            yield _Band(bottom=ys[by_y[start]], top=ys[by_y[stop - 1]],
+                        xs=array('d', (self.sites[index].x for index in indexes)), indexes=indexes)
+            start = stop
 
     def nearest(self, x: float, y: float) -> NodeSite:
-        best_site, best_distance = None, math.inf
-        idx = bisect_left(self.xs, x)
-        # NOTE: outwards from x, as long as the sites can be nearer
-        for indices in (range(idx, len(self.sites)), range(idx - 1, -1, -1)):
-            for i in indices:
-                site = self.sites[i]
-                if abs(site.x - x) > best_distance:
+        """
+        :return: the site nearest to the point, of equally near ones the first
+        """
+        best_index, best_distance = -1, math.inf
+        above = bisect_left(self._tops, y)
+        # NOTE: outwards from y, and from x within a band, as long as the sites can be nearer
+        for bands in (range(above, len(self._bands)), range(above - 1, -1, -1)):
+            for band_index in bands:
+                bottom, top, xs, indexes = self._bands[band_index]
+                if max(bottom - y, y - top) > best_distance:
                     break
-                distance = math.hypot(site.x - x, site.y - y)
-                if distance < best_distance:
-                    best_site, best_distance = site, distance
-        return best_site
+                right = bisect_left(xs, x)
+                for positions in (range(right, len(xs)), range(right - 1, -1, -1)):
+                    for position in positions:
+                        dx = xs[position] - x
+                        if abs(dx) > best_distance:
+                            break
+                        index = indexes[position]
+                        distance = math.hypot(dx, self.sites[index].y - y)
+                        if distance < best_distance or (distance == best_distance and index < best_index):
+                            best_index, best_distance = index, distance
+        return self.sites[best_index]
 
     def candidates(self, bounds: Bounds, center: Point) -> List[NodeSite]:
         """
@@ -116,6 +168,7 @@ class NodeSites:
 
         :param bounds: of the box
         :param center: a point of the box, e.g. its center, where the search starts
+        :return: in the order of the sites
         """
         if len(self.sites) == 1:
             return self.sites
@@ -126,14 +179,18 @@ class NodeSites:
         site = self.nearest(*center)
         radius = math.hypot(max(abs(site.x - left), abs(site.x - right)),
                             max(abs(site.y - bottom), abs(site.y - top)))
-        candidates: List[NodeSite] = []
-        for i in range(bisect_left(self.xs, left - radius), bisect_right(self.xs, right + radius)):
-            s = self.sites[i]
-            dx = max(left - s.x, 0.0, s.x - right)
-            dy = max(bottom - s.y, 0.0, s.y - top)
-            if math.hypot(dx, dy) <= radius:
-                candidates.append(s)
-        return candidates
+        candidates: List[int] = []
+        for band_index in range(bisect_left(self._tops, bottom - radius), len(self._bands)):
+            band = self._bands[band_index]
+            if band.bottom > top + radius:
+                break
+            for index in band.indexes[bisect_left(band.xs, left - radius):bisect_right(band.xs, right + radius)]:
+                s = self.sites[index]
+                dx = max(left - s.x, 0.0, s.x - right)
+                dy = max(bottom - s.y, 0.0, s.y - top)
+                if math.hypot(dx, dy) <= radius:
+                    candidates.append(index)
+        return [self.sites[index] for index in sorted(candidates)]
 
 
 def others_nearest_first(sites: Sequence[NodeSite],
