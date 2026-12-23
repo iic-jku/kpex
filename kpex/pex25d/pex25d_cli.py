@@ -52,7 +52,6 @@ import sys
 from typing import *
 
 import rich.console
-import rich.markdown
 import rich.table
 import rich.text
 from rich_argparse import RichHelpFormatter
@@ -68,6 +67,7 @@ from ..log import (
     subproc,
 )
 from ..util.argparse_helpers import (
+    HelpMarkdown,
     SectionedHelpFormatter,
     add_argument_with_former_name,
     add_help_subcommand,
@@ -173,7 +173,7 @@ def option_value(text: str) -> Any:
 def _epilog() -> rich.console.Group:
     return rich.console.Group(
         rich.text.Text('Exit codes and file naming:', style='argparse.groups'),
-        rich.markdown.Markdown(EPILOG_MARKDOWN, style='argparse.text')
+        HelpMarkdown(EPILOG_MARKDOWN)
     )
 
 

@@ -43,11 +43,10 @@ from ..tech_info import TechDefError, TechInfo
 from ..util.argparse_helpers import add_log_level_argument
 
 
-def add_calibration_subparser(subparsers: argparse._SubParsersAction):
-    parser = subparsers.add_parser(
-        'calibrate', help='Prepare, solve, collect, qualify, fit and export calibration candidates',
-        description='Prepare patterns, run bounded field solves and collect raw matrices. '
-                    'Qualify numerical stabilization before coefficient fitting.', formatter_class=RichHelpFormatter)
+def add_calibration_commands(parser: argparse.ArgumentParser):
+    """
+    Adds the subcommands of 'kpex calibrate' to its parser
+    """
     commands = parser.add_subparsers(dest='calibration_command', required=True)
     from .solve_cli import add_execution_subparsers
     from .qualification_cli import add_qualification_subparser

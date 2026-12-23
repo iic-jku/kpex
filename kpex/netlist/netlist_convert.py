@@ -34,14 +34,13 @@ import os
 from typing import *
 
 import rich.console
-import rich.markdown
 import rich.text
 from rich_argparse import RichHelpFormatter
 
 from ..log import error, info
 from ..pdk_config import PDK
 from ..pex25d.diagnostics import ExitCode
-from ..util.argparse_helpers import add_argument_with_former_name
+from ..util.argparse_helpers import HelpMarkdown, add_argument_with_former_name
 from ..version import __version__
 from .netlist_format import NetlistFormat
 from .spice_reader import SpiceReader, SpiceReaderError
@@ -60,7 +59,7 @@ CONVERSION_FORMATS: Dict[NetlistFormat, str] = {
 def _formats_epilog() -> rich.console.Group:
     formats = '\n'.join(f"- `{f.value}` (`{f.file_extension}`): {text}" for f, text in CONVERSION_FORMATS.items())
     return rich.console.Group(rich.text.Text('Formats:', style='argparse.groups'),
-                              rich.markdown.Markdown(formats, style='argparse.text'))
+                              HelpMarkdown(formats))
 
 
 def add_convert_subcommand(subparsers: argparse._SubParsersAction):

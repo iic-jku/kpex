@@ -33,12 +33,12 @@ import argparse
 import os
 
 import rich.console
-import rich.markdown
 import rich.text
 from rich_argparse import RichHelpFormatter
 
 from ..log import error, info
 from ..pex25d.diagnostics import ExitCode
+from ..util.argparse_helpers import HelpMarkdown
 from .dspf_annotation import AnnotationError, annotate_schematic, annotated_netlist_path
 from .dspf_reader import DSPFReadError, read_dspf
 from .spice_syntax import SpiceSyntaxError
@@ -73,7 +73,7 @@ def add_annotate_subcommand(subparsers: argparse._SubParsersAction) -> argparse.
                     'e.g. a testbench, which keeps its node and device names',
         formatter_class=RichHelpFormatter,
         epilog=rich.console.Group(rich.text.Text('Matching and exit codes:', style='argparse.groups'),
-                                  rich.markdown.Markdown(EPILOG, style='argparse.text')))
+                                  HelpMarkdown(EPILOG)))
     parser.add_argument('schematic_path', metavar='SCHEMATIC', help='Schematic SPICE netlist')
     parser.add_argument('--dspf', dest='dspf_path', required=True, metavar='DSPF', help='DSPF netlist')
     parser.add_argument('--out-netlist', '-o', dest='output_path', metavar='OUTPUT_NETLIST',

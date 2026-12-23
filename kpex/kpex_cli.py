@@ -38,7 +38,6 @@ import os.path
 from pathlib import Path
 import google.protobuf.json_format
 import rich.console
-import rich.markdown
 import rich.text
 from rich_argparse import RichHelpFormatter
 import shlex
@@ -225,6 +224,7 @@ from .tool_version_constraints import (
 )
 from .util.peak_memory import log_peak_memory
 from .util.argparse_helpers import (
+    HelpMarkdown,
     SectionedHelpFormatter,
     add_argument_with_former_name,
     add_deprecated_argument,
@@ -938,7 +938,7 @@ class KpexCLI:
         epilog = EnvVar.help_epilog_table()
         epilog_md = rich.console.Group(
             rich.text.Text('Environmental variables:', style='argparse.groups'),
-            rich.markdown.Markdown(epilog, style='argparse.text')
+            HelpMarkdown(epilog)
         )
         main_parser = argparse.ArgumentParser(prog=PROGRAM_NAME,
                                               description=f"{PROGRAM_NAME}: "
@@ -996,8 +996,15 @@ class KpexCLI:
         KpexCLI._add_pex25d_output_arguments(parser_pex25d)
         Pex25DCLI._add_diagnostics_arguments(parser_pex25d)
 
-        from .calibration.cli import add_calibration_subparser
-        add_calibration_subparser(subparsers)
+        parser_calibrate = subparsers.add_parser(
+            "calibrate",
+            help="Prepare, solve, collect, qualify, fit and export calibration candidates",
+            description="Prepare patterns, run bounded field solves and collect raw matrices. "
+                        "Qualify numerical stabilization before coefficient fitting.",
+            formatter_class=RichHelpFormatter)
+        if 'calibrate' in arg_list:  # NOTE: other commands need not wait for the calibration modules
+            from .calibration.cli import add_calibration_commands
+            add_calibration_commands(parser_calibrate)
         from .technology_cli import add_technology_subparser
         add_technology_subparser(subparsers)
 
@@ -1423,7 +1430,7 @@ class KpexCLI:
             | --magic             | Run MAGIC wrapper engine               |
             """
                     subproc(f"\n\nPlease activate one or more engines using the arguments:")
-                    rich.print(rich.markdown.Markdown(engine_help, style='argparse.text'))
+                    rich.print(HelpMarkdown(engine_help))
                     found_errors = True
                 case (_, _, _, _, _, None, None) if replay_path is None:
                     error(f"Neither --layout nor --lvsdb was given")
