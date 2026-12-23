@@ -46,8 +46,9 @@ cross-section, which shorts them, and so can a contact and a join on a side of t
 Each group of such contacts and joins therefore counts its squares on a finite-volume grid through
 their coordinates, between the cross-sections of square counting, and each via contacts the rectangle
 across its area, as a plate of a MIM capacitor does, and a given line of contact does along its length
-(see _contact_network). A rectangle with one join, such as at the end of a wire, counts across it if
-its contacts face the join.
+(see _contact_network). The other nodes of the grids are then replaced by equivalent resistances between
+the contacts and joins (see _without_grid_nodes). A rectangle with one join, such as at the end of a wire,
+counts across it if its contacts face the join.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -57,6 +58,7 @@ squares at a step from one to two widths, so no correction is applied to bends a
 """
 
 import heapq
+import math
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
@@ -497,6 +499,10 @@ _AT_POINT = (_POINT, _POLYGON)
 # The kinds of ports that contact a rectangle across the part of them within it: given lines of contact, and the areas
 # of polygon ports and vias
 _ACROSS_AREA = (_LINE_ALONG_X, _LINE_ALONG_Y, _TERMINAL_AREA, _VIA_AREA)
+# A conductance is left out if that raises no resistance by more than this fraction of it, and all of those left out in
+# a network by no more than the second (see _without_grid_nodes)
+_NEGLIGIBLE_CHANGE = 1e-12
+_NEGLIGIBLE_TOTAL_CHANGE = 1e-6
 
 
 def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
@@ -917,10 +923,10 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     through a point or polygon port, as KLayout locates it, through each edge of a via or a given line of contact along
     the axis, or through a join, is a node of its own. A zone is a finite-volume grid through the coordinates of its
     contacts and joins: through each point and polygon port, through the edges of each via and given line of contact
-    within the rectangle, and along each side that joins another rectangle. Each node stands for the part of the
-    rectangle closer to it than to the neighboring lines, cross-sections and zones, and it is joined to its neighbors by
-    the squares between them over the width of that part. A cross-section next to a zone thus joins each node of the
-    zone's nearest line.
+    within the rectangle, along each side that one only touches, and along each side that joins another rectangle. Each
+    node stands for the part of the rectangle closer to it than to the neighboring lines, cross-sections and zones, and
+    it is joined to its neighbors by the squares between them over the width of that part. A cross-section next to a
+    zone thus joins each node of the zone's nearest line.
 
     Each node within a via or a given line of contact belongs to it, and each node within a join belongs to that join. A
     node where joins meet, such as at the inner corner of a bend, stands for each of them that has other nodes of its
@@ -1077,9 +1083,11 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
             joins.append((port, extents))
             continue
         for axis, bounds in ((0, along_bounds), (1, across_bounds)):
-            # An edge of a via on a side adds no line, as the parts of the nodes next to the side reach it
-            lines[axis].update(edge for edge in extents[axis]
-                               if port[0] not in _ACROSS_AREA or bounds[0] < edge < bounds[1])
+            # An edge of a via on a side adds no line, as the parts of the nodes next to the side reach it, unless the
+            # via only touches the side from outside
+            low, high = extents[axis]
+            lines[axis].update(edge for edge in (low, high)
+                               if port[0] not in _ACROSS_AREA or low == high or bounds[0] < edge < bounds[1])
         contacts.append((port, extents))
     # A line of contact that ends within the zone ends at a line of the grid
     spans = ((min(lines[0], default=0), max(lines[0], default=0)), across_bounds)
@@ -1206,6 +1214,86 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
     return columns[0], columns[-1], face(0), face(len(columns) - 1)
 
 
+def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[Tuple[_Port, _Port, float]]:
+    """
+    An equivalent network without the inner nodes of the grids
+
+    The star-mesh transformation replaces a node by an element between each two of its neighbors, which leaves the
+    resistances between all other nodes as they are. The node with the fewest neighbors goes first, as in the minimum
+    degree ordering of sparse elimination, to keep the number of elements low.
+
+    The contacts between two others screen them from each other, so that the conductance between the two falls off
+    exponentially with their distance, and most become negligible. Without a conductance g between two nodes that have
+    the resistance R between them, the network dissipates at least 1 − g·R of its power at any voltages, so no
+    resistance rises by more than about g·R of it. R is at most the resistance along any path between the two. The only
+    connection between two parts has g·R = 1, so it always stays. Without several conductances, no resistance rises by
+    more than about the sum of their g·R. Once that reaches its limit, all further ones stay.
+
+    :param elements: in squares, with more than zero squares at each grid node
+    """
+    result = [element for element in elements if element[0][0] != _GRID and element[1][0] != _GRID]
+    if len(result) == len(elements):
+        return result
+
+    # As numbers, which are faster to look up. Those of the grid nodes are the last ones
+    ports = sorted({port for a, b, _ in elements if a[0] == _GRID or b[0] == _GRID for port in (a, b)})
+    numbers = {port: number for number, port in enumerate(ports)}
+    first_grid_node = bisect_left(ports, (_GRID,))
+    conductances: List[Dict[int, float]] = [{} for _ in ports]
+    for a, b, squares in elements:
+        if a[0] == _GRID or b[0] == _GRID:
+            for port, other in ((numbers[a], numbers[b]), (numbers[b], numbers[a])):
+                conductances[port][other] = conductances[port].get(other, 0.0) + 1.0 / squares
+
+    # From one node of each connected part to all others, along the path with the lowest resistance. Two nodes have at
+    # most the sum of theirs between them, which replacing nodes does not change
+    distances = [math.inf] * len(ports)
+    for start in range(len(ports)):
+        paths = [(0.0, start)] if distances[start] == math.inf else []
+        while paths:
+            distance, node = heapq.heappop(paths)
+            if distance < distances[node]:
+                distances[node] = distance
+                for other, conductance in conductances[node].items():
+                    if distance + 1.0 / conductance < distances[other]:
+                        heapq.heappush(paths, (distance + 1.0 / conductance, other))
+
+    # NOTE: an entry whose number of neighbors has changed since is outdated, and a newer one follows it
+    queue = [(len(conductances[node]), node) for node in range(first_grid_node, len(ports))]
+    heapq.heapify(queue)
+    eliminated = [False] * len(ports)
+    total_change = 0.0
+    while queue:
+        degree, node = heapq.heappop(queue)
+        if eliminated[node] or degree != len(conductances[node]):
+            continue
+        eliminated[node] = True
+        total = sum(conductances[node].values())
+        neighbors = []
+        for port, conductance in conductances[node].items():
+            del conductances[port][node]
+            neighbors.append((port, conductance, conductances[port], distances[port]))
+        conductances[node] = {}
+        while neighbors:
+            a, conductance_a, others_a, distance_a = neighbors.pop()
+            share = conductance_a / total
+            for b, conductance_b, others_b, distance_b in neighbors:
+                conductance = share * conductance_b
+                if b in others_a:
+                    conductance += others_a[b]
+                else:
+                    change = conductance * (distance_a + distance_b)
+                    if change < _NEGLIGIBLE_CHANGE and total_change + change <= _NEGLIGIBLE_TOTAL_CHANGE:
+                        total_change += change
+                        continue
+                others_a[b] = others_b[a] = conductance
+            if a >= first_grid_node:
+                heapq.heappush(queue, (len(others_a), a))
+    result.extend((ports[a], ports[b], 1.0 / conductance) for a, others in enumerate(conductances)
+                  for b, conductance in others.items() if a < b)
+    return result
+
+
 @dataclass(frozen=True)
 class _LocalNode:
     port: _Port
@@ -1317,7 +1405,7 @@ def _polygon_network(polygon: kdb.Polygon,
             if internal and port != survivor:
                 locations[survivor] = locations[survivor] + locations[port]
 
-    elements = [(alias[a], alias[b], squares) for a, b, squares in links if alias[a] != alias[b]]
+    elements = _without_grid_nodes([(alias[a], alias[b], squares) for a, b, squares in links if alias[a] != alias[b]])
     # A contact has a node once it touches the polygon. A join whose nodes on a grid all belong to contacts has
     # none of its own.
     used = {port for port in alias.values() if port[0] not in (_INTERNAL, _GRID)}
