@@ -178,14 +178,21 @@ def test_strip_at_45_degrees_with_the_default_options(kind: int):
     #       default, each net and layer of a wire, a well or the substrate takes tessellation for sloping edges
     #       (#889, #992), and square counting otherwise, which counts the squares between the pins along x exactly.
     #       The default mesh gives 0.44 % more at 45°, as the current spreads around the point pins. Implants have no
-    #       sheet resistance
+    #       sheet resistance. A label on a well is no contact (#1074), so the well has device terminals instead, bars
+    #       across it 10 nm long around the points of the pins, from whose edges tessellation counts, 0.1 % less
     layers = resistance_layers([1.0])
     layers.conductors[0].kind = kind
     resistances = []
-    for dx, dy in ((10 * UM, 0), (7071, 7071)):
-        strip_polygon = kdb.Path([kdb.Point(0, 0), kdb.Point(dx, dy)], 150).polygon()
-        pins = [(0, round(dx * t), round(dy * t), label) for t, label in ((0.0075, 'A'), (0.9925, 'B'))]
-        request = request_of({0: kdb.Region(strip_polygon)}, pins=pins, layers=layers)
+    for angle, (dx, dy) in ((0, (10 * UM, 0)), (45, (7071, 7071))):
+        region = kdb.Region(kdb.Path([kdb.Point(0, 0), kdb.Point(dx, dy)], 150).polygon())
+        if kind == RExtractionLayers.Conductor.KIND_WELL:
+            rotate = kdb.ICplxTrans(1, angle, False, 0, 0)
+            bars = [(0, next((region & kdb.Region(rotate * kdb.Polygon(kdb.Box(x - 5, -UM, x + 5, UM)))).each()), label)
+                    for x, label in ((75, 'A'), (9925, 'B'))]
+            request = request_of({0: region}, terminals=bars, layers=layers)
+        else:
+            pins = [(0, round(dx * t), round(dy * t), label) for t, label in ((0.0075, 'A'), (0.9925, 'B'))]
+            request = request_of({0: region}, pins=pins, layers=layers)
         network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
         resistances.append(network_resistance(network, 'A', 'B'))
     along_x, sloping = resistances

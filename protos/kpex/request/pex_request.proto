@@ -35,7 +35,9 @@ message RNetExtractionRequest { // for a single net
     // It decides which labels name the net (#404)
     string lvs_name = 15;
     repeated kpex.layout.Device.Terminal device_terminals = 20;
-    // The labels on the net that can be ports of the circuit
+    // The labels on the net that can be ports of the circuit. A label is no contact: one on a well, or on a layer
+    // that the request has no conductor of (e.g. the substrate), is a port that the well or the substrate joins
+    // to its net (see kpex.r.RNetwork)
     repeated kpex.layout.Pin pins = 30;
     // The labels in subcells that are no pins of the circuit: they only name the ports of the models
     // within exclusion markers
