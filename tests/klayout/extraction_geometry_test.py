@@ -58,6 +58,7 @@ from kpex.common.planar_geometry import GridPolygon, Ring, ring_is_simple, ring_
 from kpex.pdk_config import PDK
 from kpex.rcx25._capacitance_inputs import prepare_extraction
 from kpex.rcx25.coupling import CouplingPolicy, apply_coupling_policy
+from kpex.rcx25.extraction_reporter import ReportRequest
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
@@ -257,7 +258,7 @@ def test_extract_capacitances_from_saved_inputs(tmp_path: Path, mode: PEXMode, d
         extractor = prepare_extraction(
             inputs.connectivity, InMemoryExtractionGeometry(inputs.extraction_geometry), pex_input_technology(inputs),
             inputs.technology_selection, settings, snapshot_sha256=connectivity_sha256(inputs.connectivity),
-            report_path=str(report), report_caps=False)
+            report=ReportRequest(path=str(report), resistances=False, capacitances=True))
         assert extractor.geometry.snapshot.HasField('substrate_net_id') == existing_substrate
         assert extractor.tech_info.tech.process_parasitics.side_halo == settings.side_halo_um
         assert extractor.tech_info.selection.to_proto() == inputs.technology_selection
@@ -283,7 +284,7 @@ def test_extract_capacitances_from_saved_inputs(tmp_path: Path, mode: PEXMode, d
 
 
 @pytest.mark.parametrize('layer_name', [None, 'via2_ind', 'auxiliary'])
-def test_matching_technology_can_have_no_extracted_layers(tmp_path: Path, layer_name: Optional[str]):
+def test_matching_technology_can_have_no_extracted_layers(layer_name: Optional[str]):
     # A model owns via2_ind. An auxiliary LVS layer need not have an entry in the technology at all.
     snapshot = mosfet_snapshot()
     geometry = mosfet_geometry()
@@ -301,8 +302,7 @@ def test_matching_technology_can_have_no_extracted_layers(tmp_path: Path, layer_
                               technology_selection=tech.selection.to_proto(), settings=settings)
     extractor = prepare_extraction(
         saved.connectivity, InMemoryExtractionGeometry(saved.extraction_geometry), pex_input_technology(saved),
-        saved.technology_selection, saved.settings, snapshot_sha256=connectivity_sha256(saved.connectivity),
-        report_path=str(tmp_path / 'empty.rdb'), report_caps=False)
+        saved.technology_selection, saved.settings, snapshot_sha256=connectivity_sha256(saved.connectivity))
     assert not extractor.geometry.lvs_layer_names_by_gds_pair
     assert not extractor.extract().summarize().capacitances
 
@@ -318,7 +318,8 @@ def test_recorded_technology_needs_the_same_resolved_selection(tmp_path: Path, c
     report = tmp_path / 'invalid.rdb'
     with pytest.raises(ArtifactError, match=recorded.resolved_technology_sha256):
         RCX25Extractor(geometry=regions, recorded_technology=recorded, pex_mode=PEXMode.C,
-                       scale_ratio_to_fit_halo=False, report_path=str(report), report_caps=False).extract()
+                       scale_ratio_to_fit_halo=False,
+                       report=ReportRequest(path=str(report), resistances=False, capacitances=True)).extract()
     assert not report.exists()
 
 
@@ -327,15 +328,27 @@ def test_recorded_technology_needs_the_same_resolved_selection(tmp_path: Path, c
     (PEXMode.R, False, False), (PEXMode.RC, False, False),
     (PEXMode.RC, True, False), (PEXMode.RC, False, True),
 ])
-def test_resistance_extractor_must_match_mode(tmp_path: Path, mode: PEXMode, has_backend: bool, has_request: bool):
+def test_resistance_extractor_must_match_mode(mode: PEXMode, has_backend: bool, has_request: bool):
     # A missing backend or request in RC mode must not silently produce a network of lumped capacitances.
     regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(mosfet_geometry()), mosfet_snapshot(),
                                         tech_info(PDKName.SKY130A))
     with pytest.raises(ValueError, match='resistance extractor'):
         RCX25Extractor(geometry=regions, recorded_technology=None, pex_mode=mode, scale_ratio_to_fit_halo=False,
-                       report_path=str(tmp_path / 'report.rdb'), report_caps=False,
                        r_extractor=mock.Mock() if has_backend else None,
                        r_request=mock.Mock() if has_request else None)
+
+
+@pytest.mark.parametrize('mode,resistances,capacitances', [
+    (PEXMode.CC, True, False), (PEXMode.CC, True, True), (PEXMode.R, False, True), (PEXMode.R, True, True),
+])
+def test_report_cannot_have_what_the_mode_does_not_extract(mode: PEXMode, resistances: bool, capacitances: bool):
+    regions = ExtractionGeometryRegions(InMemoryExtractionGeometry(mosfet_geometry()), mosfet_snapshot(),
+                                        tech_info(PDKName.SKY130A))
+    with pytest.raises(ValueError, match=f'Mode {mode} does not extract all that the report has'):
+        RCX25Extractor(geometry=regions, recorded_technology=None, pex_mode=mode, scale_ratio_to_fit_halo=False,
+                       r_extractor=mock.Mock() if mode.need_resistance() else None,
+                       r_request=mock.Mock() if mode.need_resistance() else None,
+                       report=ReportRequest('report.rdb', resistances=resistances, capacitances=capacitances))
 
 
 @pytest.mark.parametrize('pdk,design,model,terminal,placements,fingers', [
@@ -571,14 +584,14 @@ def test_simple_polygons_have_the_area_of_generated_polygons(cell: int, count: i
                (50, 60, 60, 60, 60, 70), cutlines=False),
 ], ids=['oblique holes touching the outer ring', 'oblique holes touching the outer ring, turned',
         'touching holes between two others', 'holes touching others where they continue an edge in a line'])
-def test_polygon_divided_where_its_holes_touch_keeps_its_overlap_capacitances(tmp_path: Path, a: kdb.Polygon):
+def test_polygon_divided_where_its_holes_touch_keeps_its_overlap_capacitances(a: kdb.Polygon):
     # NOTE: the overlap capacitances, of the area of A to B and of the area of B beyond A to the substrate (where A is
     #       a shield), against those of the areas. Those of A to the substrate are of its parts, by area in whole
     #       square grid units each
     tech = tech_info(PDKName.SKY130A)
     b = kdb.Polygon(a.bbox())
     results, substrate = two_plates_extraction(tech, (a, b), (kdb.Point(-5, 5), kdb.Point(0, 0)),
-                                               tmp_path / 'report.rdb', scale_ratio_to_fit_halo=False)
+                                               scale_ratio_to_fit_halo=False)
 
     cell_results, = results.cell_extraction_results.values()
     overlap_ff = defaultdict(float)

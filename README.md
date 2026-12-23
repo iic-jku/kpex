@@ -425,6 +425,20 @@ as are instances whose terminals are on other nets than in the schematic.
 
 The devices keep the parameters of the schematic, without those of the layout (e.g. `AS`, `AD`, `PS`, `PD`).
 
+## Report of the parasitics in the layout
+
+On request, the 2.5D engine writes a report for the marker browser of KLayout,
+`<cell>_k25d_pex_report.rdb.gz` in the run directory:
+
+- `--report-resistances y` shows each node and resistor of the resistor networks, in mode `R` or `RC`
+- `--report-caps y` shows each capacitance contribution with its shapes, in mode `C`, `CC` or `RC`
+
+In modes `R` and `RC`, the report also has the shapes, pins and devices of each net that the resistance
+extraction starts from.
+
+Both are off by default, as a report takes much memory and time on large layouts. For a digital block
+with a million resistors, that is several GB. A run without a report removes that of an earlier run.
+
 ## Prepare an extraction
 
 To separate preparation from calculation, save the circuit, geometry, selected technology and
@@ -506,7 +520,7 @@ kpex extract --pdk sky130A --2.5D --mode RC --layout inv.gds --schematic inv.spi
   devices of the cut cells. A mismatch stops replay before any netlist is written
 - The netlists are those of the extraction with the same options, byte for byte apart from the date
 - It writes neither the report nor the result, and takes neither `--magic`, `--fastercap`, `--fastcap`,
-  `--field-solver`, `--check-device-caps` nor `--report-caps`
+  `--field-solver`, `--check-device-caps`, `--report-resistances y` nor `--report-caps y`
 
 ### Netlists from a field-solver result
 

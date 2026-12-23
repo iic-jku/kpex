@@ -195,8 +195,7 @@ def export_candidate(specification_path: Path, base_catalog_path: Path, output_d
                 if isinstance(fit, CalibrationFringeFitReport) and fit.fit.status == fit.fit.ACCEPTED:
                     _verify_fixed_overlap(candidate_technology, fit)
                 decision.fit.holdout_comparisons.extend(compare_production(
-                    decision.verified.qualification, base_technology, candidate_technology, Path(temp),
-                    _held_out_sections(fit),
+                    decision.verified.qualification, base_technology, candidate_technology, _held_out_sections(fit),
                 ))
         write_message(staging / report_name, report)
         verify_fit_sources([decision.verified for decision in decisions], input_context=decision_context)

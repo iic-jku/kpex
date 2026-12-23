@@ -175,6 +175,7 @@ from .rcx25.exclusion import (
 )
 from .rcx25._capacitance_inputs import prepare_extraction
 from .rcx25.dspf_netlist import DSPFNetlistError, NodeLocations, dspf_netlist
+from .rcx25.extraction_reporter import ReportRequest
 from .rcx25.extractor import (
     CExtractionTechError,
     ExtractionResults,
@@ -809,11 +810,17 @@ class KpexCLI:
                                     "that it records, without running the solver, and write its SPICE netlists, "
                                     "e.g. into another --out-netlist. "
                                     "Give its --lvsdb, technology and extraction options")
+        group_25d.add_argument("--report-resistances", dest="report_resistances", type=true_or_false, default=False,
+                               help="Write each node and resistor of the resistor networks into a report for "
+                                    "the marker browser of KLayout (*_k25d_pex_report.rdb.gz), which takes much "
+                                    "memory and time on large layouts. Needs --mode R or RC. "
+                                    "No report without this option or --report-caps y (default is %(default)s)")
         add_argument_with_former_name(group_25d, "--report-caps", "--report_caps", dest="report_caps",
                                       type=true_or_false, default=False,
                                       help="Write each capacitance contribution with its shapes into the report "
                                            "(*_k25d_pex_report.rdb.gz), which takes much memory and time "
-                                           "on large layouts (default is %(default)s)")
+                                           "on large layouts. Needs --mode C, CC or RC. With --log-level debug, "
+                                           "also the neighborhood of each edge (default is %(default)s)")
 
 
     @staticmethod
@@ -1075,7 +1082,7 @@ class KpexCLI:
                 extracting = [option for option, given in (
                     ('--magic', args.run_magic), ('--fastercap', args.run_fastercap), ('--fastcap', args.run_fastcap),
                     ('--check-device-caps', args.device_capacitance_reference_path is not None),
-                    ('--report-caps', args.report_caps), ('--jobs', args.job_count is not None)) if given]
+                    *KpexCLI.report_options(args), ('--jobs', args.job_count is not None)) if given]
                 if extracting:
                     parser_extract.error(f'--from-result writes netlists without extracting, '
                                          f'not with {", ".join(extracting)}')
@@ -1096,6 +1103,17 @@ class KpexCLI:
                     ProtobufEncoding.of_path(Path(args.from_result_path))
                 except ArtifactError as exc:
                     parser_extract.error(f'--from-result: {exc}')
+            reported = [option for option, given in KpexCLI.report_options(args) if given]
+            if reported and not args.run_2_5D:
+                parser_extract.error(f'{" and ".join(reported)}: only the 2.5D engine writes a report, '
+                                     f'which needs --2.5D')
+            if args.from_pex_input_path is None:  # NOTE: a PEX input has the mode (see PEXInputReplay.select)
+                if args.report_resistances and not args.pex_mode.need_resistance():
+                    parser_extract.error(f'--report-resistances needs --mode R or RC; '
+                                         f'{args.pex_mode} extracts no resistance')
+                if args.report_caps and not args.pex_mode.need_capacitance():
+                    parser_extract.error(f'--report-caps needs --mode C, CC or RC; '
+                                         f'{args.pex_mode} extracts no capacitance')
             if args.device_capacitance_reference_path is not None:
                 # NOTE: a PEX input has the settings and the device layer shapes instead (see PEXInputReplay.select)
                 if args.from_pex_input_path is None and (not args.run_2_5D or not args.blackbox_devices
@@ -1207,6 +1225,13 @@ class KpexCLI:
         return found
 
     @staticmethod
+    def report_options(args: argparse.Namespace) -> List[Tuple[str, bool]]:
+        """
+        :return: the options for the report of the 2.5D engine, each with whether it asks for one
+        """
+        return [('--report-resistances', args.report_resistances), ('--report-caps', args.report_caps)]
+
+    @staticmethod
     def _check_pex_input_options(args: argparse.Namespace, parser: argparse.ArgumentParser):
         replay = args.from_pex_input_path is not None
         option = '--from-pex-input' if replay else '--prepare-only' if args.prepare_only else '--out-pex-input'
@@ -1248,7 +1273,7 @@ class KpexCLI:
         elif args.prepare_only:
             unsupported.extend(name for name, given in (
                 ('--out-netlist', args.output_netlist_path is not None or args.output_spice_path is not None),
-                ('--report-caps', args.report_caps), ('--jobs', args.job_count is not None),
+                *KpexCLI.report_options(args), ('--jobs', args.job_count is not None),
                 ('--coupling', args.coupling_policy is not None),
                 ('--check', args.check_rc_netlist is not None),
                 ('--check-device-caps', args.device_capacitance_reference_path is not None),
@@ -2689,10 +2714,11 @@ class KpexCLI:
 
         r_extractor = RExtractor(KLayoutResistanceSolver(), exclusions=exclusions) \
             if args.pex_mode.need_resistance() else None
+        report = ReportRequest(path=report_path, resistances=args.report_resistances, capacitances=args.report_caps) \
+            if args.report_resistances or args.report_caps else None
         extractor = prepare_extraction(
             snapshot, geometry, tech_info, args.extraction_inputs.technology, settings,
-            snapshot_sha256=snapshot_sha256,
-            report_path=report_path, report_caps=args.report_caps,
+            snapshot_sha256=snapshot_sha256, report=report,
             r_extractor=r_extractor, r_request=r_request, exclusions=exclusions,
             device_capacitance_checks=device_capacitance_checks,
             process_count=args.job_count or min(usable_core_count(), MAX_DEFAULT_JOBS))
@@ -2708,8 +2734,9 @@ class KpexCLI:
                 else:
                     info(message)
             self.run_result.check_problems = device_capacitance_problems
-        self.run_result.add_file(FileKind.REPORT, report_path, engine=ExtractionEngine.K25D)
-        self.repair_unloadable_report(report_path)
+        if report is not None:
+            self.run_result.add_file(FileKind.REPORT, report_path, engine=ExtractionEngine.K25D)
+            self.repair_unloadable_report(report_path)
 
         result = self.save_kpex_2_5d_result(args, connectivity, geometry.header.database_unit_um,
                                              extraction_results, exclusions, settings, tech_info.device_models)
@@ -2807,9 +2834,11 @@ class KpexCLI:
     @classmethod
     def remove_earlier_2_5d_outputs(cls, args: argparse.Namespace):
         """
-        Removes the result, connectivity snapshot and extraction geometry of an earlier 2.5D run of the layout,
-        before the export of the inputs, the first step that can fail, so that a failed rerun leaves none of them
+        Removes the result, connectivity snapshot, extraction geometry and report of an earlier 2.5D run of the
+        layout, before the export of the inputs, the first step that can fail, so that a failed rerun leaves
+        none of them, and a run without a report none that looks like its own
         """
+        Path(cls.kpex_2_5d_output_path(args, 'report.rdb.gz')).unlink(missing_ok=True)
         for stem in (cls.kpex_2_5d_result_stem(args), cls.connectivity_snapshot_stem(args)):
             remove_pex_result(stem)
         for encoding in ProtobufEncoding:
@@ -3324,7 +3353,10 @@ class KpexCLI:
 
     @classmethod
     def in_place_2_5d_outputs(cls, args: argparse.Namespace) -> Iterator[Path]:
-        """Outputs the report and netlist writers open in place, following links."""
+        """
+        Outputs the report and netlist writers open in place, following links,
+        and the report also of a run without one, which removes that of an earlier run
+        """
         if args.saved_result is None:
             yield Path(cls.kpex_2_5d_output_path(args, 'report.rdb.gz'))
         yield Path(cls.kpex_2_5d_output_path(args, 'netlist.csv'))
@@ -4919,6 +4951,7 @@ class KpexCLI:
         if args.pex_input_replay is not None:
             args.pex_input_replay.verify_file()
             remove_pex_result(self.kpex_2_5d_result_stem(args))
+            Path(report_path).unlink(missing_ok=True)
         # NOTE: a live run has removed its earlier outputs before exporting its inputs
 
         self._rcx25_extraction_results = self.run_kpex_2_5d_engine(  # NOTE: store for test case

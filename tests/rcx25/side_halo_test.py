@@ -28,7 +28,6 @@ stay within KLayout's coordinates (#959)
 
 from copy import deepcopy
 import math
-from pathlib import Path
 import re
 from typing import Tuple
 
@@ -112,7 +111,7 @@ def nominal_technology() -> TechInfo:
     return TechInfo.from_catalog(PDK.SKY130A.config.tech_catalog_path, None, scenario_id='nominal')
 
 
-def plates_af(technology: TechInfo, side_halo_um: float, report_path: Path) -> Tuple[float, float, float]:
+def plates_af(technology: TechInfo, side_halo_um: float) -> Tuple[float, float, float]:
     """
     Plates A on met1 and B on met2 side by side, 100 DBU apart, which couple by their fringes within 1.1 µm
     :return: the capacitances A–B, A–substrate and B–substrate (in aF)
@@ -122,20 +121,20 @@ def plates_af(technology: TechInfo, side_halo_um: float, report_path: Path) -> T
     a, b = kdb.Box(0, 0, 1000, 1000), kdb.Box(1100, 0, 2100, 1000)
     capacitances, substrate = extract_two_plates(TechInfo(tech, dielectric_filter=None),
                                                  (kdb.Polygon(a), kdb.Polygon(b)), (a.center(), b.center()),
-                                                 report_path, scale_ratio_to_fit_halo=False)
+                                                 scale_ratio_to_fit_halo=False)
     return tuple(1000 * capacitances[NetCoupleKey(*nets).normed()]
                  for nets in (('A', 'B'), ('A', substrate), ('B', substrate)))
 
 
 @allure.tag('RCX25', 'Halo', 'Capacitance')
-def test_extraction_at_the_largest_halo(nominal_technology: TechInfo, tmp_path: Path):
+def test_extraction_at_the_largest_halo(nominal_technology: TechInfo):
     # The plates span 2100 DBU, the substrate and the edge search reach (2**31 - 1 - 2100) // 2 DBU beyond them,
     # the largest extent of KLayout's boolean operations. Unscaled, the fringes of the plates to each other
     # stay the same, and their fringes to the substrate grow with the halo.
     largest = 1073740.7725
     bounds = (0, 0, 2100, 1000)
     assert (accepted(largest, bounds), accepted(1073740.773, bounds)) == (True, False)
-    coupling, a_substrate, b_substrate = plates_af(nominal_technology, largest, tmp_path / 'largest.rdb')
-    nominal = plates_af(nominal_technology, 8.0, tmp_path / 'nominal.rdb')
+    coupling, a_substrate, b_substrate = plates_af(nominal_technology, largest)
+    nominal = plates_af(nominal_technology, 8.0)
     assert coupling == approx(nominal[0])
     assert a_substrate > nominal[1] and b_substrate > nominal[2]

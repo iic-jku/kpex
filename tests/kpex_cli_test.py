@@ -248,6 +248,7 @@ def test_netlists_are_written_without_report_databases_in_memory(tmp_path, monke
     monkeypatch.setattr(rdb, 'ReportDatabase', TrackedReportDatabase)
     monkeypatch.setattr(KpexCLI, 'write_kpex_2_5d_netlists', write_netlists_checked)
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'R',
+                                            '--report-resistances', 'y',
                                             '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
                                             '--out-dir', str(tmp_path)])
     assert code == 0, output
@@ -580,6 +581,7 @@ def test_klayout_writes_no_gzip_files(tmp_path):
     with mock.patch.object(kdb.Layout, 'write', recording(kdb.Layout.write)), \
          mock.patch.object(rdb.ReportDatabase, 'save', recording(rdb.ReportDatabase.save)):
         code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D',
+                                                '--report-caps', 'y',
                                                 '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
                                                 '--out-dir', str(tmp_path)])
     assert code == 0, output
@@ -1117,10 +1119,11 @@ def test_pins_of_the_schematic_other_than_the_ports_fail_the_rc_run(tmp_path):
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Result File")
-@pytest.mark.parametrize('mode', ['CC', 'RC'])
-def test_result_file_names_the_outputs_and_ports_of_the_run(mode: str, tmp_path):
+@pytest.mark.parametrize('mode,report', [('CC', '--report-caps'), ('RC', '--report-resistances')])
+def test_result_file_names_the_outputs_and_ports_of_the_run(mode: str, report: str, tmp_path):
     out_result_path = tmp_path / 'results' / 'nfet_li1.json'
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
+                                            report, 'y',
                                             '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
                                             '--out-dir', str(tmp_path), '--out-result', str(out_result_path)])
     assert code == 0, output

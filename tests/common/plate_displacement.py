@@ -53,7 +53,7 @@ WIDTH_SHIFT_NM = ((1000, 540), (3000, 200), (6000, 540))
 
 
 def two_plates_extraction(tech: TechInfo, shapes: Tuple[kdb.Polygon, kdb.Polygon],
-                          probes: Tuple[kdb.Point, kdb.Point], report_path: Path, *,
+                          probes: Tuple[kdb.Point, kdb.Point], *,
                           scale_ratio_to_fit_halo: bool, marker: Optional[kdb.Box] = None
                           ) -> Tuple[ExtractionResults, str]:
     """Extract the plates A on met1 and B on met2 at 1 nm DBU, as nets of their own, with their capacitances by kind."""
@@ -67,28 +67,27 @@ def two_plates_extraction(tech: TechInfo, shapes: Tuple[kdb.Polygon, kdb.Polygon
         exclusions = Exclusions.from_region(kdb.Region(marker), substrate_layer_name=tech.internal_substrate_layer_name)
         prepare_exclusions(exclusions, geometry)
     extractor = RCX25Extractor(geometry=geometry, recorded_technology=None, pex_mode=PEXMode.CC,
-                               scale_ratio_to_fit_halo=scale_ratio_to_fit_halo,
-                               report_path=str(report_path), report_caps=False, exclusions=exclusions)
+                               scale_ratio_to_fit_halo=scale_ratio_to_fit_halo, exclusions=exclusions)
     return extractor.extract(), context.substrate_net_name
 
 
 def extract_two_plates(tech: TechInfo, shapes: Tuple[kdb.Polygon, kdb.Polygon],
-                       probes: Tuple[kdb.Point, kdb.Point], report_path: Path, *,
+                       probes: Tuple[kdb.Point, kdb.Point], *,
                        scale_ratio_to_fit_halo: bool, marker: Optional[kdb.Box] = None
                        ) -> Tuple[Dict[NetCoupleKey, float], str]:
-    results, substrate = two_plates_extraction(tech, shapes, probes, report_path,
+    results, substrate = two_plates_extraction(tech, shapes, probes,
                                                scale_ratio_to_fit_halo=scale_ratio_to_fit_halo, marker=marker)
     return results.summarize().capacitances, substrate
 
 
-def extract_pairs_af(tech: TechInfo, width: int, shift: int, motion: str, report_path: Path, *,
+def extract_pairs_af(tech: TechInfo, width: int, shift: int, motion: str, *,
                      scale_ratio_to_fit_halo: bool) -> np.ndarray:
     """Extract two isolated nets at 1 nm DBU with the actual substrate and fringe halo."""
     left, right = EDGE_MOTION[motion]
     a = kdb.Box(0, 0, width, 9000)
     b = kdb.Box(left * shift, 0, width + right * shift, 9000)
     measured_ff, substrate = extract_two_plates(tech, (kdb.Polygon(a), kdb.Polygon(b)), (a.center(), b.center()),
-                                                report_path, scale_ratio_to_fit_halo=scale_ratio_to_fit_halo)
+                                                scale_ratio_to_fit_halo=scale_ratio_to_fit_halo)
     keys = [NetCoupleKey(a, substrate if b == 'subs' else b).normed() for a, b in PAIRS]
     assert set(measured_ff) == set(keys)
     values = np.array([1000 * measured_ff[key] for key in keys])
@@ -135,9 +134,8 @@ def plate_references_af(width: int, shift: int) -> Tuple[Dict[str, np.ndarray], 
     return palace, cartesian
 
 
-def plate_totals_af(technology: TechInfo, width: int, shift: int, reports: Path) -> Dict[str, np.ndarray]:
-    return {motion: extract_pairs_af(technology, width, shift, motion, reports / f'{motion}.rdb',
-                                     scale_ratio_to_fit_halo=True)
+def plate_totals_af(technology: TechInfo, width: int, shift: int) -> Dict[str, np.ndarray]:
+    return {motion: extract_pairs_af(technology, width, shift, motion, scale_ratio_to_fit_halo=True)
             for motion in EDGE_MOTION}
 
 

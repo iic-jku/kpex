@@ -459,7 +459,7 @@ def test_grounded_rectangles_production_holdouts(grounded_rectangles: Path, tmp_
                 if (r.top_layer_name, r.bottom_layer_name) == ('met2', 'met1'))
         row.capacitance = fit.fit.area_coupling_f_per_um2 * 1e18
         comparisons = compare_production(evaluation, TechInfo(nominal.tech, None, nominal.selection),
-                                         TechInfo(modified, None, nominal.selection), tmp_path, set())
+                                         TechInfo(modified, None, nominal.selection), set())
         report = fit
     assert report.residual_budget_f == approx(1e-17)
     assert report.fit.status == report.fit.ACCEPTED

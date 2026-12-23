@@ -618,22 +618,28 @@ def test_replay_of_an_earlier_input_asks_to_prepare_it_again(tmp_path: Path):
                     'Unsupported PEX input schema version 1, supported: 2; prepare the input again with this kpex')
 
 
-def test_reduction_needs_an_input_of_resistances(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
+@pytest.mark.parametrize('options,reason', [
+    (('--reduce', 'floating'), '--reduce floating needs an input of --mode R or RC'),
+    (('--report-resistances', 'y'), '--report-resistances needs an input of --mode R or RC'),
+])
+def test_resistance_options_need_an_input_of_resistances(tmp_path: Path, prepared_inputs: Callable[..., bytes],
+                                                         options: Tuple[str, ...], reason: str):
     source = tmp_path / 'input.pb'
     source.write_bytes(prepared_inputs(PLATE, ('--mode', 'CC')))
-    assert_rejected(replay(tmp_path / 'out', source, '--reduce', 'floating'),
-                    '--reduce floating needs an input of --mode R or RC')
+    assert_rejected(replay(tmp_path / 'out', source, *options), reason)
 
 
 # NOTE: the input gives the mode, so the options that need capacitances are checked against it, as a live run
-#       checks them against --mode: either coupling policy, and the device capacitance checks, also of an input with
-#       the device layer shapes, which a black-box preparation from the layout saves. A replay without them is the
-#       control
+#       checks them against --mode: either coupling policy, the report of the capacitances, and the device
+#       capacitance checks, also of an input with the device layer shapes, which a black-box preparation from the
+#       layout saves. A replay without them, and one with the report of its resistances, are the controls
 @pytest.mark.parametrize('options,reason', [
     ((), None),
     (('--coupling', 'coupled'), '--coupling needs an input of --mode C, CC or RC'),
     (('--coupling', 'grounded'), '--coupling needs an input of --mode C, CC or RC'),
     (('--check-device-caps',), '--check-device-caps needs an input of --mode C, CC or RC'),
+    (('--report-caps', 'y'), '--report-caps needs an input of --mode C, CC or RC'),
+    (('--report-resistances', 'y'), None),  # NOTE: by the mode of the input, not by the default of --mode
 ])
 def test_capacitance_options_need_an_input_of_capacitances(tmp_path: Path, prepared_inputs: Callable[..., bytes],
                                                            options: Tuple[str, ...], reason: Optional[str]):

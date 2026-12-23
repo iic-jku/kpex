@@ -26,7 +26,6 @@
 import argparse
 from copy import deepcopy
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Tuple
 
 from kpex.calibration.prepared_input import fitted_technology
@@ -73,33 +72,28 @@ def displacement_review(bundle: Path) -> str:
         'Changes from alignment must also match any sign shared by both references. '
         'Residuals are prediction minus reference, in `Palace` / Cartesian order.',
     ]
-    with TemporaryDirectory() as directory:
-        for width, shift in WIDTH_SHIFT_NM:
-            fields = plate_references_af(width, shift)
-            predictions = []
-            for label, tech in (('nominal', base), ('candidate', candidate)):
-                reports = Path(directory) / str(width) / label
-                reports.mkdir(parents=True)
-                predictions.append(plate_totals_af(tech, width, shift, reports))
-            lines.extend([
-                '', f'## Width {width} nm, displacement {shift} nm', '',
-                '| Motion | Pair | Quantity | `Palace` | Cartesian | Nominal | Residuals | Check | '
-                'Candidate | Residuals | Check |',
-                '|---|---|---|---:|---:|---:|---:|---|---:|---:|---|',
-            ])
-            for motion in EDGE_MOTION:
-                for index, (first, second) in enumerate(PAIRS):
-                    for change in ([False] if motion == 'aligned' else [False, True]):
-                        palace, cartesian = (observable_af(v, motion, index, change) for v in fields)
-                        lower, upper = sorted((palace, cartesian))
-                        row = [motion, f'`{first}`–`{second}`', 'change' if change else 'total',
-                               f'{palace:.3f}', f'{cartesian:.3f}']
-                        for prediction in predictions:
-                            value = observable_af(prediction, motion, index, change)
-                            passed = within_plate_budget(value, lower, upper, change)
-                            row.extend([f'{value:.3f}', f'{value - palace:+.3f} / {value - cartesian:+.3f}',
-                                        'pass' if passed else 'miss'])
-                        lines.append('| ' + ' | '.join(row) + ' |')
+    for width, shift in WIDTH_SHIFT_NM:
+        fields = plate_references_af(width, shift)
+        predictions = [plate_totals_af(tech, width, shift) for tech in (base, candidate)]
+        lines.extend([
+            '', f'## Width {width} nm, displacement {shift} nm', '',
+            '| Motion | Pair | Quantity | `Palace` | Cartesian | Nominal | Residuals | Check | '
+            'Candidate | Residuals | Check |',
+            '|---|---|---|---:|---:|---:|---:|---|---:|---:|---|',
+        ])
+        for motion in EDGE_MOTION:
+            for index, (first, second) in enumerate(PAIRS):
+                for change in ([False] if motion == 'aligned' else [False, True]):
+                    palace, cartesian = (observable_af(v, motion, index, change) for v in fields)
+                    lower, upper = sorted((palace, cartesian))
+                    row = [motion, f'`{first}`–`{second}`', 'change' if change else 'total',
+                           f'{palace:.3f}', f'{cartesian:.3f}']
+                    for prediction in predictions:
+                        value = observable_af(prediction, motion, index, change)
+                        passed = within_plate_budget(value, lower, upper, change)
+                        row.extend([f'{value:.3f}', f'{value - palace:+.3f} / {value - cartesian:+.3f}',
+                                    'pass' if passed else 'miss'])
+                    lines.append('| ' + ' | '.join(row) + ' |')
     return '\n'.join(lines) + '\n'
 
 

@@ -50,7 +50,7 @@ from ..types import DEVICE_CAPACITOR_PLATE_PROPERTY, GDSPair, LVSLayerName
 from ..util.peak_memory import log_peak_memory
 from .extraction_results import *
 from .c._diagnostics import CapacitanceDiagnostics
-from .extraction_reporter import ExtractionReporter
+from .extraction_reporter import ExtractionReporter, ReportRequest
 from .exclusion import BlockKind, CutLayers, ExcludedBlock, Exclusions, listed_names
 from .netlist_expander import RCX25NetlistExpander
 from .pex_mode import PEXMode
@@ -347,14 +347,13 @@ class RCX25Extractor:
                  geometry: ExtractionGeometryRegions,
                  pex_mode: PEXMode,
                  scale_ratio_to_fit_halo: bool,
-                 report_path: str,
-                 report_caps: bool,
                  r_extractor: Optional[RExtractor] = None,
                  r_request: Optional[RExtractionRequest] = None,
                  exclusions: Optional[Exclusions] = None,
                  device_capacitance_checks: Optional[DeviceCapacitanceChecks] = None,
                  *,
                  recorded_technology: Optional[TechnologySelectionRecord],
+                 report: Optional[ReportRequest] = None,
                  process_count: int = 1):
         """
         :param geometry: the validated geometry, connectivity snapshot and resolved technology
@@ -362,8 +361,8 @@ class RCX25Extractor:
                                     prepared together in memory from the same technology.
         :param r_extractor: only for R and RC modes, prepared with the same exclusions
         :param r_request: only for R and RC modes, of the same layout (see prepare_r_extraction_request)
-        :param report_caps: the report has each capacitance contribution with its shapes (see CapacitanceDiagnostics)
         :param exclusions: what a model has the parasitics of (see exclusion.py), after prepare_exclusions
+        :param report: to write, of what the mode extracts. Without it, nothing of a report is made, not even in memory
         :param process_count: that the capacitances can use at most (see SweptEdgeExtractor.extract). With more than
                               one, the script that Python runs needs the usual guard by __name__, as each imports it
         """
@@ -377,6 +376,9 @@ class RCX25Extractor:
             raise ValueError(f"Mode {pex_mode} requires a resistance extractor and its request")
         if not pex_mode.need_resistance() and (r_extractor is not None or r_request is not None):
             raise ValueError(f"Mode {pex_mode} does not use a resistance extractor")
+        if report is not None and (report.resistances and not pex_mode.need_resistance()
+                                   or report.capacitances and not pex_mode.need_capacitance()):
+            raise ValueError(f"Mode {pex_mode} does not extract all that the report has: {report}")
         self.r_extractor = r_extractor
         self.r_request = r_request
         self.geometry = geometry
@@ -384,8 +386,7 @@ class RCX25Extractor:
         self.pex_mode = pex_mode
         self.scale_ratio_to_fit_halo = scale_ratio_to_fit_halo
         self.tech_info = geometry.tech
-        self.report_path = report_path
-        self.report_caps = report_caps
+        self.report = report
         self.exclusions = exclusions
         self.device_capacitance_checks = device_capacitance_checks
         self.process_count = process_count
@@ -458,9 +459,11 @@ class RCX25Extractor:
 
         # TODO: for now, we always flatten and have only 1 cell
         cell_name = snapshot_top_circuit(self.geometry.snapshot).name
-        extraction_report = ExtractionReporter(cell_name=cell_name, dbu=self.geometry.dbu)
-        diagnostics = CapacitanceDiagnostics(contributions=self.report_caps,
-                                             edge_neighborhoods=get_log_level() == LogLevel.DEBUG)
+        reporter = ExtractionReporter(cell_name=cell_name, dbu=self.geometry.dbu) if self.report is not None else None
+        reports_capacitances = self.report is not None and self.report.capacitances
+        diagnostics = CapacitanceDiagnostics(
+            contributions=reports_capacitances,
+            edge_neighborhoods=reports_capacitances and get_log_level() == LogLevel.DEBUG)
         # NOTE: in RC mode, the capacitances go onto the resistor network, by their geometry
         cell_extraction_results = CellExtractionResults(
             cell_name=cell_name,
@@ -478,7 +481,7 @@ class RCX25Extractor:
         # that are not traceable beyond the Region.complex_op() calls
         try:
             self.extract_cell(results=cell_extraction_results,
-                              report=extraction_report,
+                              reporter=reporter,
                               diagnostics=diagnostics)
         except RuntimeError as e:
             import traceback
@@ -488,14 +491,15 @@ class RCX25Extractor:
 
         extraction_results.cell_extraction_results[cell_name] = cell_extraction_results
 
-        extraction_report.output_capacitance_diagnostics(diagnostics)
-        extraction_report.save(self.report_path)
+        if reporter is not None:
+            reporter.output_capacitance_diagnostics(diagnostics)
+            reporter.save(self.report.path)
 
         return extraction_results
 
     def extract_cell(self,
                      results: CellExtractionResults,
-                     report: ExtractionReporter,
+                     reporter: Optional[ExtractionReporter],
                      diagnostics: CapacitanceDiagnostics):
         dbu = self.geometry.dbu
 
@@ -566,10 +570,12 @@ class RCX25Extractor:
         # ------------------------------------------------------------------------
         # NOTE: before the capacitances, which go by the pieces of the nets with ports at exclusion markers (NetPiece)
         if self.r_extractor is not None:
-            report.output_rex_request(request=self.r_request)
+            if reporter is not None:
+                reporter.output_rex_request(request=self.r_request)
 
             rex_result = self.r_extractor.extract(self.r_request)
-            report.output_rex_result(result=rex_result)
+            if reporter is not None and self.report.resistances:
+                reporter.output_rex_result(result=rex_result)
 
             #
             # node_by_id: Dict[int, r_network_pb2.RNode] = {}

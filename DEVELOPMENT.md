@@ -1041,9 +1041,10 @@ Keys (`format_version` 2, which goes up when a key is removed or changes its mea
 - `files`: the outputs, in the order written, each with `kind`, `path` and `engine` (`null` for those
   of the run, e.g. its log), the netlists also with `format` (`spice`, `vacask` or `dspf`), `reduced` and
   `ports`, as the `.SUBCKT` line of the cell has them (`null` for VACASK, which names them differently)
-  - kinds: `netlist`, `out_netlist` (`--out-netlist`), `netlist_csv`, `capacitance_matrix`, `report`,
-    `lvsdb`, `log`, `pex25d_file`, `pex25d_scene`, `pex_input` (the prepared input), `pex_result`
-    (the saved electrical result), `connectivity_snapshot` and `extraction_geometry`
+  - kinds: `netlist`, `out_netlist` (`--out-netlist`), `netlist_csv`, `capacitance_matrix`, `report`
+    (of the 2.5D engine only with `--report-resistances y` or `--report-caps y`), `lvsdb`, `log`,
+    `pex25d_file`, `pex25d_scene`, `pex_input` (the prepared input), `pex_result` (the saved electrical
+    result), `connectivity_snapshot` and `extraction_geometry`
   - not the intermediate files, e.g. the layout dumps and the solver input
 - `warnings`, `errors`: as logged (`--log-level error` leaves out the warnings)
 - the keys of what a run didn't get to, e.g. `devices` before LVS, or `halo_um` of MAGIC, are `null`
@@ -1156,7 +1157,7 @@ The netlist node names, label ties, ports, the merge of small capacitances, `--c
 and the netlist formats derive from the result when the netlist is written. A fix of a netlist writer
 thus applies to saved results too. The extraction computes capacitances in femtofarads: read back,
 a saved capacitance differs from them by at most one unit in the last place.
-A rerun removes the result of an earlier run in either encoding.
+A rerun removes the result of an earlier run in either encoding, and its `KLayout` report.
 
 Two extractions of the same inputs save the same connectivity snapshot, extraction geometry and result,
 with the same node IDs, also in processes with other hash seeds. In the same encoding, the result is the
@@ -1175,14 +1176,18 @@ rounded to six decimal places.
 Other labels use ohms rounded to three decimal places. This display rounding leaves the stored
 resistance unchanged. The `KLayout` report adapter (`kpex.klayout.diagnostic_markers`) renders each
 marker as a category of its title, with an item of each shape: boxes and paths as their outlines,
-polygons with their holes and edges with their direction. Writing the report still runs only during extraction.
+polygons with their holes and edges with their direction. Writing the report still runs only during extraction,
+with `--report-resistances y`. The marker of a node or resistor takes about 2 kB in memory.
 
 With `--report-caps y`, the capacitance extractors add a marker of each contribution without `KLayout`:
 of each overlap, sidewall and fringe, in categories by their layers and nets, numbered in the order the
 extractors find them. A polygon keeps its points and holes as they are. Only the two polygons of an
-overlap have their nets. At `--log-level debug`, the neighborhood of each edge, as the sidewall and
-fringe extraction finds it, adds its markers too. The adapter renders them after the extraction.
+overlap have their nets. Together with `--log-level debug`, the neighborhood of each edge, as the sidewall
+and fringe extraction finds it, adds its markers too. The adapter renders them after the extraction.
 Unlike the markers of the resistor networks, the result does not keep them.
+
+In modes `R` and `RC`, a report has the request of the resistance extraction in either case. Without
+`--report-resistances y` and `--report-caps y`, `kpex` neither makes markers nor writes a report.
 
 `kpex extract --2.5D --from-result PATH` writes the netlists of a result again (see the README).
 For a layout-based result it checks the following before reading the layout.
@@ -1355,7 +1360,7 @@ The geometry is a source of shapes (`kpex.common.extraction_geometry.ExtractionG
 in memory, or the reader of an indexed extraction geometry. The engine converts the net shapes of an LVS layer
 when it first needs that layer, and the terminal regions of the layers that it selects.
 The snapshot identifies the cell, substrate net and terminal pairs whose coupling belongs to a capacitor
-model. Computing capacitances from these inputs still needs KLayout regions and the report writer.
+model. Computing capacitances from these inputs still needs KLayout regions.
 Only modes `R` and `RC` need a resistance extractor for the network and its node locations.
 
 The live and saved calculations check the resolved technology digest before applying the effective
@@ -1548,7 +1553,7 @@ The parts run in several processes, `--jobs` at most, with at least 2048 edges f
   each sum has the same terms in the same order and the same bits for any number of processes
 - The processes start anew on all platforms (`spawn`) and import neither `KLayout` nor the CLI
 - Exclusions and the checks of device capacitances have regions of `KLayout`, which no other process
-  can get, and reports list each contribution. With any of these, one process does it all
+  can get, and a report with `--report-caps y` lists each contribution. With any of these, one process does it all
 
 `KLayout`'s visitor finds the neighbors of a layer with sloping shapes, and of one with sloping
 shapes of other layers within the halo. Partial-width shields, holes and diagonal boundaries
