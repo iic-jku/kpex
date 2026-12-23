@@ -26,6 +26,7 @@
 
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -39,8 +40,8 @@ import pytest
 
 from kpex.common import resource_guard
 from kpex.common.memory_limits import MemoryLimit, ResourceLimitError
-from kpex.common.resource_guard import (GUARD_FAILURE_STATUS, MemoryControl, ProcessSample, ProcessTreeMonitor,
-                                        select_memory_control)
+from kpex.common.resource_guard import (GUARD_FAILURE_STATUS, MemoryControl, MemoryMeasure, ProcessSample,
+                                        ProcessTreeMonitor, select_memory_control)
 from tests.common.guarded_command import SOURCE, guarded_command, run_guarded, supported_platform
 
 GIB = 1024 ** 3
@@ -48,6 +49,26 @@ MIB = 1024 ** 2
 
 SLEEP = 'import time; time.sleep(60)'
 ALLOCATE = "import time; data = bytearray(600 * 1024 ** 2); data[::4096] = b'x' * len(data[::4096]); time.sleep(60)"
+# What resources.txt calls the memory that the guard limits on this platform
+MEASURE = {'linux': 'RSS and swap', 'darwin': 'physical footprint'}.get(sys.platform)
+# Swaps out 64 MiB in chunks of 4 MiB, each right after writing to it, and prints RSS and swap in KiB after each
+SWAP_OUT = """
+import ctypes, mmap, re, sys, time
+madvise = ctypes.CDLL(None, use_errno=True).madvise
+madvise.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int)
+chunk = 4 * 1024 ** 2
+region = mmap.mmap(-1, 16 * chunk, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+view = memoryview(region)
+start = ctypes.addressof(ctypes.c_char.from_buffer(region))
+for offset in range(0, len(region), chunk):
+    view[offset:offset + chunk:4096] = b'x' * (chunk // 4096)
+    # MADV_PAGEOUT of madvise(2), which Python leaves out
+    if madvise(start + offset, chunk, 21) != 0:
+        sys.exit(f'Cannot page out: errno {ctypes.get_errno()}')
+    with open('/proc/self/status', encoding='ascii') as status:
+        print(*re.findall(r'^Vm(?:RSS|Swap):\\s+(\\d+) kB$', status.read(), re.MULTILINE), flush=True)
+time.sleep(60)
+"""
 
 
 def _receipt(output: Path) -> str:
@@ -83,24 +104,69 @@ def _assert_stopped(pid_file: Path):
 def test_returns_status_of_command(tmp_path: Path, code: str, status: int):
     result = run_guarded(tmp_path / 'run', sys.executable, '-c', code)
     assert result.returncode == status, result.stderr
-    assert 'No hard memory limit, sampled limit' in _receipt(tmp_path / 'run')
+    receipt = _receipt(tmp_path / 'run')
+    assert f'No hard memory limit, sampled limit {300 * MIB} bytes\n' in receipt
+    # Earlier receipts compare RSS with the limit (#1103). A short command can end before the first sample.
+    assert f'Process-tree {MEASURE} limit {300 * MIB} bytes\n' in receipt
+    assert re.search(f'^Peak sampled process-tree {MEASURE} [0-9]+ bytes$', receipt, re.MULTILINE), receipt
     if status == 0:
         assert (tmp_path / 'run/worker.log').read_text(encoding='utf-8') == 'done\n'
         assert _receipt(tmp_path / 'run').endswith('Guard none\n')
 
 
 @supported_platform
-@pytest.mark.parametrize('code, timeout, reason', [
-    (ALLOCATE, 30, 'Sampled process-tree RSS limit exceeded'),
-    (SLEEP, 2, 'Wall-clock deadline exceeded'),
+@pytest.mark.parametrize('code, timeout, reason, peak_above', [
+    # The guard stops the command only once a sample exceeds the limit of 300 MiB.
+    (ALLOCATE, 30, f'Sampled process-tree {MEASURE} limit exceeded', 300 * MIB),
+    # The command runs for the whole deadline, so the guard samples it.
+    (SLEEP, 2, 'Wall-clock deadline exceeded', 0),
 ])
-def test_limits_cover_solver_in_own_session(tmp_path: Path, code: str, timeout: float, reason: str):
+def test_limits_cover_solver_in_own_session(tmp_path: Path, code: str, timeout: float, reason: str, peak_above: int):
     pid_file = tmp_path / 'pid'
     result = run_guarded(tmp_path / 'run', sys.executable, '-c', _in_new_session(code, pid_file, wait=True),
                          timeout=timeout)
     assert result.returncode == GUARD_FAILURE_STATUS, result.stderr
-    assert f'Guard {reason}' in _receipt(tmp_path / 'run')
+    receipt = _receipt(tmp_path / 'run')
+    assert f'Guard {reason}' in receipt
+    peak, = re.findall(f'^Peak sampled process-tree {MEASURE} ([0-9]+) bytes$', receipt, re.MULTILINE)
+    assert int(peak) > peak_above, receipt
     _assert_stopped(pid_file)
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='macOS cannot be made to compress the memory of a process')
+def test_limit_counts_memory_that_is_swapped_out(tmp_path: Path):
+    # #1103: RSS leaves out what is swapped out, also by zram or zswap, as on macOS what is compressed. The command
+    # keeps its RSS below the limit of 48 MiB, while its RSS and swap exceed it before all 64 MiB are swapped out
+    free_swap, = re.findall(r'^SwapFree:\s+(\d+) kB$', Path('/proc/meminfo').read_text(encoding='ascii'),
+                            re.MULTILINE)
+    if int(free_swap) * 1024 < 256 * MIB:
+        pytest.skip(f'{free_swap} kB of free swap')
+    result = run_guarded(tmp_path / 'run', sys.executable, '-c', SWAP_OUT, memory='48M', timeout=20)
+    log = (tmp_path / 'run/worker.log').read_text(encoding='utf-8')
+    if 'Cannot page out' in log:
+        pytest.skip(log.strip())
+    # The interrupt of the guard can add a traceback.
+    resident = [int(rss) * 1024 for rss, _ in re.findall(r'^(\d+) (\d+)$', log, re.MULTILINE)]
+    if not resident or max(resident) > 40 * MIB:
+        pytest.skip(f'the kernel kept the memory resident: {log}')
+    assert result.returncode == GUARD_FAILURE_STATUS, result.stderr
+    receipt = _receipt(tmp_path / 'run')
+    assert receipt.endswith('Guard Sampled process-tree RSS and swap limit exceeded\n'), f'{receipt}{log}'
+
+
+@supported_platform
+def test_memory_of_exited_process_is_left_out():
+    # A process can exit between the process table and its memory, which then no longer counts.
+    with subprocess.Popen([sys.executable, '-c', '']) as process:
+        process.wait()
+    assert resource_guard._tree_memory([ProcessSample(process.pid, os.getpid(), os.getpgrp(), GIB)]) == 0
+
+
+@pytest.mark.skipif(sys.platform != 'darwin' or os.geteuid() == 0, reason='macOS hides the footprint of PID 1')
+def test_physical_footprint_of_another_user_cannot_be_verified():
+    # A process of another user in the tree, of which the guard cannot verify the memory
+    with pytest.raises(ResourceLimitError, match='Cannot verify the physical footprint of PID 1: Operation not'):
+        resource_guard._tree_memory([ProcessSample(1, 0, 1, MIB)])
 
 
 @supported_platform
@@ -154,34 +220,6 @@ def test_keeps_previous_receipt(tmp_path: Path):
     assert _receipt(tmp_path) == previous
 
 
-@supported_platform
-@pytest.mark.parametrize('excess', [0, 1])
-@pytest.mark.parametrize('memory, limit', [
-    # A sampled limit applies as it is. Under a hard limit the guard stops earlier, at 4/5 of it.
-    (None, 5 * GIB),
-    (MemoryLimit(Path('unused'), 2, 5 * GIB), 4 * GIB),
-])
-def test_memory_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, memory: Optional[MemoryLimit], limit: int,
-                         excess: int):
-    # Do not make the test runner adopt orphans.
-    monkeypatch.setattr(resource_guard.ctypes, 'CDLL', Mock(return_value=Mock(prctl=Mock(return_value=0))))
-    monkeypatch.setattr(MemoryLimit, 'oom_kills', lambda self: 0)
-    monkeypatch.setattr(MemoryLimit, 'working_set_bytes', lambda self: 0)
-    monkeypatch.setattr(resource_guard, '_available_memory', lambda: 100 * GIB)
-    # The solver 11 left the group of its parent 10. Process 12 is unrelated.
-    monkeypatch.setattr(resource_guard, '_processes', lambda: [
-        ProcessSample(11, 10, 11, limit - MIB + excess), ProcessSample(10, 1, 10, MIB), ProcessSample(12, 1, 12, GIB)])
-    monitor = ProcessTreeMonitor(tmp_path, 5 * GIB, 0, memory)
-    worker = Mock(pid=10, poll=Mock(return_value=None))
-    if excess:
-        with pytest.raises(ResourceLimitError, match='RSS limit exceeded'):
-            monitor.sample(worker)
-    else:
-        monitor.sample(worker)
-    assert monitor.peak_rss == limit + excess
-    assert monitor.peak_processes == 2
-
-
 @pytest.fixture
 def simulated_processes(monkeypatch: pytest.MonkeyPatch) -> List[ProcessSample]:
     """The process table that the monitor sees, for the order of events that real processes rarely have."""
@@ -191,9 +229,48 @@ def simulated_processes(monkeypatch: pytest.MonkeyPatch) -> List[ProcessSample]:
     monkeypatch.setattr(resource_guard, '_available_memory', lambda: 100 * GIB)
     monkeypatch.setattr(resource_guard, '_GRACE_SECONDS', 0.1)
     monkeypatch.setattr(resource_guard, '_processes', lambda: list(table))
+    # The simulated processes have nothing swapped out or compressed, on any platform.
+    monkeypatch.setattr(resource_guard, '_memory_measure', lambda: MemoryMeasure.RSS_AND_SWAP)
+    monkeypatch.setattr(resource_guard, '_tree_memory', lambda tree: sum(process.rss_bytes for process in tree))
     # The group of the guard. Windows has no process groups.
     monkeypatch.setattr(resource_guard.os, 'getpgrp', lambda: 99, raising=False)
     return table
+
+
+@pytest.mark.parametrize('excess', [0, 1])
+@pytest.mark.parametrize('memory, limit', [
+    # A sampled limit applies as it is. Under a hard limit the guard stops earlier, at 4/5 of it.
+    (None, 5 * GIB),
+    (MemoryLimit(Path('unused'), 2, 5 * GIB), 4 * GIB),
+])
+def test_memory_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, simulated_processes: List[ProcessSample],
+                         memory: Optional[MemoryLimit], limit: int, excess: int):
+    monkeypatch.setattr(MemoryLimit, 'oom_kills', lambda self: 0)
+    monkeypatch.setattr(MemoryLimit, 'working_set_bytes', lambda self: 0)
+    # The solver 11 left the group of its parent 10. Process 12 is unrelated.
+    simulated_processes += [ProcessSample(11, 10, 11, limit - MIB + excess), ProcessSample(10, 1, 10, MIB),
+                            ProcessSample(12, 1, 12, GIB)]
+    monitor = ProcessTreeMonitor(tmp_path, 5 * GIB, 0, memory)
+    worker = Mock(pid=10, poll=Mock(return_value=None))
+    if excess:
+        with pytest.raises(ResourceLimitError, match='RSS and swap limit exceeded'):
+            monitor.sample(worker)
+    else:
+        monitor.sample(worker)
+    assert monitor.peak_memory == limit + excess
+    assert monitor.peak_processes == 2
+
+
+@supported_platform
+def test_receipt_of_command_that_ends_before_first_sample(tmp_path: Path, simulated_processes: List[ProcessSample]):
+    # A short command can end before the guard sees it in the process table. Its peak is then zero.
+    output = tmp_path / 'run'
+    status = resource_guard.supervise([sys.executable, '-c', ''], output,
+                                      lambda: ProcessTreeMonitor(output, GIB, 0, None), 30)
+    receipt = _receipt(output)
+    assert status == 0, receipt
+    assert ', peak live processes 0\nPeak sampled process-tree RSS and swap 0 bytes\n' in receipt
+    assert receipt.endswith('Guard none\n')
 
 
 @pytest.mark.parametrize('kills', [0, 1])
@@ -331,7 +408,7 @@ def systemd_scope():
     (SLEEP.replace('60', '1'), 0, ['none']),
     # The allocation takes less time than one sampling interval, so usually only the kernel can stop it.
     (ALLOCATE, GUARD_FAILURE_STATUS, ['Cgroup OOM kill count changed', 'Cgroup working set limit exceeded',
-                                      'Sampled process-tree RSS limit exceeded']),
+                                      'Sampled process-tree RSS and swap limit exceeded']),
 ])
 def test_systemd_scope_limits_memory(tmp_path: Path, systemd_scope: None, command: str, status: int,
                                      reasons: List[str]):

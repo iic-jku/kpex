@@ -435,6 +435,7 @@ or refuses to start:
 
 - With `cgroup`, `--memory` is the largest acceptable hard limit. The guard stops the command at 80 % of the actual limit, or at 90 % for the working set of the container
 - With `sampled`, a process can exceed the limit between two samples. Use it only for small runs
+- The limit applies to the memory of the whole process tree: the physical footprint on macOS, which Activity Monitor shows and which includes compressed memory, and RSS and swap on Linux. `resources.txt` names the measure
 - On macOS, the guard misses a process in a session of its own whose parent exits before the guard has sampled it
 - The guard also keeps 2 GiB of memory and `--minimum-free-disk` free, and fails if the command leaves processes running
 - `resources.txt` in the output directory records the limits, the peaks and why a command was stopped, `worker.log` its output

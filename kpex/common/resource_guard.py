@@ -37,6 +37,10 @@ How memory is limited depends on the platform:
 - sampled: there is no hard limit, for example on macOS. The process tree can
   exceed the limit between two samples, so this has to be selected explicitly
 
+The guard adds up the memory of the processes in the tree: on macOS their
+physical footprint, which Activity Monitor shows and which includes memory that
+macOS has compressed, and on Linux their RSS and swap.
+
 macOS cannot assign a process to the command if it runs in a session of its own
 and its parent exits before the guard has sampled it. Such a process is neither
 limited nor stopped.
@@ -49,6 +53,7 @@ import ctypes
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import StrEnum
+import errno
 import os
 from pathlib import Path
 import re
@@ -72,6 +77,7 @@ _INTERVAL: Final[float] = 0.2
 _GRACE_SECONDS: Final[float] = 1.0
 _HOST_MEMORY_RESERVE: Final[int] = 2 * _GIB
 _PR_SET_CHILD_SUBREAPER: Final[int] = 36  # prctl(2)
+_RUSAGE_INFO_V0: Final[int] = 0  # <sys/resource.h>
 
 
 class MemoryControl(StrEnum):
@@ -79,6 +85,16 @@ class MemoryControl(StrEnum):
     CGROUP = 'cgroup'
     SYSTEMD = 'systemd'
     SAMPLED = 'sampled'
+
+
+class MemoryMeasure(StrEnum):
+    """The memory of a process that the guard limits, as resources.txt names it."""
+    # RSS of proc_pid_stat(5) leaves out the pages that are swapped out, also those that zram or zswap compress.
+    # VmSwap of proc_pid_status(5) adds them, except those of shared memory
+    RSS_AND_SWAP = 'RSS and swap'
+    # phys_footprint of proc_pid_rusage, which Activity Monitor and footprint(1) show. RSS leaves out the memory
+    # that macOS has compressed (#1103)
+    PHYSICAL_FOOTPRINT = 'physical footprint'
 
 
 @dataclass(frozen=True)
@@ -142,6 +158,67 @@ def _processes() -> List[ProcessSample]:
     raise NotImplementedError(f'Process sampling on {sys.platform}')
 
 
+def _memory_measure() -> MemoryMeasure:
+    if sys.platform == 'linux':
+        return MemoryMeasure.RSS_AND_SWAP
+    if sys.platform == 'darwin':
+        return MemoryMeasure.PHYSICAL_FOOTPRINT
+    raise NotImplementedError(f'Memory measure on {sys.platform}')
+
+
+def _linux_swap(pid: int) -> Optional[int]:
+    """Bytes of a process that are swapped out, or None for a process that has exited."""
+    try:
+        status = (_PROC / str(pid) / 'status').read_text(encoding='ascii', errors='replace')
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    match = re.search(r'^VmSwap:\s+(\d+) kB$', status, re.MULTILINE)
+    if match is not None:
+        return int(match[1]) * 1024
+    # A process that has released its memory while exiting has no memory lines.
+    if re.search(r'^Vm', status, re.MULTILINE) is None:
+        return 0
+    raise ResourceLimitError(f'Cannot verify swap for PID {pid}')
+
+
+class _RusageInfoV0(ctypes.Structure):
+    # struct rusage_info_v0 of <sys/resource.h>
+    _fields_ = [('ri_uuid', ctypes.c_uint8 * 16), *((name, ctypes.c_uint64) for name in (
+        'ri_user_time', 'ri_system_time', 'ri_pkg_idle_wkups', 'ri_interrupt_wkups', 'ri_pageins', 'ri_wired_size',
+        'ri_resident_size', 'ri_phys_footprint', 'ri_proc_start_abstime', 'ri_proc_exit_abstime'))]
+
+
+def _darwin_footprints(pids: Sequence[int]) -> List[int]:
+    """Physical footprints of processes that are still running."""
+    proc_pid_rusage = ctypes.CDLL(None, use_errno=True).proc_pid_rusage
+    proc_pid_rusage.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.POINTER(_RusageInfoV0))
+    footprints = []
+    for pid in pids:
+        info = _RusageInfoV0()
+        if proc_pid_rusage(pid, _RUSAGE_INFO_V0, ctypes.byref(info)) == 0:
+            footprints.append(info.ri_phys_footprint)
+            continue
+        error = ctypes.get_errno()
+        # Also for a process of another user, which needs more rights.
+        if error != errno.ESRCH:
+            raise ResourceLimitError(f'Cannot verify the physical footprint of PID {pid}: {os.strerror(error)}')
+    return footprints
+
+
+def _tree_memory(tree: Sequence[ProcessSample]) -> int:
+    """The memory of the processes, in the measure of the platform, without those that have exited since."""
+    if sys.platform == 'linux':
+        memory = 0
+        for process in tree:
+            swap = _linux_swap(process.pid)
+            if swap is not None:
+                memory += process.rss_bytes + swap
+        return memory
+    if sys.platform == 'darwin':
+        return sum(_darwin_footprints([process.pid for process in tree]))
+    raise NotImplementedError(f'Memory sampling on {sys.platform}')
+
+
 def _available_memory() -> int:
     """Memory of the host, or of the virtual machine, that is available without swapping."""
     if sys.platform == 'linux':
@@ -158,7 +235,7 @@ def _available_memory() -> int:
 
 
 def early_stop_limits(limit_bytes: int) -> Tuple[int, int]:
-    """RSS and working set at which to stop, before the kernel enforces a hard limit."""
+    """Sampled process memory and working set at which to stop, before the kernel enforces a hard limit."""
     return limit_bytes * 4 // 5, limit_bytes * 9 // 10
 
 
@@ -211,15 +288,16 @@ class ProcessTreeMonitor(Monitor):
         self.output = output
         self.memory = memory
         self.minimum_free_bytes = minimum_free_bytes
+        self.measure = _memory_measure()
         if memory is None:
-            self.rss_limit, self.working_limit = limit_bytes, None
+            self.memory_limit, self.working_limit = limit_bytes, None
         else:
-            self.rss_limit, self.working_limit = early_stop_limits(memory.limit_bytes)
+            self.memory_limit, self.working_limit = early_stop_limits(memory.limit_bytes)
             self.oom_before = self.oom_after = memory.oom_kills()
         self.limit_bytes = limit_bytes if memory is None else memory.limit_bytes
         self.groups: Optional[Set[int]] = None
         self.grace_seconds = _GRACE_SECONDS
-        self.peak_rss = self.peak_working = self.peak_processes = 0
+        self.peak_memory = self.peak_working = self.peak_processes = 0
         if sys.platform == 'linux':
             # Adopt descendants whose parent exits, so that none can leave the tree.
             libc = ctypes.CDLL(None, use_errno=True)
@@ -253,7 +331,7 @@ class ProcessTreeMonitor(Monitor):
         else:
             controls = memory_control_lines(self.memory)
         working = '' if self.working_limit is None else f', working set limit {self.working_limit}'
-        return (*controls, f'RSS limit {self.rss_limit}{working} bytes',
+        return (*controls, f'Process-tree {self.measure} limit {self.memory_limit}{working} bytes',
                 f'Free output bytes required: {self.minimum_free_bytes}',
                 f'Available memory bytes required: startup {self.limit_bytes + _HOST_MEMORY_RESERVE}, '
                 f'running {_HOST_MEMORY_RESERVE}')
@@ -278,8 +356,8 @@ class ProcessTreeMonitor(Monitor):
         tree = [] if worker is None else self._tree(worker)
         self.samples += 1
         self.peak_processes = max(self.peak_processes, len(tree))
-        rss = sum(process.rss_bytes for process in tree)
-        self.peak_rss = max(self.peak_rss, rss)
+        tree_memory = _tree_memory(tree)
+        self.peak_memory = max(self.peak_memory, tree_memory)
         if self.memory is not None:
             working = self.memory.working_set_bytes()
             self.peak_working = max(self.peak_working, working)
@@ -288,9 +366,9 @@ class ProcessTreeMonitor(Monitor):
                 raise ResourceLimitError('Cgroup OOM kill count changed')
             if working > self.working_limit:
                 raise ResourceLimitError('Cgroup working set limit exceeded')
-        if rss > self.rss_limit:
+        if tree_memory > self.memory_limit:
             self._stop_at_once()
-            raise ResourceLimitError('Sampled process-tree RSS limit exceeded')
+            raise ResourceLimitError(f'Sampled process-tree {self.measure} limit exceeded')
         required = _HOST_MEMORY_RESERVE + (self.limit_bytes if worker is None else 0)
         available = _available_memory()
         if available < required:
@@ -350,7 +428,7 @@ class ProcessTreeMonitor(Monitor):
 
     def summary(self) -> Sequence[str]:
         lines = [f'Samples {self.samples}, peak live processes {self.peak_processes}',
-                 f'Peak sampled process-tree RSS {self.peak_rss} bytes']
+                 f'Peak sampled process-tree {self.measure} {self.peak_memory} bytes']
         if self.memory is not None:
             lines += [f'Peak sampled cgroup working set {self.peak_working} bytes',
                       f'OOM kills before {self.oom_before}, last {self.oom_after}']
