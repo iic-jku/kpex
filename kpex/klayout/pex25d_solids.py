@@ -36,10 +36,11 @@ rule leaves the inner films visible where they overlap.
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 import math
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 import klayout.db as kdb
 
@@ -53,8 +54,13 @@ from ..plugin_api.v1.pex25d_scene_solids import (
     OccupiedPrism, OccupiedSceneSolids, OccupiedSolid, ScenePrism, SceneSolid, SceneSolids, SolidKind,
 )
 from ..plugin_api.v1.pex25d_scene_tools import GroundGeometryError
-from .pex25d_ground import check_native_ground_coordinate, insert_polygons, region_of, retained_ground_region
-from .planar_geometry import grid_area, region_covered, regions_meet, regions_overlap
+from .native_coordinates import NATIVE_EXTENT_MAX
+from .pex25d_ground import (
+    check_native_ground_coordinate, ground_openings, insert_polygons, region_of, retained_ground_region,
+)
+from .planar_geometry import (
+    grid_area, grid_polygon, region_covered, region_difference_area, region_enclosed, regions_meet, regions_overlap,
+)
 
 
 def scene_solids(scene: Any, *, field_margin_um: float) -> SceneSolids:
@@ -74,6 +80,7 @@ def occupied_scene_solids(scene: Any, *, field_margin_um: float) -> OccupiedScen
     except GroundGeometryError as exc:
         raise ExportError(f"Native export geometry cannot be represented: {exc}") from exc
     check_within_field(solids.solids, solids.field)
+    builder.check_ground_shorts(solids.solids)
     zlow, zhigh = builder.stack_heights(solids.solids)
     background = SceneSolid(kind=SolidKind.BACKGROUND, name=scene.background.name,
                             prisms=prisms((kdb.Region(solids.field), zlow, zhigh)),
@@ -99,6 +106,35 @@ def check_finite_contacts(scene: Any):
     builder.check_finite_conductors(builder.conductor_solids())
 
 
+# Share of its area by which the grid may change a ground plane without a warning. The capacitance to the plane grows
+# about in proportion to its area, so this is a fiftieth of the relative error that FasterCap stops at by default (5 %,
+# see `--tolerance`). Common grids stay below: an edge of 300 µm changes 0.02 % of 800 µm² at most on a grid of 1 nm.
+MAX_GROUND_AREA_CHANGE = Fraction(1, 1000)
+
+
+@dataclass(frozen=True)
+class GroundRounding:
+    """What the grid changes of the ground plane, where edges of its cutouts cross between grid points."""
+    changed_share: Fraction = Fraction(0)  # area it adds or removes, relative to the area of the ground on the grid
+    touched_conductors: Tuple[str, ...] = ()  # by the ground on the grid only
+
+    def area_warning(self, ground_name: str) -> Optional[str]:
+        if self.changed_share <= MAX_GROUND_AREA_CHANGE:
+            return None
+        return (f"The grid changes {float(self.changed_share):.2%} of the area of ground plane '{ground_name}', "
+                f"as edges of its cutouts cross between grid points. Use a finer GRID")
+
+
+def ground_rounding(scene: Any) -> GroundRounding:
+    """
+    Compare the ground plane of the scene solids with the one drawn, inside of the domain. The field of a scene without
+    one depends on the margin of the exporter, so only the bounds of the finite geometry count here.
+    Raises ExportError and GroundGeometryError for a scene without solids.
+    """
+    builder = _SceneSolidsBuilder(scene, 0)
+    return builder.ground_rounding(builder.conductor_solids())
+
+
 def margin_grid_units(field_margin_um: float, grid_length_um: Fraction) -> int:
     """The margin in whole grid units, rounded up so that the field never falls short of it."""
     if isinstance(field_margin_um, bool) or not isinstance(field_margin_um, (int, float)) \
@@ -121,9 +157,11 @@ class _SceneSolidsBuilder:
 
     def build(self) -> SceneSolids:
         solids: List[SceneSolid] = []
+        conductors = self.conductor_solids()
         if self.scene.HasField('ground_plane'):
             solids.append(self.ground_plane_solid())
-        solids.extend(self.conductor_solids())
+            self.check_ground_rounding(conductors)
+        solids.extend(conductors)
         for dielectric in self.scene.dielectrics:
             solids.append(self.dielectric_solid(dielectric))
         if self.scene.HasField('electrical_reference'):
@@ -221,6 +259,73 @@ class _SceneSolidsBuilder:
         if retained.is_empty():
             raise ExportError("Ground cutouts remove the complete reference body inside the export field")
         return retained
+
+    @cached_property
+    def ground_openings(self) -> kdb.Region:
+        return ground_openings(self.scene.ground_plane)
+
+    @cached_property
+    def ground_is_exact(self) -> bool:
+        """
+        Whether the ground on the grid is the one drawn. Edges along the axes only cross at grid points. With others,
+        cutouts that cross nothing leave a hole of their own shape.
+        """
+        if all(polygon.is_rectilinear() for polygon in self.ground_openings.each()):
+            return True
+        if max(self.field.width(), self.field.height()) > NATIVE_EXTENT_MAX:
+            raise GroundGeometryError(f"The export field is wider or taller than {NATIVE_EXTENT_MAX} grid units")
+        return Counter(grid_area(self.ground_openings)) == Counter(grid_area(self.removed_ground))
+
+    @cached_property
+    def removed_ground(self) -> kdb.Region:
+        """What the ground on the grid lacks of the field."""
+        return self.field_region - self.ground_region
+
+    def conductors_beside_ground(self, solids: Iterable[SceneSolid]) -> Iterator[Tuple[SceneSolid, ScenePrism]]:
+        """The prisms of other electrical bodies than the ground at its heights, touching ones included."""
+        ground = self.scene.ground_plane
+        reference = ground_body(self.scene)
+        for solid in solids:
+            if solid.kind is SolidKind.CONDUCTOR and solid.body != reference:
+                for prism in solid.prisms:
+                    if prism.zlow <= ground.zhigh and ground.zlow <= prism.zhigh:
+                        yield solid, prism
+
+    def ground_rounding(self, conductors: Iterable[SceneSolid]) -> GroundRounding:
+        """Compare the ground on the grid with the one drawn, inside of the field."""
+        if self.ground_is_exact:
+            return GroundRounding()
+        changed_area = region_difference_area(self.ground_openings, self.removed_ground,
+                                              grid_polygon(kdb.Polygon(self.field)))
+        # NOTE: Region.area() drops the half grid unit² that a polygon with sloped edges can have
+        ground_area = Fraction(sum(polygon.area2() for polygon in self.ground_region.each()), 2)
+        touched = dict.fromkeys(solid.name for solid, prism in self.conductors_beside_ground(conductors)
+                                if regions_meet(self.ground_region, prism.region)
+                                and region_enclosed(prism.region, self.ground_openings))
+        return GroundRounding(changed_share=changed_area / ground_area, touched_conductors=tuple(touched))
+
+    def check_ground_rounding(self, conductors: Iterable[SceneSolid]):
+        """Reject a ground on the grid that touches other conductors than the one drawn, and warn of its area."""
+        rounding = self.ground_rounding(conductors)
+        name = self.scene.ground_plane.name
+        if rounding.touched_conductors:
+            raise ExportError(f"The grid rounds the ground plane '{name}' onto conductors that do not touch it as "
+                              f"drawn: {', '.join(rounding.touched_conductors)}. Use a finer GRID")
+        # NOTE: here rather than when validating the scene to export, as only the exporter knows the margin of the field
+        area_warning = rounding.area_warning(name)
+        if area_warning:
+            warning(area_warning)
+
+    def check_ground_shorts(self, solids: Iterable[SceneSolid]):
+        """Reject conductors in a part of the ground that its cross-section on the grid lacks (see _Occupancy)."""
+        if not self.scene.HasField('ground_plane') or self.ground_is_exact:
+            return
+        ground = self.scene.ground_plane
+        names = solver_body_names(self.scene)
+        for solid, prism in self.conductors_beside_ground(solids):
+            zlow, zhigh = max(prism.zlow, ground.zlow), min(prism.zhigh, ground.zhigh)
+            if zlow < zhigh and not region_covered(prism.region, self.ground_openings):
+                raise overlap_error(names[ground_body(self.scene)], names[solid.body], zlow, zhigh)
 
     def ground_plane_solid(self) -> SceneSolid:
         ground = self.scene.ground_plane
@@ -339,6 +444,10 @@ class _SceneSolidsBuilder:
         return self.layer_footprints[layer_name]
 
 
+def overlap_error(first: str, second: str, zlow: int, zhigh: int) -> ExportError:
+    return ExportError(f"Conductors '{first}' and '{second}' overlap from z {zlow} to {zhigh} (grid units)")
+
+
 class _Run:
     """The occupied prism of one solid while the slabs above may still extend it."""
 
@@ -425,8 +534,7 @@ class _Occupancy:
                     z0: int, z1: int):
         for other, region in conductors.items():
             if other != body and regions_overlap(region, claim):
-                raise ExportError(f"Conductors '{self.names[other]}' and '{self.names[body]}' overlap "
-                                  f"from z {z0} to {z1} (grid units)")
+                raise overlap_error(self.names[other], self.names[body], z0, z1)
         conductors.setdefault(body, kdb.Region()).insert(claim)
 
     def occupied(self) -> Tuple[OccupiedSolid, ...]:

@@ -34,13 +34,15 @@ here as fixed tests.
 
 from __future__ import annotations
 
-import allure
-import pytest
+from fractions import Fraction
 import unittest
 
+import allure
+import pytest
+
 from kpex.common.planar_geometry import (
-    GridPolygon, GridSegment, polygon_covered, polygons_meet, polygons_overlap, ring_is_collinear, ring_is_simple,
-    ring_strictly_inside, rings_meet,
+    GridPolygon, GridSegment, difference_area, polygon_covered, polygon_enclosed, polygons_meet, polygons_overlap,
+    ring_is_collinear, ring_is_simple, ring_strictly_inside, rings_meet,
 )
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
 
@@ -248,6 +250,81 @@ class PlanarGeometryTest(unittest.TestCase):
         assert polygon_covered(donut, [GridPolygon(square(0, 0, 8))])
         assert not polygon_covered(GridPolygon(square(3, 3, 2)), [donut])
         assert not polygon_covered(GridPolygon(square(0, 0, 8)), [donut])
+
+    # ----------------------------------------------------------- enclosure
+
+    def test_enclosed_only_with_clearance_on_every_side(self):
+        # Touching what the cover leaves free, along an edge or at a corner, is no enclosure
+        cover = GridPolygon(square(0, 0, 8))
+        assert polygon_enclosed(GridPolygon(square(1, 1, 6)), [cover])
+        for x, y, size in ((0, 1, 6), (2, 1, 6), (1, 0, 6), (1, 2, 6), (0, 0, 2), (6, 6, 2), (0, 0, 8), (7, 7, 2)):
+            with self.subTest(x=x, y=y, size=size):
+                assert not polygon_enclosed(GridPolygon(square(x, y, size)), [cover])
+        assert not polygon_enclosed(cover, [])
+
+    def test_enclosed_by_covers_that_overlap_or_abut(self):
+        # Neither cover holds the box alone. Their common edge belongs to the interior of the union, also a sloped one
+        box = GridPolygon(square(3, 3, 2))
+        assert polygon_enclosed(box, [GridPolygon([(0, 0), (4, 0), (4, 8), (0, 8)]),
+                                      GridPolygon([(4, 0), (8, 0), (8, 8), (4, 8)])])
+        assert polygon_enclosed(box, [GridPolygon([(0, 0), (8, 0), (0, 8)]), GridPolygon([(8, 0), (8, 8), (0, 8)])])
+        assert not polygon_enclosed(box, [GridPolygon([(0, 0), (4, 0), (4, 8), (0, 8)]),
+                                          GridPolygon([(5, 0), (8, 0), (8, 8), (5, 8)])])
+
+    def test_a_corner_of_what_covers_leave_free_touches(self):
+        # The covers leave free a square whose corner (4, 4) lies on the box's edge, or a grid unit off it.
+        # The triangle covers only reach that point with their tips
+        around = [GridPolygon([(0, 0), (8, 0), (8, 4), (0, 4)]), GridPolygon([(0, 4), (4, 4), (4, 8), (0, 8)])]
+        assert not polygon_enclosed(GridPolygon([(1, 1), (7, 1), (4, 4)]), around)
+        assert not polygon_enclosed(GridPolygon([(2, 2), (4, 2), (4, 6), (2, 6)]), around)
+        assert polygon_enclosed(GridPolygon([(2, 2), (3, 2), (3, 6), (2, 6)]), around)
+
+        # Free wedges left and right of (4, 4) close there: nothing of them lies inside a column through the point
+        tips = [GridPolygon([(0, 0), (8, 0), (4, 4)]), GridPolygon([(0, 8), (4, 4), (8, 8)])]
+        assert not polygon_enclosed(GridPolygon([(4, 1), (5, 2), (4, 4), (3, 2)]), tips)
+
+    def test_a_hole_of_a_cover_is_free_unless_another_covers_it(self):
+        donut = GridPolygon(square(0, 0, 9), [square(3, 3, 3)])
+        assert not polygon_enclosed(GridPolygon(square(4, 4, 1)), [donut])
+        assert not polygon_enclosed(GridPolygon(square(1, 1, 2)), [donut])
+        assert polygon_enclosed(GridPolygon(square(4, 4, 1)), [donut, GridPolygon(square(3, 3, 3))])
+        # A ring around the hole stays clear of it, unless its own hole is as small
+        assert polygon_enclosed(GridPolygon(square(1, 1, 7), [square(2, 2, 5)]), [donut])
+        assert not polygon_enclosed(GridPolygon(square(1, 1, 7), [square(3, 3, 3)]), [donut])
+
+    def test_enclosed_below_a_slope_by_less_than_a_grid_unit(self):
+        # The slope passes x = 420 at y = 6 and x = 419 at y = 6.0024
+        cover = GridPolygon([(0, 0), (2940, 0), (0, 7)])
+        assert polygon_enclosed(GridPolygon([(1, 1), (419, 1), (419, 6), (1, 6)]), [cover])
+        assert not polygon_enclosed(GridPolygon([(1, 1), (420, 1), (420, 6), (1, 6)]), [cover])
+
+    # ---------------------------------------------------------- difference
+
+    def test_difference_area_counts_each_point_once(self):
+        window = GridPolygon(square(0, 0, 10))
+        a, b = GridPolygon(square(1, 1, 4)), GridPolygon(square(3, 1, 4))
+        assert difference_area([a], [a], window) == 0
+        assert difference_area([a], [], window) == difference_area([], [a], window) == 16
+        assert difference_area([a], [b], window) == 16           # 2 × 4 on both sides
+        assert difference_area([a, b], [a], window) == 8         # what the overlap of a group adds counts once
+        assert difference_area([a, b], [GridPolygon([(1, 1), (7, 1), (7, 5), (1, 5)])], window) == 0
+
+    def test_difference_area_ends_at_the_window(self):
+        window = GridPolygon(square(0, 0, 10))
+        assert difference_area([GridPolygon(square(8, 8, 4))], [], window) == 4
+        assert difference_area([GridPolygon(square(20, 0, 4))], [], window) == 0
+        # The slope from (0, 5) to (20, -5) leaves the window at x = 10: a triangle of 10 × 5 / 2
+        assert difference_area([GridPolygon([(0, 0), (0, 5), (20, -5)])], [], window) == 25
+
+    def test_difference_area_of_slopes_that_cross_between_grid_points(self):
+        # Both triangles share the edge below, and their slopes cross at x = 20 / 7: each has a part of its own
+        window = GridPolygon(square(0, 0, 10))
+        steep, flat = GridPolygon([(0, 0), (4, 0), (0, 5)]), GridPolygon([(0, 0), (10, 0), (0, 2)])
+        cross = Fraction(3) / (Fraction(5, 4) - Fraction(1, 5))
+        above = 3 * cross / 2
+        shared = Fraction(10) - above
+        assert cross == Fraction(20, 7)
+        assert difference_area([steep], [flat], window) == above + (10 - shared)
 
 
 def polygon_message(outer, *holes) -> Polygon2D:

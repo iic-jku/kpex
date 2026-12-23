@@ -118,8 +118,10 @@ def scene_solids(scene: PEX25DScene, *, field_margin_um: float) -> SceneSolids:
     bounded by the field; z extents are not. This field fixes physical material
     truncation. Numerical exterior padding must add background separately,
     without changing these solids or this field. Raises ExportError for a scene or
-    margin the solids cannot be built from, and ExporterUnavailable without
-    KLayout, which loads only when this is called.
+    margin the solids cannot be built from, or if the grid rounds the ground plane
+    onto a conductor that does not touch it as drawn. Logs a warning if the grid
+    changes the area of the ground plane notably. Raises ExporterUnavailable
+    without KLayout, which loads only when this is called.
     """
     try:
         from ...klayout import pex25d_solids

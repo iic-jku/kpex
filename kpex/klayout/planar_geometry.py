@@ -28,13 +28,16 @@ The points keep their order, so a round trip gives the same polygons, which the 
 on them, and the floating-point calculations of the models, need to give the same results.
 """
 
+from fractions import Fraction
 from typing import Dict, Iterator, List, Tuple
 
 import klayout.db as kdb
 
 from ..common.planar_geometry import (
-    GridArea, GridPolygon, GridRectangle, GridSegment, Ring, polygon_covered, polygons_meet, polygons_overlap,
+    GridArea, GridPolygon, GridRectangle, GridSegment, Ring, difference_area, polygon_covered, polygon_enclosed,
+    polygons_meet, polygons_overlap,
 )
+from ..util.disjoint_sets import DisjointSets
 from .extraction_geometry import exact_polygon
 
 
@@ -108,18 +111,51 @@ def region_covered(region: kdb.Region, covers: kdb.Region) -> bool:
     """
     :return: whether the polygons of the covers, which may overlap one another, leave no positive area of the region
     """
+    return all(polygon_covered(polygon, nearby) for polygon, nearby in _with_nearby(region, covers))
+
+
+def region_enclosed(region: kdb.Region, covers: kdb.Region) -> bool:
+    """
+    :return: whether the polygons of the region, their boundaries included, lie in the interior of the union of the
+             covers, which may overlap one another: they then share no point with what the covers leave free
+    """
+    return all(polygon_enclosed(polygon, nearby) for polygon, nearby in _with_nearby(region, covers))
+
+
+def region_difference_area(first: kdb.Region, second: kdb.Region, window: GridPolygon) -> Fraction:
+    """
+    :return: the area of the window that only one of both regions covers, in database units²
+    """
+    # NOTE: only polygons that touch can cover the same area, so each group of them has a difference of its own. Most
+    #       of what a boolean returns are its operands, unchanged and on their own
+    both = _Polygons(first, second)
+    of_first = sum(1 for _ in first.each())
+    groups = DisjointSets(range(len(both.boxes)))
+    for i, j in _touching_pairs(both, both):
+        groups.union(i, j)
+    members: Dict[int, Tuple[List[GridPolygon], List[GridPolygon]]] = {}
+    for i in range(len(both.boxes)):
+        members.setdefault(groups.find(i), ([], []))[0 if i < of_first else 1].append(both.grid(i))
+    return sum((difference_area(one, other, window) for one, other in members.values() if one != other), Fraction(0))
+
+
+def _with_nearby(region: kdb.Region, covers: kdb.Region) -> Iterator[Tuple[GridPolygon, List[GridPolygon]]]:
+    """
+    :return: each polygon of the region, with the covers that can touch it
+    """
     a, b = _Polygons(region), _Polygons(covers)
     nearby: List[List[int]] = [[] for _ in a.boxes]
     for i, j in _touching_pairs(a, b):
         nearby[i].append(j)
-    return all(polygon_covered(a.grid(i), [b.grid(j) for j in near]) for i, near in enumerate(nearby))
+    for i, near in enumerate(nearby):
+        yield a.grid(i), [b.grid(j) for j in near]
 
 
 class _Polygons:
-    """The polygons of a region as they are, and their grid values once needed."""
+    """The polygons of regions as they are, one region after the other, and their grid values once needed."""
 
-    def __init__(self, region: kdb.Region):
-        self.polygons = list(region.each())
+    def __init__(self, *regions: kdb.Region):
+        self.polygons = [polygon for region in regions for polygon in region.each()]
         self.boxes = [polygon.bbox() for polygon in self.polygons]
         self.grids: Dict[int, GridPolygon] = {}
 

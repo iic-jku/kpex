@@ -678,16 +678,18 @@ class Validator:
         ground = scene.ground_plane
         if ground.cutouts:
             try:
-                from ..klayout.pex25d_ground import check_native_ground_coordinates, GroundGeometryError
+                from ..klayout.pex25d_ground import ground_openings, region_touches_ground, GroundGeometryError
             except ImportError as exc:
                 self.geometric('PEX25D-E0311',
                                f"Ground geometry validation requires KLayout: {exc}", ground)
                 return
             try:
-                check_native_ground_coordinates(ground)
+                openings = ground_openings(ground)
             except GroundGeometryError as exc:
                 self.geometric('PEX25D-E0311', str(exc), ground)
                 return
+            if self.strict:  # exporters check the ground in the field they use
+                self.check_ground_rounding(scene)
         layers = {layer.name: layer for layer in scene.layers}
         contacts = 0
         for conductor in scene.conductors:
@@ -702,9 +704,8 @@ class Validator:
                 if layer.zlow > ground.zhigh or layer.zhigh < ground.zlow:
                     continue
                 if ground.cutouts:
-                    from ..klayout.pex25d_ground import region_touches_ground
                     try:
-                        if not region_touches_ground(ground, region):
+                        if not region_touches_ground(openings, region):
                             continue
                     except GroundGeometryError as exc:
                         self.geometric('PEX25D-E0311', str(exc), conductor)
@@ -722,6 +723,29 @@ class Validator:
             self.diagnose('PEX25D-N0003',
                           f"{contacts - MAX_OVERLAP_REPORTS} further ground contacts were not listed",
                           tier=Tier.GEOMETRIC, severity=Severity.NOTE)
+
+    def check_ground_rounding(self, scene: Any):
+        """
+        Exporters get the ground plane on the grid, which rounds the points
+        where sloped edges of its cutouts cross each other or the field. That
+        turns the whole edges, so a coarse grid can change the area notably.
+        """
+        from ..klayout.pex25d_solids import ground_rounding
+        from ..plugin_api.v1 import ExportError, GroundGeometryError
+        try:
+            rounding = ground_rounding(scene)
+        except (ExportError, GroundGeometryError):
+            return  # no solids to compare with: exporters report why
+        ground = scene.ground_plane
+        area_warning = rounding.area_warning(ground.name)
+        if area_warning:
+            self.diagnose('PEX25D-W0312', area_warning,
+                          tier=Tier.GEOMETRIC, severity=Severity.WARNING, source=ground)
+        if rounding.touched_conductors:
+            self.diagnose('PEX25D-W0313',
+                          f"The grid rounds ground plane '{ground.name}' onto conductors that do not touch it as "
+                          f"drawn: {', '.join(rounding.touched_conductors)}. Exporters need a finer GRID",
+                          tier=Tier.GEOMETRIC, severity=Severity.WARNING, source=ground)
 
     def check_conductor_overlap(self, scene: Any) -> None:
         """

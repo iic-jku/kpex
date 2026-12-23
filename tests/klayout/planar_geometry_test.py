@@ -27,13 +27,16 @@ clipping at exclusion markers, which hands its parts back, so both need the same
 in the same order, and the edges in the same direction (see kpex.common.planar_geometry)
 """
 
+from typing import Tuple
+
 import allure
 import klayout.db as kdb
 import pytest
 
 from kpex.klayout.extraction_geometry import KLAYOUT_COORDINATE_MAX, KLAYOUT_COORDINATE_MIN
 from kpex.klayout.planar_geometry import (
-    grid_area, grid_polygon, grid_segment, klayout_edge, klayout_polygon, klayout_region,
+    grid_area, grid_polygon, grid_segment, klayout_edge, klayout_polygon, klayout_region, region_difference_area,
+    region_enclosed,
 )
 
 parent_suite = "Unit Tests"
@@ -98,3 +101,36 @@ def test_edges_keep_their_direction(edge: kdb.Edge):
     segment = grid_segment(edge)
     assert tuple(segment) == (edge.x1, edge.y1, edge.x2, edge.y2)
     assert klayout_edge(segment) == edge
+
+
+def boxes(*coordinates: Tuple[int, int, int, int]) -> kdb.Region:
+    region = kdb.Region()
+    for box in coordinates:
+        region.insert(kdb.Box(*box))
+    return region
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_a_region_is_enclosed_if_each_polygon_is():
+    # NOTE: the covers abut at x = 100, and each polygon only gets those whose bounding box touches its own. The one
+    #       at x = 200 touches the covers' end
+    covers = boxes((0, 0, 100, 100), (100, 0, 200, 100), (1000, 0, 1100, 100))
+    assert region_enclosed(boxes((90, 10, 110, 20), (1010, 10, 1020, 20)), covers)
+    assert not region_enclosed(boxes((90, 10, 110, 20), (190, 10, 200, 20)), covers)
+    assert not region_enclosed(boxes((90, 10, 110, 20), (500, 10, 510, 20)), covers)
+    assert not region_enclosed(boxes((90, 10, 110, 20)), kdb.Region())
+    assert region_enclosed(kdb.Region(), covers)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_difference_of_regions_adds_up_their_separate_groups():
+    # NOTE: of three groups, one is the same on both sides, one only on one, and in the third a polygon lies within
+    #       another: it is part of the union either way
+    window = grid_polygon(kdb.Polygon(kdb.Box(0, 0, 1000, 100)))
+    first = boxes((0, 0, 10, 10), (200, 0, 220, 10), (400, 0, 450, 50), (410, 10, 420, 20))
+    second = boxes((0, 0, 10, 10), (400, 0, 450, 40))
+    assert region_difference_area(first, second, window) == 20 * 10 + 50 * 10
+    assert region_difference_area(second, first, window) == 20 * 10 + 50 * 10
+    assert region_difference_area(first, first, window) == 0
