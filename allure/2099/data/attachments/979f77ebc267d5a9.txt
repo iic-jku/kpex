@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:4494 kpex extract --pdk sky130A --fastercap --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/single_plate_100um_x_100um_li1_over_substrate.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_fastercap_requires_the_ve0 --diel none
+ERROR    __kpex__:kpex_cli.py:4539 --fastercap: The FasterCap backend requires FasterCap >=6.0.9,>=6.2.1,>=6.3.0,>=6.4.0; '/opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12' reported unknown
