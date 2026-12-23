@@ -72,14 +72,15 @@ def usable_core_count() -> int:
     return cores if limit is None else max(1, min(cores, int(limit)))
 
 
-def _work(results: Connection, next_task: Any, task_count: int, pickled_preparation: bytes):
+def _work(results: Connection, preparation: Connection, next_task: Any, task_count: int):
     """
     What each process runs: the next task that no other one has, until there are none left
 
+    :param preparation: gives the pickled function that prepares the work, with its arguments
     :param next_task: a number that the processes share (see multiprocessing.Value)
     """
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # NOTE: Ctrl-C is for the parent, which ends the processes
-    prepare, arguments = pickle.loads(pickled_preparation)
+    prepare, arguments = pickle.loads(preparation.recv_bytes())
     function = prepare(*arguments)
     while True:
         with next_task.get_lock():
@@ -113,22 +114,33 @@ def results_of_processes(prepare: Callable[..., Callable[[int], Result]],
     next_task = context.Value('q', 0)
     pickled_preparation = pickle.dumps((prepare, arguments), pickle.HIGHEST_PROTOCOL)  # NOTE: once for all
     process_by_connection: Dict[Connection, multiprocessing.process.BaseProcess] = {}
-    working: Dict[Connection, multiprocessing.process.BaseProcess] = {}
+    preparation_by_connection: Dict[Connection, Connection] = {}
     try:
         for _ in range(process_count):
             receiver, sender = context.Pipe(duplex=False)
-            process = context.Process(target=_work, args=(sender, next_task, task_count, pickled_preparation),
+            preparation_receiver, preparation_sender = context.Pipe(duplex=False)
+            # NOTE: without the preparation, as start can block forever on large arguments if the process ends
+            #       before it has read them (in Python 3.12, which keeps its own copy of the reading end open)
+            process = context.Process(target=_work, args=(sender, preparation_receiver, next_task, task_count),
                                       daemon=True)
             process_by_connection[receiver] = process
+            preparation_by_connection[receiver] = preparation_sender
             try:
                 process.start()
-            except OSError as exc:  # NOTE: also if it ends while it reads the arguments
+            except OSError as exc:
                 raise ProcessError(f"Failed to start one of {process_count} processes: {exc}. "
                                    f"If the memory was short, use fewer") from exc
             finally:
-                sender.close()  # NOTE: so that the receiver notices the end of the process
-            working[receiver] = process
+                # NOTE: so that the other ends notice the end of the process
+                sender.close()
+                preparation_receiver.close()
+        for receiver, preparation_sender in preparation_by_connection.items():
+            try:
+                preparation_sender.send_bytes(pickled_preparation)
+            except OSError as exc:
+                raise _error_of_ended_process(process_by_connection[receiver], process_count) from exc
 
+        working = dict(process_by_connection)
         waiting: Dict[int, Result] = {}  # for those of the tasks before them
         task_index = 0
         while task_index < task_count:
@@ -147,6 +159,7 @@ def results_of_processes(prepare: Callable[..., Callable[[int], Result]],
     finally:
         for receiver, process in process_by_connection.items():
             receiver.close()
+            preparation_by_connection[receiver].close()
             if process.pid is not None:
                 process.terminate()  # NOTE: those that are done have no work left, only their exit
                 process.join()

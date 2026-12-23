@@ -137,12 +137,13 @@ def test_process_that_lives_on_without_its_pipe_is_an_error():
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='needs a program that ends at once, whatever its arguments')
 def test_process_that_ends_while_it_starts_is_an_error():
-    # NOTE: the arguments are too large for the buffer of a pipe, and the process ends without reading them
+    # NOTE: the arguments are too large for the buffer of a pipe, and the process ends without reading them.
+    #       Whether it ends before or after start returns is a matter of time
     resource_tracker.ensure_running()  # NOTE: a process of the same program, which should be the right one
     python = spawn.get_executable()
     spawn.set_executable(shutil.which('false'))
     try:
-        with pytest.raises(ProcessError, match='Failed to start one of 2 processes'):
+        with pytest.raises(ProcessError, match='(?i)one of 2 processes'):
             list(results_of_processes(squares, (LARGE,), task_count=1, process_count=2))
     finally:
         spawn.set_executable(python)
