@@ -1,0 +1,72 @@
+SUBPROCESS __kpex__:kpex_cli.py:4552 main extract --pdk sky130A --mode CC --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1.lvsdb.gz --out-dir /tmp/tmp3smr6wjx --2.5D
+INFO     __kpex__:kpex_cli.py:1638 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/tmp3smr6wjx/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4844 Peak memory (resident set size) after preparing the LVSDB: 579.2 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:4863 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4863 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4863 (94, 20) -> (psd)
+INFO     __kpex__:kpex_cli.py:4863 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4863 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4863 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4863 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4863 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4863 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:4863 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4863 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:4863 (66, 4402) -> (licon_psd_con)
+INFO     __kpex__:kpex_cli.py:2976 Wrote connectivity snapshot to: /tmp/tmp3smr6wjx/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3006 Wrote extraction geometry to: /tmp/tmp3smr6wjx/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2725 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 579.2 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:3931 Wrote 2.5D extraction result to: /tmp/tmp3smr6wjx/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4048 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4048 C1;A;sky130_gnd;0.109;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C2;A;VGND;0.05;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C3;A;VPB;0.034;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C4;A;VPWR;0.05;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C5;A;Y;0.06;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C6;VGND;sky130_gnd;0.223;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C7;VGND;VPB;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C8;VGND;VPWR;0.032;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C9;VGND;Y;0.105;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C10;VPB;VPWR;0.062;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C11;VPB;Y;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C12;VPWR;sky130_gnd;0.184;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C13;VPWR;Y;0.134;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C14;Y;sky130_gnd;0.082;
+SUBPROCESS __kpex__:kpex_cli.py:4118 /tmp/tmp3smr6wjx/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4144 Wrote expanded netlist to: /tmp/tmp3smr6wjx/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4182 Peak memory (resident set size) after the netlist: 579.2 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:4669 Peak memory (resident set size) after the run: 579.2 MiB, largest subprocess 713.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4552 main extract --pdk sky130A --mode RC --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1.lvsdb.gz --out-dir /tmp/tmpb9r49jx4 --2.5D
+INFO     __kpex__:kpex_cli.py:1638 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/tmpb9r49jx4/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4844 Peak memory (resident set size) after preparing the LVSDB: 579.2 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:4863 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4863 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4863 (94, 20) -> (psd)
+INFO     __kpex__:kpex_cli.py:4863 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4863 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4863 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4863 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4863 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4863 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:4863 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4863 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:4863 (66, 4402) -> (licon_psd_con)
+INFO     __kpex__:kpex_cli.py:2976 Wrote connectivity snapshot to: /tmp/tmpb9r49jx4/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3006 Wrote extraction geometry to: /tmp/tmpb9r49jx4/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 6pins
+INFO     __kpex__:kpex_cli.py:2725 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 579.2 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 579.2 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:3931 Wrote 2.5D extraction result to: /tmp/tmpb9r49jx4/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4050 Not shown, as it has more than 100 lines: 103 capacitors and 39 resistors, in /tmp/tmpb9r49jx4/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4118 /tmp/tmpb9r49jx4/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4144 Wrote expanded netlist to: /tmp/tmpb9r49jx4/sky130_fd_sc_hd__inv_1__sky130_fd_sc_hd__inv_1/sky130_fd_sc_hd__inv_1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4182 Peak memory (resident set size) after the netlist: 579.2 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:4669 Peak memory (resident set size) after the run: 579.2 MiB, largest subprocess 713.7 MiB
