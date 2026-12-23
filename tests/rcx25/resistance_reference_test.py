@@ -32,6 +32,7 @@ Square counting replaces each terminal and each cut by the center of its boundin
 """
 
 import itertools
+import logging
 import math
 from typing import Collection, Dict, Optional, Sequence, Tuple
 
@@ -295,6 +296,27 @@ def test_pins_on_a_wire_with_a_pad(pad: int, angle: float, across: float):
     for a, b in itertools.combinations(positions, 2):
         # The pins are on the grid, up to 1 DBU closer to each other along the wire
         assert network_resistance(network, str(a), str(b)) >= b - a - 0.002, (a, b)
+
+
+# NOTE: pins exactly on the edges of a 0.2 µm wire, at its corners and 1 DBU beside them. The mesh has points on an
+#       edge at multiples of a quarter of the width from the foot of a pin. KLayout fails to triangulate the wire if one of
+#       them meets another pin on the edge up to rounding, or if a pin lies up to 0.01 DBU off a sloping edge
+@pytest.mark.parametrize('angle', [0, 45, 90, 120.6, 153.6])
+def test_pins_on_the_edges_of_a_wire_with_a_pad(angle: float, caplog: pytest.LogCaptureFixture):
+    placed, width = kdb.ICplxTrans(1, angle, False, 0, 0), 200
+    sheet = placed * kdb.Polygon([
+        kdb.Point(0, 0), kdb.Point(0, width), kdb.Point(8000, width), kdb.Point(8000, 20000), kdb.Point(28000, 20000),
+        kdb.Point(28200, 0)])
+    positions = [(0, 0), (0, width), (1, width), (1000, width // 2), (1050, 0), (1050, width), (1300, 1), (1900, 0)]
+    # At an angle, the ends of the wire and the pins round to the grid, some to beside the metal
+    pins = [(placed * kdb.Point(x, y), x) for x, y in positions if sheet.inside(placed * kdb.Point(x, y))]
+    request = request_of({0: kdb.Region(sheet)}, pins=[(0, pin.x, pin.y, f'P{i}') for i, (pin, _) in enumerate(pins)])
+    with caplog.at_level(logging.WARNING):
+        network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert "KLayout's tessellation" not in caplog.text
+    for (i, (_, x)), (j, (_, other)) in itertools.combinations(enumerate(pins), 2):
+        squares = (abs(x - other) - (2 if angle % 90 else 0)) / width
+        assert network_resistance(network, f'P{i}', f'P{j}') >= squares, (i, j)
 
 
 # NOTE: the cross-sections at the pins and the squares of the arms between them and the corner of the bend are a lower

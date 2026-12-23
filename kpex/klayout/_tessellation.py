@@ -42,6 +42,7 @@ number of contacts on such a mesh.
 from dataclasses import dataclass
 from itertools import combinations
 from math import inf, pi, radians
+from operator import itemgetter
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import klayout.db as kdb
@@ -203,10 +204,11 @@ def _local_width(position: np.ndarray, starts: np.ndarray, edges: np.ndarray, to
 
 
 def _outline_points(contours: Sequence[np.ndarray], contacts: np.ndarray, area_limit: float,
-                    dbu: float) -> Dict[int, List[float]]:
+                    dbu: float) -> Dict[int, List[np.ndarray]]:
     """
     :param contours: in µm, with the metal on their right
-    :return: the points to add to the edges of the contours, numbered through, as distances from the start of the edge
+    :return: the points to add to the edges of the contours, numbered through, in the direction of the edge. Empty if the
+             area limit is fine enough
     """
     starts = np.concatenate(contours)
     ends = np.concatenate([np.roll(contour, -1, axis=0) for contour in contours])
@@ -233,21 +235,31 @@ def _outline_points(contours: Sequence[np.ndarray], contacts: np.ndarray, area_l
             added.setdefault(index, []).extend(
                 (middle + step * spacing, spacing) for step in range(-count, count + 1)
                 if half > 0 and 0 < middle + step * spacing < lengths[index])
-    result: Dict[int, List[float]] = {}
-    for index, candidates in added.items():
-        kept: List[float] = []
-        last, last_spacing = 0.0, inf
-        for distance, spacing in sorted(candidates):
+    result: Dict[int, List[np.ndarray]] = {}
+    if not any(added.values()):
+        return result
+    for index, (start, edge, length) in enumerate(zip(starts, edges, lengths)):
+        direction = edge / length
+        from_start = contacts - start
+        along = from_start @ direction
+        # KLayout can fail to triangulate next to a contact that is on the edge up to rounding to the grid
+        between_ends = (along > dbu / 4) & (along < length - dbu / 4)
+        on_edge = between_ends & (np.abs(_cross(direction, from_start)) < dbu / 4)
+        points = list(zip(along[on_edge].tolist(), contacts[on_edge]))
+        fixed = np.concatenate([[0, length], along[on_edge]])
+        last, last_spacing = -inf, inf
+        for distance, spacing in sorted(added.get(index, ())):
             # Contacts close to each other share the points
-            if (distance - last >= min(spacing, last_spacing) / 2) and lengths[index] - distance >= spacing / 2:
-                kept.append(distance)
-                last, last_spacing = distance, spacing
-        if kept:
-            result[index] = kept
+            if distance - last < min(spacing, last_spacing) / 2 or np.abs(distance - fixed).min() < spacing / 2:
+                continue
+            points.append((distance, start + distance * direction))
+            last, last_spacing = distance, spacing
+        if points:
+            result[index] = [point for _, point in sorted(points, key=itemgetter(0))]
     return result
 
 
-def _triangulated(contours: Sequence[np.ndarray], added: Mapping[int, Sequence[float]], contacts: np.ndarray,
+def _triangulated(contours: Sequence[np.ndarray], added: Mapping[int, Sequence[np.ndarray]], contacts: np.ndarray,
                   area_limit: float, min_b: float) -> Tuple[np.ndarray, np.ndarray]:
     """
     :return: the positions of the vertices, and the triangles, by the indexes of their vertices
@@ -257,10 +269,8 @@ def _triangulated(contours: Sequence[np.ndarray], added: Mapping[int, Sequence[f
     index = 0
     for contour in contours:
         ring = []
-        for start, end in zip(contour, np.roll(contour, -1, axis=0)):
-            ring.append(kdb.DPoint(*start))
-            direction = (end - start) / np.hypot(*(end - start))
-            ring.extend(kdb.DPoint(*(start + distance * direction)) for distance in added.get(index, ()))
+        for start in contour:
+            ring += [kdb.DPoint(*point) for point in (start, *added.get(index, ()))]
             index += 1
         rings.append(ring)
     # A raw polygon keeps the points on straight edges
