@@ -28,9 +28,11 @@ import klayout.db as kdb
 import kpex_protobuf.kpex.geometry.shapes_pb2 as shapes_pb2
 
 
-def add_hull_points(polygon: kdb.Polygon, points: Any):
+def add_hull_points(polygon: kdb.Polygon, points: Any, resolve_holes: bool = False):
     """
     :param points: the repeated field of the points of a ring, to add those of the outer ring of the polygon to
+    :param resolve_holes: join the holes to the outer ring by cut lines. KLayout also moves those of a polygon that has
+                          its holes as cut lines already, so that they don't depend on where the layout has them
     """
     add = points.add
     # NOTE: most polygons of a layout are boxes, and their bounds take fewer calls than their points.
@@ -43,7 +45,7 @@ def add_hull_points(polygon: kdb.Polygon, points: Any):
         add(x=right, y=top)
         add(x=right, y=bottom)
     else:
-        for point in polygon.each_point_hull():
+        for point in (polygon.resolved_holes() if resolve_holes else polygon).each_point_hull():
             add(x=point.x, y=point.y)
 
 
@@ -95,8 +97,7 @@ class ShapesConverter:
         # The protobuf stores one contour. KLayout represents holes in that
         # contour with retraced cutlines, preserving occupied area without
         # changing the input polygon or adding filled bridges across holes.
-        add_hull_points(polygon_kly.resolved_holes() if polygon_kly.holes() else polygon_kly,
-                        shape_pb.polygon.hull_points)
+        add_hull_points(polygon_kly, shape_pb.polygon.hull_points, resolve_holes=True)
 
     def klayout_shape(self, shape: shapes_pb2.Shape) -> kdb.Shape:
         match shape.kind:
