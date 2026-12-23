@@ -31,7 +31,8 @@ import klayout.db as kdb
 
 from ..common.artifacts import ArtifactError
 from ..common.connectivity_snapshot import (
-    snapshot_device_name, snapshot_net_names, snapshot_substrate_net_name, snapshot_top_circuit,
+    snapshot_device_name, snapshot_net_names, snapshot_port_labels_by_net_name, snapshot_substrate_net_name,
+    snapshot_top_circuit,
 )
 from ..klayout.extraction_geometry import ExtractionGeometryRegions
 from ..klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
@@ -466,6 +467,7 @@ class RCX25Extractor:
             substrate_well_layer_names=self.tech_info.substrate_well_layer_names,
             exclusions=self.exclusions,
             circuit_net_names=snapshot_net_names(self.geometry.snapshot),
+            circuit_port_labels=snapshot_port_labels_by_net_name(self.geometry.snapshot),
         )
 
         # Explicitly log the stacktrace here, because otherwise Exceptions 

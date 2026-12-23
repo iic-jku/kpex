@@ -384,7 +384,8 @@ that starts with neither a letter, a digit nor `_` (e.g. `\$1`).
 With `--mode R` and `RC`, the nodes of a net are those of its resistor network. `--mode C` and `CC`
 extract no resistor networks, so each net is a single node, without location: the port on the net,
 otherwise `<net>:1`, or the device terminal if it is the only one on the net. The other terminals are tied
-to it.
+to it, and so are the ports of a net of several pin labels, one of each label (e.g. `D` and `X` of the
+net `D|X`), as in every mode.
 
 `--reduce` reduces the DSPF netlist as it reduces the SPICE netlist, with the same passes on the same nodes.
 It keeps the ports, the nodes of the device terminals, the ground net and the nodes SPICE reads as ground.

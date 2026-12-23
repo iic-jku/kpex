@@ -1192,7 +1192,7 @@ It skips the layer dumps, the exclusions, the extraction and the report, and kee
 
 Before extracting from a layout or LVS database, the 2.5D engine saves the circuit as
 `<cell>_k25d_pex_connectivity.pb`, or `.pb.json` with `--pex-result-format json`, a
-`kpex.connectivity.ExtractionConnectivity` with `schema_version` 2, listed as `connectivity_snapshot`.
+`kpex.connectivity.ExtractionConnectivity` with `schema_version` 3, listed as `connectivity_snapshot`.
 It is the LVS netlist as prepared for the extraction: nets named uniquely, after labels and the
 schematic, and the pins of the port labels. Its netlists derive from it, also with `--from-result`.
 It has, independent of KLayout's objects:
@@ -1204,6 +1204,9 @@ It has, independent of KLayout's objects:
 - the schematic names of the devices of the top circuit that correspond unambiguously
 - the texts of the labels on each net of the top circuit, also of subcells (e.g. P and Q on a net P,Q),
   which tell the exclusions the nets that only labels of cut cells name
+- the port labels of each net of the top circuit with several: the labels on pin shapes of the top cell
+  that the net is named after (e.g. A and B of a net A,B), each a port of its own in every mode,
+  tied to the net where it has no resistor network (e.g. in `--mode C` and `CC`)
 - the ports of the schematic's circuit of the top circuit, in its order, which the ports of the
   netlists follow (see [Top-level port order](#top-level-port-order))
 - the substrate net: a net of the top circuit, or a name the netlist lacks, which the RC netlist
@@ -1221,7 +1224,7 @@ It has neither geometry, which the extraction geometry has, nor technology data.
 `kpex.common.connectivity_snapshot.read_connectivity_snapshot`, which needs no KLayout, rejects:
 - another schema version, or a file that is not a valid message of its encoding. A snapshot of
   an earlier version is to be regenerated from the original inputs, as version 1 had no schematic
-  port order
+  port order, and version 2 no port labels
 - an ID that is 0 or not unique, or a reference to a device class, net or circuit that the snapshot lacks
 - a device class without name, of an unspecified type, with fewer terminals than its type fixes,
   or with names of terminals or parameters that are empty or not unique
@@ -1232,6 +1235,8 @@ It has neither geometry, which the extraction geometry has, nor technology data.
 - net names that are not unique regardless of case, or a missing or ambiguous substrate net
 - labels of a net that are not each once in code point order, or labels of a net of another circuit
   than the top circuit
+- port labels of a net that are not each once in code point order, that are one label, or that are
+  not among the labels of the net
 - a schematic port without name, or schematic port names that are not unique regardless of case
 
 The extraction rejects a snapshot that its reader would reject, and writes none.
@@ -1560,8 +1565,9 @@ case-insensitive names first, then exact spelling as a tie-breaker. The connecti
 records the ports of the selected declaration, so `--from-result` and `--from-pex-input` keep
 the order without reading the schematic.
 
-Ordering preserves port membership, spelling and electrical connections. Coalesced labels
-in `CC` mode occupy the earliest matching schematic position. Missing schematic pins remain
+Ordering preserves port membership, spelling and electrical connections. A port of several
+labels (e.g. `P|Q` of a pin label and a label without pin shape) occupies the earliest matching
+schematic position. Missing schematic pins remain
 check problems rather than becoming disconnected ports. Added substrate and exclusion ports
 participate in the same ordering rule.
 

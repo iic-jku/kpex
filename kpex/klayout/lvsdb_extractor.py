@@ -77,6 +77,21 @@ class LVSDBError(Exception):
     pass
 
 
+def label_names_net(label: Label, net_name: NetName) -> bool:
+    """
+    :return: whether KLayout named the net after the label, regardless of case, as SPICE reads names:
+             A of A,B (a net of several labels), vss of vss$1 (islands of one name),
+             VDD of $1.VDD (a net within a subcircuit, which keeps that name where the label isn't unique,
+             see KLayoutExtractionContext.name_nets_after_subcell_labels)
+    """
+    label = label.casefold()
+    for name in net_name.casefold().split(','):
+        for candidate in (name, re.sub(r'\$\d+$', '', name)):
+            if candidate == label or candidate.endswith(f".{label}"):
+                return True
+    return False
+
+
 def subcell_label_name(net_name: NetName, labels: Collection[Label]) -> Optional[NetName]:
     """
     The name of the labels in subcells on a net of their parent, which KLayout named the net after,
@@ -1372,6 +1387,44 @@ class KLayoutExtractionContext:
                 d[gds_pair].append(self.pin_pb2(l, self.net_at(gds_pair, l.position()), lyr))
 
         return d
+
+    def port_pins_pb2(self) -> List[pin_pb2.Pin]:
+        """
+        The labels of the ports: those on pin shapes (see pins_pb2_by_layer), and those without one (see
+        text_label_pins_pb2_by_layer) that name a net that has a port anyway (e.g. as it has devices),
+        but that no label on a pin shape that can be a port names, so that the label is the node of that port,
+        rather than a device terminal (#405)
+
+        NOTE: a label without a pin shape stands in for a missing pin label only: beside a pin label that names
+              the net, it would short the metal to that one (of its name) or be a port of its own (of another name)
+
+        NOTE: of the ports of the top circuit as prepared (see prepare_extraction)
+        """
+        pins = [pin for pin_list in self.pins_pb2_by_layer.values() for pin in pin_list]
+        nets_named_by_pins = {pin.net_name for pin in pins
+                              if self.pin_can_be_port(pin) and label_names_net(pin.label, pin.net_name)}
+        for pin_list in self.text_label_pins_pb2_by_layer.values():
+            for pin in pin_list:
+                net = self.top_circuit.net_by_name(pin.net_name) if pin.net_name else None
+                if net is not None and net.pin_count() > 0 and pin.net_name not in nets_named_by_pins and \
+                        label_names_net(pin.label, pin.net_name):
+                    pins.append(pin)
+        return pins
+
+    def port_labels_by_net_name(self) -> Dict[NetName, List[Label]]:
+        """
+        The labels of the ports of the nets of several (see Circuit.Net.port_labels of the connectivity snapshot),
+        by net name: of the labels of the ports (see port_pins_pb2) that can be ports and that KLayout named
+        the net after, as the resistor networks keep them (see keep_pins_of_top_circuit), so that a net
+        has the same ports in every mode (#1063). Not a label in a subcell on a net that KLayout left unnamed,
+        which kpex names after them (e.g. a,b, see name_nets_after_subcell_labels), one port of that name
+        """
+        labels: Dict[NetName, Set[Label]] = defaultdict(set)
+        for pin in self.port_pins_pb2():
+            if pin.net_name and self.pin_can_be_port(pin) and \
+                    label_names_net(pin.label, self.klayout_net_names.get(pin.net_name, pin.net_name)):
+                labels[pin.net_name].add(pin.label)
+        return {net_name: sorted(net_labels) for net_name, net_labels in sorted(labels.items()) if len(net_labels) > 1}
 
     def net_at(self, gds_pair: GDSPair, point: kdb.Point) -> Optional[NetName]:
         """

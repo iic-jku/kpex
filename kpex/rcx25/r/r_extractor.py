@@ -39,7 +39,7 @@ from kpex.log import (
 from kpex.types import DeviceID, Label, LayerName, NetName, TerminalID
 
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
-from kpex.klayout.lvsdb_extractor import PortLabelKey, pin_label_key
+from kpex.klayout.lvsdb_extractor import PortLabelKey, label_names_net, pin_label_key
 from kpex.klayout.planar_geometry import grid_area, grid_polygon
 from kpex.rcx25.exclusion import (
     BlockKind,
@@ -251,21 +251,6 @@ class NetSplit:
     kept_for_vias: Dict[LayerName, kdb.Region] = field(default_factory=dict)
     # whether a conductor goes on beside a block along a cut, see port_of_cut
     has_cut_along_conductor: bool = False
-
-
-def label_names_net(label: Label, net_name: NetName) -> bool:
-    """
-    :return: whether KLayout named the net after the label, regardless of case, as SPICE reads names:
-             A of A,B (a net of several labels), vss of vss$1 (islands of one name),
-             VDD of $1.VDD (a net within a subcircuit, which keeps that name where the label isn't unique,
-             see KLayoutExtractionContext.name_nets_after_subcell_labels)
-    """
-    label = label.casefold()
-    for name in net_name.casefold().split(','):
-        for candidate in (name, re.sub(r'\$\d+$', '', name)):
-            if candidate == label or candidate.endswith(f".{label}"):
-                return True
-    return False
 
 
 def keep_pins_of_top_circuit(net_name: NetName,

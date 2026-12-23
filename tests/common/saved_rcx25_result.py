@@ -28,11 +28,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import FrozenSet, Sequence
+from typing import Dict, FrozenSet, List, Sequence
 
 from kpex.common.artifacts import ProtobufEncoding, artifact_reference, write_message
 from kpex.common.connectivity_snapshot import (
-    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, snapshot_net_names, write_connectivity_snapshot,
+    CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION, read_connectivity_snapshot, snapshot_net_names,
+    snapshot_port_labels_by_net_name, write_connectivity_snapshot,
 )
 from kpex.common.extraction_geometry import EXTRACTION_GEOMETRY_SCHEMA_VERSION, write_extraction_geometry
 from kpex.common.indexed_extraction_geometry import write_indexed_extraction_geometry
@@ -42,7 +43,7 @@ from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import Extraction
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.r.r_network_pb2 import RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeReference, PEXResult, RCX25ExtractionSettings as Settings
-from kpex.types import NetName
+from kpex.types import Label, NetName
 from tests.common.saved_pex_result import TECHNOLOGY_SHA256
 
 CELL_NAME = 'cell'
@@ -63,6 +64,13 @@ class SavedRCX25Result:
                  name no other node with (see snapshot_net_names)
         """
         return snapshot_net_names(read_connectivity_snapshot(self.connectivity_snapshot))
+
+    def port_labels_by_net_name(self) -> Dict[NetName, List[Label]]:
+        """
+        :return: the labels of the ports of the nets of several of its connectivity snapshot
+                 (see snapshot_port_labels_by_net_name)
+        """
+        return snapshot_port_labels_by_net_name(read_connectivity_snapshot(self.connectivity_snapshot))
 
 
 def connectivity_snapshot(other_net_names: Sequence[NetName] = ()) -> ExtractionConnectivity:

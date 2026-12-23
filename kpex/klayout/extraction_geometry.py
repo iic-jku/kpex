@@ -289,6 +289,7 @@ def extraction_geometry_regions(pex_context: KLayoutExtractionContext) -> Extrac
                                             top_cell_name=pex_context.annotated_top_cell.name,
                                             substrate_net_name=pex_context.substrate_net_name,
                                             labels_by_net_name=pex_context.labels_by_net_name,
+                                            port_labels_by_net_name=pex_context.port_labels_by_net_name(),
                                             schematic_names=pex_context.schematic_names,
                                             kpex_version=__version__)
     validate_connectivity_snapshot(snapshot)

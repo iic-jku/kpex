@@ -134,11 +134,14 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
 # NOTE: what the netlist writer would otherwise resolve wrongly or not at all: the IDs and references
 #       that attach parasitics to devices and nets, at the boundaries of their ranges and counts
 @pytest.mark.parametrize('change,message', [
-    # NOTE: an earlier version, which has no schematic port order, is to be regenerated, an unset or later one not
-    (lambda s: setattr(s, 'schema_version', 0), 'unsupported schema version 0, supported: 2'),
+    # NOTE: an earlier version, which has no schematic port order or no port labels, is to be regenerated,
+    #       an unset or later one not
+    (lambda s: setattr(s, 'schema_version', 0), 'unsupported schema version 0, supported: 3'),
     (lambda s: setattr(s, 'schema_version', 1),
-     'unsupported schema version 1, supported: 2, regenerate it from the original inputs'),
-    (lambda s: setattr(s, 'schema_version', 3), 'unsupported schema version 3, supported: 2'),
+     'unsupported schema version 1, supported: 3, regenerate it from the original inputs'),
+    (lambda s: setattr(s, 'schema_version', 2),
+     'unsupported schema version 2, supported: 3, regenerate it from the original inputs'),
+    (lambda s: setattr(s, 'schema_version', 4), 'unsupported schema version 4, supported: 3'),
     (lambda s: setattr(s.device_classes[0], 'id', 0), 'a device class has ID 0, IDs are positive'),
     (lambda s: s.device_classes.add().CopyFrom(s.device_classes[0]), 'a device class has the ID 1 of another'),
     (lambda s: s.device_classes.add(id=2, name='nfet', type=DeviceClass.GENERIC),
@@ -163,6 +166,17 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     (lambda s: top(s).nets[0].labels.extend(['b', 'A']), "the labels of net 1 of circuit 'TOP' are not each once"),
     (lambda s: top(s).nets[0].labels.extend(['A', 'A']), "the labels of net 1 of circuit 'TOP' are not each once"),
     (lambda s: s.circuits[1].nets[0].labels.append('X'),
+     "net 1 of circuit 'SUB' has labels, which only nets of the top circuit have"),
+    # NOTE: the port labels of a net, each a port of its own, are labels of the net, and a net of one is a port of it
+    (lambda s: (top(s).nets[0].labels.extend(['A', 'B']), top(s).nets[0].port_labels.extend(['B', 'A'])),
+     "the port labels of net 1 of circuit 'TOP' are not each once in code point order"),
+    (lambda s: (top(s).nets[0].labels.extend(['A', 'B']), top(s).nets[0].port_labels.extend(['A', 'A'])),
+     "the port labels of net 1 of circuit 'TOP' are not each once in code point order"),
+    (lambda s: (top(s).nets[0].labels.extend(['A', 'B']), top(s).nets[0].port_labels.append('A')),
+     "net 1 of circuit 'TOP' has one port label, which only a net of several has"),
+    (lambda s: (top(s).nets[0].labels.extend(['A', 'B']), top(s).nets[0].port_labels.extend(['A', 'B', 'a'])),
+     "the port labels a of net 1 of circuit 'TOP' are no labels of the net"),
+    (lambda s: (s.circuits[1].nets[0].labels.extend(['X', 'Y']), s.circuits[1].nets[0].port_labels.extend(['X', 'Y'])),
      "net 1 of circuit 'SUB' has labels, which only nets of the top circuit have"),
     (lambda s: setattr(top(s).ports[0], 'net_id', 5), "port 'S' of circuit 'TOP' refers to net 5, which the"),
     (lambda s: setattr(top(s).ports[1], 'id', 1), "a port of circuit 'TOP' has the ID 1 of another"),
@@ -217,14 +231,14 @@ def test_invalid_snapshot_is_rejected(tmp_path: Path, change: Callable[[Extracti
     assert message in str(read.value)
 
 
-@pytest.mark.parametrize('version', [0, 3])
+@pytest.mark.parametrize('version', [0, 4])
 def test_unset_or_later_schema_version_is_not_to_be_regenerated(tmp_path: Path, version: int):
     # NOTE: only an earlier version is a snapshot that the original inputs give again in the current one
     path = tmp_path / 'connectivity.pb'
     changed = snapshot()
     changed.schema_version = version
     path.write_bytes(changed.SerializeToString())
-    with pytest.raises(ArtifactError, match=f'unsupported schema version {version}, supported: 2') as read:
+    with pytest.raises(ArtifactError, match=f'unsupported schema version {version}, supported: 3') as read:
         read_connectivity_snapshot(path)
     assert 'regenerate' not in str(read.value)
 
@@ -241,6 +255,8 @@ def test_unset_or_later_schema_version_is_not_to_be_regenerated(tmp_path: Path, 
     lambda s: setattr(s.circuits[1].nets[0], 'name', 's'),
     # labels in code point order, a text without characters, which a layout can have, and a label of another net
     lambda s: (top(s).nets[0].labels.extend(['', 'A', 'S', 'a']), top(s).nets[1].labels.append('S')),
+    # the ports of two labels of a net, beside a label of no port of its own, and of labels of another case
+    lambda s: (top(s).nets[0].labels.extend(['A', 'P', 'Q', 'a']), top(s).nets[0].port_labels.extend(['A', 'P', 'a'])),
     # a circuit instantiated twice, without a cycle
     lambda s: instantiate(s, 1, 2),
     # schematic ports in an order of their own, of another spelling, and ports the layout lacks
@@ -250,7 +266,7 @@ def test_unset_or_later_schema_version_is_not_to_be_regenerated(tmp_path: Path, 
                setattr(top(s).subcircuit_instances[0], 'circuit_id', 2 ** 64 - 1)),
     number_otherwise,
 ], ids=['terminal', 'port', 'subcircuit-port', 'added-terminal', 'new-substrate', 'case-in-other-circuit',
-        'labels', 'instantiated-twice', 'schematic-ports', 'largest-ids', 'other-numbering'])
+        'labels', 'port-labels', 'instantiated-twice', 'schematic-ports', 'largest-ids', 'other-numbering'])
 def test_valid_snapshot_is_accepted(tmp_path: Path, change: Callable[[ExtractionConnectivity], None]):
     changed = snapshot()
     change(changed)

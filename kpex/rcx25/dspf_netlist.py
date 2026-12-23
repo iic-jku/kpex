@@ -59,7 +59,7 @@ from ..netlist.rc_network import RCNetwork
 from ..netlist.rc_reduction import GROUND_NODE_NAME, TIE_RESISTANCE, ReductionOptions, reduce_network
 from ..netlist.spice_rc_netlist import REDUCED_CAPACITOR_PREFIX, REDUCED_RESISTOR_PREFIX, TIE_PREFIX, unused_names
 from ..netlist.spice_syntax import GROUND_NODE_NAMES
-from ..types import NetName
+from ..types import Label, NetName
 
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 
@@ -228,10 +228,12 @@ class NodeLocations:
 
     @classmethod
     def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], database_unit_um: float,
-                      circuit_net_names: Collection[NetName]) -> NodeLocations:
+                      circuit_net_names: Collection[NetName],
+                      port_labels_by_net: Mapping[NetName, Sequence[Label]]) -> NodeLocations:
         """
         :param database_unit_um: of the locations of the nodes (the DBU of the extraction)
         :param circuit_net_names: see node_names_by_network
+        :param port_labels_by_net: see label_port_names
 
         NOTE: a node of the netlist that is several nodes of the resistor network (e.g. the ports of a device terminal)
               is at its pin if it has one, otherwise at its first node by name
@@ -244,7 +246,7 @@ class NodeLocations:
 
         by_node_name: Dict[NetName, DSPFLocation] = {}
         by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation] = {}
-        names_by_net = node_names_by_network(networks, circuit_net_names)
+        names_by_net = node_names_by_network(networks, circuit_net_names, port_labels_by_net)
         for network in networks:
             names = names_by_net[network.net_name]
             nodes_by_id = {node.node_id: node for node in network.nodes}
@@ -285,7 +287,8 @@ def dspf_netlist(rc_netlist: kdb.Netlist,
     A node that only one instance pin is on becomes that pin, other instance pins are tied to their node.
     A node SPICE reads as ground (see is_spice_ground) keeps its name, as in the SPICE netlist, a ground net
     if it is no pin, its instance pins tied to it. A net without resistor network (e.g. of --mode C or CC)
-    is a single node, the net of the expanded netlist. A capacitor between two nets is in the block of one of them,
+    is a single node, the net of the expanded netlist, with the ports of its labels tied to it, if it has several
+    (see summarize_networks). A capacitor between two nets is in the block of one of them,
     but a ground net, as written once. The tie resistors are named Rtie_<n>, skipping the names of the other
     elements, as SPICE ignores their case.
 
