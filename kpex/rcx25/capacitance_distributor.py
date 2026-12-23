@@ -155,7 +155,10 @@ class NodeSites:
         xs, ys, node_names = self._xs, self._ys, self._node_names
         if len(positions) > 1:  # NOTE: most lookups find one site
             positions = sorted(positions, key=self._ranks.__getitem__)
-        return [NodeSite(xs[position], ys[position], node_names[position]) for position in positions]
+        # NOTE: integers on the grid, as their squares are exact, however far the site is (see edge_parts)
+        return [NodeSite(int(x) if (x := xs[position]).is_integer() else x,
+                         int(y) if (y := ys[position]).is_integer() else y,
+                         node_names[position]) for position in positions]
 
     def first(self) -> NodeSite:
         return self._sites_at([self._ranks.index(0)])[0]

@@ -64,14 +64,20 @@ def distributor(sites: Dict[Tuple[str, str], List[Tuple[float, float, str]]],
     )
 
 
-def network(net_name: str, nodes: List[Tuple[str, str, int, int]]) -> Tuple[r_network_pb2.RNetwork, Dict[int, str]]:
+def network(net_name: str, nodes: List[Tuple[str, str, int, int]],
+            are_pins: bool = False) -> Tuple[r_network_pb2.RNetwork, Dict[int, str]]:
     """
     :param nodes: (node name, layer, x, y) of each node, at a 1 µm box (DBU 1 nm)
+    :param are_pins: at a point each instead
     :return: the resistor network, with the node names by node ID
     """
     result = r_network_pb2.RNetwork(net_name=net_name)
     for node_id, (node_name, layer_name, x, y) in enumerate(nodes):
         node = result.nodes.add(node_id=node_id, node_name=node_name, layer_name=layer_name)
+        if are_pins:
+            node.location.kind = location_pb2.Location.Kind.LOCATION_KIND_POINT
+            node.location.point.x, node.location.point.y = x, y
+            continue
         node.location.kind = location_pb2.Location.Kind.LOCATION_KIND_BOX
         node.location.box.lower_left.x, node.location.box.lower_left.y = x - 500, y - 500
         node.location.box.upper_right.x, node.location.box.upper_right.y = x + 500, y + 500
@@ -264,6 +270,30 @@ class Test(unittest.TestCase):
                 expected = sorted(site for site in sites if site.node_name.endswith('a'))
                 self.assertEqual(expected, list(obtained))
                 self.assertEqual(expected[0], obtained.first())
+
+    def test_split_is_exact_however_far_the_nodes_are(self):
+        # NOTE: from the second height on, the squared distances need more than the 53 bits of a double. As integers,
+        #       their difference stays exact, and so the split halfway between the nodes
+        halves = {('L', 'V'): 0.5, ('R', 'V'): 0.5}
+        for are_pins in (True, False):
+            nodes = network('W', [('L', 'M1', 0, 0), ('R', 'M1', 1, 0)], are_pins=are_pins)
+            distributor_ = CapacitanceDistributor.from_networks([nodes])
+            for height in (94_906_265, 94_906_266):
+                for x1, x2 in ((0, 1), (1, 0)):
+                    edge, other_edge = GridSegment(x1, height, x2, height), GridSegment(x1, height + 1, x2, height + 1)
+                    with self.subTest(are_pins=are_pins, height=height, x1=x1):
+                        self.assertEqual(halves, distributor_.edge_fractions('W', 'M1', edge, 'V', 'M1', other_edge))
+                with self.subTest(are_pins=are_pins, height=height):
+                    area = box_area(0, height, 1, height + 1)
+                    self.assertEqual(halves, distributor_.area_fractions('W', 'M1', 'V', 'M2', area))
+
+    def test_centers_of_boxes_are_half_a_unit_off_the_grid(self):
+        expected = [NodeSite(-1.5, 2, 'A'), NodeSite(3, 1.5, 'B')]
+        self.assertEqual(expected, list(NodeSites(expected)))
+        # NOTE: halfway between 0.5 and 4.5, not between the nearest grid points
+        self.assertFractions({('A', 'V'): 0.25, ('B', 'V'): 0.75},
+                             distributor({('W', 'M1'): [(0.5, 0, 'A'), (4.5, 0, 'B')]}).edge_fractions(
+                                 'W', 'M1', GridSegment(0, 0, 10, 0), 'V', 'M1', GridSegment(0, 9, 10, 9)))
 
     def test_wire_area_is_split_between_its_end_nodes(self):
         # NOTE: the capacitance of a wire between 2 nodes is half on each (π model)
