@@ -34,6 +34,7 @@ from typing import Callable, List, Optional, Tuple
 from unittest import mock
 
 import allure
+from google.protobuf.message import Message
 import pytest
 
 from kpex.common import pex_input
@@ -42,11 +43,12 @@ from kpex.common.pex_input import prepare_pex_input, read_pex_input, write_pex_i
 from kpex.tech_catalog import load_technology_catalog
 from kpex.tech_identity import message_sha256
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
+from kpex_protobuf.kpex.geometry.shapes_pb2 import Shape
 from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
-from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest, RNetExtractionRequest
 from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
@@ -428,6 +430,58 @@ def test_saved_resistance_request_is_checked(tmp_path: Path, prepared: PEXInput,
         assert read_pex_input(write_pex_input(tmp_path / 'input.pb', prepared)) == prepared
     else:
         rejected(tmp_path, prepared, problem)
+
+
+def full_resistance_request(message: PEXInput) -> RExtractionRequest:
+    """The request of resistance_request as an extraction has it, with a shape and a device terminal of its net"""
+    resistance_request(message)
+    full = RExtractionRequest()
+    full.CopyFrom(request(message))
+    net, = full.net_extraction_requests
+    net.device_terminals.add(net_name='S', name='S')
+    shape = net.region_by_layer.add(layer=full.layers.conductors[0].layer).region.shapes.add(
+        kind=Shape.SHAPE_KIND_BOX)
+    shape.box.upper_right.x = shape.box.upper_right.y = 1
+    return full
+
+
+# NOTE: the input leaves out the shapes and the device terminals of the nets, for which it rebuilds the request and its
+#       nets. Protobuf copies unknown fields only with the message that has them, so those of either, or of what is left
+#       out, would be lost unnoticed. A request without shapes and terminals is copied as it is, and the conductor in
+#       either case. The unchanged requests are the controls
+@pytest.mark.parametrize('full,unknown_in', [
+    pytest.param(True, None, id='full'),
+    pytest.param(True, lambda r: r, id='full request'),
+    pytest.param(True, lambda r: r.layers.conductors[0], id='conductor of full request'),
+    pytest.param(True, lambda r: r.net_extraction_requests[0], id='net of full request'),
+    pytest.param(True, lambda r: r.net_extraction_requests[0].device_terminals[0], id='terminal of net'),
+    pytest.param(True, lambda r: r.net_extraction_requests[0].region_by_layer[0].region.shapes[0].box.upper_right,
+                 id='shape of net'),
+    pytest.param(False, None, id='without shapes'),
+    pytest.param(False, lambda r: r, id='request without shapes'),
+    pytest.param(False, lambda r: r.net_extraction_requests[0], id='net without shapes'),
+])
+def test_unknown_fields_of_a_resistance_request_are_not_lost(
+        prepared: PEXInput, full: bool, unknown_in: Optional[Callable[[RExtractionRequest], Message]]):
+    r_request = full_resistance_request(prepared)
+    if not full:
+        r_request = prepared.r_extraction_request
+    if unknown_in is not None:
+        unknown_in(r_request).MergeFromString(b'\xf8\x07\x01')  # field 127, varint 1
+    before = r_request.SerializeToString(deterministic=True)
+
+    def prepare() -> PEXInput:
+        return prepare_pex_input(connectivity=prepared.connectivity, extraction_geometry=prepared.extraction_geometry,
+                                 technology=prepared.technology, technology_selection=prepared.technology_selection,
+                                 settings=prepared.settings, r_extraction_request=r_request)
+
+    if unknown_in is None:
+        net, = prepare().r_extraction_request.net_extraction_requests
+        assert net == RNetExtractionRequest(net_name='S')
+    else:
+        with pytest.raises(ArtifactError, match='Cannot prepare PEX input: Unknown protobuf fields'):
+            prepare()
+    assert r_request.SerializeToString(deterministic=True) == before
 
 
 def with_lvs_run(message: PEXInput):
