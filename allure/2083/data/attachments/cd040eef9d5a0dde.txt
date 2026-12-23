@@ -1,8 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4474 kpex extract --pdk sky130A --magic --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --magicrc /tmp/pytest-of-runner/pytest-0/test_result_allows_unrelated_m1/magicrc --magic-mode CC --out-dir /tmp/pytest-of-runner/pytest-0/test_result_allows_unrelated_m1 --out-result /tmp/pytest-of-runner/pytest-0/test_result_allows_unrelated_m1/nfet_li1__nfet_li1/magic_CC/nfet_li1.res.ext/run.json
-INFO     __kpex__:kpex_cli.py:1591 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1655 No explicit top cell specified, using top cell 'nfet_li1'
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_allows_unrelated_m1/nfet_li1__nfet_li1/kpex_result.json
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_allows_unrelated_m1/nfet_li1__nfet_li1/magic_CC/nfet_li1.res.ext/run.json
-SUBPROCESS __kpex__:kpex_cli.py:2386 SPICE netlist saved at: /tmp/pytest-of-runner/pytest-0/test_result_allows_unrelated_m1/nfet_li1__nfet_li1/magic_CC/nfet_li1.pex.spice
-INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after MAGIC: 476.3 MiB
-INFO     __kpex__:kpex_cli.py:4591 Peak memory (resident set size) after the run: 476.3 MiB
