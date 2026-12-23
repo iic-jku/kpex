@@ -41,27 +41,13 @@ from kpex.common import resource_guard
 from kpex.common.memory_limits import MemoryLimit, ResourceLimitError
 from kpex.common.resource_guard import (GUARD_FAILURE_STATUS, MemoryControl, ProcessSample, ProcessTreeMonitor,
                                         select_memory_control)
+from tests.common.guarded_command import SOURCE, guarded_command, run_guarded, supported_platform
 
 GIB = 1024 ** 3
 MIB = 1024 ** 2
-SOURCE = Path(__file__).resolve().parents[2]
-
-supported_platform = pytest.mark.skipif(sys.platform not in ('linux', 'darwin'),
-                                        reason='the guard supports Linux and macOS')
 
 SLEEP = 'import time; time.sleep(60)'
 ALLOCATE = "import time; data = bytearray(600 * 1024 ** 2); data[::4096] = b'x' * len(data[::4096]); time.sleep(60)"
-
-
-def _arguments(output: Path, *command: str, memory: str = '300M', timeout: float = 30,
-               free: str = '1M', control: str = 'sampled') -> List[str]:
-    return [sys.executable, '-m', 'kpex.common.resource_guard', '--memory-control', control, '--memory', memory,
-            '--timeout', str(timeout), '--minimum-free-disk', free, '--output', str(output), '--', *command]
-
-
-def _guard(output: Path, *command: str, **options: object) -> subprocess.CompletedProcess:
-    return subprocess.run(_arguments(output, *command, **options), cwd=SOURCE, capture_output=True, text=True,
-                          encoding='utf-8', timeout=60)
 
 
 def _receipt(output: Path) -> str:
@@ -95,7 +81,7 @@ def _assert_stopped(pid_file: Path):
 @pytest.mark.parametrize('code, status', [('print("done")', 0), ('raise SystemExit(12)', 12),
                                           ('import os; os.kill(os.getpid(), 9)', 137)])
 def test_returns_status_of_command(tmp_path: Path, code: str, status: int):
-    result = _guard(tmp_path / 'run', sys.executable, '-c', code)
+    result = run_guarded(tmp_path / 'run', sys.executable, '-c', code)
     assert result.returncode == status, result.stderr
     assert 'No hard memory limit, sampled limit' in _receipt(tmp_path / 'run')
     if status == 0:
@@ -110,8 +96,8 @@ def test_returns_status_of_command(tmp_path: Path, code: str, status: int):
 ])
 def test_limits_cover_solver_in_own_session(tmp_path: Path, code: str, timeout: float, reason: str):
     pid_file = tmp_path / 'pid'
-    result = _guard(tmp_path / 'run', sys.executable, '-c', _in_new_session(code, pid_file, wait=True),
-                    timeout=timeout)
+    result = run_guarded(tmp_path / 'run', sys.executable, '-c', _in_new_session(code, pid_file, wait=True),
+                         timeout=timeout)
     assert result.returncode == GUARD_FAILURE_STATUS, result.stderr
     assert f'Guard {reason}' in _receipt(tmp_path / 'run')
     _assert_stopped(pid_file)
@@ -120,7 +106,7 @@ def test_limits_cover_solver_in_own_session(tmp_path: Path, code: str, timeout: 
 @supported_platform
 def test_success_does_not_hide_process_left_running(tmp_path: Path):
     pid_file = tmp_path / 'pid'
-    result = _guard(tmp_path / 'run', sys.executable, '-c', _in_new_session(SLEEP, pid_file, wait=False))
+    result = run_guarded(tmp_path / 'run', sys.executable, '-c', _in_new_session(SLEEP, pid_file, wait=False))
     assert result.returncode == GUARD_FAILURE_STATUS, result.stderr
     assert 'Worker exit 0' in _receipt(tmp_path / 'run')
     assert 'Guard Command left 1 processes running' in _receipt(tmp_path / 'run')
@@ -131,7 +117,7 @@ def test_success_does_not_hide_process_left_running(tmp_path: Path):
 def test_cancelling_guard_stops_command(tmp_path: Path):
     pid_file = tmp_path / 'pid'
     command = [sys.executable, '-c', _in_new_session(SLEEP, pid_file, wait=True)]
-    with subprocess.Popen(_arguments(tmp_path / 'run', *command), cwd=SOURCE, stderr=subprocess.PIPE, text=True,
+    with subprocess.Popen(guarded_command(tmp_path / 'run', *command), cwd=SOURCE, stderr=subprocess.PIPE, text=True,
                           encoding='utf-8') as guard:
         deadline = time.monotonic() + 20
         while not (pid_file.exists() and pid_file.read_text(encoding='utf-8')) and time.monotonic() < deadline:
@@ -152,7 +138,7 @@ def test_cancelling_guard_stops_command(tmp_path: Path):
 ])
 def test_does_not_start_without_resources(tmp_path: Path, options: Dict[str, object], reason: str):
     marker = tmp_path / 'started'
-    result = _guard(tmp_path / 'run', sys.executable, '-c', f'import os; os.mkdir({str(marker)!r})', **options)
+    result = run_guarded(tmp_path / 'run', sys.executable, '-c', f'import os; os.mkdir({str(marker)!r})', **options)
     assert result.returncode == GUARD_FAILURE_STATUS, result.stderr
     assert reason in _receipt(tmp_path / 'run')
     assert 'Worker exit not launched' in _receipt(tmp_path / 'run')
@@ -161,10 +147,10 @@ def test_does_not_start_without_resources(tmp_path: Path, options: Dict[str, obj
 
 @supported_platform
 def test_keeps_previous_receipt(tmp_path: Path):
-    first = _guard(tmp_path, sys.executable, '-c', '')
+    first = run_guarded(tmp_path, sys.executable, '-c', '')
     assert first.returncode == 0, first.stderr
     previous = _receipt(tmp_path)
-    assert _guard(tmp_path, sys.executable, '-c', '').returncode == GUARD_FAILURE_STATUS
+    assert run_guarded(tmp_path, sys.executable, '-c', '').returncode == GUARD_FAILURE_STATUS
     assert _receipt(tmp_path) == previous
 
 
@@ -350,8 +336,8 @@ def systemd_scope():
 def test_systemd_scope_limits_memory(tmp_path: Path, systemd_scope: None, command: str, status: int,
                                      reasons: List[str]):
     pid_file = tmp_path / 'pid'
-    result = _guard(tmp_path / 'run', sys.executable, '-c', _in_new_session(command, pid_file, wait=True),
-                    memory='200M', control='systemd')
+    result = run_guarded(tmp_path / 'run', sys.executable, '-c', _in_new_session(command, pid_file, wait=True),
+                         memory='200M', control='systemd')
     assert result.returncode == status, result.stderr
     receipt = _receipt(tmp_path / 'run')
     assert f'cgroup v2 hard limit {200 * MIB} bytes\nmemory.swap.max=0\n' in receipt

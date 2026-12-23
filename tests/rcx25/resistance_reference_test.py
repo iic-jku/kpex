@@ -32,8 +32,11 @@ Square counting replaces each terminal and each cut by the center of its boundin
 """
 
 import itertools
+import json
 import logging
 import math
+from pathlib import Path
+import sys
 from typing import Collection, Dict, Optional, Sequence, Tuple
 
 import allure
@@ -48,6 +51,7 @@ from kpex.rcx25.r.r_extractor import RExtractor
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers, RExtractionRequest
+from tests.common.guarded_command import run_guarded, supported_platform
 from tests.common.resistance_requests import (
     PinSpecification, TerminalSpecification, add_net, klayout_solver, resistance_layers,
 )
@@ -346,6 +350,39 @@ def test_pin_beside_a_sloping_edge(end: Tuple[int, int], pin: Tuple[int, int], o
             request_of({0: metal}, pins=[(0, *pin, 'A'), (0, *other, 'B')])).networks
     assert "KLayout's tessellation" not in caplog.text
     assert network_resistance(network, 'A', 'B') >= along.sprod(to_other) / 200
+
+
+def write_resistances(outline: Sequence[Tuple[int, int]], pins: Sequence[Tuple[int, int]], path: str):
+    """Extracts one conductor, and writes the resistance between each two of its pins as JSON"""
+    metal = kdb.Region(kdb.Polygon([kdb.Point(x, y) for x, y in outline]))
+    request = request_of({0: metal}, pins=[(0, x, y, f'P{i}') for i, (x, y) in enumerate(pins)])
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    Path(path).write_text(json.dumps([[i, j, network_resistance(network, f'P{i}', f'P{j}')]
+                                      for i, j in itertools.combinations(range(len(pins)), 2)]), encoding='utf-8')
+
+
+# NOTE: with pins 1 DBU from an edge or from each other, KLayout's tessellation refined the mesh without end, at about
+#       1 GB per second (#1075). Without the guard, a regression would use up the memory of the computer. These
+#       extractions take about 160 MB
+@supported_platform
+@pytest.mark.parametrize('width, along, outline, pins', [
+    pytest.param(100, (0.5 ** 0.5, 0.5 ** 0.5), [(0, 0), (-71, 71), (2051, 2192), (2192, 2192)],
+                 [(70, 71), (353, 354), (354, 354), (1325, 1327)], id='wire at 45°'),
+    pytest.param(200, (1, 0), [(0, 0), (0, 200), (6000, 200), (6000, 6200), (12000, 6200), (12200, 0)],
+                 [(850, 199), (1200, 200), (2000, 0), (2216, 1)], id='wire with a pad'),
+])
+def test_pins_close_to_edges_and_each_other_need_little_memory(
+        tmp_path: Path, width: int, along: Tuple[float, float], outline: Sequence[Tuple[int, int]],
+        pins: Sequence[Tuple[int, int]]):
+    code = ('from tests.rcx25.resistance_reference_test import write_resistances\n'
+            f'write_resistances({outline!r}, {pins!r}, {str(tmp_path / "resistances.json")!r})')
+    result = run_guarded(tmp_path / 'run', sys.executable, '-c', code, memory='1G')
+    log = tmp_path / 'run/worker.log'
+    assert result.returncode == 0, result.stderr + (log.read_text(encoding='utf-8') if log.exists() else '')
+    for i, j, resistance in json.loads((tmp_path / 'resistances.json').read_text(encoding='utf-8')):
+        distance = abs(sum((b - a) * d for a, b, d in zip(pins[i], pins[j], along)))
+        # The grid moves the pins and edges by up to 1 DBU
+        assert resistance >= (distance - 1) / width, (pins[i], pins[j])
 
 
 # NOTE: the cross-sections at the pins and the squares of the arms between them and the corner of the bend are a lower
