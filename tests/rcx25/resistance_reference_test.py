@@ -31,11 +31,14 @@ Square counting replaces each terminal and each cut by the center of its boundin
 (see KLayout's pexSquareCountingRExtractor.h), and counts the squares between the centers.
 """
 
+import itertools
+import logging
 import math
 from typing import Collection, Dict, Optional, Sequence, Tuple
 
 import allure
 import klayout.db as kdb
+import klayout.pex as klp
 import pytest
 
 from kpex.klayout._resistance_tech import KLayoutResistanceOptions
@@ -269,6 +272,156 @@ def test_pins_close_to_each_other_on_convex_metal(metal: kdb.Region, start: kdb.
     assert network_resistance(network, 'A', 'B') >= squares
 
 
+def with_pad(size: int) -> kdb.Region:
+    """A wire of 1 µm x 40 µm along the x-axis that ends in a pad of the size, with a sloping edge at its far end"""
+    pad = kdb.Polygon([kdb.Point(40 * UM, -size // 2), kdb.Point(40 * UM, UM + size // 2),
+                       kdb.Point(40 * UM + size, UM + size // 2), kdb.Point(41 * UM + size, -size // 2)])
+    return (strip(40 * UM) + kdb.Region(pad)).merged()
+
+
+# NOTE: as in test_pins_close_to_each_other_on_convex_metal, with a pad on the same sheet of metal. The mesh gets coarser
+#       with the area of the pad, so two pins had up to 0.86 squares less than the wire between them (#1059). The pads range
+#       from hardly wider than the wire, where its average width is still a good measure, to 500 times its width. The
+#       angles include those of edges off the grid, whose points the mesh has to share, and pins at an edge of the wire
+@pytest.mark.parametrize('across', [0.5, 0.1], ids=['in the middle', 'near an edge'])
+@pytest.mark.parametrize('angle', [0, 26.565, 45, 90, 137.3, 270])
+@pytest.mark.parametrize('pad', [2 * UM, 20 * UM, 500 * UM])
+def test_pins_on_a_wire_with_a_pad(pad: int, angle: float, across: float):
+    placed = kdb.ICplxTrans(1, angle, False, 0, 0)
+    metal = with_pad(pad).transformed(placed)
+    positions = [20.0, 20.05, 20.5, 21.5, 23.5, 33.5]
+    pins = [placed * kdb.Point(round(x * UM), round(across * UM)) for x in positions]
+    request = request_of({0: metal}, pins=[(0, pin.x, pin.y, str(x)) for pin, x in zip(pins, positions)])
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    for a, b in itertools.combinations(positions, 2):
+        # The pins are on the grid, up to 1 DBU closer to each other along the wire
+        assert network_resistance(network, str(a), str(b)) >= b - a - 0.002, (a, b)
+
+
+# NOTE: pins exactly on the edges of a 0.2 µm wire, at its corners and 1 DBU beside them. The mesh has points on an
+#       edge at multiples of a quarter of the width from the foot of a pin. KLayout fails to triangulate the wire if one of
+#       them meets another pin on the edge up to rounding
+@pytest.mark.parametrize('angle', [0, 45, 90, 120.6, 153.6])
+def test_pins_on_the_edges_of_a_wire_with_a_pad(angle: float, caplog: pytest.LogCaptureFixture):
+    placed, width = kdb.ICplxTrans(1, angle, False, 0, 0), 200
+    sheet = placed * kdb.Polygon([
+        kdb.Point(0, 0), kdb.Point(0, width), kdb.Point(8000, width), kdb.Point(8000, 20000), kdb.Point(28000, 20000),
+        kdb.Point(28200, 0)])
+    positions = [(0, 0), (0, width), (1, width), (1000, width // 2), (1050, 0), (1050, width), (1300, 1), (1900, 0)]
+    # At an angle, the ends of the wire and the pins round to the grid, some to beside the metal
+    pins = [(placed * kdb.Point(x, y), x) for x, y in positions if sheet.inside(placed * kdb.Point(x, y))]
+    request = request_of({0: kdb.Region(sheet)}, pins=[(0, pin.x, pin.y, f'P{i}') for i, (pin, _) in enumerate(pins)])
+    with caplog.at_level(logging.WARNING):
+        network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert "KLayout's tessellation" not in caplog.text
+    for (i, (_, x)), (j, (_, other)) in itertools.combinations(enumerate(pins), 2):
+        squares = (abs(x - other) - (2 if angle % 90 else 0)) / width
+        assert network_resistance(network, f'P{i}', f'P{j}') >= squares, (i, j)
+
+
+# NOTE: KLayout fails to triangulate a wire with a pin up to 0.07 DBU beside a sloping edge, but not with one on the
+#       edge or further away (#1071). KPEX counted squares instead, which gave down to 2.3 for 5 squares at 44°. The wire is
+#       0.2 µm wide, with the second pin on its center line. With a pad, it needs the finer mesh, too
+@pytest.mark.parametrize('pad', [False, True])
+@pytest.mark.parametrize('end, pin, other, distance', [
+    ((5726, 5587), (1483, 1447), (4511, 4541), 0.0001),
+    ((3001, 2000), (1505, 1003), (2345, 1683), 0.0008),
+    ((5726, 5587), (1483, 1448), (4511, 4541), 0.7),
+    ((4000, 3000), (1000, 750), (3140, 2480), 0),
+])
+def test_pin_beside_a_sloping_edge(end: Tuple[int, int], pin: Tuple[int, int], other: Tuple[int, int],
+                                   distance: float, pad: bool, caplog: pytest.LogCaptureFixture):
+    along = kdb.DVector(*end) / math.hypot(*end)
+    across = kdb.DVector(-along.y, along.x)
+    from_start, to_other = kdb.DVector(*pin), kdb.DVector(other[0] - pin[0], other[1] - pin[1])
+    assert across.sprod(from_start) == pytest.approx(distance, abs=0.05 if distance > 0.1 else 5e-5)
+    origin, far = kdb.DPoint(0, 0), kdb.DPoint(*end)
+    outline = [origin, origin + across * 200, far + across * 200]
+    if pad:
+        outline += [far + across * 20000, far + across * 20000 + along * 20000, far + along * 20000]
+    outline.append(far)
+    metal = kdb.Region(kdb.DPolygon(outline).to_itype(1))
+    with caplog.at_level(logging.WARNING):
+        network, = RExtractor(KLayoutResistanceSolver()).extract(
+            request_of({0: metal}, pins=[(0, *pin, 'A'), (0, *other, 'B')])).networks
+    assert "KLayout's tessellation" not in caplog.text
+    assert network_resistance(network, 'A', 'B') >= along.sprod(to_other) / 200
+
+
+# NOTE: the cross-sections at the pins and the squares of the arms between them and the corner of the bend are a lower
+#       bound, too, and the corner itself has 0.559 squares (see BEND_SQUARES in tests/klayout/rex_core_test.py). A
+#       coarse mesh far from the pins lets the current cut the corner, and there were 14.7 squares
+def test_bend_between_pins_on_a_wire_with_a_pad():
+    corner = kdb.Region(kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, 20 * UM), kdb.Point(UM, 20 * UM), kdb.Point(UM, 0)]))
+    request = request_of({0: (with_pad(20 * UM) + corner).merged()},
+                         pins=[(0, UM // 2, 9 * UM, 'A'), (0, 9 * UM, UM // 2, 'B')])
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert network_resistance(network, 'A', 'B') >= 8 + 0.559 + 8
+
+
+# NOTE: vias contact the metal at their centers, as pins do. KLayout can aggregate those within a merge distance, here a
+#       pair of them 0.4 µm apart, to one at their common center. A cut with diagonal edges refines the grid of all shapes
+@pytest.mark.parametrize('merge_distance, octagonal', [(0.0, False), (0.0, True), (0.5, False)])
+def test_vias_on_a_wire_with_a_pad(merge_distance: float, octagonal: bool):
+    def cut(x: float) -> kdb.Polygon:
+        box = kdb.Polygon(kdb.Box(-50, -50, 50, 50).moved(round(x * UM), UM // 2))
+        return box.sized(15, 15, 0) if octagonal else box
+
+    cuts = kdb.Region([cut(x) for x in ((20, 21, 21.4) if merge_distance else (20, 21.2))])
+    islands = kdb.Region([kdb.Box(19800, 0, 20200, UM), kdb.Box(20800, 0, 21600, UM)])
+    request = request_of({0: with_pad(20 * UM), 1: islands, 2: cuts},
+                         pins=[(1, 20 * UM, UM // 2, 'A'), (1, 21200, UM // 2, 'B')],
+                         layers=resistance_layers([1.0, 0.0], [(0, 1, 0.0)]))
+    options = KLayoutResistanceOptions(via_merge_distance=merge_distance)
+    network, = RExtractor(KLayoutResistanceSolver(options)).extract(request).networks
+    assert 1.2 <= network_resistance(network, 'A', 'B') < 2
+
+
+def test_pin_on_a_via_of_a_wire_with_a_pad():
+    # NOTE: the two contacts at one point are one node, which stays connected to the other pin
+    center = kdb.Point(20 * UM, UM // 2)
+    request = request_of({0: with_pad(20 * UM), 1: kdb.Region(kdb.Box(19 * UM, 0, 21 * UM, UM)),
+                          2: kdb.Region(kdb.Box(center - kdb.Vector(50, 50), center + kdb.Vector(50, 50)))},
+                         pins=[(0, center.x, center.y, 'A'), (1, center.x, center.y, 'B'), (0, 25 * UM, UM // 2, 'C')],
+                         layers=resistance_layers([1.0, 1.0], [(0, 1, 0.01)]))
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert network_resistance(network, 'A', 'B') == pytest.approx(1.0, rel=1e-9)  # of the via of 0.01 µm²
+    assert network_resistance(network, 'A', 'C') >= 5
+    assert network_resistance(network, 'B', 'C') == pytest.approx(1 + network_resistance(network, 'A', 'C'), rel=1e-9)
+
+
+# NOTE: KLayout takes a sheet resistance below 1e-10 Ω as ideal
+@pytest.mark.parametrize('sheet_resistance, scale', [(1e-11, 0.0), (1e-3, 1e-3), (1e3, 1e3)])
+def test_sheet_resistance_of_a_wire_with_a_pad(sheet_resistance: float, scale: float):
+    def between_pins(value: float) -> float:
+        request = request_of({0: with_pad(20 * UM)}, pins=[(0, 20 * UM, UM // 2, 'A'), (0, 21 * UM, UM // 2, 'B')],
+                             layers=resistance_layers([value]))
+        network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+        return network_resistance(network, 'A', 'B')
+
+    assert between_pins(sheet_resistance) == pytest.approx(scale * between_pins(1.0), rel=1e-9)
+
+
+# NOTE: the caller's mesh stays as it is, with a given area limit as well as with an explicit algorithm
+@pytest.mark.parametrize('options', [
+    KLayoutResistanceOptions(delaunay_amax=5.0),
+    KLayoutResistanceOptions(wire_algorithm=TESSELATION, delaunay_amax=5.0),
+], ids=['given limit', 'explicit algorithm'])
+def test_given_mesh_of_a_wire_with_a_pad(options: KLayoutResistanceOptions):
+    metal, pins = with_pad(20 * UM), [kdb.Point(20 * UM, UM // 2), kdb.Point(21 * UM, UM // 2)]
+    request = request_of({0: metal}, pins=[(0, pin.x, pin.y, label) for pin, label in zip(pins, 'AB')])
+    network, = RExtractor(KLayoutResistanceSolver(options)).extract(request).networks
+    conductor = klp.RExtractorTechConductor()
+    conductor.layer, conductor.resistance = 0, 1.0
+    conductor.algorithm = klp.Algorithm.Tesselation
+    conductor.triangulation_min_b, conductor.triangulation_max_area = options.delaunay_b, options.delaunay_amax
+    tech = klp.RExtractorTech()
+    tech.add_conductor(conductor)
+    native = klp.RNetExtractor(0.001).extract(tech, {0: metal}, {0: pins}, {})
+    element, = native.each_element()
+    assert network_resistance(network, 'A', 'B') == pytest.approx(element.resistance(), rel=1e-12)
+
+
 # A MOSFET gate contacts its gate poly along the line from the source edge to the drain edge at half the channel
 # width, as the far end of a gate with a uniform current along its width does (see RExtractor.terminal_contacts).
 # Here on 1 µm long channels across the 1 µm wide poly, whose width is along the strip.
@@ -346,6 +499,7 @@ SLOPING_END = kdb.Region(kdb.Polygon([kdb.Point(40 * UM, 0), kdb.Point(41 * UM, 
 @pytest.mark.parametrize('metal', [
     pytest.param(strip(40 * UM), id='rectilinear'),
     pytest.param((strip(40 * UM) + SLOPING_END).merged(), id='with a sloping end'),
+    pytest.param(with_pad(20 * UM), id='with a pad'),
 ])
 def test_plates_along_a_strip(metal: kdb.Region):
     # NOTE: 6 and 10 squares between the edges of the plates. The 10 squares of the middle one, which the current from P
@@ -360,16 +514,63 @@ def test_plates_along_a_strip(metal: kdb.Region):
 
 # NOTE: as between two pins (see test_pins_close_to_each_other_on_convex_metal), the squares of the gap are a lower
 #       bound. The plate leaves two convex pieces of the strip. With few triangles between them, the pin 1 µm from the
-#       plate had 0.558 squares to it
+#       plate had 0.558 squares to it, and 0.571 with a pad at the end of the strip (#1059)
+@pytest.mark.parametrize('metal', [
+    pytest.param((strip(40 * UM) + SLOPING_END).merged(), id='with a sloping end'),
+    pytest.param(with_pad(20 * UM), id='with a pad'),
+])
 @pytest.mark.parametrize('from_edge', [UM // 2, UM // 10], ids=['in the middle', 'near an edge'])
 @pytest.mark.parametrize('gap', [UM // 20, UM // 4, UM // 2, UM, 2 * UM, 5 * UM])
-def test_pin_beside_a_plate_on_tessellated_metal(gap: int, from_edge: int):
-    metal = (strip(40 * UM) + SLOPING_END).merged()
+def test_pin_beside_a_plate_on_tessellated_metal(metal: kdb.Region, gap: int, from_edge: int):
     for x in (10 * UM - gap, 20 * UM + gap):
         request = request_of({0: metal}, pins=[(0, x, from_edge, 'A')],
                              terminals=[(0, kdb.Box(10 * UM, 0, 20 * UM, UM), 'P')], mim_capacitor_plates=['P'])
         network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
         assert network_resistance(network, 'A', 'P') >= gap / UM
+
+
+# NOTE: plates that touch each other are one node, with the resistances of a single plate across both. KLayout's
+#       tessellation keeps only the node of one of them, which left the others open (#1070). On the sheet with a pad,
+#       they kept the mesh of the whole sheet too coarse, also where they lie behind another plate
+@pytest.mark.parametrize('metal', [
+    pytest.param(strip(40 * UM), id='rectilinear'),
+    pytest.param((strip(40 * UM) + SLOPING_END).merged(), id='with a sloping end'),
+    pytest.param(with_pad(20 * UM), id='with a pad'),
+])
+@pytest.mark.parametrize('first, second', [
+    pytest.param(kdb.Box(10 * UM, 0, 15 * UM, UM), kdb.Box(15 * UM, 0, 20 * UM, UM), id='abutting'),
+    pytest.param(kdb.Box(10 * UM, 0, 16 * UM, UM), kdb.Box(14 * UM, 0, 20 * UM, UM), id='overlapping'),
+    pytest.param(kdb.Box(12 * UM, 200, 14 * UM, 800), kdb.Box(10 * UM, 0, 20 * UM, UM), id='nested'),
+])
+def test_plates_that_touch_each_other(metal: kdb.Region, first: kdb.Box, second: kdb.Box):
+    pins = [(0, 21 * UM, UM // 2, 'A'), (0, 22 * UM, UM // 2, 'B'), (0, 5 * UM, UM // 2, 'C')]
+    behind = (0, kdb.Box(2 * UM, 0, 4 * UM, UM), 'S')
+
+    def resistances(*plates: TerminalSpecification) -> Dict[Tuple[str, str], float]:
+        names = [name for _, _, name in (behind, *plates)]
+        request = request_of({0: metal}, pins=pins, terminals=[behind, *plates], mim_capacitor_plates=names)
+        network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+        return {pair: network_resistance(network, *pair)
+                for pair in itertools.combinations([pin[-1] for pin in pins] + names, 2)}
+
+    single = resistances((0, first + second, 'P'))
+    assert single['A', 'B'] >= 1 and single['A', 'P'] >= 1
+    both = resistances((0, first, 'P'), (0, second, 'Q'))
+    assert both.pop(('P', 'Q')) == 0
+    expected = {pair: single[tuple('P' if name == 'Q' else name for name in pair)] for pair in both}
+    assert both == pytest.approx(expected, rel=1e-9)
+
+
+# NOTE: also at a corner only, where the metal beside the plates is one piece. The squares of the wire stay a lower bound
+#       of the resistance to a pin and between pins
+def test_plates_that_touch_at_a_corner():
+    plates = [(0, kdb.Box(18 * UM, 0, 19 * UM, UM // 2), 'P'), (0, kdb.Box(19 * UM, UM // 2, 20 * UM, UM), 'Q')]
+    request = request_of({0: with_pad(20 * UM)}, pins=[(0, 21 * UM, UM // 2, 'A'), (0, 22 * UM, UM // 2, 'B')],
+                         terminals=plates, mim_capacitor_plates=['P', 'Q'])
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert network_resistance(network, 'P', 'Q') == 0
+    assert network_resistance(network, 'A', 'B') >= 1
+    assert network_resistance(network, 'A', 'P') >= 1
 
 
 def test_given_mesh_limit_beside_a_plate():

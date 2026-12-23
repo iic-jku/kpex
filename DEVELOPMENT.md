@@ -1725,9 +1725,32 @@ triangle area is the larger of one tenth of the squared width and one 4096th of 
 area on that net. The metal below MIM capacitor plates carries no current, so where these contact a
 tessellated sheet, the metal around them gives the width and the area.
 
-In a narrow part of a sheet with a large pad, which raises the average width, the mesh can stay too
-coarse between two pins, or a pin and a plate, that are close to each other. Two pins 1 square apart
-then count down to 0.52 squares (#1059).
+A large pad on a sheet of metal raises the average width and the area, so this limit alone is too
+coarse for its narrow parts: two pins 1 square apart had down to 0.52 squares. KPEX therefore refines
+the mesh where the current is not uniform, which is around the contacts and around inner corners that
+turn by more than 20° (#1059):
+
+- The local width is the length of the shortest cross-section of the metal there. Where one tenth of
+  its square is below the area limit, the outline gets points a quarter of the width apart, up to
+  1⅛ widths away. KLayout's triangles grow from there up to the area limit, so the size of a pad
+  hardly affects their number
+- The points include the ends of the cross-section through each contact. As the triangles can then
+  represent the uniform current between two of them, two pins on a straight wire never have less
+  resistance than the wire between them
+- KLayout triangulates such a sheet, but KPEX reduces its triangles to the resistances between the
+  contacts, with a sparse factorization. KLayout eliminates one vertex after another, which took 40 s
+  instead of 0.5 s for a wire with 500 contacts on such a mesh
+- Sheets with MIM capacitor plates that touch each other take the same path, as KLayout keeps only the
+  node of one of them, while all are one node (#1070)
+- So do sheets with a pin just beside a sloping edge, where rounding to the grid often puts a pin meant to
+  be on it. KLayout's triangulation fails up to 0.07 DBU from the edge (KLayout 0.30.14), so KPEX makes a
+  pin up to a quarter of a DBU from an edge a point of the outline (#1071)
+- Other sheets stay with KLayout's tessellation, as do layers with a requested area limit or an
+  explicit algorithm
+- If KLayout fails to triangulate a sheet that needs the finer mesh, KPEX tries it without its spikes as
+  above, but only this sheet. If that doesn't help either, it keeps the coarse mesh and warns
+
+A right-angle bend counts 0.44 squares on this mesh, compared to the exact 0.559.
 
 #### Contacts in square counting
 

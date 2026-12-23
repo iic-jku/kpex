@@ -26,7 +26,7 @@ from dataclasses import dataclass
 import enum
 from functools import partial
 from math import gcd, inf
-from typing import Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 import klayout.db as kdb
 import klayout.pex as klp
@@ -46,6 +46,9 @@ from kpex.rcx25.r.resistance_solver import (
 from kpex.types import NetName
 
 from kpex_protobuf.kpex.klayout.r_extractor_tech_pb2 import RExtractorTech as pb_RExtractorTech
+
+if TYPE_CHECKING:
+    from kpex.klayout._tessellation import FinerSheet
 
 
 def klayout_r_extractor_tech(pb_tech: pb_RExtractorTech) -> klp.RExtractorTech:
@@ -358,6 +361,69 @@ def _triangle_area_limit(metal: kdb.Region) -> float:
     return max(width ** 2 / 10, metal.area() / 4096)
 
 
+def _via_contacts(tech: pb_RExtractorTech, regions: Dict[int, kdb.Region], dbu: float) -> Dict[int, List[kdb.Point]]:
+    """Where KLayout contacts the vias, which it can aggregate, on each conductor"""
+    cuts = {via.layer.id: regions[via.layer.id] for via in tech.vias if via.layer.id in regions}
+    contacts: Dict[int, List[kdb.Point]] = {}
+    if not cuts:
+        return contacts
+    vias = pb_RExtractorTech(skip_simplify=True, vias=tech.vias)
+    for node in klp.RNetExtractor(dbu).extract(klayout_r_extractor_tech(vias), cuts, {}, {}).each_node():
+        contacts.setdefault(node.layer(), []).append(node.location().to_itype(dbu).center())
+    return contacts
+
+
+def _add_finer_sheets(network: klp.RNetwork, layer: int, sheet_resistance: float, sheets: Sequence['FinerSheet'],
+                      vertex_ports: Sequence[kdb.Point], polygon_ports: Sequence[kdb.Polygon],
+                      dbu: float) -> Dict[int, kdb.DBox]:
+    """
+    Add the resistances of the sheets to the network of the net, which has the vias on the layer
+
+    :return: the locations, in µm, of the nodes it creates, by object ID, as KLayout's API cannot set them
+    """
+    locations: Dict[int, kdb.DBox] = {}
+    vias: Dict[kdb.Point, List[klp.RNode]] = {}
+    points: Dict[int, klp.RNode] = {}
+    polygons: Dict[int, klp.RNode] = {}
+    for node in network.each_node():
+        if node.layer() != layer:
+            continue
+        match node.type():
+            case klp.RNodeType.Internal:
+                vias.setdefault(node.location().to_itype(dbu).center(), []).append(node)
+            case klp.RNodeType.VertexPort:
+                points[node.port_index()] = node
+            case klp.RNodeType.PolygonPort:
+                polygons[node.port_index()] = node
+            case _:
+                raise NotImplementedError(f"Adding metal to KLayout's resistance node of type {node.type()}")
+
+    def port(nodes: Dict[int, klp.RNode], kind: klp.RNodeType, index: int, bounds: kdb.Box) -> klp.RNode:
+        if index not in nodes:
+            nodes[index] = network.create_node(kind, index, layer)
+            locations[nodes[index].object_id()] = bounds.to_dtype(dbu)
+        return nodes[index]
+
+    ports_at: Dict[kdb.Point, List[int]] = {}
+    for index, point in enumerate(vertex_ports):
+        ports_at.setdefault(point, []).append(index)
+    for sheet in sheets:
+        contacts: List[klp.RNode] = []
+        for point in sheet.points:
+            first, *others = vias.get(point, []) + [
+                port(points, klp.RNodeType.VertexPort, index, kdb.Box(point, point))
+                for index in ports_at.get(point, [])]
+            for other in others:
+                network.create_element(0.0, first, other)
+            contacts.append(first)
+        contacts += [port(polygons, klp.RNodeType.PolygonPort, index, polygon_ports[index].bbox())
+                     for index in sheet.plates]
+        for a, b, squares in sheet.squares:
+            network.create_element(squares * sheet_resistance if sheet_resistance >= 1e-10 else 0.0,
+                                   contacts[a], contacts[b])
+    return locations
+
+
 def _keep_joined_locations(network: klp.RNetwork, locations: Dict[int, kdb.DBox]):
     """
     Before KLayout's simplification, which joins the internal nodes shorted to a node into it, give the
@@ -396,6 +462,22 @@ class _TessellationFallback(enum.Enum):
     """What replaces KLayout's tessellation of a layer that KPEX chose to tessellate, where it fails (#1022)"""
     OPENING = 1  # tessellate the layer without its spikes narrower than 2 DBU
     SQUARE_COUNTING = 2
+    COARSE_MESH = 3  # tessellate the layer with the area limit alone, instead of a finer mesh near its contacts (#1059)
+
+
+def _warn_of_fallback(fallback: _TessellationFallback, layer_name: str, net_name: Optional[NetName],
+                      failure: RuntimeError):
+    match fallback:
+        case _TessellationFallback.OPENING:
+            instead = "tessellates it without its spikes narrower than 2 database units"
+        case _TessellationFallback.SQUARE_COUNTING:
+            instead = "counts its squares, which can halve the resistance of conductors near 45°"
+        case _TessellationFallback.COARSE_MESH:
+            instead = "uses a coarser mesh, on which contacts close to each other can have too little resistance"
+        case _:
+            raise NotImplementedError(f"Reporting the tessellation fallback {fallback!r}")
+    net = f" of net {net_name}" if net_name else ""
+    warning(f"KLayout's tessellation of {layer_name}{net} fails: {failure}. KPEX {instead}")
 
 
 def _tessellation_fails(conductor: pb_RExtractorTech.Conductor, metal: kdb.Region, dbu: float) -> bool:
@@ -512,16 +594,56 @@ def _extract_despite_failing_tessellation(net_tech: pb_RExtractorTech,
             steps[opened_layers[0]] = _TessellationFallback.SQUARE_COUNTING
             retry_regions[opened_layers[0]] = regions[opened_layers[0]]
     for layer in failing:
-        match steps[layer]:
-            case _TessellationFallback.OPENING:
-                instead = "tessellates it without its spikes narrower than 2 database units"
-            case _TessellationFallback.SQUARE_COUNTING:
-                instead = "counts its squares, which can halve the resistance of conductors near 45°"
-            case _:
-                raise NotImplementedError(f"Reporting the tessellation fallback {steps[layer]!r}")
-        net = f" of net {net_name}" if net_name else ""
-        warning(f"KLayout's tessellation of {automatic[layer]}{net} fails: {failure}. KPEX {instead}")
+        _warn_of_fallback(steps[layer], automatic[layer], net_name, failure)
     return network
+
+
+def _finer_sheets(conductor: pb_RExtractorTech.Conductor, metal: kdb.Region, points: Sequence[kdb.Point],
+                  plates: Mapping[int, kdb.Polygon], cuts: Sequence[kdb.Region], dbu: float, distance: int,
+                  layer_name: str, net_name: Optional[NetName]) -> Dict[kdb.Polygon, 'FinerSheet']:
+    """
+    The sheets of a conductor that need a finer mesh than that of its area limit. Where KLayout fails to triangulate
+    one also without its spikes (see _extract_despite_failing_tessellation), it is left to KLayout's extraction
+
+    :param points: the ports and vias on the conductor
+    :param plates: the ports across their area, by index
+    :param cuts: of the vias on the conductor
+    :param distance: half the width of the spikes to remove, of 1 DBU of the request
+    """
+    # Only here, as SciPy would add to the start of each command
+    from kpex.klayout._tessellation import finer_sheet
+
+    located = kdb.Shapes()
+    for point in sorted(set(points)):
+        located.insert(kdb.Box(point, point))
+    finer: Dict[kdb.Polygon, 'FinerSheet'] = {}
+    for sheet in metal.each_merged():
+        contacts = [shape.box.p1 for shape in located.each_touching(sheet.bbox()) if sheet.inside(shape.box.p1)]
+        # As in _sheet_around, a plate contacts the sheet that it lies on
+        across = {index: plate for index, plate in plates.items()
+                  if plate.bbox().inside(sheet.bbox()) and (kdb.Region(plate) - kdb.Region(sheet)).is_empty()}
+        if len(contacts) + len(across) < 2:
+            continue
+
+        def refined(polygon: kdb.Polygon) -> Optional['FinerSheet']:
+            return finer_sheet(polygon, contacts, across, conductor.triangulation_max_area,
+                               conductor.triangulation_min_b, dbu)
+
+        try:
+            result = refined(sheet)
+        except RuntimeError as failure:
+            opened = _opened_keeping_topology(kdb.Region(sheet), distance, points, cuts)
+            try:
+                result = None if opened is None else refined(opened[0])
+            except RuntimeError:
+                result = None
+            if result is not None:
+                _warn_of_fallback(_TessellationFallback.OPENING, layer_name, net_name, failure)
+            elif not _tessellation_fails(conductor, kdb.Region(sheet), dbu):
+                _warn_of_fallback(_TessellationFallback.COARSE_MESH, layer_name, net_name, failure)
+        if result is not None:
+            finer[sheet] = result
+    return finer
 
 
 def extract_resistor_network(tech: pb_RExtractorTech,
@@ -572,6 +694,8 @@ def extract_resistor_network(tech: pb_RExtractorTech,
     # What is counted on rectangles, by layer: its rectilinear conductors, and the rectilinear sheets of a tessellated
     # layer that a terminal contacts across its area, as KLayout's tessellation fails where a port covers its sheet
     counted: Dict[int, kdb.Region] = {}
+    # The tessellated layers for which KPEX chose the area limit
+    limited: Set[int] = set()
     for conductor in net_tech.conductors:
         if conductor.algorithm != pb_RExtractorTech.ALGORTTHM_UNSPECIFIED:
             continue
@@ -589,6 +713,7 @@ def extract_resistor_network(tech: pb_RExtractorTech,
         limit_given = bool(conductor.triangulation_max_area)
         if not limit_given:
             conductor.triangulation_max_area = _triangle_area_limit(metal) * dbu ** 2
+            limited.add(layer)
         if not polygon_ports.get(layer):
             continue
         # Square counting uses the center of the terminal box. Passing
@@ -630,6 +755,24 @@ def extract_resistor_network(tech: pb_RExtractorTech,
             around = net_regions[layer] - kdb.Region(tessellated_across)
             conductor.triangulation_max_area = _triangle_area_limit(around) * dbu ** 2
 
+    # A limit for the average width is too coarse for the narrow parts of a sheet (#1059)
+    finer: Dict[int, List['FinerSheet']] = {}
+    via_contacts = _via_contacts(net_tech, net_regions, dbu) if limited else {}
+    for conductor in net_tech.conductors:
+        layer = conductor.layer.id
+        if layer not in limited:
+            continue
+        cuts = [net_regions[via.layer.id] for via in net_tech.vias
+                if layer in (via.bottom_conductor.id, via.top_conductor.id) and via.layer.id in net_regions]
+        plates = {index: port for index, port in enumerate(polygon_ports.get(layer, ())) if port.num_points()}
+        finer_by_sheet = _finer_sheets(conductor, net_regions[layer],
+                                       vertex_ports.get(layer, []) + via_contacts.get(layer, []), plates, cuts,
+                                       dbu, scale, automatic[layer], net_name)
+        if finer_by_sheet:
+            finer[layer] = list(finer_by_sheet.values())
+            net_regions[layer] = _region_like(net_regions[layer], (s for s in net_regions[layer].each_merged()
+                                                                   if s not in finer_by_sheet))
+
     # KLayout's square counting cuts right-angle corners diagonally (#927). Count the
     # squares of rectilinear conductors on rectangles, leaving their vias to KLayout.
     rectilinear = [conductor.layer.id for conductor in net_tech.conductors
@@ -638,7 +781,7 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                    and net_regions[conductor.layer.id].non_rectilinear().is_empty()]
     counted.update((layer, net_regions[layer]) for layer in rectilinear)
     native_tech = klayout_r_extractor_tech(net_tech)
-    native_tech.skip_simplify = net_tech.skip_simplify or bool(counted)
+    native_tech.skip_simplify = net_tech.skip_simplify or bool(counted or finer)
     native_regions = {layer: region for layer, region in net_regions.items() if layer not in rectilinear}
     native_vertex_ports = {layer: points for layer, points in vertex_ports.items() if layer not in rectilinear}
     native_polygon_ports = {layer: polygons for layer, polygons in polygon_ports.items() if layer not in rectilinear}
@@ -652,7 +795,7 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                                                         native_vertex_ports, native_polygon_ports, dbu, scale,
                                                         automatic, exc, net_name)
     result: klp.RNetwork | _LocatedNetwork | _TerminalNetwork = network
-    if counted:
+    if counted or finer:
         # Without a conductor, KLayout's network has only the via nodes on its layer. On a tessellated layer, the
         # others don't touch the counted sheets
         vias: Dict[int, List[klp.RNode]] = {layer: [] for layer in counted}
@@ -683,6 +826,9 @@ def extract_resistor_network(tech: pb_RExtractorTech,
             locations.update(extract_rectilinear_conductor(network, layer, resistances[layer], metal,
                                                            points, polygons, areas, dbu,
                                                            terminal_contacts.get(layer, {})))
+        for layer, finer_ones in finer.items():
+            locations.update(_add_finer_sheets(network, layer, resistances[layer], finer_ones,
+                                               vertex_ports.get(layer, []), polygon_ports.get(layer, []), dbu))
         if not net_tech.skip_simplify:
             _keep_joined_locations(network, locations)
             network.simplify()
