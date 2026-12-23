@@ -32,6 +32,7 @@ import allure
 import klayout.db as kdb
 import pytest
 
+from kpex.klayout import _square_counting
 from kpex.klayout._square_counting import (
     _GRID, _POINT, _VIA_AREA, _contact_network, _without_grid_nodes, rectangles, shared_edges
 )
@@ -223,6 +224,23 @@ def test_vias_of_one_nm_on_a_plate_of_some_mm_keep_their_resistances():
     # The solution of the original network rounds to about 1e-8
     assert resistances_between(_without_grid_nodes(elements), ports) == \
         pytest.approx(resistances_between(elements, ports), rel=1e-7, abs=0)
+
+
+@pytest.mark.parametrize('total_change', [0.0, 1e-3, 1e-2])
+def test_all_conductances_left_out_change_resistances_within_the_limit(total_change: float,
+                                                                       monkeypatch: pytest.MonkeyPatch):
+    # Limits far above those in use, so that the change shows. In a long strip with a contact at every fourth node of its
+    # lower side, each conductance left out changes the resistances by less than 1e-2, but all of them by more
+    monkeypatch.setattr(_square_counting, '_NEGLIGIBLE_CHANGE', 1e-2)
+    monkeypatch.setattr(_square_counting, '_NEGLIGIBLE_TOTAL_CHANGE', total_change)
+    ports = {(i, j): (_VIA_AREA if j == 0 and i % 4 == 0 else _GRID, 4 * i + j) for i in range(41) for j in range(4)}
+    elements = [(port, ports[neighbor], 1.0) for (i, j), port in ports.items()
+                for neighbor in ((i + 1, j), (i, j + 1)) if neighbor in ports]
+    contacts = sorted(port for port in ports.values() if port[0] != _GRID)
+    rises = [reduced / original - 1.0 for reduced, original in
+             zip(resistances_between(_without_grid_nodes(elements), contacts), resistances_between(elements, contacts))]
+    assert min(rises) >= -1e-12
+    assert max(rises) <= total_change / (1.0 - total_change) + 1e-12
 
 
 @pytest.mark.parametrize('squares', [1e9, 1e12, 1e15])

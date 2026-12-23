@@ -499,8 +499,10 @@ _AT_POINT = (_POINT, _POLYGON)
 # The kinds of ports that contact a rectangle across the part of them within it: given lines of contact, and the areas
 # of polygon ports and vias
 _ACROSS_AREA = (_LINE_ALONG_X, _LINE_ALONG_Y, _TERMINAL_AREA, _VIA_AREA)
-# A conductance is left out if that raises no resistance by more than this fraction of it (see _without_grid_nodes)
+# A conductance is left out if that raises no resistance by more than this fraction of it, and all of those left out in
+# a network by no more than the second (see _without_grid_nodes)
 _NEGLIGIBLE_CHANGE = 1e-12
+_NEGLIGIBLE_TOTAL_CHANGE = 1e-6
 
 
 def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
@@ -1224,7 +1226,8 @@ def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[
     exponentially with their distance, and most become negligible. Without a conductance g between two nodes that have
     the resistance R between them, the network dissipates at least 1 − g·R of its power at any voltages, so no
     resistance rises by more than about g·R of it. R is at most the resistance along any path between the two. The only
-    connection between two parts has g·R = 1, so it always stays.
+    connection between two parts has g·R = 1, so it always stays. Without several conductances, no resistance rises by
+    more than about the sum of their g·R. Once that reaches its limit, all further ones stay.
 
     :param elements: in squares, with more than zero squares at each grid node
     """
@@ -1259,6 +1262,7 @@ def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[
     queue = [(len(conductances[node]), node) for node in range(first_grid_node, len(ports))]
     heapq.heapify(queue)
     eliminated = [False] * len(ports)
+    total_change = 0.0
     while queue:
         degree, node = heapq.heappop(queue)
         if eliminated[node] or degree != len(conductances[node]):
@@ -1277,8 +1281,11 @@ def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[
                 conductance = share * conductance_b
                 if b in others_a:
                     conductance += others_a[b]
-                elif conductance * (distance_a + distance_b) < _NEGLIGIBLE_CHANGE:
-                    continue
+                else:
+                    change = conductance * (distance_a + distance_b)
+                    if change < _NEGLIGIBLE_CHANGE and total_change + change <= _NEGLIGIBLE_TOTAL_CHANGE:
+                        total_change += change
+                        continue
                 others_a[b] = others_b[a] = conductance
             if a >= first_grid_node:
                 heapq.heappush(queue, (len(others_a), a))
