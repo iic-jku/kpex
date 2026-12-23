@@ -1317,8 +1317,12 @@ as one with `--schematic` does.
   including when the file uses protobuf JSON
 - The resolved technology must match its recorded digest and the selected resistance,
   capacitance and process stack digests
-- `content_sha256` covers the deterministic binary encoding of the whole input with this field
-  cleared. Reformatting JSON or reordering map entries leaves this digest unchanged
+- `content_sha256` is the SHA256 of the other set fields, in the order of their numbers. Each is the field
+  number and the length of its payload, as 8-byte big-endian integers, then the payload: the `message_sha256`
+  (canonical protobuf JSON) of the parts that can have maps (the technology, its selection and the LVS
+  inputs), the deterministic binary encoding of the other messages, the bytes of `schematic_netlist`, or the
+  UTF-8 text of a string or decimal number. Reformatting JSON, reordering map entries or reading with another
+  protobuf runtime leaves this digest unchanged
 - A supplied file SHA256 covers the exact bytes parsed, including JSON whitespace
 - The bytes of the schematic are saved if and only if its fingerprint is, which has their SHA256
 - Recorded LVS inputs need the LVS database and the layout of their run, and the SHA256 of their
@@ -1328,8 +1332,9 @@ as one with `--schematic` does.
   2³¹ − 1 database units (#959)
 
 The checks detect changed data and inconsistent inputs. They do not authenticate the producer.
-The binary digests use the project's protobuf implementation. Deterministic serialization does
-not guarantee identical bytes across protobuf implementations or schema changes.
+The binary digests cover only messages without maps. Protobuf doesn't guarantee identical bytes across
+implementations or schema changes: its runtimes write the entries of a map in different orders, even
+deterministically (#1079).
 
 ### Extraction geometry
 

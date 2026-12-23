@@ -30,6 +30,7 @@ import hashlib
 from pathlib import Path
 from typing import Final, Optional, Set, Tuple, TYPE_CHECKING
 
+from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.json_format import MessageToDict
 from google.protobuf.unknown_fields import UnknownFieldSet
 
@@ -55,13 +56,15 @@ from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset, Technol
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 
 if TYPE_CHECKING:
+    from google.protobuf.descriptor import Descriptor
     from google.protobuf.message import Message
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
     from kpex_protobuf.kpex.klayout.lvs_input_fingerprint_pb2 import FileFingerprint, LVSInputFingerprint
     from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import SelectedDatasetIdentity, TechnologySelectionRecord
 
-# NOTE: 2 carries the bytes of the schematic, and the resistance extraction request without the shapes of its nets
+# NOTE: 2 carries the bytes of the schematic, the resistance extraction request without the shapes of its nets,
+#       and a digest that no protobuf runtime changes
 PEX_INPUT_SCHEMA_VERSION: Final[int] = 2
 # Of a net of the resistance extraction request: the extraction geometry has its shapes, and the devices of the request
 # have its device terminals, from which an extraction restores them (see restored_r_extraction_request).
@@ -75,16 +78,66 @@ def connectivity_sha256(connectivity: ExtractionConnectivity) -> str:
     return hashlib.sha256(connectivity.SerializeToString(deterministic=True)).hexdigest()
 
 
-def _content_sha256(unsigned: PEXInput) -> str:
-    """Hash a private copy without content_sha256. Unknown fields would be lost in JSON."""
+def _can_have_maps(descriptor: Descriptor, enclosing: Set[str]) -> bool:
+    """
+    :param enclosing: the full names of the message types around this one, of which a recursive type consists
+    :return: whether a message of the type can have a map at any depth
+    """
+    if descriptor.full_name in enclosing:
+        return False
+    nested = enclosing | {descriptor.full_name}
+    return any(field.message_type is not None
+               and (field.message_type.GetOptions().map_entry or _can_have_maps(field.message_type, nested))
+               for field in descriptor.fields)
+
+
+def _serialized_without_unknown_fields(message: Message) -> bytes:
+    """Unknown fields would be lost in JSON, so they are rejected rather than hashed."""
     # Dropping even one unknown field shortens the message. Let protobuf check nested messages
     # here instead of visiting every polygon vertex again in Python.
-    size = unsigned.ByteSize()
-    unsigned.DiscardUnknownFields()
-    data = unsigned.SerializeToString(deterministic=True)
+    size = message.ByteSize()
+    message.DiscardUnknownFields()
+    data = message.SerializeToString(deterministic=True)
     if len(data) != size:
         raise ValueError("Unknown protobuf fields")
-    return hashlib.sha256(data).hexdigest()
+    return data
+
+
+def _content_sha256(unsigned: PEXInput) -> str:
+    """
+    Hash an input without content_sha256, independently of the protobuf runtime: the runtimes write the entries
+    of a map in different orders, even deterministically (#1079).
+
+    Each set field, in the order of the field numbers, is hashed as its number and the length of its payload, then the
+    payload: the message_sha256 (canonical protobuf JSON) of a message that can have maps, which are small, the
+    deterministic binary of another message, such as the geometry, or the encoding of a scalar.
+    Unknown fields would be lost in JSON, so they are discarded to find them, and a caller validating an input passes
+    a private copy.
+    """
+    if len(UnknownFieldSet(unsigned)):
+        raise ValueError("Unknown protobuf fields")
+    digest = hashlib.sha256()
+    for field, value in sorted(unsigned.ListFields(), key=lambda item: item[0].number):
+        if field.is_repeated:
+            raise NotImplementedError(f"Digest of the repeated field {field.name}")
+        match field.type:
+            case FieldDescriptor.TYPE_MESSAGE:
+                # NOTE: also serialized if it can have maps, to find its unknown fields
+                payload = _serialized_without_unknown_fields(value)
+                if _can_have_maps(field.message_type, set()):
+                    payload = message_sha256(value).encode('ascii')
+            case FieldDescriptor.TYPE_BYTES:
+                payload = value
+            case FieldDescriptor.TYPE_STRING:
+                payload = value.encode('utf-8')
+            case FieldDescriptor.TYPE_UINT32:
+                payload = str(value).encode('ascii')
+            case _:
+                raise NotImplementedError(f"Digest of the field {field.name} of type {field.type}")
+        digest.update(field.number.to_bytes(8, 'big'))
+        digest.update(len(payload).to_bytes(8, 'big'))
+        digest.update(payload)
+    return digest.hexdigest()
 
 
 def _check_technology_enums(message: Message):

@@ -75,9 +75,22 @@ def prepared(tmp_path: Path) -> PEXInput:
 
 
 def seal(message: PEXInput):
-    # Rebuild the checksum as a separate producer could. Invalid semantics must still fail.
+    # Rebuild the checksum as a separate producer could, from its definition. Invalid semantics must still fail.
+    # Each field is framed by its number and the length of its payload: the message_sha256 of the parts that can
+    # have maps, the deterministic binary of the other messages, or the bytes of a scalar.
     message.ClearField('content_sha256')
-    message.content_sha256 = hashlib.sha256(message.SerializeToString(deterministic=True)).hexdigest()
+    digest = hashlib.sha256()
+    for field, value in sorted(message.ListFields(), key=lambda item: item[0].number):
+        if field.name in ('technology', 'technology_selection', 'lvs_inputs'):
+            payload = message_sha256(value).encode('ascii')
+        elif field.message_type is not None:
+            payload = value.SerializeToString(deterministic=True)
+        elif isinstance(value, bytes):
+            payload = value
+        else:
+            payload = str(value).encode('utf-8')
+        digest.update(field.number.to_bytes(8, 'big') + len(payload).to_bytes(8, 'big') + payload)
+    message.content_sha256 = digest.hexdigest()
 
 
 def test_input_integrity_is_independent_of_encoding_and_map_order(tmp_path: Path, prepared: PEXInput):
@@ -100,6 +113,33 @@ def test_input_integrity_is_independent_of_encoding_and_map_order(tmp_path: Path
         read_pex_input(path, sha256=old_digest)
     assert prepared.technology.process_parasitics.side_halo != prepared.settings.side_halo_um
     assert prepared.technology_selection.resolved_technology_sha256 == message_sha256(prepared.technology)
+
+
+# NOTE: the runtimes of protobuf order the entries of a map differently in their deterministic binary encoding:
+#       upb writes combine_devices before combine, the pure Python runtime the other way round (#1079). An input
+#       is prepared by this runtime and read by the other, in either encoding, as a replay elsewhere does
+@pytest.mark.parametrize('encoding', list(ProtobufEncoding))
+def test_input_of_one_protobuf_runtime_is_read_by_the_other(tmp_path: Path, prepared: PEXInput,
+                                                             encoding: ProtobufEncoding):
+    from google.protobuf.internal import api_implementation
+    other = 'upb' if api_implementation.Type() == 'python' else 'python'
+    with_lvs_run(prepared)
+    prepared.lvs_inputs.script_parameters.update({'combine': 'false', 'combine_devices': 'false'})
+    message = prepare_pex_input(connectivity=prepared.connectivity, extraction_geometry=prepared.extraction_geometry,
+                                technology=prepared.technology, technology_selection=prepared.technology_selection,
+                                settings=prepared.settings, layout=prepared.layout,
+                                lvs_database=prepared.lvs_database, lvs_inputs=prepared.lvs_inputs)
+    path = write_pex_input(tmp_path / ('input' + encoding.suffix), message)
+    check = run_python_script(f"""
+import os
+os.environ['PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION'] = {other!r}
+from pathlib import Path
+from google.protobuf.internal import api_implementation
+assert api_implementation.Type() == {other!r}, api_implementation.Type()
+from kpex.common.pex_input import read_pex_input
+assert read_pex_input(Path({str(path)!r})).lvs_inputs.script_parameters['combine_devices'] == 'false'
+""")
+    assert check.returncode == 0, check.stderr
 
 
 def with_schematic(fingerprinted: bytes, carried: Optional[bytes]) -> Callable[[PEXInput], None]:
@@ -135,17 +175,25 @@ def test_input_of_another_version_is_prepared_again(tmp_path: Path, prepared: PE
                                  f'{pex_input.PEX_INPUT_SCHEMA_VERSION}; prepare the input again')
 
 
-def test_nested_unknown_fields_cannot_enter_a_prepared_input(tmp_path: Path, prepared: PEXInput):
+# NOTE: in a part hashed as binary, in one hashed as JSON for its maps, and in the input itself, which are found
+#       in different ways. Only the parts can enter a preparation
+@pytest.mark.parametrize('part', [
+    lambda m: m.extraction_geometry.layers[0].net_shapes[0].polygons[0].outer.points[0],
+    lambda m: m.technology,
+    lambda m: m,
+], ids=['geometry', 'technology', 'input'])
+def test_nested_unknown_fields_cannot_enter_a_prepared_input(tmp_path: Path, prepared: PEXInput,
+                                                             part: Callable[[PEXInput], Message]):
     # Unknown wire fields survive a binary write but disappear from protobuf JSON.
-    point = prepared.extraction_geometry.layers[0].net_shapes[0].polygons[0].outer.points[0]
-    point.MergeFromString(b'\xf8\x07\x01')  # field 127, varint 1
+    part(prepared).MergeFromString(b'\xf8\x07\x01')  # field 127, varint 1
     seal(prepared)
     before = prepared.SerializeToString(deterministic=True)
     rejected(tmp_path, prepared, '(?i)unknown')
-    with pytest.raises(ArtifactError, match='(?i)unknown'):
-        prepare_pex_input(connectivity=prepared.connectivity, extraction_geometry=prepared.extraction_geometry,
-                          technology=prepared.technology, technology_selection=prepared.technology_selection,
-                          settings=prepared.settings)
+    if part(prepared) is not prepared:
+        with pytest.raises(ArtifactError, match='(?i)unknown'):
+            prepare_pex_input(connectivity=prepared.connectivity, extraction_geometry=prepared.extraction_geometry,
+                              technology=prepared.technology, technology_selection=prepared.technology_selection,
+                              settings=prepared.settings)
     assert prepared.SerializeToString(deterministic=True) == before
 
 

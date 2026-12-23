@@ -96,7 +96,8 @@ def validate_inputs(patterns: Path, study: Path, pdk: str) -> str:
         raise CalibrationError('Study cases must match the pattern specification')
     technology = PDK.from_string(pdk)
     resolved = load_technology_catalog(Path(technology.config.tech_catalog_path), 'nominal', str(technology))
-    return hashlib.sha256(resolved.tech.SerializeToString(deterministic=True)).hexdigest()
+    # NOTE: the resolved technology identity of the manifests, which no protobuf runtime changes (#1079)
+    return resolved.selection.resolved_technology_sha256
 
 
 def mark_success(output: Path, artifact: Path, stamp: Path):
