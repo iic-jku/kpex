@@ -306,13 +306,19 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
     return message
 
 
-def write_pex_input(path: Path, message: PEXInput) -> Path:
-    """Write a new file without replacing an earlier preparation."""
+def write_pex_input(path: Path, message: PEXInput, *, validated: bool = False) -> Path:
+    """
+    Write a new file without replacing an earlier preparation.
+
+    :param validated: for a message as prepare_pex_input returned it, unchanged: validating it again
+                      takes as long as the preparation, and a second copy of a large message
+    """
     encoding = ProtobufEncoding.of_path(path)
-    try:
-        validate_pex_input(message)
-    except ValueError as exc:
-        raise ArtifactError(f"Invalid PEX input for '{path}': {exc}") from exc
+    if not validated:
+        try:
+            validate_pex_input(message)
+        except ValueError as exc:
+            raise ArtifactError(f"Invalid PEX input for '{path}': {exc}") from exc
     return write_message(path, message, encoding=encoding, max_bytes=MAX_PEX_INPUT_BYTES)
 
 

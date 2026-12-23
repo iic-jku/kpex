@@ -2891,7 +2891,7 @@ class KpexCLI:
                 path = create_file_directory(args.out_pex_input_path)
             except OSError as exc:
                 raise ArtifactError(f"Cannot create PEX input at '{args.out_pex_input_path}': {exc}") from exc
-            written = write_pex_input(path, prepared)
+            written = write_pex_input(path, prepared, validated=True)
             self.run_result.add_file(FileKind.PEX_INPUT, str(written), engine=ExtractionEngine.K25D)
             info(f"Wrote PEX input to: {written}")
         return settings

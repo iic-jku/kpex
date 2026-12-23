@@ -42,6 +42,7 @@ from kpex.klayout.lvsdb_extractor import (
     LVSDBError,
     device_terminal_regions,
     is_mim_capacitor_plate,
+    net_polygons,
     subcell_label_name
 )
 from kpex.netlist.spice_reader import SpiceReader
@@ -854,3 +855,35 @@ class MOSChannelsTest(unittest.TestCase):
         self.assertEqual(8, channels.count())
         self.assertAlmostEqual(sum(d.parameter('W') * d.parameter('L') for d in pex_context.top_circuit.each_device()),
                                channels.area() * pex_context.dbu ** 2, places=6)
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "LVSDB")
+def test_net_polygons_are_those_of_the_layout_in_its_order():
+    # NOTE: shapes of each type, of the cell itself and of a rotated instance, and a text, which has no polygon.
+    #       Overlapping shapes of a net stay apart, and the property of the net goes beside the polygon, not on it
+    layout = kdb.Layout()
+    layer = layout.layer(1, 0)
+    top, cell = layout.create_cell('top'), layout.create_cell('cell')
+    top.shapes(layer).insert(kdb.BoxWithProperties(kdb.Box(0, 0, 10, 20), {'net': 'A'}))
+    top.shapes(layer).insert(kdb.BoxWithProperties(kdb.Box(5, 0, 15, 20), {'net': 'A'}))
+    top.shapes(layer).insert(kdb.TextWithProperties(kdb.Text('A', 5, 5), {'net': 'A'}))
+    top.shapes(layer).insert(kdb.PathWithProperties(kdb.Path([kdb.Point(100, 0), kdb.Point(100, 50)], 10),
+                                                    {'net': 'B'}))
+    triangle = kdb.Polygon([kdb.Point(0, 0), kdb.Point(0, 30), kdb.Point(30, 0)])
+    cell.shapes(layer).insert(kdb.PolygonWithProperties(triangle, {'net': 'C'}))
+    placement = kdb.Trans(kdb.Trans.R90, 200, 0)
+    top.insert(kdb.CellInstArray(cell.cell_index(), placement))
+    region = kdb.Region(top.begin_shapes_rec(layer))
+    region.enable_properties()
+    found = list(net_polygons(region))
+    assert sorted((net_name, str(polygon)) for net_name, polygon in found) == sorted([
+        ('A', str(kdb.Polygon(kdb.Box(0, 0, 10, 20)))), ('A', str(kdb.Polygon(kdb.Box(5, 0, 15, 20)))),
+        ('B', str(kdb.Polygon(kdb.Box(95, 0, 105, 50)))), ('C', str(triangle.transformed(placement)))])
+    assert not any(isinstance(polygon, kdb.PolygonWithProperties) for _, polygon in found)
+    iterator, order = top.begin_shapes_rec(layer), []
+    while not iterator.at_end():
+        if not iterator.shape().is_text():
+            order.append(str(iterator.trans() * iterator.shape().polygon))
+        iterator.next()
+    assert [str(polygon) for _, polygon in found] == order

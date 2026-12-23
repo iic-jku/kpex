@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from functools import cache, cached_property, cmp_to_key
 import hashlib
 from pathlib import Path
-from typing import Collection, Dict, Final, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Any, Collection, Dict, Final, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 import klayout.db as kdb
 
@@ -54,6 +54,7 @@ from .connectivity_snapshot import export_connectivity_snapshot
 from .lvsdb_extractor import (
     KLayoutExtractionContext, LVSDBError, extracted_lvs_layer_names, layer_region, net_polygons,
 )
+from .shapes_pb2_converter import add_hull_points
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity, DeviceClass
 from kpex_protobuf.kpex.geometry.planar_shapes_pb2 import Point2D, Polygon2D
 from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
@@ -221,8 +222,11 @@ class ExtractionGeometryExport:
         """
         :return: the shapes of the nets on the layer, in the order of the layout
         """
-        return [ExtractionGeometry.NetShapes(net_id=net_id, polygons=[polygon_message(polygon) for polygon in polygons])
-                for net_id, polygons in self._polygons_by_net_by_layer.get(layer_id, {}).items()]
+        net_shapes = []
+        for net_id, polygons in self._polygons_by_net_by_layer.get(layer_id, {}).items():
+            net_shapes.append(ExtractionGeometry.NetShapes(net_id=net_id))
+            _add_polygon_messages(polygons, net_shapes[-1].polygons)
+        return net_shapes
 
     def _terminal_regions(self, layer_id: Optional[int] = None) -> List[ExtractionGeometry.TerminalRegion]:
         """
@@ -255,8 +259,9 @@ class ExtractionGeometryExport:
 def _terminal_region(terminal: Terminal, layer_id: int,
                      polygons: List[kdb.Polygon]) -> ExtractionGeometry.TerminalRegion:
     device_id, terminal_index = terminal
-    return ExtractionGeometry.TerminalRegion(device_id=device_id, terminal_index=terminal_index, layer_id=layer_id,
-                                             polygons=[polygon_message(polygon) for polygon in polygons])
+    region = ExtractionGeometry.TerminalRegion(device_id=device_id, terminal_index=terminal_index, layer_id=layer_id)
+    _add_polygon_messages(polygons, region.polygons)
+    return region
 
 
 def export_device_layer_shapes(top_cell: kdb.Cell, dbu: float, gds_pairs: Iterable[GDSPair]) -> DeviceLayerShapes:
@@ -572,10 +577,25 @@ def _dot(first: GridPoint, second: GridPoint) -> int:
 
 def polygon_message(polygon: kdb.Polygon) -> Polygon2D:
     message = Polygon2D()
-    message.outer.points.extend(Point2D(x=point.x, y=point.y) for point in polygon.each_point_hull())
-    for hole in range(polygon.holes()):
-        message.holes.add().points.extend(Point2D(x=point.x, y=point.y) for point in polygon.each_point_hole(hole))
+    _set_polygon(message, polygon)
     return message
+
+
+def _add_polygon_messages(polygons: Iterable[kdb.Polygon], messages: Any):
+    """
+    :param messages: the repeated field of Polygon2D to add the polygons to, in place, as making messages
+                     that protobuf then copies takes much longer
+    """
+    for polygon in polygons:
+        _set_polygon(messages.add(), polygon)
+
+
+def _set_polygon(message: Polygon2D, polygon: kdb.Polygon):
+    add_hull_points(polygon, message.outer.points)
+    for hole in range(polygon.holes()):
+        add_point = message.holes.add().points.add
+        for point in polygon.each_point_hole(hole):
+            add_point(x=point.x, y=point.y)
 
 
 def klayout_point(point: Point2D, what: str) -> kdb.Point:

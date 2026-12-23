@@ -37,6 +37,7 @@ import allure
 import klayout.db as kdb
 import pytest
 
+from kpex.common import pex_input
 from kpex.common.artifacts import ProtobufEncoding, sha256_file
 from kpex.common.extraction_geometry import InMemoryExtractionGeometry
 from kpex.common.pex_input import connectivity_sha256, pex_input_technology, read_pex_input
@@ -315,6 +316,17 @@ def test_saving_input_preserves_targets_of_symbolic_links(tmp_path: Path, name: 
     assert read_pex_input(previous).connectivity == read_pex_input(fresh).connectivity
 
 
+def test_prepared_input_is_validated_once(tmp_path: Path):
+    # NOTE: a second time takes as long as the rest of the preparation, and a copy of the whole input (#1080)
+    saved = tmp_path / 'input.pb'
+    with mock.patch.object(pex_input, 'validate_extraction_geometry',
+                           wraps=pex_input.validate_extraction_geometry) as validated:
+        run = extract(tmp_path, NFET, '--prepare-only', '--out-pex-input', str(saved))
+    assert run.code == 0, run.output
+    assert validated.call_count == 1
+    assert read_pex_input(saved).extraction_geometry.layers
+
+
 def test_prepare_only_rechecks_source_before_publication(tmp_path: Path):
     from kpex.common.pex_input import prepare_pex_input
 
@@ -415,9 +427,9 @@ def test_pex_input_does_not_replace_a_file_created_during_preparation(tmp_path: 
 
     saved = tmp_path / 'input.pb'
 
-    def publish(path: Path, message: PEXInput) -> Path:
+    def publish(path: Path, message: PEXInput, **options: Any) -> Path:
         saved.write_bytes(b'previous preparation')
-        return write_pex_input(path, message)
+        return write_pex_input(path, message, **options)
 
     with mock.patch('kpex.kpex_cli.write_pex_input', publish):
         run = extract(tmp_path, NFET, '--out-pex-input', str(saved))

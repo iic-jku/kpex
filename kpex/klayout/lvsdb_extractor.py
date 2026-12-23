@@ -141,18 +141,12 @@ def net_polygons(region: kdb.Region) -> Iterator[Tuple[NetName, kdb.Polygon]]:
     The polygons of a region of net shapes, with the name of their net (the property 'net'),
     in the order of the region, which is that of a layout the nets were built into (see prepare_extraction)
 
-    NOTE: the iterator of a region that a layout's shapes were taken into has their texts too (e.g. on the
-          LVS layers of labels), which have no area, unlike the region
+    NOTE: with Region.each, as an iterator over the shapes of the region takes several calls for each of them
+
+    :param region: with its properties enabled
     """
-    iter, transform = region.begin_shapes_rec()
-    while not iter.at_end():
-        shape = iter.shape()
-        if not shape.is_text():
-            yield (shape.property('net'),
-                   transform *     # NOTE: this is a global/initial iterator-wide transformation
-                   iter.trans() *  # NOTE: this is local during the iteration (due to sub hierarchy)
-                   shape.polygon)
-        iter.next()
+    for polygon in region.each():
+        yield polygon.property('net'), kdb.Polygon(polygon)
 
 
 def black_boxed(computed_layer_info: tech_pb2.ComputedLayerInfo, blackbox_devices: bool) -> bool:
