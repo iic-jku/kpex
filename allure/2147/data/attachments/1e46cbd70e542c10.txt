@@ -1,0 +1,33 @@
+SUBPROCESS __kpex__:kpex_cli.py:4552 kpex extract --pdk ihp-sg13g2 --2.5D --mode CC --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\cap_cmim_20um_x_20um_over_m4_wire.lvsdb.gz' --layout 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_text_of_a_layer_without_l0\cap_cmim_20um_x_20um_over_m4_wire.gds' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_text_of_a_layer_without_l0\out'
+INFO     __kpex__:kpex_cli.py:1638 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1694 No explicit top cell specified, using top cell 'cap_cmim_20um_x_20um_over_m4_wire'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_text_of_a_layer_without_l0\out\cap_cmim_20um_x_20um_over_m4_wire__cap_cmim_20um_x_20um_over_m4_wire\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4844 Peak memory (resident set size) after preparing the LVSDB: 332.3 MiB
+INFO     __kpex__:kpex_cli.py:4863 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4863 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:4863 (36, 0) -> (cmim_top)
+INFO     __kpex__:kpex_cli.py:4863 (125, 10) -> (mim_via)
+INFO     __kpex__:kpex_cli.py:4863 (67, 0) -> (metal5_cap metal5_n_cap)
+INFO     __kpex__:kpex_cli.py:4863 (50, 0) -> (metal4_n_mom)
+INFO     __kpex__:kpex_cli.py:4863 (126, 2) -> (topmetal1_pin_con)
+INFO     __kpex__:kpex_cli.py:4863 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:4863 (50, 2) -> (metal4_pin_con)
+INFO     __kpex__:kpex_cli.py:2976 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_text_of_a_layer_without_l0\out\cap_cmim_20um_x_20um_over_m4_wire__cap_cmim_20um_x_20um_over_m4_wire\cap_cmim_20um_x_20um_over_m4_wire_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3006 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_text_of_a_layer_without_l0\out\cap_cmim_20um_x_20um_over_m4_wire__cap_cmim_20um_x_20um_over_m4_wire\cap_cmim_20um_x_20um_over_m4_wire_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2725 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 332.3 MiB
+INFO     __kpex__:kpex_cli.py:3931 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_text_of_a_layer_without_l0\out\cap_cmim_20um_x_20um_over_m4_wire__cap_cmim_20um_x_20um_over_m4_wire\cap_cmim_20um_x_20um_over_m4_wire_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4048 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4048 C1;A;B;606.123;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C2;A;D;5.447;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C3;A;sub!;6.324;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C4;B;D;0.089;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C5;B;sub!;1.805;
+SUBPROCESS __kpex__:kpex_cli.py:4048 C6;D;sub!;3.482;
+SUBPROCESS __kpex__:kpex_cli.py:4118 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_text_of_a_layer_without_l0\out\cap_cmim_20um_x_20um_over_m4_wire__cap_cmim_20um_x_20um_over_m4_wire\cap_cmim_20um_x_20um_over_m4_wire_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:102 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:4144 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_text_of_a_layer_without_l0\out\cap_cmim_20um_x_20um_over_m4_wire__cap_cmim_20um_x_20um_over_m4_wire\cap_cmim_20um_x_20um_over_m4_wire_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4182 Peak memory (resident set size) after the netlist: 332.3 MiB
+INFO     __kpex__:kpex_cli.py:4669 Peak memory (resident set size) after the run: 332.3 MiB
