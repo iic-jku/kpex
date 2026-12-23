@@ -1,7 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4367 kpex extract --pdk sky130A --2.5D --mode RC --layout /Users/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --cache-lvs n --out-dir /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_prepare_only_keeps_layout0/output --tool-version-checks off --mode CC --prepare-only --out-pex-input /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_prepare_only_keeps_layout0/prepared.pb.json
-INFO     __kpex__:kpex_cli.py:1573 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1637 No explicit top cell specified, using top cell 'nfet_li1'
-INFO     __kpex__:run_result.py:247 Wrote result file to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_prepare_only_keeps_layout0/output/nfet_li1__nfet_li1/kpex_result.json
-INFO     __kpex__:kpex_cli.py:4659 Peak memory (resident set size) after preparing the LVSDB: 695.1 MiB
-INFO     __kpex__:kpex_cli.py:2860 Wrote PEX input to: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_prepare_only_keeps_layout0/prepared.pb.json
-INFO     __kpex__:kpex_cli.py:4484 Peak memory (resident set size) after the run: 695.1 MiB
