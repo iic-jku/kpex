@@ -157,19 +157,23 @@ class RegionIndex:
     while a capacitance or a net only needs those near it, also of a hard block of many shapes
     """
 
-    def __init__(self):
+    def __init__(self, merged: bool = True):
+        """
+        :param merged: whether to merge the polygons of each region, which can move sloping edges by rounding
+        """
+        self.merged = merged
         # NOTE: with the region, as its ID would go to another one otherwise
         self._shapes_by_id: Dict[int, Tuple[kdb.Region, kdb.Shapes]] = {}
 
     def near(self, region: kdb.Region, box: kdb.Box) -> kdb.Region:
         """
         :param region: which must not change anymore
-        :return: the merged polygons of the region that touch the box
+        :return: the polygons of the region that touch the box
         """
         entry = self._shapes_by_id.get(id(region), None)
         if entry is None:
             shapes = kdb.Shapes()
-            shapes.insert(region.merged())
+            shapes.insert(region.merged() if self.merged else region)
             entry = (region, shapes)
             self._shapes_by_id[id(region)] = entry
         polygons = kdb.Region()

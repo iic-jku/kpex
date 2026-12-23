@@ -1085,6 +1085,9 @@ def test_region_index_has_the_polygons_near_a_box():
     assert index.near(region, kdb.Box(105, 5, 106, 6)).bbox() == kdb.Box(100, 0, 110, 10)
     assert index.near(region, kdb.Box(50, 50, 60, 60)).is_empty()
 
+    unmerged = RegionIndex(merged=False).near(region, kdb.Box(5, 5, 6, 6))
+    assert [polygon.bbox() for polygon in unmerged.each()] == [kdb.Box(0, 0, 10, 10)]
+
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)

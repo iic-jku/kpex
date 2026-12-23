@@ -668,6 +668,26 @@ def test_channel_line_of_a_channel_of_another_shape():
     assert channel_line(channel, conductor) is None
 
 
+# NOTE: looking for the poly beside each channel in the whole poly of the net took a time that grew with the square of
+#       the number of channels (#1077)
+def test_line_of_each_channel_depends_only_on_poly_near_it():
+    poly = kdb.Region()
+    channels = []
+    for i in range(100):
+        # every second gate lies across, so that a line at the index of another channel is wrong
+        gate = kdb.Box(0, 0, 150, 2000) if i % 2 else kdb.Box(0, 0, 2000, 150)
+        channel = kdb.Box(0, 700, 150, 1300) if i % 2 else kdb.Box(700, 0, 1300, 150)
+        offset = kdb.Vector(i % 10 * 3000, i // 10 * 3000)
+        poly.insert(gate.moved(offset))
+        channels.append(kdb.Polygon(channel.moved(offset)))
+    gate_terminal = Device.Terminal(kind=Device.Terminal.KIND_MOSFET_GATE)
+    with mock.patch('kpex.rcx25.r.r_extractor.channel_line', side_effect=channel_line) as line:
+        contacts = RExtractor.terminal_contacts({1: channels}, {1: [gate_terminal] * len(channels)}, {1: poly})
+    assert contacts == {1: {i: TerminalContact.LINE_ALONG_X if i % 2 else TerminalContact.LINE_ALONG_Y
+                            for i in range(100)}}
+    assert max(call.args[1].count() for call in line.call_args_list) == 1
+
+
 def test_contacts_of_terminals():
     # NOTE: a rectangular plate contacts its conductor across its area. One of another shape, e.g. cut by an exclusion,
     #       contacts it at the center of its box, as the ports of other terminals and those at a cut of a net (None)
