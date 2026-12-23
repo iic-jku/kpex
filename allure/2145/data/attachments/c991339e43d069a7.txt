@@ -1,0 +1,24 @@
+Process SpawnProcess-16:
+Process SpawnProcess-15:
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/multiprocessing/process.py", line 314, in _bootstrap
+    self.run()
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/multiprocessing/process.py", line 314, in _bootstrap
+    self.run()
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/multiprocessing/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/multiprocessing/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/runner/work/kpex/kpex/kpex/common/processes.py", line 90, in _work
+    results.send(function(pickle.loads(pickled_task)))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/kpex/kpex/kpex/common/processes.py", line 90, in _work
+    results.send(function(pickle.loads(pickled_task)))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/kpex/kpex/tests/common/processes_test.py", line 73, in end
+    raise ValueError('no such task')
+  File "/home/runner/work/kpex/kpex/tests/common/processes_test.py", line 73, in end
+    raise ValueError('no such task')
+ValueError: no such task
+ValueError: no such task
