@@ -1547,8 +1547,8 @@ The parts run in several processes, `--jobs` at most, with at least 2048 edges f
 
 - A process that is free gets the next part, and sends back the contributions of its edges, in `RC`
   mode with their split onto the resistor nodes. For that, each process has all resistor nodes
-- For `gcd` of `sky130A`, with a million edges, a process needs 130 MB in `CC` mode and 900 MB in
-  `RC` mode. For `counter_top` of `ihp-sg13g2`, with 59,000 edges, it needs 50 MB and 90 MB
+- For `gcd` of `sky130A`, with a million edges, a process needs 130 MB in `CC` mode and 500 MB in
+  `RC` mode. For `counter_top` of `ihp-sg13g2`, with 59,000 edges, it needs 50 MB and 70 MB
 - `kpex` adds the parts in their order. A single process takes the same parts in the same order, so
   each sum has the same terms in the same order and the same bits for any number of processes
 - The processes start anew on all platforms (`spawn`) and import neither `KLayout` nor the CLI

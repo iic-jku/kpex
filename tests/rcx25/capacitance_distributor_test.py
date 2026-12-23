@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import allure
 import math
+import pickle
 import random
 from typing import *
 import unittest
@@ -45,6 +46,7 @@ from kpex.rcx25.capacitance_distributor import (
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 from tests.common.grid_geometry import box_area
+from tests.common.traced_memory import with_peak_memory
 
 
 def distributor(sites: Dict[Tuple[str, str], List[Tuple[float, float, str]]],
@@ -62,14 +64,20 @@ def distributor(sites: Dict[Tuple[str, str], List[Tuple[float, float, str]]],
     )
 
 
-def network(net_name: str, nodes: List[Tuple[str, str, int, int]]) -> Tuple[r_network_pb2.RNetwork, Dict[int, str]]:
+def network(net_name: str, nodes: List[Tuple[str, str, int, int]],
+            are_pins: bool = False) -> Tuple[r_network_pb2.RNetwork, Dict[int, str]]:
     """
     :param nodes: (node name, layer, x, y) of each node, at a 1 µm box (DBU 1 nm)
+    :param are_pins: at a point each instead
     :return: the resistor network, with the node names by node ID
     """
     result = r_network_pb2.RNetwork(net_name=net_name)
     for node_id, (node_name, layer_name, x, y) in enumerate(nodes):
         node = result.nodes.add(node_id=node_id, node_name=node_name, layer_name=layer_name)
+        if are_pins:
+            node.location.kind = location_pb2.Location.Kind.LOCATION_KIND_POINT
+            node.location.point.x, node.location.point.y = x, y
+            continue
         node.location.kind = location_pb2.Location.Kind.LOCATION_KIND_BOX
         node.location.box.lower_left.x, node.location.box.lower_left.y = x - 500, y - 500
         node.location.box.upper_right.x, node.location.box.upper_right.y = x + 500, y + 500
@@ -210,18 +218,18 @@ class Test(unittest.TestCase):
             clusters = [(x % 20 + 10 ** 6 * (i % 3), y % 20 + 10 ** 6 * (i % 2)) for i, (x, y) in enumerate(points)]
             for spread, locations in (('evenly', points), ('in clusters', clusters)):
                 sites = NodeSites(NodeSite(x, y, f"N{i}") for i, (x, y) in enumerate(locations))
-                self.assertEqual(sorted(set(locations)), [(site.x, site.y) for site in sites.sites])
+                self.assertEqual(sorted(set(locations)), [(site.x, site.y) for site in sites])
                 for _ in range(100):
                     x, y = rng.choice(locations)
                     x, y = int(x) + rng.randrange(-15, 16), y + rng.randrange(-15, 16)
                     right, top = x + rng.choice((0, 1, 30)), y + rng.choice((0, 1, 30))
                     center = (x + right) // 2, (y + top) // 2
-                    nearest = min(sites.sites, key=lambda s: math.hypot(s.x - center[0], s.y - center[1]))
+                    nearest = min(sites, key=lambda s: math.hypot(s.x - center[0], s.y - center[1]))
                     radius = math.hypot(max(abs(nearest.x - x), abs(nearest.x - right)),
                                         max(abs(nearest.y - y), abs(nearest.y - top)))
                     with self.subTest(case=case, spread=spread, box=(x, y, right, top)):
-                        self.assertIs(nearest, sites.nearest(*center))
-                        self.assertEqual([s for s in sites.sites if len(sites.sites) == 1 or math.hypot(
+                        self.assertEqual(nearest, sites.nearest(*center))
+                        self.assertEqual([s for s in sites if len(sites) == 1 or math.hypot(
                                               max(x - s.x, 0, s.x - right), max(y - s.y, 0, s.y - top)) <= radius],
                                          sites.candidates((x, y, right, top), center))
 
@@ -240,6 +248,52 @@ class Test(unittest.TestCase):
                     mock.patch('kpex.rcx25.capacitance_distributor.math.hypot', wraps=math.hypot) as distances:
                 self.assertIn((x, y), [(s.x, s.y) for s in sites.candidates((x, y, x + 20, y + 20), (x + 10, y + 10))])
                 self.assertLessEqual(distances.call_count, 100)
+
+    def test_sites_take_little_memory_in_another_process(self):
+        # NOTE: each process of --jobs reads the nodes of all nets, 1.9 million sites for a large layout. With an
+        #       object for each, these here took 470 bytes per site (#1112)
+        count = 20_000
+        message = pickle.dumps(NodeSites(NodeSite(i % 200, i // 200, f"net.${i}.li1") for i in range(count)))
+        sites, peak = with_peak_memory(lambda: pickle.loads(message))
+        self.assertEqual(count, len(sites))
+        self.assertEqual(NodeSite(7, 3, 'net.$607.li1'), sites.nearest(7.2, 2.9))
+        self.assertLess(peak, 200 * count)
+
+    def test_sites_come_in_their_order(self):
+        # NOTE: of nodes at the same location the first name counts. The bands of y don't change the order
+        rng = random.Random(1112)
+        for case, locations in (('few', [(3, 1), (0, 5), (0, 2)]), ('many', [(i % 9, i // 9) for i in range(300)])):
+            sites = [NodeSite(x, y, f"N{i:03}{twin}") for i, (x, y) in enumerate(locations) for twin in 'ab']
+            rng.shuffle(sites)
+            with self.subTest(case):
+                obtained = NodeSites(sites)
+                expected = sorted(site for site in sites if site.node_name.endswith('a'))
+                self.assertEqual(expected, list(obtained))
+                self.assertEqual(expected[0], obtained.first())
+
+    def test_split_is_exact_however_far_the_nodes_are(self):
+        # NOTE: from the second height on, the squared distances need more than the 53 bits of a double. As integers,
+        #       their difference stays exact, and so the split halfway between the nodes
+        halves = {('L', 'V'): 0.5, ('R', 'V'): 0.5}
+        for are_pins in (True, False):
+            nodes = network('W', [('L', 'M1', 0, 0), ('R', 'M1', 1, 0)], are_pins=are_pins)
+            distributor_ = CapacitanceDistributor.from_networks([nodes])
+            for height in (94_906_265, 94_906_266):
+                for x1, x2 in ((0, 1), (1, 0)):
+                    edge, other_edge = GridSegment(x1, height, x2, height), GridSegment(x1, height + 1, x2, height + 1)
+                    with self.subTest(are_pins=are_pins, height=height, x1=x1):
+                        self.assertEqual(halves, distributor_.edge_fractions('W', 'M1', edge, 'V', 'M1', other_edge))
+                with self.subTest(are_pins=are_pins, height=height):
+                    area = box_area(0, height, 1, height + 1)
+                    self.assertEqual(halves, distributor_.area_fractions('W', 'M1', 'V', 'M2', area))
+
+    def test_centers_of_boxes_are_half_a_unit_off_the_grid(self):
+        expected = [NodeSite(-1.5, 2, 'A'), NodeSite(3, 1.5, 'B')]
+        self.assertEqual(expected, list(NodeSites(expected)))
+        # NOTE: halfway between 0.5 and 4.5, not between the nearest grid points
+        self.assertFractions({('A', 'V'): 0.25, ('B', 'V'): 0.75},
+                             distributor({('W', 'M1'): [(0.5, 0, 'A'), (4.5, 0, 'B')]}).edge_fractions(
+                                 'W', 'M1', GridSegment(0, 0, 10, 0), 'V', 'M1', GridSegment(0, 9, 10, 9)))
 
     def test_wire_area_is_split_between_its_end_nodes(self):
         # NOTE: the capacitance of a wire between 2 nodes is half on each (π model)
