@@ -1953,11 +1953,11 @@ One more rule chooses the axis of a rectangle with contacts:
   with a contact beside a narrower wire. They then take the other axis if that misses fewer squares
   between their joins and contacts
 
-The grids cost nodes. On the `sky130A` `gcd`, square counting of `li1`, `met1` and `met2` gives
-1,697,351 nodes and 3,060,275 resistors in 70.3 s, where plain square counting gave 676,804 nodes and
-650,021 resistors in 33.4 s (KLayout 0.30.14). Nearly all of them are in the 103,039 zones of `li1`,
-which has 1,454,584 nodes rather than 445,459. Fewer grid nodes are #1002, and an equivalent contact for
-a large via array #1001.
+The grids cost time and resistors. On the `sky130A` `gcd`, square counting of `li1`, `met1` and `met2`
+gives 735,966 nodes and 1,394,566 resistors in 67.9 s, where plain square counting gave 672,001 nodes and
+645,211 resistors in 37.5 s (KLayout 0.30.14). Nearly all of the additional nodes and resistors are in the
+103,039 zones of `li1`, which has 1,173,091 resistors rather than 429,501. Grids with fewer nodes are
+#1002, and an equivalent contact for a large via array #1001.
 
 Known limitations:
 
