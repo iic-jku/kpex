@@ -1,0 +1,12 @@
+SUBPROCESS __kpex__:kpex_cli.py:4482 kpex extract --pdk sky130A --2.5D --out-dir /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3 --out-result /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/nfet_li1__nfet_li1/nfet_li1_exported.gds.gz/run.json --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1932 --out-result /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/nfet_li1__nfet_li1/nfet_li1_exported.gds.gz/run.json would use the file /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/nfet_li1__nfet_li1/nfet_li1_exported.gds.gz as a directory
+ERROR    __kpex__:kpex_cli.py:4567 --out-result /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/nfet_li1__nfet_li1/nfet_li1_exported.gds.gz/run.json was not updated. An existing file may still hold an earlier result.
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/nfet_li1__nfet_li1/kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:4482 kpex extract --pdk sky130A --magic --layout /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/nfet_li1.gds --cell nfet_li1 --magicrc /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/magicrc --out-dir /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3 --out-result /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/other.json
+INFO     __kpex__:kpex_cli.py:1587 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1951 Exporting cell nfet_li1 and its hierarchy to /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/nfet_li1__nfet_li1/nfet_li1_exported.gds.gz
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/nfet_li1__nfet_li1/kpex_result.json
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_preserves_layout_p3/other.json
+INFO     __kpex__:kpex_cli.py:4742 Peak memory (resident set size) after MAGIC: 463.1 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 463.1 MiB

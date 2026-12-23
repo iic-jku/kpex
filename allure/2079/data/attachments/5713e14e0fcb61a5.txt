@@ -1,0 +1,56 @@
+SUBPROCESS __kpex__:kpex_cli.py:4482 main extract --pdk ihp-sg13g2 --mode R --blackbox y --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\cap_cmim_20um_x_20um_metal5_routes_in_cells.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_cmim_20um_x_20um_metal5_routes_in_cells__cap_cmim_20um_x_20um_metal5_routes_in_cells\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4774 Peak memory (resident set size) after preparing the LVSDB: 420.1 MiB
+INFO     __kpex__:kpex_cli.py:4793 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4793 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:4793 (36, 0) -> (cmim_top)
+INFO     __kpex__:kpex_cli.py:4793 (125, 10) -> (mim_via)
+INFO     __kpex__:kpex_cli.py:4793 (126, 2) -> (topmetal1_pin_con)
+INFO     __kpex__:kpex_cli.py:4793 (50, 0) -> (metal4_n_mom)
+INFO     __kpex__:kpex_cli.py:4793 (67, 0) -> (metal5_n_cap metal5_cap)
+INFO     __kpex__:kpex_cli.py:4793 (50, 2) -> (metal4_pin_con)
+INFO     __kpex__:kpex_cli.py:4793 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_cmim_20um_x_20um_metal5_routes_in_cells__cap_cmim_20um_x_20um_metal5_routes_in_cells\cap_cmim_20um_x_20um_metal5_routes_in_cells_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_cmim_20um_x_20um_metal5_routes_in_cells__cap_cmim_20um_x_20um_metal5_routes_in_cells\cap_cmim_20um_x_20um_metal5_routes_in_cells_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 3pins
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 420.1 MiB
+INFO     __kpex__:kpex_cli.py:3861 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_cmim_20um_x_20um_metal5_routes_in_cells__cap_cmim_20um_x_20um_metal5_routes_in_cells\cap_cmim_20um_x_20um_metal5_routes_in_cells_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3978 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3978 R1;A;A.$0.Metal5;;0.122
+SUBPROCESS __kpex__:kpex_cli.py:3978 R2;A;A.$1.Metal5;;0.044
+SUBPROCESS __kpex__:kpex_cli.py:3978 R3;A;A.$4.Metal5;;0.122
+SUBPROCESS __kpex__:kpex_cli.py:3978 R4;A.$0.Metal5;A.$2.Metal5;;0.008
+SUBPROCESS __kpex__:kpex_cli.py:3978 R5;A.$0.Metal5;A.$3.Metal5;;2.714
+SUBPROCESS __kpex__:kpex_cli.py:3978 R6;A.$1.Metal5;A.$2.Metal5;;0.088
+SUBPROCESS __kpex__:kpex_cli.py:3978 R7;A.$1.Metal5;A.$5.Metal5;;0.088
+SUBPROCESS __kpex__:kpex_cli.py:3978 R8;A.$2.Metal5;A.$3.Metal5;;1.956
+SUBPROCESS __kpex__:kpex_cli.py:3978 R9;A.$2.Metal5;A.P0.Metal5;;0.008
+SUBPROCESS __kpex__:kpex_cli.py:3978 R10;A.$3.Metal5;A.P0.Metal5;;0.007
+SUBPROCESS __kpex__:kpex_cli.py:3978 R11;A.$4.Metal5;A.$5.Metal5;;0.008
+SUBPROCESS __kpex__:kpex_cli.py:3978 R12;A.$4.Metal5;A.$6.Metal5;;2.714
+SUBPROCESS __kpex__:kpex_cli.py:3978 R13;A.$5.Metal5;A.$6.Metal5;;1.956
+SUBPROCESS __kpex__:kpex_cli.py:3978 R14;A.$5.Metal5;A.P0.Metal5;;0.008
+SUBPROCESS __kpex__:kpex_cli.py:3978 R15;A.$6.Metal5;A.P0.Metal5;;0.007
+SUBPROCESS __kpex__:kpex_cli.py:3978 R16;B;B.$4.TopMetal1;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:3978 R17;B;B.$7.TopMetal1;;0.009
+SUBPROCESS __kpex__:kpex_cli.py:3978 R18;B;B.$8.TopMetal1;;0.019
+SUBPROCESS __kpex__:kpex_cli.py:3978 R19;B.$1.TopMetal1;B.$2.TopMetal1;;0.007
+SUBPROCESS __kpex__:kpex_cli.py:3978 R20;B.$1.TopMetal1;B.$3.TopMetal1;;0.032
+SUBPROCESS __kpex__:kpex_cli.py:3978 R21;B.$1.TopMetal1;B.$5.TopMetal1;;0.007
+SUBPROCESS __kpex__:kpex_cli.py:3978 R22;B.$1.TopMetal1;B.$6.TopMetal1;;0.032
+SUBPROCESS __kpex__:kpex_cli.py:3978 R23;B.$1.TopMetal1;B.P0.MIM;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3978 R24;B.$2.TopMetal1;B.$3.TopMetal1;;0.002
+SUBPROCESS __kpex__:kpex_cli.py:3978 R25;B.$2.TopMetal1;B.$4.TopMetal1;;0.009
+SUBPROCESS __kpex__:kpex_cli.py:3978 R26;B.$3.TopMetal1;B.$4.TopMetal1;;0.032
+SUBPROCESS __kpex__:kpex_cli.py:3978 R27;B.$3.TopMetal1;B.$7.TopMetal1;;0.018
+SUBPROCESS __kpex__:kpex_cli.py:3978 R28;B.$5.TopMetal1;B.$6.TopMetal1;;0.002
+SUBPROCESS __kpex__:kpex_cli.py:3978 R29;B.$5.TopMetal1;B.$8.TopMetal1;;0.009
+SUBPROCESS __kpex__:kpex_cli.py:3978 R30;B.$6.TopMetal1;B.$7.TopMetal1;;0.018
+SUBPROCESS __kpex__:kpex_cli.py:3978 R31;B.$6.TopMetal1;B.$8.TopMetal1;;0.032
+SUBPROCESS __kpex__:kpex_cli.py:4048 D:\a\kpex\kpex\output_ihp-sg13g2\cap_cmim_20um_x_20um_metal5_routes_in_cells__cap_cmim_20um_x_20um_metal5_routes_in_cells\cap_cmim_20um_x_20um_metal5_routes_in_cells_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4074 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_cmim_20um_x_20um_metal5_routes_in_cells__cap_cmim_20um_x_20um_metal5_routes_in_cells\cap_cmim_20um_x_20um_metal5_routes_in_cells_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4112 Peak memory (resident set size) after the netlist: 420.1 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 420.1 MiB
