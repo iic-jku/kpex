@@ -558,7 +558,8 @@ class KLayoutExtractionContext:
         Keeps ports of top-level labels, always for top, or for auto if the top has a pin label.
         Without the original layout, auto retains the labels of the whole hierarchy: the LVS database
         has flattened them and no longer records which cell they came from.
-        Text-only labels preserve existing ports, but don't create ports of their own.
+        Text-only labels preserve existing ports, but don't create ports of their own, also those off metal
+        (e.g. on a well).
         """
         if source_top_cell is None:
             return
@@ -568,13 +569,16 @@ class KLayoutExtractionContext:
         for gds_pair, _ in self.label_layers():
             if gds_pair in top_texts_by_layer:
                 continue
-            label_pair = self.tech.layer_info_by_gds_pair[gds_pair].label_gds_pair
-            index = source_layout.find_layer(label_pair.layer, label_pair.datatype)
+            layer_info = self.tech.layer_info_by_gds_pair[gds_pair]
             texts: Set[Tuple[int, int, Label]] = set()
-            if index is not None:
-                for shape in source_top_cell.shapes(index).each(kdb.Shapes.STexts):
-                    point = scale * shape.text.position()
-                    texts.add((point.x, point.y, shape.text_string))
+            # NOTE: a layer without a label layer has no texts, rather than those of 0/0, as its unset pair reads
+            if layer_info.HasField('label_gds_pair'):
+                label_pair = layer_info.label_gds_pair
+                index = source_layout.find_layer(label_pair.layer, label_pair.datatype)
+                if index is not None:
+                    for shape in source_top_cell.shapes(index).each(kdb.Shapes.STexts):
+                        point = scale * shape.text.position()
+                        texts.add((point.x, point.y, shape.text_string))
             top_texts_by_layer[gds_pair] = texts
 
         top_pins: List[pin_pb2.Pin] = []
@@ -587,7 +591,16 @@ class KLayoutExtractionContext:
         if policy == 'auto' and not top_pins:
             return
         self.port_label_keys = {pin_label_key(pin) for pin in (*top_pins, *top_text_pins)}
-        port_net_names = {pin.net_name for pin in (*top_pins, *top_text_pins)} | {self.substrate_net_name}
+        # NOTE: a label off metal names its net too (e.g. nwell, the bulk of PMOS transistors, #1108),
+        #       but is no node of it (see text_label_pins_pb2_by_layer), so it only keeps the port of the net
+        named_net_names: Set[NetName] = set()
+        for gds_pair, texts in top_texts_by_layer.items():
+            for x, y, label in texts:
+                net_name = self.net_at(gds_pair, kdb.Point(x, y))
+                if net_name is not None and label_names_net(label, net_name):
+                    named_net_names.add(net_name)
+        port_net_names = {pin.net_name for pin in (*top_pins, *top_text_pins)} | named_net_names | \
+                         {self.substrate_net_name}
         for pin in list(self.top_circuit.each_pin()):
             if self.top_circuit.net_for_pin(pin.id()).name not in port_net_names:
                 self.top_circuit.remove_pin(pin.id())
