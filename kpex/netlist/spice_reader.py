@@ -61,6 +61,7 @@ NOTE: imports neither KLayout nor generated protobuf code, so that format-only p
 
 from __future__ import annotations
 from dataclasses import dataclass
+import io
 from itertools import takewhile
 from pathlib import Path
 import math
@@ -160,12 +161,20 @@ class SpiceReader:
         """
         :raises SpiceReaderError: if the netlist has a line the reader doesn't read (the message names the line)
         """
-        with open(path, 'r', encoding='utf-8', errors='surrogateescape') as f:
-            text = f.read()
+        with open(path, 'rb') as f:
+            return self.read_bytes(f.read(), str(path))
+
+    def read_bytes(self, data: bytes, source: str) -> SpiceNetlist:
+        """
+        :param data: of a netlist file, read as that file is
+        :param source: of the netlist, e.g. its path, for the messages
+        :raises SpiceReaderError: if the netlist has a line the reader doesn't read (the message names the line)
+        """
+        text = io.TextIOWrapper(io.BytesIO(data), encoding='utf-8', errors='surrogateescape').read()
         try:
             return self.parse(text)
         except SpiceReaderError as e:
-            raise SpiceReaderError(f"{path}: {e}") from None
+            raise SpiceReaderError(f"{source}: {e}") from None
 
     def parse(self, text: str) -> SpiceNetlist:
         netlist = SpiceNetlist()

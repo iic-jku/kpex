@@ -100,6 +100,36 @@ def test_input_integrity_is_independent_of_encoding_and_map_order(tmp_path: Path
     assert prepared.technology_selection.resolved_technology_sha256 == message_sha256(prepared.technology)
 
 
+def with_schematic(fingerprinted: bytes, carried: Optional[bytes]) -> Callable[[PEXInput], None]:
+    """
+    :param fingerprinted: the bytes of the schematic of the fingerprint
+    :param carried: the bytes of the schematic in the input, if any
+    """
+    def change(message: PEXInput):
+        message.schematic.CopyFrom(FileFingerprint(path='a.spice', sha256=hashlib.sha256(fingerprinted).hexdigest()))
+        if carried is not None:
+            message.schematic_netlist = carried
+    return change
+
+
+# NOTE: CR LF and a byte that isn't UTF-8 (Latin-1 é), which a schematic may have, survive either encoding exactly,
+#       as the extraction reads the bytes as it reads the file of --schematic. An empty schematic is still carried,
+#       and an input of an earlier kpex has the fingerprint only
+@pytest.mark.parametrize('schematic', [b'* caf\xe9\r\n.subckt chip a\r\n.ends\r\n', b''], ids=['latin-1', 'empty'])
+def test_input_carries_the_exact_bytes_of_its_schematic(tmp_path: Path, prepared: PEXInput, schematic: bytes):
+    for carried in (schematic, None):
+        with_schematic(schematic, carried)(prepared)
+        if carried is None:
+            prepared.ClearField('schematic_netlist')
+        seal(prepared)
+        for encoding in ProtobufEncoding:
+            path = write_pex_input(tmp_path / ('input' + encoding.suffix), prepared)
+            again = read_pex_input(path)
+            assert again.HasField('schematic_netlist') == (carried is not None)
+            assert again.schematic_netlist == (schematic if carried is not None else b'')
+            path.unlink()
+
+
 def test_nested_unknown_fields_cannot_enter_a_prepared_input(tmp_path: Path, prepared: PEXInput):
     # Unknown wire fields survive a binary write but disappear from protobuf JSON.
     point = prepared.extraction_geometry.layers[0].net_shapes[0].polygons[0].outer.points[0]
@@ -191,6 +221,10 @@ def disconnect_gate(message: PEXInput):
     (lambda m: m.layout.SetInParent(), 'layout fingerprint'),
     (lambda m: m.schematic.SetInParent(), 'schematic fingerprint'),
     (lambda m: m.schematic.CopyFrom(FileFingerprint(path='a.spice', sha256='A' * 64)), 'schematic fingerprint'),
+    # NOTE: the bytes of a schematic that isn't the one of the fingerprint, and those of a schematic without one
+    (with_schematic(b'.subckt chip a\n.ends\n', b'.subckt chip b\n.ends\n'), 'schematic netlist differs'),
+    (with_schematic(b'', b'\n'), 'schematic netlist differs'),
+    (lambda m: setattr(m, 'schematic_netlist', b''), 'schematic netlist differs'),
     (lambda m: setattr(m.technology_selection, 'resolved_technology_sha256', 'a' * 64), 'Resolved technology'),
     (lambda m: setattr(m.technology_selection.datasets.capacitance, 'sha256', 'a' * 64), 'capacitance dataset'),
     (lambda m: m.technology_selection.ClearField('catalog_sha256'), 'catalog SHA256'),

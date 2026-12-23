@@ -425,3 +425,18 @@ class SpiceReaderTest(unittest.TestCase):
             with self.assertRaises(SpiceReaderError) as ctx:
                 SpiceReader().read(path)
             self.assertTrue(str(ctx.exception).startswith(f"{path}: line 1: the element B1 is not supported"))
+
+    def test_bytes_read_as_their_file(self):
+        # NOTE: a PEX input carries the bytes of its schematic, which the extraction reads as the file of --schematic:
+        #       CR LF, and a byte that isn't UTF-8 (Latin-1 é in a node name), which the file reader keeps
+        import tempfile, os
+        data = b'.subckt cell a caf\xe9\r\nR1 a caf\xe9 1k\r\n.ends\r\n'
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, 'cell.spice')
+            with open(path, 'wb') as f:
+                f.write(data)
+            self.assertEqual(SpiceReader().read(path), SpiceReader().read_bytes(data, 'carried'))
+        self.assertEqual(['a', 'caf\udce9'], SpiceReader().read_bytes(data, 'carried').subcircuits[0].ports)
+        with self.assertRaises(SpiceReaderError) as ctx:
+            SpiceReader().read_bytes(b'B1 a 0 v=1\n', 'cell.spice of PEX input input.pb')
+        self.assertTrue(str(ctx.exception).startswith("cell.spice of PEX input input.pb: line 1: the element B1"))

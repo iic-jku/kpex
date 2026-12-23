@@ -750,10 +750,10 @@ class KpexCLI:
                                help="Fail the run (after writing the netlist), if the extracted netlist is "
                                     "inconsistent with the LVS netlist, e.g. a device terminal off the resistor "
                                     "network of its net, a port that touches nothing, or a lost capacitance, "
-                                    "or if the LVS netlist lacks a device class of --schematic "
-                                    "or differs in its totals (e.g. Σ W·L of a MOS), "
+                                    "or if the LVS netlist lacks a device class of the schematic (--schematic, "
+                                    "or the one of --from-pex-input) or differs in its totals (e.g. Σ W·L of a MOS), "
                                     "or if the ports of the netlist differ from the pins of the top circuit "
-                                    "of --schematic, but the substrate, the pins that reach only bulk terminals "
+                                    "of the schematic, but the substrate, the pins that reach only bulk terminals "
                                     "(unless a port has their name), and the ports for models "
                                     "(default is True for --mode RC, otherwise these are warnings)")
         group_25d.add_argument('--check-device-caps', dest='device_capacitance_reference_path', metavar='JSON',
@@ -2456,20 +2456,23 @@ class KpexCLI:
                          pex_context.annotated_top_cell.name, reduced=True)
 
     @staticmethod
-    def schematic_problems(schematic_path: str,
+    def schematic_problems(schematic_netlist: bytes,
+                           schematic_source: str,
                            lvs_netlist: kdb.Netlist,
                            device_models: DeviceModels,
                            top_cell_name: str,
                            port_names: Sequence[str],
                            left_out_names: Collection[str] = ()) -> List[str]:
         """
+        :param schematic_netlist: the bytes of the schematic file (see SpiceReader.read_bytes)
+        :param schematic_source: of the schematic, e.g. its path, for the messages
         :param port_names: of the netlist (see check_schematic_pins)
         :param left_out_names: compared neither as pins nor as ports (see check_schematic_pins)
         :return: the problems of check_schematic_pins, check_schematic_device_classes and
                  check_schematic_device_totals, or that the schematic can't be read or evaluated
         """
         try:
-            netlist = SpiceReader().read(schematic_path)
+            netlist = SpiceReader().read_bytes(schematic_netlist, schematic_source)
         except SpiceReaderError as e:
             return [f"kpex can't read the schematic, so neither pins nor device classes are compared: {e}"]
         problems = check_schematic_pins(schematic=netlist, top_cell_name=top_cell_name, port_names=port_names,
@@ -2479,7 +2482,7 @@ class KpexCLI:
             schematic = schematic_devices(netlist=netlist, device_models=device_models, top_cell_name=top_cell_name)
         except SpiceEvaluationError as e:
             return problems + [f"kpex can't evaluate the schematic, so no device classes are compared: "
-                               f"{schematic_path}: {e}"]
+                               f"{schematic_source}: {e}"]
         if schematic.device_names_by_unknown_model:
             warning("The device class check leaves out the devices of the schematic of models without device model "
                     "mapping:\n" +
@@ -2877,6 +2880,7 @@ class KpexCLI:
                 technology_selection=inputs.technology, settings=settings, lvs_database=database,
                 layout=inputs.layout if inputs.HasField('layout') else None,
                 schematic=inputs.schematic if inputs.HasField('schematic') else None,
+                schematic_netlist=Path(args.schematic_path).read_bytes() if inputs.HasField('schematic') else None,
                 device_layer_shapes=device_layer_shapes,
                 exclusions=export_extraction_exclusions(exclusions) if exclusions is not None else None,
                 r_extraction_request=r_request,
@@ -4081,10 +4085,15 @@ class KpexCLI:
                 removed_device_ids=removed_device_ids,
                 white_boxed_device_ids=white_boxed_device_ids
             )
-            if args.schematic_path:
+            # NOTE: an input carries its schematic (#1057)
+            schematic = (Path(args.schematic_path).read_bytes(), args.schematic_path) if args.schematic_path else \
+                        args.pex_input_replay.schematic() if args.pex_input_replay is not None else None
+            if schematic is not None:
+                schematic_netlist, schematic_source = schematic
                 top_circuit = expanded_netlist.circuit_by_name(connectivity.top_cell_name)
                 self._rcx25_netlist_problems += self.schematic_problems(
-                    schematic_path=args.schematic_path,
+                    schematic_netlist=schematic_netlist,
+                    schematic_source=schematic_source,
                     lvs_netlist=connectivity.netlist,
                     device_models=tech_info.device_models,
                     top_cell_name=connectivity.top_cell_name,

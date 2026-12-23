@@ -1273,6 +1273,8 @@ The selection records the corner and dataset identities. The resolved technology
 original side halo. The engine applies the halo in the settings after validation. The layout,
 schematic, LVS database and catalog paths record provenance only, as do the inputs of the LVS run
 that wrote the database, if KPEX ran it (see the saved result above). Reading the input never opens them.
+The input carries the bytes of the schematic, so the extraction compares the schematic with its netlist
+as one with `--schematic` does.
 
 `kpex.common.pex_input.read_pex_input` checks the message and the relationships between its parts.
 
@@ -1283,6 +1285,7 @@ that wrote the database, if KPEX ran it (see the saved result above). Reading th
 - `content_sha256` covers the deterministic binary encoding of the whole input with this field
   cleared. Reformatting JSON or reordering map entries leaves this digest unchanged
 - A supplied file SHA256 covers the exact bytes parsed, including JSON whitespace
+- The bytes of the schematic need its fingerprint, which has their SHA256
 - Recorded LVS inputs need the LVS database and the layout of their run, and the SHA256 of their
   deck's script among those of the deck
 - The side halo must be finite and > 0, and keep the edge search and the substrate around the
