@@ -1,0 +1,9 @@
+SUBPROCESS __kpex__:kpex_cli.py:4462 kpex extract --pdk sky130A --2.5D --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\cap_mim_m3_w18p9_l5p1\cap_mim_m3_w18p9_l5p1.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_that_keeps_a_white0\again' --mode CC --from-result 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_that_keeps_a_white0\saved\cap_mim_m3_w18p9_l5p1_k25d_pex_result.pb'
+INFO     __kpex__:kpex_cli.py:1588 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:kpex_cli.py:3869 Reading the connectivity snapshot of the saved result, without the LVS database: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_that_keeps_a_white0\saved\cap_mim_m3_w18p9_l5p1_k25d_pex_connectivity.pb
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_that_keeps_a_white0\again\cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1\kpex_result.json
+ERROR    __kpex__:kpex_cli.py:3876 white-box mode did not remove the metal capacitor 1 of the class sky130_fd_pr__model__cap_mim
+ERROR    __kpex__:kpex_cli.py:4575 --from-result C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_that_keeps_a_white0\saved\cap_mim_m3_w18p9_l5p1_k25d_pex_result.pb: the result is inconsistent with its connectivity snapshot (1 differences). Extract it again
+INFO     __kpex__:kpex_cli.py:4579 Peak memory (resident set size) after the run: 629.4 MiB
