@@ -34,6 +34,7 @@ NOTE: the defects of #211 gave RC netlists that simulate to plausible, but wrong
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 import math
 from typing import *
 
@@ -88,6 +89,22 @@ def first_names(names: List[str]) -> str:
     return f"{', '.join(names[:3])}{'' if len(names) <= 3 else f' and {len(names) - 3} more'}"
 
 
+@contextmanager
+def _numbered_nets(circuit: kdb.Circuit) -> Iterator[List[kdb.Net]]:
+    """
+    The nets of the circuit, which have their index as a property until the end, as KLayout's net objects are no
+    Python identities. Not on a copy of the netlist, which takes 6 GB for a large one (#1112)
+    """
+    nets = list(circuit.each_net())
+    try:
+        for net_id, net in enumerate(nets):
+            net.set_property(NET_ID_PROPERTY, net_id)
+        yield nets
+    finally:
+        for net in nets:
+            net.set_property(NET_ID_PROPERTY, None)
+
+
 def check_rc_netlist(lvs_netlist: kdb.Netlist,
                      rc_netlist: kdb.Netlist,
                      top_cell_name: str,
@@ -102,32 +119,32 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
              the resistor network of its net, so that the resistances don't reach it
     """
     lvs_circuit: kdb.Circuit = lvs_netlist.circuit_by_name(top_cell_name)
+    rc_circuit: kdb.Circuit = rc_netlist.circuit_by_name(top_cell_name)
+    with _numbered_nets(rc_circuit) as nets:
+        return _rc_netlist_problems(lvs_circuit, rc_circuit, nets, summary, removed_device_ids, white_boxed_device_ids)
 
-    # NOTE: the nets of an extracted netlist have unique cluster IDs, which the copies keep
+
+def _rc_netlist_problems(lvs_circuit: kdb.Circuit,
+                         rc_circuit: kdb.Circuit,
+                         nets: List[kdb.Net],
+                         summary: ExtractionSummary,
+                         removed_device_ids: Collection[int],
+                         white_boxed_device_ids: Collection[int]) -> List[str]:
+    """
+    :param nets: of the RC netlist, numbered (see _numbered_nets)
+    """
+    # NOTE: the nets of an extracted netlist have unique cluster IDs, which the RC netlist keeps
     cluster_ids = [net.cluster_id for net in lvs_circuit.each_net()]
     if 0 in cluster_ids or len(set(cluster_ids)) != len(cluster_ids):
         return ["the nets of the LVS netlist have no unique cluster IDs, to find them in the RC netlist"]
 
-    # NOTE: KLayout's net objects are no Python identities, so the nets get an ID (on a copy)
-    rc_device_ids = [(device.id(), device.expanded_name())
-                     for device in rc_netlist.circuit_by_name(top_cell_name).each_device()]
-    rc_netlist = rc_netlist.dup()
-    rc_circuit: kdb.Circuit = rc_netlist.circuit_by_name(top_cell_name)
-
-    nets = list(rc_circuit.each_net())
-    for net_id, net in enumerate(nets):
-        net.set_property(NET_ID_PROPERTY, net_id)
-
     def id_of(net: kdb.Net) -> int:
         return net.property(NET_ID_PROPERTY)
 
-    # NOTE: the copy numbers its devices anew (in their order), which closes the gaps of the removed ones
-    #       (e.g. whiteboxed), so that a device would have the ID of another one of the LVS netlist,
-    #       hence the devices go by the IDs and names of the RC netlist, which are the ones of the LVS netlist
-    devices: Dict[int, Tuple[str, kdb.Device]] = {
-        device_id: (device_name, device)
-        for (device_id, device_name), device in zip(rc_device_ids, rc_circuit.each_device())
-    }
+    # NOTE: without the parasitic devices, of which there are millions, and which can have the ID of a removed one
+    #       (e.g. whiteboxed). The others have their ID of the LVS netlist
+    devices: Dict[int, kdb.Device] = {device.id(): device for device in rc_circuit.each_device()
+                                      if device.device_class().name not in PARASITIC_DEVICE_CLASS_NAMES}
 
     problems: List[str] = []
 
@@ -207,8 +224,7 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
             continue
         class_name = lvs_device.device_class().name
         device_counts[class_name] += 1
-        _, device = devices.get(lvs_device.id(), (None, None))
-        # NOTE: the ID of a removed device may be given to a parasitic one
+        device = devices.get(lvs_device.id(), None)
         in_rc_netlist = device is not None and device.device_class().name == class_name
         if lvs_device.id() not in white_boxed_device_ids:
             if not in_rc_netlist:
@@ -223,12 +239,10 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
                         f"of class {class_name}, which counts their capacitances twice: {first_names(names)}")
 
     # every device terminal is on the resistor network of its net
-    for device_id, (device_name, device) in devices.items():
-        if device.device_class().name in PARASITIC_DEVICE_CLASS_NAMES:
-            continue
+    for device_id, device in devices.items():
         lvs_device = lvs_circuit.device_by_id(device_id)
         if lvs_device is None:
-            problems.append(f"device {device_name} is not in the LVS netlist")
+            problems.append(f"device {device.expanded_name()} is not in the LVS netlist")
             continue
         for terminal in device.device_class().terminal_definitions():
             lvs_net = lvs_device.net_for_terminal(terminal.id())
@@ -236,19 +250,18 @@ def check_rc_netlist(lvs_netlist: kdb.Netlist,
             if lvs_net is None:
                 continue
             if rc_net is None or lvs_net_name(rc_net) != lvs_net.expanded_name():
-                problems.append(f"terminal {terminal.name} of device {device_name} "
+                problems.append(f"terminal {terminal.name} of device {device.expanded_name()} "
                                 f"is not on the resistor network of its net {lvs_net.expanded_name()}")
 
     # every device terminal with a port is on the node of its port (#211 §6)
     for key, node_name in sorted(summary.device_terminal_nodes.items()):
-        device_name, device = devices.get(key.device_id, (None, None))
-        # NOTE: e.g. removed, as whiteboxed, and its ID given to a parasitic device
-        if device is None or device.device_class().name in PARASITIC_DEVICE_CLASS_NAMES:
+        device = devices.get(key.device_id, None)
+        if device is None:  # NOTE: e.g. removed, as whiteboxed
             continue
         rc_net = device.net_for_terminal(key.terminal_id)
         if rc_net is None or rc_net.expanded_name() != node_name:
             terminal_name = device.device_class().terminal_definitions()[key.terminal_id].name
-            problems.append(f"terminal {terminal_name} of device {device_name} "
+            problems.append(f"terminal {terminal_name} of device {device.expanded_name()} "
                             f"is not on the node {node_name} of its port")
 
     # every port touches something, and every net with a pin in the LVS netlist keeps a port
