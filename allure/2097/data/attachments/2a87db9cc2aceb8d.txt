@@ -1,0 +1,98 @@
+SUBPROCESS __kpex__:kpex_cli.py:4484 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/r_ptap_li1_m1_and_floating_m1_m2.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/direct --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/r_ptap_li1_m1_and_floating_m1_m2.gds.gz --mode RC --out-pex-input /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/input.pb
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1651 No explicit top cell specified, using top cell 'r_ptap_li1_m1_and_floating_m1_m2'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/direct/r_ptap_li1_m1_and_floating_m1_m2__r_ptap_li1_m1_and_floating_m1_m2/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4776 Peak memory (resident set size) after preparing the LVSDB: 987.7 MiB
+INFO     __kpex__:kpex_cli.py:4795 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4795 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4795 (68, 44) -> (via1_con)
+INFO     __kpex__:kpex_cli.py:4795 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4795 (69, 20) -> (met2_con)
+INFO     __kpex__:kpex_cli.py:4795 (65, 244) -> (ptap_conn)
+INFO     __kpex__:kpex_cli.py:4795 (66, 4405) -> (licon_ptap_con)
+INFO     __kpex__:kpex_cli.py:2908 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/direct/r_ptap_li1_m1_and_floating_m1_m2__r_ptap_li1_m1_and_floating_m1_m2/r_ptap_li1_m1_and_floating_m1_m2_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2938 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/direct/r_ptap_li1_m1_and_floating_m1_m2__r_ptap_li1_m1_and_floating_m1_m2/r_ptap_li1_m1_and_floating_m1_m2_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 0pins
+INFO     __kpex__:kpex_cli.py:2898 Wrote PEX input to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/input.pb
+INFO     __kpex__:kpex_cli.py:2655 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 987.2 MiB
+INFO     __kpex__:extractor.py:678 Peak memory (resident set size) after the capacitance extraction: 987.2 MiB
+INFO     __kpex__:kpex_cli.py:3863 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/direct/r_ptap_li1_m1_and_floating_m1_m2__r_ptap_li1_m1_and_floating_m1_m2/r_ptap_li1_m1_and_floating_m1_m2_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3980 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3980 C1;A;sky130_gnd;0.079;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C2;A.$1.li1;sky130_gnd;0.067;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C3;A.$10.met1;sky130_gnd;0.083;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C4;A.$11.met2;sky130_gnd;0.352;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C5;A.$2.li1;sky130_gnd;0.067;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C6;A.$3.li1;sky130_gnd;0.067;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C7;A.$4.li1;sky130_gnd;0.079;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C8;A.$5.met1;sky130_gnd;0.431;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C9;A.$6.met1;sky130_gnd;0.083;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C10;A.$7.met1;sky130_gnd;0.07;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C11;A.$8.met1;sky130_gnd;0.07;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C12;A.$9.met1;sky130_gnd;0.07;
+SUBPROCESS __kpex__:kpex_cli.py:3980 R1;A;A.$1.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3980 R2;A;A.$6.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R3;A.$1.li1;A.$2.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3980 R4;A.$1.li1;A.$7.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R5;A.$10.met1;A.$4.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R6;A.$10.met1;A.$9.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3980 R7;A.$11.met2;A.$5.met1;;3.955
+SUBPROCESS __kpex__:kpex_cli.py:3980 R8;A.$2.li1;A.$3.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3980 R9;A.$2.li1;A.$8.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R10;A.$3.li1;A.$4.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3980 R11;A.$3.li1;A.$9.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R12;A.$6.met1;A.$7.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3980 R13;A.$7.met1;A.$8.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3980 R14;A.$8.met1;A.$9.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:4050 /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/direct/r_ptap_li1_m1_and_floating_m1_m2__r_ptap_li1_m1_and_floating_m1_m2/r_ptap_li1_m1_and_floating_m1_m2_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4076 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/direct/r_ptap_li1_m1_and_floating_m1_m2__r_ptap_li1_m1_and_floating_m1_m2/r_ptap_li1_m1_and_floating_m1_m2_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4114 Peak memory (resident set size) after the netlist: 987.2 MiB
+WARNING  __kpex__:kpex_cli.py:4120 Nothing drives these nets, as they have no device terminal and no port (e.g. a rail under a wrong net name, or fill), so simulators stop on them: A (1.520 fF)
+ERROR    __kpex__:kpex_cli.py:4597 The extracted netlist is inconsistent with the LVS netlist (--check n to accept it):
+  - resistors of the nodes A.$11.met2, A.$5.met1 touch no net
+INFO     __kpex__:kpex_cli.py:4601 Peak memory (resident set size) after the run: 987.2 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4484 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/input.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/again
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/again/input__r_ptap_li1_m1_and_floating_m1_m2/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2655 Sidewall halo: 8 µm (--from-pex-input)
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 987.2 MiB
+INFO     __kpex__:extractor.py:678 Peak memory (resident set size) after the capacitance extraction: 987.2 MiB
+INFO     __kpex__:kpex_cli.py:3863 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/again/input__r_ptap_li1_m1_and_floating_m1_m2/r_ptap_li1_m1_and_floating_m1_m2_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3980 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3980 C1;A;sky130_gnd;0.079;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C2;A.$1.li1;sky130_gnd;0.067;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C3;A.$10.met1;sky130_gnd;0.083;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C4;A.$11.met2;sky130_gnd;0.352;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C5;A.$2.li1;sky130_gnd;0.067;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C6;A.$3.li1;sky130_gnd;0.067;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C7;A.$4.li1;sky130_gnd;0.079;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C8;A.$5.met1;sky130_gnd;0.431;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C9;A.$6.met1;sky130_gnd;0.083;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C10;A.$7.met1;sky130_gnd;0.07;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C11;A.$8.met1;sky130_gnd;0.07;
+SUBPROCESS __kpex__:kpex_cli.py:3980 C12;A.$9.met1;sky130_gnd;0.07;
+SUBPROCESS __kpex__:kpex_cli.py:3980 R1;A;A.$1.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3980 R2;A;A.$6.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R3;A.$1.li1;A.$2.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3980 R4;A.$1.li1;A.$7.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R5;A.$10.met1;A.$4.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R6;A.$10.met1;A.$9.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3980 R7;A.$11.met2;A.$5.met1;;3.955
+SUBPROCESS __kpex__:kpex_cli.py:3980 R8;A.$2.li1;A.$3.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3980 R9;A.$2.li1;A.$8.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R10;A.$3.li1;A.$4.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3980 R11;A.$3.li1;A.$9.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3980 R12;A.$6.met1;A.$7.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3980 R13;A.$7.met1;A.$8.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3980 R14;A.$8.met1;A.$9.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:4050 /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/again/input__r_ptap_li1_m1_and_floating_m1_m2/r_ptap_li1_m1_and_floating_m1_m2_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4076 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_replay_reports_the_netlis0/again/input__r_ptap_li1_m1_and_floating_m1_m2/r_ptap_li1_m1_and_floating_m1_m2_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4114 Peak memory (resident set size) after the netlist: 987.2 MiB
+WARNING  __kpex__:kpex_cli.py:4120 Nothing drives these nets, as they have no device terminal and no port (e.g. a rail under a wrong net name, or fill), so simulators stop on them: A (1.520 fF)
+ERROR    __kpex__:kpex_cli.py:4597 The extracted netlist is inconsistent with the LVS netlist (--check n to accept it):
+  - resistors of the nodes A.$11.met2, A.$5.met1 touch no net
+INFO     __kpex__:kpex_cli.py:4601 Peak memory (resident set size) after the run: 987.2 MiB
