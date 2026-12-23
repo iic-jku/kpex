@@ -33,7 +33,9 @@ import math
 import os
 from pathlib import Path
 import re
-from typing import Callable, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, List, Optional, Sequence, Tuple, Union
+from unittest import mock
+import weakref
 
 import allure
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
@@ -55,7 +57,7 @@ from kpex_protobuf.kpex.layout.device_pb2 import Device
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode, RNodeRef
 from kpex_protobuf.kpex.result.pex_result_pb2 import NodeCapacitance, NodeReference, PEXResult, \
     RCX25ExtractionSettings as Settings
-from tests.common.cli_runner import run_python_script
+from tests.common.cli_runner import run_cli, run_python_script
 from tests.common.device_model_mappings import device_models
 from tests.common.lvs_inputs import lvs_inputs
 from tests.common.numeric_assertions import approx
@@ -626,6 +628,40 @@ def test_lvs_database_symlink_is_rejected(saved: SavedRCX25Result, tmp_path: Pat
     saved.lvs_database.symlink_to(target)
     with pytest.raises(ArtifactError, match='symlink'):
         read_pex_result(saved.path)
+
+
+# NOTE: they take the most memory of the run, while the extraction of a large layout held 5 GB (#1112)
+@allure.parent_suite('Integration Tests')
+@pytest.mark.parametrize('pex_mode', [PEXMode.C, PEXMode.RC])
+def test_extraction_is_released_before_the_netlists_are_written(tmp_path: Path, pex_mode: PEXMode):
+    from kpex.kpex_cli import KpexCLI
+    from kpex.rcx25.extraction_results import ExtractionResults
+    from kpex.rcx25.extractor import RCX25Extractor
+    from tests.common.lvsdb_fixtures import lvsdb_fixture_path
+
+    extract, write_netlists = RCX25Extractor.extract, KpexCLI.write_kpex_2_5d_netlists
+    references: List[weakref.ref] = []
+    alive: List[Any] = []
+
+    def referenced_extract(extractor: RCX25Extractor) -> ExtractionResults:
+        results = extract(extractor)
+        cell_results, = results.cell_extraction_results.values()
+        references.extend(weakref.ref(part) for part in (extractor, results, cell_results))
+        return results
+
+    def write_without_extraction(cli: KpexCLI, **arguments: Any):
+        alive.extend(part for part in (reference() for reference in references) if part is not None)
+        write_netlists(cli, **arguments)
+
+    pdk = PDKTestConfig(PDKName.SKY130A)
+    lvsdb_path = lvsdb_fixture_path(pdk.name, pdk.gds_path('test_patterns', 'nfet_li1.gds.gz'))
+    with mock.patch.object(RCX25Extractor, 'extract', referenced_extract), \
+            mock.patch.object(KpexCLI, 'write_kpex_2_5d_netlists', write_without_extraction):
+        code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', pdk.name, '--2.5D', '--mode', pex_mode,
+                                                '--lvsdb', lvsdb_path, '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    assert len(references) == 3
+    assert not alive
 
 
 @allure.parent_suite('Integration Tests')

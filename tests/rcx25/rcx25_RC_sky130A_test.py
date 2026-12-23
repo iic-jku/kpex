@@ -31,8 +31,7 @@ import pytest
 from kpex.rcx25.pex_mode import PEXMode
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
-from tests.rcx25.rcx25_test_helpers import RCX25Extraction
-from kpex.kpex_cli import KpexCLI
+from tests.rcx25.rcx25_test_helpers import ExtractionKeepingCLI, RCX25Extraction
 from kpex.rcx25.extraction_results import NetCoupleKey, node_names_by_network
 
 
@@ -69,7 +68,7 @@ def capacitances_by_net_pair(pex_mode: PEXMode, *path_components) -> Dict[NetCou
     """
     pdk = PDKTestConfig(PDKName.SKY130A)
     with tempfile.TemporaryDirectory() as out_dir:
-        cli = KpexCLI()
+        cli = ExtractionKeepingCLI()
         cli.main(['main', 'extract', '--pdk', pdk.name, '--mode', pex_mode,
                   '--lvsdb', lvsdb_fixture_path(pdk.name, pdk.gds_path(*path_components)),
                   '--out-dir', out_dir, '--2.5D'])

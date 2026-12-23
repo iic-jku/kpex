@@ -57,7 +57,8 @@ from tests.common.lvsdb_fixtures import committed_fixtures, lvsdb_fixture_path
 from tests.common.ngspice import ngspice_port_admittance, requires_ngspice
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
-from tests.rcx25.rcx25_test_helpers import RCX25Extraction, effective_resistance, netlist_path_of, netlist_ports, pair
+from tests.rcx25.rcx25_test_helpers import ExtractionKeepingCLI, RCX25Extraction, effective_resistance, \
+    netlist_path_of, netlist_ports, pair
 
 parent_suite = "kpex/2.5D exclusion markers"
 tags = ("PEX", "2.5D", "Exclusion")
@@ -76,7 +77,8 @@ class Extraction:
         self.pex = RCX25Extraction(pdk=PDKTestConfig(pdk_name), pex_mode=mode, blackbox=blackbox)
         self.path_components = ('test_patterns', f"{cell_name}.gds.gz")
 
-    def run(self, marker_mode: ExclusionMarkerMode = ExclusionMarkerMode.TIE, *extra_args: str) -> KpexCLI:
+    def run(self, marker_mode: ExclusionMarkerMode = ExclusionMarkerMode.TIE,
+            *extra_args: str) -> ExtractionKeepingCLI:
         return self.pex.run_kpex(*self.path_components,
                                  extra_args=['--layout', self.pex.pdk.gds_path(*self.path_components),
                                              '--exclusion-markers', marker_mode, *extra_args])
@@ -99,8 +101,9 @@ def resistances(cli: KpexCLI) -> Values:
     return values_of(cli, 'Resistance [Ω]')
 
 
-def substrate_rc_without_and_with_markers(tmp_path: Path,
-                                           marker_mode: ExclusionMarkerMode) -> Tuple[KpexCLI, KpexCLI]:
+def substrate_rc_without_and_with_markers(
+    tmp_path: Path, marker_mode: ExclusionMarkerMode,
+) -> Tuple[ExtractionKeepingCLI, ExtractionKeepingCLI]:
     # The p-taps join the metal through the ideal substrate. Its routing nodes still have capacitance
     # to the substrate node, even though both endpoints belong to the same LVS net (#707).
     extraction = Extraction('r_ptap_pair_m1_m2_pins_A_B', PEXMode.RC)

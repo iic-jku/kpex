@@ -47,7 +47,7 @@ from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.rc_networks import build_network, spice_subcircuit, write
 from tests.common.vacask import assert_same_nets_and_values, read_ascii_raw, requires_vacask, run_vacask
 from tests.rcx25.rcx25_simulation_test import SIMULATORS
-from tests.rcx25.rcx25_test_helpers import RCX25Extraction
+from tests.rcx25.rcx25_test_helpers import ExtractionKeepingCLI, RCX25Extraction
 
 pytestmark = [allure.parent_suite('kpex/2.5D Capacitance Modes'), allure.tag('PEX', '2.5D', 'Capacitance Modes')]
 PDK = PDKTestConfig(PDKName.SKY130A)
@@ -55,7 +55,7 @@ PLATES = 'overlap_plates_100um_x_100um_li1_m1.gds.gz'
 
 
 def extract(tmp_path: Path, mode: PEXMode, arguments: Sequence[str] = (),
-             design: str = PLATES, blackbox: bool = True) -> KpexCLI:
+             design: str = PLATES, blackbox: bool = True) -> ExtractionKeepingCLI:
     extraction = RCX25Extraction(PDK, mode, blackbox)
     return extraction.run_kpex('test_patterns', design,
                                extra_args=['--out-dir', str(tmp_path), *arguments])

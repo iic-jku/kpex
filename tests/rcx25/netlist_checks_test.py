@@ -26,6 +26,7 @@ from __future__ import annotations
 import allure
 from typing import *
 import unittest
+from unittest import mock
 
 import klayout.db as kdb
 
@@ -38,6 +39,7 @@ from kpex.netlist.spice_reader import SpiceReader
 from kpex.rcx25.extraction_results import DeviceTerminalKey, ExtractionSummary, NetCoupleKey
 from kpex.rcx25.netlist_expander import RCX25NetlistExpander
 from kpex.rcx25.netlist_checks import (
+    NET_ID_PROPERTY,
     bulk_terminal_name,
     check_rc_netlist,
     check_schematic_device_classes,
@@ -47,6 +49,7 @@ from kpex.rcx25.netlist_checks import (
     undriven_nets_warning,
 )
 from kpex.schematic_devices import SchematicDevice, SchematicDevices, schematic_devices
+from kpex.util.disjoint_sets import DisjointSets
 from tests.common.device_model_mappings import NMOS, RPPD, device_models
 import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
 
@@ -172,13 +175,38 @@ class Test(unittest.TestCase):
 
     def test_devices_after_a_whiteboxed_one(self):
         # the whiteboxed C1 is removed, the devices after it keep their IDs, the ones of the LVS netlist
-        # NOTE: a copy of the RC netlist numbers them anew, which would make M1 the C1 of the LVS netlist
+        # NOTE: a copy of the RC netlist would number them anew and make M1 the C1 of the LVS netlist
         rc = self.rc_netlist(mim_cap=True)
         rc.circuit.remove_device(rc.circuit.device_by_name('C1'))
         rc.add_resistor('D', 'D.P0.nsdm')
         rc.add_resistor('G', 'G.P0.metal1')
         rc.connect('M1', 'D', 'D.P0.nsdm')
         self.assertEqual([], self.check(rc, {}, {'D': 'D.P0.nsdm', 'C1.A': 'G.P0.metal1'}))
+
+    def test_netlist_is_checked_without_a_copy_and_stays_as_it_is(self):
+        # NOTE: a copy of the netlist of a large layout takes 6 GB (#1112)
+        rc = self.rc_netlist()
+        rc.add_resistor('D.$1.li1', 'D.P0.nsdm')
+        rc.net('G').set_property('of the caller', 1)
+        # NOTE: also values with the key that the check numbers the nets with
+        rc.net('G').set_property(NET_ID_PROPERTY, 41)
+        rc.net('D').set_property(NET_ID_PROPERTY, 'of the caller')
+
+        def properties() -> Dict[str, Dict[str, Any]]:
+            return {net.expanded_name(): {key: net.property(key) for key in net.property_keys()}
+                    for net in rc.circuit.each_net()}
+
+        before, properties_before = rc.netlist.to_s(), properties()
+        self.assertEqual({'of the caller': 1, NET_ID_PROPERTY: 41}, properties_before['G'])
+        self.assertEqual({}, properties_before['S'])
+        with mock.patch.object(kdb.Netlist, 'dup', side_effect=AssertionError('copies a netlist')):
+            self.assertEqual(['resistors of the nodes D.$1.li1, D.P0.nsdm touch no net'], self.check(rc, {}))
+            self.assertEqual(properties_before, properties())
+            with mock.patch.object(DisjointSets, 'union', side_effect=ValueError('fails')), \
+                    self.assertRaises(ValueError):
+                self.check(rc, {})
+        self.assertEqual(before, rc.netlist.to_s())
+        self.assertEqual(properties_before, properties())
 
     def test_blackboxed_device_is_kept(self):
         rc = self.rc_netlist(mim_cap=True)
