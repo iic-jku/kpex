@@ -37,6 +37,8 @@ from kpex.rcx25.c.edge_sweep import (
 )
 from kpex.rcx25.c.layout_parts import LayoutPart, layout_parts
 
+from tests.common.traced_memory import with_peak_memory
+
 pytestmark = [allure.parent_suite('Unit Tests'), allure.tag('RCX25', 'Capacitance', 'Sidewall', 'Fringe')]
 
 REACH = 10
@@ -183,6 +185,20 @@ def test_parts_keep_the_order_of_the_layout():
         assert [channel for channel in layout.channels if channel in part.channels] == part.channels
     assert Counter(edge for part in parts for swept in part.shapes for edge in swept.edges) == \
         Counter(edge for swept in layout.shapes for edge in swept.edges)
+
+
+# NOTE: 512 squares have the edges of a single part. The box around the edges of one of two parts has some 100,000 cells
+#       of the size that the index takes for so few channels, a list of which takes some 9 MB
+@pytest.mark.parametrize('channels', [[], [GridRectangle(100, 100, 300, 300)]])
+@pytest.mark.parametrize('square_count,edge_counts', [(512, [2048]), (513, [1026, 1026])])
+def test_parts_of_a_sparse_layout_take_little_memory(square_count: int, edge_counts: List[int],
+                                                     channels: List[GridRectangle]):
+    squares = [square(10_000 * (index % 23), 10_000 * (index // 23), 1000) for index in range(square_count)]
+    layout = LayoutPart([shape(0, kind, rectangle) for kind, rectangle in enumerate(squares)], channels)
+    parts, peak = with_peak_memory(lambda: list(layout_parts(layout, 1001, 2048)))
+    assert peak < 2_000_000
+    assert [part.edge_count() for part in parts] == edge_counts
+    assert [channel for part in parts for channel in part.channels] == channels
 
 
 # NOTE: what each process gets, which must not grow with the layout (#1106)

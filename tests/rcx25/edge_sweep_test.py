@@ -37,6 +37,8 @@ from kpex.rcx25.c.edge_sweep import (
     EdgeFrame, EdgeInterval, EdgeSweep, RectangleIndex, Strip, SweptShape, edge_middle, edges_of_polygon
 )
 
+from tests.common.traced_memory import with_peak_memory
+
 parent_suite = "Unit Tests"
 tags = ("RCX25", "Capacitance", "Sidewall", "Fringe")
 
@@ -145,6 +147,23 @@ def test_index_has_few_cells_for_long_rectangles():
     index = RectangleIndex(rectangles)
     assert 10 ** 7 // index.cell <= len(rectangles)
     assert index.near(9 * 10 ** 6, 50, 9 * 10 ** 6, 50) == {0}
+
+
+# NOTE: a list of the 90,000 cells of the box takes some 7 MB
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('rectangles,expected', [
+    ([], set()),
+    ([GridRectangle(100, 100, 102, 102)], {0}),
+    ([GridRectangle(100, 100, 102, 102), GridRectangle(2000, 0, 2001, 1)], {0}),
+])
+def test_index_with_few_rectangles_finds_those_at_a_large_box(rectangles: List[GridRectangle], expected: Set[int]):
+    index = RectangleIndex(rectangles)
+    box = GridRectangle(0, 0, 299 * index.cell, 299 * index.cell)
+    near, peak = with_peak_memory(lambda: index.near(*box))
+    assert near >= expected
+    assert peak < 1_000_000
+    assert index.touching([GridRectangle(0, 0, 1000, 1000)]) == sorted(expected)
 
 
 # ------------------------------------------------------------------------------------------ intervals

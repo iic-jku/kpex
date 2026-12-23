@@ -122,20 +122,25 @@ class RectangleIndex:
         self.cell = max(self.cell, math.isqrt(width * height // len(rectangles)),
                         max(width, height) // len(rectangles))
         for index, rectangle in enumerate(rectangles):
-            for cell in self._cells(*rectangle):
-                self._indexes_by_cell[cell].append(index)
+            columns, rows = self._cell_ranges(*rectangle)
+            for column in columns:
+                for row in rows:
+                    self._indexes_by_cell[column, row].append(index)
 
-    def _cells(self, left: int, bottom: int, right: int, top: int) -> List[Tuple[int, int]]:
+    def _cell_ranges(self, left: int, bottom: int, right: int, top: int) -> Tuple[range, range]:
         size = self.cell
-        rows = range(bottom // size, top // size + 1)
-        return [(column, row) for column in range(left // size, right // size + 1) for row in rows]
+        return range(left // size, right // size + 1), range(bottom // size, top // size + 1)
 
     def near(self, left: int, bottom: int, right: int, top: int) -> Set[int]:
         """
         :return: the indexes of all rectangles that meet the box, and of some others
         """
         indexes = self._indexes_by_cell
-        return set().union(*[indexes[cell] for cell in self._cells(left, bottom, right, top) if cell in indexes])
+        columns, rows = self._cell_ranges(left, bottom, right, top)
+        # NOTE: a box can have millions of cells, e.g. of a layout with few channels, and none of them occupied
+        if len(columns) * len(rows) > len(indexes):
+            return set().union(*[indexes[cell] for cell in indexes if cell[0] in columns and cell[1] in rows])
+        return set().union(*[indexes[column, row] for column in columns for row in rows if (column, row) in indexes])
 
     def covers(self, x: int, y: int) -> bool:
         """
