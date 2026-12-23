@@ -33,7 +33,7 @@ import unittest
 import weakref
 
 from kpex.common.planar_geometry import GridSegment
-from kpex.rcx25._summary import CAPACITANCE_ROUNDING, MIN_NODE_CAPACITANCE
+from kpex.rcx25._summary import CAPACITANCE_ROUNDING, MIN_NODE_CAPACITANCE, sorted_by_name
 from kpex.rcx25.extraction_results import *
 from tests.common.cli_runner import run_python_script
 from tests.common.grid_geometry import box_area, box_polygon
@@ -53,6 +53,25 @@ class NetCoupleKeyTest(unittest.TestCase):
         obtained_k = k.normed()
         expected_k = NetCoupleKey('net_bottom', 'net_top')
         self.assertEqual(expected_k, obtained_k)
+
+    def test_order_disregards_the_case_of_the_names(self):
+        # NOTE: 'B' < 'a' as strings, and the elements of the netlists are numbered in this order.
+        #       The names of the last two differ in their case only: neither is first, so they keep their order
+        keys = [NetCoupleKey('a', 'VSS'), NetCoupleKey('A.$1', 'b'), NetCoupleKey('a.$1', 'C'),
+                NetCoupleKey('B', 'vss'), NetCoupleKey('b', 'VSS')]
+        for first, second in itertools.combinations(keys[:4], 2):
+            self.assertTrue(first < second and first <= second and second > first and second >= first, (first, second))
+            self.assertFalse(second < first or second <= first or first > second or first >= second, (first, second))
+        for first, second in itertools.permutations(keys[3:]):
+            self.assertTrue(first <= second and first >= second)
+            self.assertFalse(first < second or first > second)
+
+        for order in itertools.permutations(keys):
+            expected = [*keys[:3], *(key for key in order if key in keys[3:])]
+            self.assertEqual(expected, sorted(order))
+            # NOTE: the values descend, to notice an order by them
+            table = {key: float(-index) for index, key in enumerate(order)}
+            self.assertEqual([(key, table[key]) for key in expected], sorted_by_name(table))
 
 
 @allure.parent_suite("Unit Tests")

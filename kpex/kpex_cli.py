@@ -174,6 +174,7 @@ from .rcx25.exclusion import (
     selected_marker_layers,
 )
 from .rcx25._capacitance_inputs import prepare_extraction
+from .rcx25._summary import sorted_by_name
 from .rcx25.dspf_netlist import DSPFNetlistError, NodeLocations, dspf_netlist
 from .rcx25.extraction_reporter import ReportRequest
 from .rcx25.extractor import (
@@ -4105,9 +4106,9 @@ class KpexCLI:
 
             with open(netlist_csv_path, 'w', encoding='utf-8') as f:
                 f.write('Device;Net1;Net2;Capacitance [fF];Resistance [Ω]\n')
-                for idx, (key, cap_value) in enumerate(sorted(summary.capacitances.items())):
+                for idx, (key, cap_value) in enumerate(sorted_by_name(summary.capacitances)):
                     f.write(f"C{idx + 1};{key.net1};{key.net2};{round(cap_value, 3)};\n")
-                for idx, (key, res_value) in enumerate(sorted(summary.resistances.items())):
+                for idx, (key, res_value) in enumerate(sorted_by_name(summary.resistances)):
                     f.write(f"R{idx + 1};{key.net1};{key.net2};;{round(res_value, 3)}\n")
             self.run_result.add_file(FileKind.NETLIST_CSV, netlist_csv_path, engine=ExtractionEngine.K25D)
 

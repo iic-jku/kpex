@@ -32,6 +32,7 @@ from ..log import (
     info,
     warning,
 )
+from ._summary import sorted_by_name
 from .extraction_results import ExtractionSummary
 from ..types import NetName
 from ..device_models import DeviceModels
@@ -118,8 +119,8 @@ class RCX25NetlistExpander:
 
         fc_gnd_net = top_circuit.create_net('FC_GND')  # create GROUND net
 
-        cap_items = sorted(summary.capacitances.items())
-        res_items = sorted(summary.resistances.items())
+        cap_items = sorted_by_name(summary.capacitances)
+        res_items = sorted_by_name(summary.resistances)
 
         # build table: name -> net
         name2net: Dict[str, kdb.Net] = {n.expanded_name(): n for n in top_circuit.each_net()}
