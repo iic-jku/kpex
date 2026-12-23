@@ -59,7 +59,8 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import SelectedDatasetIdentity, TechnologySelectionRecord
 
-PEX_INPUT_SCHEMA_VERSION: Final[int] = 1
+# NOTE: 2 carries the bytes of the schematic
+PEX_INPUT_SCHEMA_VERSION: Final[int] = 2
 # The complete input must fit in memory along with its decoded polygons and the extraction regions.
 MAX_PEX_INPUT_BYTES: Final[int] = 256 * 1024 * 1024
 
@@ -166,9 +167,6 @@ def pex_input_technology(message: PEXInput) -> TechInfo:
 
 
 def _validate_components(message: PEXInput):
-    if message.schema_version != PEX_INPUT_SCHEMA_VERSION:
-        raise ValueError(f"Unsupported PEX input schema version {message.schema_version}, "
-                         f"supported: {PEX_INPUT_SCHEMA_VERSION}")
     for field in ('connectivity', 'extraction_geometry', 'technology', 'technology_selection', 'settings'):
         if not message.HasField(field):
             raise ValueError(f"Missing PEX input field {field}")
@@ -181,9 +179,10 @@ def _validate_components(message: PEXInput):
             fingerprint = getattr(message, field)
             if not fingerprint.path.strip() or not is_sha256_digest(fingerprint.sha256):
                 raise ValueError(f"Invalid {field} fingerprint")
-    if message.HasField('schematic_netlist') and (not message.HasField('schematic') or
-                                                  hashlib.sha256(message.schematic_netlist).hexdigest() !=
-                                                  message.schematic.sha256):
+    if message.HasField('schematic_netlist') != message.HasField('schematic'):
+        raise ValueError("The schematic netlist is saved if and only if the schematic fingerprint is")
+    if message.HasField('schematic_netlist') and \
+            hashlib.sha256(message.schematic_netlist).hexdigest() != message.schematic.sha256:
         raise ValueError("The schematic netlist differs from the one of the schematic fingerprint (SHA256 mismatch)")
     if message.HasField('lvs_inputs'):
         if not message.HasField('lvs_database') or not message.HasField('layout'):
@@ -241,6 +240,10 @@ def _validate_components(message: PEXInput):
 
 def validate_pex_input(message: PEXInput):
     """Check a sealed input without modifying the caller's message."""
+    # NOTE: before the digest, which an input of another version need not have computed as this one does
+    if message.schema_version != PEX_INPUT_SCHEMA_VERSION:
+        raise ValueError(f"Unsupported PEX input schema version {message.schema_version}, "
+                         f"supported: {PEX_INPUT_SCHEMA_VERSION}; prepare the input again with this kpex")
     unsigned = PEXInput()
     unsigned.CopyFrom(message)
     unsigned.ClearField('content_sha256')

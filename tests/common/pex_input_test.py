@@ -113,21 +113,24 @@ def with_schematic(fingerprinted: bytes, carried: Optional[bytes]) -> Callable[[
 
 
 # NOTE: CR LF and a byte that isn't UTF-8 (Latin-1 é), which a schematic may have, survive either encoding exactly,
-#       as the extraction reads the bytes as it reads the file of --schematic. An empty schematic is still carried,
-#       and an input of an earlier kpex has the fingerprint only
+#       as the extraction reads the bytes as it reads the file of --schematic. An empty schematic is still carried
 @pytest.mark.parametrize('schematic', [b'* caf\xe9\r\n.subckt chip a\r\n.ends\r\n', b''], ids=['latin-1', 'empty'])
 def test_input_carries_the_exact_bytes_of_its_schematic(tmp_path: Path, prepared: PEXInput, schematic: bytes):
-    for carried in (schematic, None):
-        with_schematic(schematic, carried)(prepared)
-        if carried is None:
-            prepared.ClearField('schematic_netlist')
-        seal(prepared)
-        for encoding in ProtobufEncoding:
-            path = write_pex_input(tmp_path / ('input' + encoding.suffix), prepared)
-            again = read_pex_input(path)
-            assert again.HasField('schematic_netlist') == (carried is not None)
-            assert again.schematic_netlist == (schematic if carried is not None else b'')
-            path.unlink()
+    with_schematic(schematic, schematic)(prepared)
+    seal(prepared)
+    for encoding in ProtobufEncoding:
+        again = read_pex_input(write_pex_input(tmp_path / ('input' + encoding.suffix), prepared))
+        assert again.HasField('schematic_netlist')
+        assert again.schematic_netlist == schematic
+
+
+# NOTE: the digest of another version need not be computed as this one does, so the version comes first: the
+#       user of an earlier input learns to prepare it again rather than that its content changed
+@pytest.mark.parametrize('version', [pex_input.PEX_INPUT_SCHEMA_VERSION - 1, pex_input.PEX_INPUT_SCHEMA_VERSION + 1])
+def test_input_of_another_version_is_prepared_again(tmp_path: Path, prepared: PEXInput, version: int):
+    prepared.schema_version = version
+    rejected(tmp_path, prepared, f'Unsupported PEX input schema version {version}, supported: '
+                                 f'{pex_input.PEX_INPUT_SCHEMA_VERSION}; prepare the input again')
 
 
 def test_nested_unknown_fields_cannot_enter_a_prepared_input(tmp_path: Path, prepared: PEXInput):
@@ -207,7 +210,7 @@ def disconnect_gate(message: PEXInput):
 
 
 @pytest.mark.parametrize('change,problem', [
-    (lambda m: setattr(m, 'schema_version', 2), 'schema version'),
+    (lambda m: setattr(m, 'schema_version', pex_input.PEX_INPUT_SCHEMA_VERSION + 1), 'schema version'),
     (lambda m: m.ClearField('connectivity'), 'Missing PEX input field'),
     (lambda m: m.ClearField('technology'), 'Missing PEX input field'),
     (lambda m: m.ClearField('settings'), 'Missing PEX input field'),
@@ -221,10 +224,12 @@ def disconnect_gate(message: PEXInput):
     (lambda m: m.layout.SetInParent(), 'layout fingerprint'),
     (lambda m: m.schematic.SetInParent(), 'schematic fingerprint'),
     (lambda m: m.schematic.CopyFrom(FileFingerprint(path='a.spice', sha256='A' * 64)), 'schematic fingerprint'),
-    # NOTE: the bytes of a schematic that isn't the one of the fingerprint, and those of a schematic without one
+    # NOTE: the bytes of a schematic that isn't the one of the fingerprint, those of a schematic without one, and a
+    #       fingerprint without them, even of an empty schematic
     (with_schematic(b'.subckt chip a\n.ends\n', b'.subckt chip b\n.ends\n'), 'schematic netlist differs'),
     (with_schematic(b'', b'\n'), 'schematic netlist differs'),
-    (lambda m: setattr(m, 'schematic_netlist', b''), 'schematic netlist differs'),
+    (lambda m: setattr(m, 'schematic_netlist', b''), 'if and only if the schematic fingerprint'),
+    (with_schematic(b'', None), 'if and only if the schematic fingerprint'),
     (lambda m: setattr(m.technology_selection, 'resolved_technology_sha256', 'a' * 64), 'Resolved technology'),
     (lambda m: setattr(m.technology_selection.datasets.capacitance, 'sha256', 'a' * 64), 'capacitance dataset'),
     (lambda m: m.technology_selection.ClearField('catalog_sha256'), 'catalog SHA256'),

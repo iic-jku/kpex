@@ -589,18 +589,19 @@ def test_replay_compares_the_schematic_of_its_input(tmp_path: Path, width: str, 
         assert not again.cli.rcx25_netlist_problems
 
 
-def test_replay_without_the_schematic_of_its_input_says_so(tmp_path: Path):
-    # NOTE: an input of an earlier kpex has the fingerprint of its schematic only, so its replay, which can't compare
-    #       the schematic, warns rather than passing as if it agreed
+def test_replay_of_an_earlier_input_asks_to_prepare_it_again(tmp_path: Path):
+    # NOTE: an input of kpex 0.16.3 has schema version 1 and only the fingerprint of its schematic, so its replay,
+    #       which couldn't compare the schematic, is refused before its digest rather than passing as if it agreed
     source = tmp_path / 'input.pb'
     prepared = extract(tmp_path / 'direct', NFET, '--mode', 'RC', '--schematic', str(nfet_schematic(tmp_path, '1.3')),
                        '--prepare-only', '--out-pex-input', str(source))
     assert prepared.code == 0, prepared.output
-    earlier = rewritten_input(tmp_path, source.read_bytes(), lambda message: message.ClearField('schematic_netlist'))
-    again = replay(tmp_path / 'again', earlier)
-    assert again.code == 0, again.output
-    assert not again.cli.rcx25_netlist_problems
-    assert f"PEX input '{earlier}' has only the fingerprint of the schematic" in again.output
+    earlier = PEXInput.FromString(source.read_bytes())
+    earlier.schema_version = 1
+    earlier.ClearField('schematic_netlist')
+    source.write_bytes(earlier.SerializeToString())
+    assert_rejected(replay(tmp_path / 'again', source),
+                    'Unsupported PEX input schema version 1, supported: 2; prepare the input again with this kpex')
 
 
 def test_reduction_needs_an_input_of_resistances(tmp_path: Path, prepared_inputs: Callable[..., bytes]):

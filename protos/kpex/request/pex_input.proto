@@ -35,7 +35,7 @@ import "kpex/tech/tech_selection.proto";
 
 // A self-contained input for a new analytical C or CC extraction. No path is a dependency.
 message PEXInput {
-    uint32 schema_version = 1; // Currently 1.
+    uint32 schema_version = 1; // Currently 2.
     string kpex_version = 2;   // Producer of this input, its connectivity and its geometry.
 
     kpex.connectivity.ExtractionConnectivity connectivity = 10;
@@ -50,9 +50,8 @@ message PEXInput {
     kpex.klayout.FileFingerprint layout = 60;
     // The schematic (--schematic) of the net and device names and the port order of connectivity
     kpex.klayout.FileFingerprint schematic = 65;
-    // The bytes of that schematic, whose SHA256 its fingerprint has: an extraction from this input compares its pins
-    // and devices with the netlist, as one from the layout does with --schematic. An input of an earlier kpex has the
-    // fingerprint only, so its extraction warns that it skips the comparison
+    // The bytes of that schematic, whose SHA256 its fingerprint has, if and only if it has one: an extraction from
+    // this input compares its pins and devices with the netlist, as one from the layout does with --schematic
     optional bytes schematic_netlist = 66;
     kpex.klayout.FileFingerprint lvs_database = 70;
     // Provenance only: the inputs of the LVS run that wrote lvs_database from layout, the LVS rule deck among them.

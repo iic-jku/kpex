@@ -1244,7 +1244,7 @@ The extraction rejects a snapshot that its reader would reject, and writes none.
 ### Prepared extraction input
 
 `kpex extract --2.5D` with `--out-pex-input PATH` saves one `kpex.request.PEXInput` with
-`schema_version` 1 before calculating capacitances. With `--prepare-only` the run stops after
+`schema_version` 2 before calculating capacitances. With `--prepare-only` the run stops after
 writing this input. The run metadata still lists it as `pex_input`. The suffix selects binary
 protobuf (`.pb`) or protobuf JSON (`.pb.json`), independently of `--pex-result-format`.
 The reader and writer accept files up to and including 256 MiB in either encoding.
@@ -1278,6 +1278,7 @@ as one with `--schematic` does.
 
 `kpex.common.pex_input.read_pex_input` checks the message and the relationships between its parts.
 
+- Another `schema_version` than 2 is rejected before the digest, with a request to prepare the input again
 - Geometry names the SHA256 of the deterministic binary encoding of the embedded connectivity,
   including when the file uses protobuf JSON
 - The resolved technology must match its recorded digest and the selected resistance,
@@ -1285,7 +1286,7 @@ as one with `--schematic` does.
 - `content_sha256` covers the deterministic binary encoding of the whole input with this field
   cleared. Reformatting JSON or reordering map entries leaves this digest unchanged
 - A supplied file SHA256 covers the exact bytes parsed, including JSON whitespace
-- The bytes of the schematic need its fingerprint, which has their SHA256
+- The bytes of the schematic are saved if and only if its fingerprint is, which has their SHA256
 - Recorded LVS inputs need the LVS database and the layout of their run, and the SHA256 of their
   deck's script among those of the deck
 - The side halo must be finite and > 0, and keep the edge search and the substrate around the
