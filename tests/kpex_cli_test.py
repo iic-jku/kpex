@@ -393,8 +393,7 @@ def test_halo_beyond_the_coordinate_range_is_rejected_before_the_extraction(tmp_
     assert code == 0, output
     with open(tmp_path / below / 'nfet_li1__nfet_li1' / 'nfet_li1_k25d_pex_netlist.spice', encoding='utf-8') as f:
         capacitors = [line.split()[1:3] for line in f if line.startswith('C')]
-    assert sorted(capacitors) == [['D', 'G'], ['D', 'S'], ['D', 'sky130_gnd'],
-                                  ['G', 'S'], ['G', 'sky130_gnd'], ['S', 'sky130_gnd']]
+    assert sorted(capacitors) == [['D', 'G'], ['D', 'S'], ['D', 'VNB'], ['G', 'S'], ['G', 'VNB'], ['S', 'VNB']]
 
 
 @allure.parent_suite("Unit Tests")
@@ -871,6 +870,55 @@ def test_text_of_a_layer_without_label_layer_keeps_no_port(tmp_path):
     assert subckt_line == '.SUBCKT cap_cmim_20um_x_20um_over_m4_wire A D sub!'
 
 
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Pins", "Wells")
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+def test_pins_of_wells_without_devices_are_ports(mode: str, tmp_path):
+    # NOTE: the well pins VPB (on the nwell) and VNB (on the p-well, i.e. the substrate) of a standard cell
+    #       without devices, which then gave KLayout no reason to make ports of them (#1074).
+    #       VNB also in R, which has no capacitances to the substrate, which make a port of it otherwise
+    gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('sky130_fd_sc_hd__fill_1', 'sky130_fd_sc_hd__fill_1.gds.gz')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
+                                            '--lvsdb', lvsdb_fixture_path('sky130A', gds_path),
+                                            '--schematic', gds_path.replace('.gds.gz', '.spice'), '--check', 'y',
+                                            '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    netlist_path = tmp_path / 'sky130_fd_sc_hd__fill_1__sky130_fd_sc_hd__fill_1' / \
+        'sky130_fd_sc_hd__fill_1_k25d_pex_netlist.spice'
+    subckt_line, = [line for line in netlist_path.read_text(encoding='utf-8').splitlines()
+                    if line.startswith('.SUBCKT ')]
+    assert sorted(subckt_line.split()[2:]) == ['VGND', 'VNB', 'VPB', 'VPWR'], subckt_line
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Pins", "Substrate")
+@pytest.mark.parametrize('cell, schematic, ports', [
+    ('inv_1_in_subcell', True, ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
+    ('inv_1_in_subcell', False, ['A', 'sky130_gnd', 'VGND', 'VPB', 'VPWR', 'Y']),
+    ('inv_1_in_subcell_substrate_label', True, ['A', 'VGND', 'VPB', 'VPWR', 'Y', 'VSUBS']),
+], ids=['subcell label, schematic', 'subcell label', 'top-level label beside subcell label, schematic'])
+def test_only_label_in_top_cell_names_substrate(cell: str, schematic: bool, ports: List[str], tmp_path):
+    # NOTE: the label VNB of the standard cell sky130_fd_sc_hd__inv_1 is on its p-well pin, i.e. on the substrate
+    #       (see test_pins_of_wells_without_devices_are_ports), but in a subcell, so it names neither the substrate,
+    #       which the LVS script names sky130_gnd, nor a port, and it doesn't keep the schematic from naming them
+    #       (vsub). A label in the top cell on a p-well pin (VSUBS) names both, before the schematic (#1108).
+    #       The other ports are named after their labels in the subcell (#417)
+    gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', f'{cell}.gds.gz')
+    args = ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'CC',
+            '--lvsdb', lvsdb_fixture_path('sky130A', gds_path), '--check', 'y', '--out-dir', str(tmp_path / 'out')]
+    if schematic:
+        # NOTE: the schematic of inv_1_in_subcell, of the same cell of the other layout
+        text = Path(PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', 'inv_1_in_subcell.spice')) \
+            .read_text(encoding='utf-8')
+        schematic_path = tmp_path / f'{cell}.spice'
+        schematic_path.write_text(text.replace('inv_1_in_subcell', cell), encoding='utf-8')
+        args += ['--schematic', str(schematic_path)]
+    code, output = run_cli(KpexCLI().main, args)
+    assert code == 0, output
+    assert 'retained from layout' not in output, output
+    assert spice_netlist_ports(str(tmp_path / 'out' / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == ports
+
+
 def schematic_problems(schematic_path: str, port_names: Sequence[str]) -> List[str]:
     """
     :return: the problems of the schematic of the cell chip, against a netlist without devices with these ports
@@ -1186,7 +1234,7 @@ def test_missing_input_is_reported_once_by_an_engine_that_saves_a_result(layout:
 @allure.tag("CLI", "Schematic")
 def test_pins_of_the_schematic_other_than_the_ports_fail_the_rc_run(tmp_path):
     # NOTE: e.g. a label of the layout other than the pin of the schematic, by which a netlist that replaces
-    #       the schematic is connected (#406), but not the substrate sky130_gnd, which the schematic leaves global
+    #       the schematic is connected (#406), but not the substrate VNB, which the schematic leaves global
     schematic_path = tmp_path / 'nfet_li1.spice'
     schematic_path.write_text('.subckt nfet_li1 D G SRC\n'
                               'XM1 SRC G D sky130_gnd sky130_fd_pr__nfet_01v8 L=0.15 W=0.65\n'
@@ -1236,7 +1284,7 @@ def test_result_file_names_the_outputs_and_ports_of_the_run(mode: str, report: s
     assert all(os.path.isfile(written['path']) for written in result['files'])
     netlist = result['files'][-1]
     assert (netlist['format'], netlist['reduced']) == ('spice', False)
-    assert netlist['ports'] == spice_netlist_ports(netlist['path']) == ['D', 'G', 'S', 'sky130_gnd']
+    assert netlist['ports'] == spice_netlist_ports(netlist['path']) == ['D', 'G', 'S', 'VNB']
 
 
 @allure.parent_suite("Unit Tests")
@@ -1459,7 +1507,7 @@ def test_result_writes_leave_every_reported_spice_netlist_readable(tmp_path: Pat
     assert [(item['kind'], item['format']) for item in netlists] == [('netlist', 'spice'), ('out_netlist', 'spice')]
     assert netlists[-1]['path'] == str(netlist_path)
     for item in netlists:
-        assert spice_netlist_ports(item['path']) == item['ports'] == ['D', 'G', 'S', 'sky130_gnd']
+        assert spice_netlist_ports(item['path']) == item['ports'] == ['D', 'G', 'S', 'VNB']
 
 
 @allure.parent_suite("Unit Tests")
@@ -1515,7 +1563,7 @@ def test_result_preserves_external_netlist_target(tmp_path: Path, below: bool):
     code, output = rc_run_from_lvsdb(NFET_GDS_PATH, out_dir)
     assert code == 0, output
     # On retry the netlist writer may replace the link (Windows) or follow it (POSIX).
-    assert spice_netlist_ports(str(netlist)) == ['D', 'G', 'S', 'sky130_gnd']
+    assert spice_netlist_ports(str(netlist)) == ['D', 'G', 'S', 'VNB']
     if netlist.is_symlink():
         assert netlist.samefile(target)
     elif below:
@@ -2235,7 +2283,7 @@ def test_netlist_can_use_run_directory_created_during_validation(tmp_path: Path,
     destination = tmp_path / 'nfet_li1__nfet_li1' / 'copy.spice'
     code, output = rc_run_from_lvsdb(NFET_GDS_PATH, tmp_path, option, str(destination))
     assert code == 0, output
-    assert spice_netlist_ports(str(destination)) == ['D', 'G', 'S', 'sky130_gnd']
+    assert spice_netlist_ports(str(destination)) == ['D', 'G', 'S', 'VNB']
 
 
 @allure.parent_suite("Unit Tests")
@@ -2745,7 +2793,7 @@ def test_schematic_port_order_reaches_exports_and_result_metadata(
         NFET_GDS_PATH, tmp_path, '--mode', mode, '--schematic', str(schematic),
         '--reduce', reduction, '--netlist-format', output_format, '--out-netlist', str(destination))
     assert code == 0, output
-    expected = ['S', 'G', 'D', 'sky130_gnd']
+    expected = ['S', 'G', 'D', 'VNB']
     result = run_result(tmp_path / 'nfet_li1__nfet_li1')
     assert result['check_problems'] == []
     exported = [item for item in result['files'] if item['kind'] in ('netlist', 'out_netlist')]
@@ -2769,6 +2817,6 @@ def test_unreadable_schematic_retains_sorted_output_and_existing_check_problem(t
         NFET_GDS_PATH, tmp_path, '--schematic', str(schematic), '--check', 'n', '--out-netlist', str(destination))
     assert code == 0, output
     assert "Can't read schematic for names and port order" in output
-    assert spice_netlist_ports(str(destination)) == ['D', 'G', 'S', 'sky130_gnd']
+    assert spice_netlist_ports(str(destination)) == ['D', 'G', 'S', 'VNB']
     assert any("can't read the schematic" in problem
                for problem in run_result(tmp_path / 'nfet_li1__nfet_li1')['check_problems'])

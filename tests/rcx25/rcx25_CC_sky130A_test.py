@@ -407,20 +407,20 @@ def test_inverter_over_nwell():
     pex_whiteboxed.assert_expected_matches_obtained(
         'sky130_fd_sc_hd__inv_1', 'sky130_fd_sc_hd__inv_1.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
-C1;A;sky130_gnd;0.11;
-C2;A;VGND;0.049;
+C1;A;VGND;0.049;
+C2;A;VNB;0.11;
 C3;A;VPB;0.032;
 C4;A;VPWR;0.048;
 C5;A;Y;0.059;
-C6;VGND;sky130_gnd;0.22;
+C6;VGND;VNB;0.22;
 C7;VGND;VPB;0.011;
 C8;VGND;VPWR;0.032;
 C9;VGND;Y;0.104;
-C10;VPB;VPWR;0.057;
-C11;VPB;Y;0.016;
-C12;VPWR;sky130_gnd;0.185;
-C13;VPWR;Y;0.133;
-C14;Y;sky130_gnd;0.083;"""
+C10;VNB;VPWR;0.185;
+C11;VNB;Y;0.083;
+C12;VPB;VPWR;0.057;
+C13;VPB;Y;0.016;
+C14;VPWR;Y;0.133;"""
         )
 
 

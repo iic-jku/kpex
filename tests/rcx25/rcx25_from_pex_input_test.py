@@ -198,7 +198,7 @@ def test_input_prepared_by_lvs_with_schematic_records_both_and_replays_elsewhere
     again = replay(tmp_path / 'again', moved)
     assert again.code == 0, again.output
     # NOTE: the substrate, which the schematic lacks, follows its ports
-    assert [f.ports for f in again.cli.run_result.files if f.ports] == [['S', 'G', 'D', 'sky130_gnd']]
+    assert [f.ports for f in again.cli.run_result.files if f.ports] == [['S', 'G', 'D', 'VNB']]
 
 
 @pytest.mark.slow
@@ -680,8 +680,8 @@ def without_net(name: str) -> Callable[[PEXInput], None]:
 @pytest.mark.parametrize('change,reason', [
     (None, None),
     (without_net('G'), 'it lacks the nets G,'),
-    (without_net('sky130_gnd'), 'it lacks the nets sky130_gnd,'),
-    (lambda m: m.r_extraction_request.ClearField('net_extraction_requests'), 'it lacks the nets D, G, S, sky130_gnd,'),
+    (without_net('VNB'), 'it lacks the nets VNB,'),
+    (lambda m: m.r_extraction_request.ClearField('net_extraction_requests'), 'it lacks the nets D, G, S, VNB,'),
 ])
 def test_request_has_each_net_with_shapes_or_device_terminals(tmp_path: Path, prepared_inputs: Callable[..., bytes],
                                                               change: Optional[Callable[[PEXInput], None]],

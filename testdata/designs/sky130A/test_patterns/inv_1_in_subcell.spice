@@ -1,0 +1,9 @@
+* Schematic of the test pattern inv_1_in_subcell: sky130_fd_sc_hd__inv_1 in a top cell without texts,
+* which calls the substrate, VNB of the cell, vsub
+.subckt sky130_fd_sc_hd__inv_1 A VGND VNB VPB VPWR Y
+XM0 VGND A Y VNB sky130_fd_pr__nfet_01v8 L=0.15 W=0.65
+XM1 VPWR A Y VPB sky130_fd_pr__pfet_01v8_hvt L=0.15 W=1
+.ends sky130_fd_sc_hd__inv_1
+.subckt inv_1_in_subcell A VGND vsub VPB VPWR Y
+X1 A VGND vsub VPB VPWR Y sky130_fd_sc_hd__inv_1
+.ends inv_1_in_subcell
