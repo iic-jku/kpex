@@ -76,8 +76,12 @@ def add_overlaps_in_processes(results: CellExtractionResults,
     :param results: that distribute the capacitances by their geometry, without exclusions
     :param net_names: of all plates
     """
+    parts = _parts(overlaps)
+    first_part = next(parts, None)
+    if first_part is None:  # NOTE: e.g. of a power grid, whose layers overlap on the same net
+        return
     for capacitances in results_of_processes(_capacitances_of_parts, (results.for_another_process(net_names),),
-                                             tasks=_parts(overlaps), process_count=process_count):
+                                             tasks=chain([first_part], parts), process_count=process_count):
         results.add_part_capacitances(capacitances)
 
 
