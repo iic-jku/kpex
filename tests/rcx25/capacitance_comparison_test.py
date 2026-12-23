@@ -42,7 +42,6 @@ import klayout.db as kdb
 import pytest
 
 from kpex.klayout.planar_geometry import grid_area, grid_segment, klayout_edge, klayout_region
-from kpex.pdk_config import PDK
 from kpex.rcx25.c._diagnostics import (
     EDGE_NEIGHBORHOOD_CATEGORY_NAME, FRINGE_CATEGORY_NAME, OVERLAP_CATEGORY_NAME, SIDEWALL_CATEGORY_NAME,
     CapacitanceDiagnostics,
@@ -61,11 +60,11 @@ from tests.common.analytical_capacitance import (
 )
 from tests.common.capacitance_comparison import (
     CapacitanceInputs, ExtractedCapacitances, assert_same_capacitances, capacitance_differences,
-    capacitance_inputs_of_kpex, extract_as_kpex, extract_with_visitors, extracted_capacitances,
+    extract_as_kpex, extract_with_visitors, extracted_capacitances, fixture_of_design, inputs_of_design,
     visitors_on_all_layers, with_reversed_shapes,
 )
 from tests.common.lvsdb_fixtures import LVSDBFixture, committed_fixtures
-from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.common.pdk_test_config import PDKName
 from tests.common.random_layouts import RandomLayout
 
 parent_suite = "kpex/2.5D comparison of capacitances"
@@ -372,12 +371,6 @@ def test_comparison_accepts_another_division_of_an_overlap_area():
 # ------------------------------------------------------------------------------------------ inputs of kpex
 
 
-def inputs_of_design(fixture: LVSDBFixture, out_dir: Path, *options: str) -> CapacitanceInputs:
-    return capacitance_inputs_of_kpex([
-        '--pdk', str(fixture.pdk), '--cell', fixture.cell_name, '--lvsdb', fixture.up_to_date_lvsdb_path(),
-        '--layout', fixture.gds_path, '--out-dir', str(out_dir), *options])
-
-
 # NOTE: each option that changes the inputs or the rules of the capacitance extraction:
 #       - markers with floating ends and with ports, cut cells with their devices, and excluded nets,
 #         on rectilinear layouts and across sloping edges
@@ -399,8 +392,7 @@ def inputs_of_design(fixture: LVSDBFixture, out_dir: Path, *options: str) -> Cap
 ])
 def test_designs_have_the_capacitances_of_the_visitors(pdk_name: PDKName, design: str,
                                                          options: Tuple[str, ...], tmp_path: Path):
-    gds_path = PDKTestConfig(pdk_name).gds_path(*f"{design}.gds.gz".split('/'))
-    inputs = inputs_of_design(LVSDBFixture(PDK.from_string(pdk_name), gds_path), tmp_path, *options)
+    inputs = inputs_of_design(fixture_of_design(pdk_name, design), tmp_path, *options)
     has_exclusions = bool({'--exclusion-markers', '--cut', '--exclude-net'} & set(options))
     assert (inputs.results.exclusions is not None) == has_exclusions
     expected = extracted_capacitances(inputs, extract_with_visitors)

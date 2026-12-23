@@ -1527,6 +1527,12 @@ neither the parts nor their order change a result.
 patches on layers that have sloping shapes or are covered by some, as the points where their
 edges cross others round to the grid. The sweep takes the other layers.
 
+In `RC` mode, cutting the overlaps at the resistor nodes takes most of their time. One process
+finds the overlaps of the sweep, and several cut them, `--jobs` at most, with at least 65,536
+rectangles for each. A process gets 8192 rectangles at a time, all of a pair of plates together.
+`kpex` adds the results in the order of the pairs, so that the sums have the same bits for any
+number of processes. One process does it all in the cases named below for the edges.
+
 #### Neighboring edges and fringe
 
 Each directed edge has a frame of its own. The edge runs along positive X and the distance
