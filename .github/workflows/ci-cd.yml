@@ -258,8 +258,10 @@ jobs:
           -e plugins/kpex-plugin-elmer \
           -e plugins/kpex-plugin-kqcircuits
 
+    # NOTE: longer than for the other installations: these are 104 MB, and a mirror that serves part
+    #       of them has been as slow as 50 kB/s (#1110). APT's timeouts still end a stalled download
     - name: "Install Elmer FEM"
-      timeout-minutes: 5
+      timeout-minutes: 15
       if: matrix.plugin == 'elmer'
       run: |
         # The PPA has no fallback mirror. Retry acquisition in a fresh

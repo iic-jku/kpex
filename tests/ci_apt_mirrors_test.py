@@ -27,6 +27,7 @@ import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import socket
@@ -39,6 +40,7 @@ import pytest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / ".github/actions/setup-apt/configure_apt.py"
+WORKFLOW = SCRIPT.parents[2] / "workflows/ci-cd.yml"
 configure_apt = runpy.run_path(str(SCRIPT))["configure_apt"]
 MIRROR_URI = "mirror+file:/etc/apt/apt-mirrors.txt"
 PRIMARY = "https://archive.ubuntu.com/ubuntu/\tpriority:1\n"
@@ -181,7 +183,7 @@ def test_missing_mirror_list_fails_without_configuration(apt_dir: Path):
 
 
 def test_gmsh_install_keeps_installed_libraries():
-    workflow = (SCRIPT.parents[2] / "workflows/ci-cd.yml").read_text(encoding="utf-8")
+    workflow = WORKFLOW.read_text(encoding="utf-8")
     install, = (line.split() for line in workflow.splitlines()
                 if "apt-get install" in line and "libglu1-mesa" in line)
     # Dropping libgomp1 would break a fresh image. Request it without
@@ -416,13 +418,17 @@ def test_native_apt_accepts_generated_sources_and_effective_limits(apt_dir: Path
     assert "packages.microsoft.com" not in requests
 
 
+def _elmer_install_step() -> str:
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    return workflow.split('name: "Install Elmer FEM"', 1)[1].split("\n    - name:", 1)[0]
+
+
 @pytest.mark.parametrize("failure,attempts", [("update", 1), ("download", 1), ("download", 99), ("install", 1)])
 def test_elmer_download_recovery(tmp_path: Path, failure: str, attempts: int):
     bash = shutil.which("bash")
     if os.name != "posix" or not bash:
         pytest.skip("The plugin job uses Bash on Ubuntu")
-    workflow = (SCRIPT.parents[2] / "workflows/ci-cd.yml").read_text(encoding="utf-8")
-    step = workflow.split('name: "Install Elmer FEM"', 1)[1].split("\n    - name:", 1)[0]
+    step = _elmer_install_step()
     # Exercise the actual step with no executables on PATH. Simulate an
     # archive error before unpacking and a separate, permanent install error.
     stub = """
@@ -456,6 +462,16 @@ def test_elmer_download_recovery(tmp_path: Path, failure: str, attempts: int):
     else:
         assert result.returncode == 0, result.stderr
         assert phases.count(failure) == 2 and phases[-1] == "install", result.stderr
+
+
+def test_elmer_install_limit_outlasts_slow_mirror():
+    # On 2026-12-23, mirrors.mit.edu served up to 37 MB of the step's packages and was at times as slow
+    # as 48 kB/s (#1110). APT's timeouts end a stalled download instead (see
+    # test_downloads_are_bounded_and_update_errors_fail), so the limit only has to outlast a slow one,
+    # plus 30 s, about as long as the whole step takes in the fastest runs
+    minutes, = re.findall(r"^ +timeout-minutes: (\d+)$", _elmer_install_step(), flags=re.MULTILINE)
+    slow_share, slow_rate = 37e6, 48e3  # bytes, bytes per second
+    assert int(minutes) * 60 > slow_share / slow_rate + 30
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
