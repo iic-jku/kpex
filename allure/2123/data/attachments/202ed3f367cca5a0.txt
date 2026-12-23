@@ -1,0 +1,11 @@
+SUBPROCESS __kpex__:kpex_cli.py:4500 kpex extract --pdk sky130A --magic --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\nfet_li1.gds.gz' --magicrc 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo2\magicrc' --magic-mode CC --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo2' --out-netlist 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo2\copy.spice'
+INFO     __kpex__:kpex_cli.py:1605 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1669 No explicit top cell specified, using top cell 'nfet_li1'
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo2\nfet_li1__nfet_li1\kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:2400 SPICE netlist saved at: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo2\nfet_li1__nfet_li1\magic_CC\nfet_li1.pex.spice
+INFO     __kpex__:kpex_cli.py:2406 Copied expanded SPICE netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo2\copy.spice
+SUBPROCESS __kpex__:kpex_cli.py:2412 .subckt nfet_li1 D S
+.ends
+
+INFO     __kpex__:kpex_cli.py:4760 Peak memory (resident set size) after MAGIC: 364.7 MiB
+INFO     __kpex__:kpex_cli.py:4617 Peak memory (resident set size) after the run: 364.7 MiB
