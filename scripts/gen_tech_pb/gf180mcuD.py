@@ -40,8 +40,8 @@ def build_layers(tech: Technology):
     #
     #               purpose, name,      drw_gds,  pin_gds,  label_gds, description
     add_layer(tech, DNWELL,  "DNWELL",  (12, 0),  None,     None,      "Deep N-well")
-    add_layer(tech, NWELL,   "Nwell",   (21, 0),  None,     None,      "N-well region")
-    add_layer(tech, PWELL,   "LVPWELL", (204, 0), None,     None,      "LV P-well region (isolated within DNWELL)")
+    add_layer(tech, NWELL,   "Nwell",   (21, 0),  (21, 0),  (21, 10),  "N-well region")
+    add_layer(tech, PWELL,   "LVPWELL", (204, 0), (204, 0), (204, 10), "LV P-well region (isolated within DNWELL)")
     add_layer(tech, DIFF,    "COMP",    (22, 0),  None,     (22, 10),  "Diffusion for device and interconnect")
     # add_layer(tech, N_P_TAP, "tap",   (65, 44), None,     None,      "Active (diffusion) area (type equal to the well/substrate underneath) (i.e., N+ and P+)")
     add_layer(tech, PIMP,    "Pplus",   (31, 0),  None,     None,      "P+ source/drain implant")
@@ -538,9 +538,10 @@ def build_device_layers(tech: Technology):
 
 def build_substrate_info(si: SubstrateInfo):
     # NOTE: substrate_connections.lvs connects the substrate and the p-taps outside the isolated substrate
-    #       (ptap_regular) to the global net SUB
+    #       (ptap_regular) to the global net SUB, and the PEX-LVS script the LVPWELL outside the deep nwell
+    #       (lvpwell_sub_con), which its label names (e.g. VPW of the standard cells)
     si.net_names.append("SUB")
-    si.lvs_layer_names.append("ptap_regular")
+    si.lvs_layer_names.extend(["ptap_regular", "lvpwell_sub_con"])
 
     # NOTE: the isolated p-wells (lvpwell_dw_con) and the deep nwell around them (dnwell, at the surface
     #       where its n-taps are) are nets of their own; the deep nwell is below the others, so it comes last
