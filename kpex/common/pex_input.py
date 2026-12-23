@@ -181,6 +181,10 @@ def _validate_components(message: PEXInput):
             fingerprint = getattr(message, field)
             if not fingerprint.path.strip() or not is_sha256_digest(fingerprint.sha256):
                 raise ValueError(f"Invalid {field} fingerprint")
+    if message.HasField('schematic_netlist') and (not message.HasField('schematic') or
+                                                  hashlib.sha256(message.schematic_netlist).hexdigest() !=
+                                                  message.schematic.sha256):
+        raise ValueError("The schematic netlist differs from the one of the schematic fingerprint (SHA256 mismatch)")
     if message.HasField('lvs_inputs'):
         if not message.HasField('lvs_database') or not message.HasField('layout'):
             raise ValueError("LVS inputs need the LVS database and the layout of their run")
@@ -274,6 +278,7 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
                       exclusions: Optional[ExtractionExclusions] = None,
                       r_extraction_request: Optional[RExtractionRequest] = None,
                       schematic: Optional[FileFingerprint] = None,
+                      schematic_netlist: Optional[bytes] = None,
                       lvs_inputs: Optional[LVSInputFingerprint] = None) -> PEXInput:
     """
     Copy the prepared messages and seal their relationship before any run-specific overrides.
@@ -282,6 +287,7 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
     :param exclusions: of the layout, if the settings leave anything out of the extraction
     :param r_extraction_request: of the layout, for the modes R and RC (see prepare_r_extraction_request)
     :param schematic: of the names and the port order of the connectivity, if any
+    :param schematic_netlist: the bytes of that schematic, which the extraction compares with its netlist
     :param lvs_inputs: of the LVS run that wrote the LVS database from the layout, if KPEX ran it
     """
     message = PEXInput(schema_version=PEX_INPUT_SCHEMA_VERSION, kpex_version=connectivity.kpex_version,
@@ -290,6 +296,8 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
                        lvs_database=lvs_database, layout=layout, schematic=schematic,
                        device_layer_shapes=device_layer_shapes, exclusions=exclusions,
                        r_extraction_request=r_extraction_request, lvs_inputs=lvs_inputs)
+    if schematic_netlist is not None:
+        message.schematic_netlist = schematic_netlist
     try:
         message.content_sha256 = _content_sha256(message)
         _validate_components(message)

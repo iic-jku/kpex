@@ -711,7 +711,8 @@ def schematic_problems(schematic_path: str, port_names: Sequence[str]) -> List[s
     """
     :return: the problems of the schematic of the cell chip, against a netlist without devices with these ports
     """
-    return KpexCLI.schematic_problems(schematic_path=schematic_path, lvs_netlist=kdb.Netlist(),
+    return KpexCLI.schematic_problems(schematic_netlist=Path(schematic_path).read_bytes(),
+                                      schematic_source=schematic_path, lvs_netlist=kdb.Netlist(),
                                       device_models=device_models(NMOS), top_cell_name='chip', port_names=port_names)
 
 

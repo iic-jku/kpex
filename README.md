@@ -439,7 +439,8 @@ kpex extract --pdk sky130A --2.5D --mode C --lvsdb inv.lvsdb.gz --out-pex-input 
   path it writes `<cell>_k25d_pex_input.pb` in the run directory
 - Give `--out-pex-input` a new path ending in `.pb` for binary protobuf or `.pb.json` for protobuf JSON
 - The input has the exclusions and cut cells as prepared from the layout
-- With `--schematic`, the input keeps the schematic's net and device names and port order for its netlists
+- With `--schematic`, the input keeps the schematic's net and device names and port order for its netlists,
+  and the schematic itself, which the extraction from it compares with its netlist (see `--check`)
 - Use a separate `--out-dir` if preparing a layout would replace the LVS database of a previous result
 
 ## Netlists of a saved extraction result
@@ -463,7 +464,9 @@ kpex extract --2.5D --from-pex-input inv.pb --out-dir grounded \
 
 The input supplies the technology, corner, cell, mode, device handling, halo, scaling,
 dielectric filter and port labels. If you give any of those options, they must match. It also supplies
-the names and port order of the schematic it was prepared with, so `--schematic` is not accepted.
+the schematic it was prepared with, so `--schematic` is not accepted. The extraction compares that schematic
+with its netlist, as one from the layout does. An input of an earlier kpex has only the schematic's
+fingerprint, so its extraction warns that it skips the comparison.
 `--check-device-caps` needs an input prepared from `--layout` with `--blackbox y`, which has the shapes
 of the recognition markers. The exclusion options are those of the input, give none of them.
 `C` writes grounded capacitances. `CC` also allows grounded output if the netlist keeps the

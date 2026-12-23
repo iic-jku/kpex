@@ -550,6 +550,59 @@ def test_replay_reports_the_netlist_problems_of_its_layout(tmp_path: Path):
         'resistors of the nodes A.$11.met2, A.$5.met1 touch no net']
 
 
+def nfet_schematic(tmp_path: Path, width: str) -> Path:
+    """
+    :param width: of the MOS of the schematic in µm, the layout has 0.65
+    """
+    path = tmp_path / 'nfet_li1.spice'
+    path.write_text('.subckt nfet_li1 S G D\n'
+                    f'Xtail S G D sky130_gnd sky130_fd_pr__nfet_01v8 L=0.15 W={width}\n'
+                    '.ends\n', encoding='utf-8')
+    return path
+
+
+# NOTE: the replay of an input prepared with a schematic of twice the width of the layout passed without comparing it
+#       (#1057). It compares the schematic that the input carries, as the run from the layout does: the default check of
+#       --mode RC fails both, --check n leaves the problems as a warning, and the netlists written again from the
+#       result compare it again. A schematic that agrees with the layout is the control
+@pytest.mark.parametrize('width,options,code', [
+    ('1.3', (), ExitCode.DIAGNOSTIC_ERRORS),
+    ('1.3', ('--check', 'n'), 0),
+    ('0.65', (), 0),
+], ids=['wrong', 'wrong-unchecked', 'right'])
+def test_replay_compares_the_schematic_of_its_input(tmp_path: Path, width: str, options: Tuple[str, ...], code: int):
+    schematic = nfet_schematic(tmp_path, width)
+    source = tmp_path / 'input.pb'
+    direct = extract(tmp_path / 'direct', NFET, '--mode', 'RC', '--schematic', str(schematic), *options,
+                     '--out-pex-input', str(source))
+    schematic.unlink()
+    again = replay(tmp_path / 'again', source, *options)
+    rewritten = replay(tmp_path / 'rewritten', source, '--from-result', str(again.result_path), *options)
+    for run in (direct, again, rewritten):
+        assert run.code == code, run.output
+        assert run.cli.rcx25_netlist_problems == direct.cli.rcx25_netlist_problems
+    if width == '1.3':
+        assert "the schematic has Σ W = 1.3 of class sky130_fd_pr__nfet_01v8, the LVS netlist 0.65" in \
+            again.cli.rcx25_netlist_problems
+        assert all(problem in again.output for problem in again.cli.rcx25_netlist_problems)
+    else:
+        assert not again.cli.rcx25_netlist_problems
+
+
+def test_replay_without_the_schematic_of_its_input_says_so(tmp_path: Path):
+    # NOTE: an input of an earlier kpex has the fingerprint of its schematic only, so its replay, which can't compare
+    #       the schematic, warns rather than passing as if it agreed
+    source = tmp_path / 'input.pb'
+    prepared = extract(tmp_path / 'direct', NFET, '--mode', 'RC', '--schematic', str(nfet_schematic(tmp_path, '1.3')),
+                       '--prepare-only', '--out-pex-input', str(source))
+    assert prepared.code == 0, prepared.output
+    earlier = rewritten_input(tmp_path, source.read_bytes(), lambda message: message.ClearField('schematic_netlist'))
+    again = replay(tmp_path / 'again', earlier)
+    assert again.code == 0, again.output
+    assert not again.cli.rcx25_netlist_problems
+    assert f"PEX input '{earlier}' has only the fingerprint of the schematic" in again.output
+
+
 def test_reduction_needs_an_input_of_resistances(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
     source = tmp_path / 'input.pb'
     source.write_bytes(prepared_inputs(PLATE, ('--mode', 'CC')))

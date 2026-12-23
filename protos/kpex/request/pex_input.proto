@@ -48,8 +48,12 @@ message PEXInput {
 
     // Provenance only. A supplied LVS database need not have an associated source layout.
     kpex.klayout.FileFingerprint layout = 60;
-    // Provenance only: the schematic (--schematic) of the net and device names and the port order of connectivity
+    // The schematic (--schematic) of the net and device names and the port order of connectivity
     kpex.klayout.FileFingerprint schematic = 65;
+    // The bytes of that schematic, whose SHA256 its fingerprint has: an extraction from this input compares its pins
+    // and devices with the netlist, as one from the layout does with --schematic. An input of an earlier kpex has the
+    // fingerprint only, so its extraction warns that it skips the comparison
+    optional bytes schematic_netlist = 66;
     kpex.klayout.FileFingerprint lvs_database = 70;
     // Provenance only: the inputs of the LVS run that wrote lvs_database from layout, the LVS rule deck among them.
     // Absent for a supplied LVS database, whose inputs KPEX does not know.
