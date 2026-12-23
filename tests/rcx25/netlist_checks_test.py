@@ -39,6 +39,7 @@ from kpex.netlist.spice_reader import SpiceReader
 from kpex.rcx25.extraction_results import DeviceTerminalKey, ExtractionSummary, NetCoupleKey
 from kpex.rcx25.netlist_expander import RCX25NetlistExpander
 from kpex.rcx25.netlist_checks import (
+    NET_ID_PROPERTY,
     bulk_terminal_name,
     check_rc_netlist,
     check_schematic_device_classes,
@@ -187,15 +188,25 @@ class Test(unittest.TestCase):
         rc = self.rc_netlist()
         rc.add_resistor('D.$1.li1', 'D.P0.nsdm')
         rc.net('G').set_property('of the caller', 1)
-        before = rc.netlist.to_s()
+        # NOTE: also values with the key that the check numbers the nets with
+        rc.net('G').set_property(NET_ID_PROPERTY, 41)
+        rc.net('D').set_property(NET_ID_PROPERTY, 'of the caller')
+
+        def properties() -> Dict[str, Dict[str, Any]]:
+            return {net.expanded_name(): {key: net.property(key) for key in net.property_keys()}
+                    for net in rc.circuit.each_net()}
+
+        before, properties_before = rc.netlist.to_s(), properties()
+        self.assertEqual({'of the caller': 1, NET_ID_PROPERTY: 41}, properties_before['G'])
+        self.assertEqual({}, properties_before['S'])
         with mock.patch.object(kdb.Netlist, 'dup', side_effect=AssertionError('copies a netlist')):
             self.assertEqual(['resistors of the nodes D.$1.li1, D.P0.nsdm touch no net'], self.check(rc, {}))
+            self.assertEqual(properties_before, properties())
             with mock.patch.object(DisjointSets, 'union', side_effect=ValueError('fails')), \
                     self.assertRaises(ValueError):
                 self.check(rc, {})
         self.assertEqual(before, rc.netlist.to_s())
-        self.assertEqual([('G', ['of the caller'])], [(net.expanded_name(), net.property_keys())
-                                                      for net in rc.circuit.each_net() if net.property_keys()])
+        self.assertEqual(properties_before, properties())
 
     def test_blackboxed_device_is_kept(self):
         rc = self.rc_netlist(mim_cap=True)

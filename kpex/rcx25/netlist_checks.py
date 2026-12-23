@@ -96,13 +96,15 @@ def _numbered_nets(circuit: kdb.Circuit) -> Iterator[List[kdb.Net]]:
     Python identities. Not on a copy of the netlist, which takes 6 GB for a large one (#1112)
     """
     nets = list(circuit.each_net())
+    earlier_values = {net_id: value for net_id, net in enumerate(nets)
+                      if (value := net.property(NET_ID_PROPERTY)) is not None}
     try:
         for net_id, net in enumerate(nets):
             net.set_property(NET_ID_PROPERTY, net_id)
         yield nets
     finally:
-        for net in nets:
-            net.set_property(NET_ID_PROPERTY, None)
+        for net_id, net in enumerate(nets):
+            net.set_property(NET_ID_PROPERTY, earlier_values.get(net_id, None))  # NOTE: None removes it
 
 
 def check_rc_netlist(lvs_netlist: kdb.Netlist,
