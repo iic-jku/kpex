@@ -461,6 +461,11 @@ KPEX therefore passes `kpex/klayout/repeatable_lvs.rb` with `-rm`, which `KLayou
 Remove the script once KPEX requires a `KLayout` release that orders the layers itself
 ([KLayout #2597](https://github.com/KLayout/klayout/pull/2597)).
 
+KPEX also runs the LVS scripts with one thread (`thr=1`). With several, `KLayout` 0.30.14 varies the order of the
+shapes within a net: `inv` of `sky130A` had 4 different databases in 200 runs with 22 threads, and 1 in 96 runs with
+one. The layers and the netlist were the same. More threads didn't make LVS faster, also not for `gcd` of OpenROAD
+with 33 s, and took more memory (766 instead of 646 MB).
+
 Databases from before, in `testdata/lvsdb` and in LVS caches, keep their order until their inputs change.
 
 ### Preparing calibration patterns

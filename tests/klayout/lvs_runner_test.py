@@ -160,6 +160,12 @@ class LVSRunnerFailureTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(script_path))
         self.assertLess(args.index('-rm'), args.index('-r'))
 
+    def test_lvs_scripts_run_with_one_thread(self):
+        # NOTE: with several, the order of the shapes of a net varies from run to run (#1040)
+        fake_klayout = mock.Mock(wraps=FakeKLayoutProcess(output="", returncode=0, writes_report=True))
+        self.run_lvs(fake_klayout)
+        self.assertIn('thr=1', fake_klayout.call_args.args[0])
+
     def test_result_script_parameters_leave_out_the_neutral_ones(self):
         parameters = LVSRunner.result_script_parameters()
         self.assertEqual('deep', parameters['run_mode'])

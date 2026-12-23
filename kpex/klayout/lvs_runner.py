@@ -53,7 +53,9 @@ class LVSRunner:
 
     # Parameters passed to the LVS scripts (-rd name=value), besides the paths and the verbosity
     SCRIPT_PARAMETERS: Dict[str, str] = {
-        'thr': '22',
+        # NOTE: with several threads, the order of the shapes of a net varies from run to run (KLayout 0.30.14, #1040),
+        #       and LVS isn't faster, not even for gcd of OpenROAD (33 s)
+        'thr': '1',
         'run_mode': 'deep',
         'spice_net_names': 'true',
         'spice_comments': 'false',
@@ -68,8 +70,9 @@ class LVSRunner:
         'no_simplify': 'true',  # IHP
     }
 
-    # Script parameters that can't change the LVS database:
-    # the thread count, and the options of the SPICE writer for the extracted netlist
+    # Script parameters that can't change the content of the LVS database:
+    # the thread count (only the order of the shapes of a net), and the options of the SPICE writer
+    # for the extracted netlist
     #
     #     NOTE: any other parameter is assumed to change it, so a new one is part of
     #           the LVS cache fingerprint unless it is listed here
