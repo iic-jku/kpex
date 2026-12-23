@@ -1,2 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4482 kpex calibrate export-candidate --base-catalog /tmp/pytest-of-runner/pytest-0/test_export_rejects_a_base_cat0/technology/catalog.pb.json --specification /tmp/pytest-of-runner/pytest-0/test_export_rejects_a_base_cat0/export.pb.json --out-dir /tmp/pytest-of-runner/pytest-0/test_export_rejects_a_base_cat0/export
-ERROR    __kpex__:cli.py:124 The base catalog is not in the JSON that kpex writes technology catalogs in (e.g. scripts/gen_tech_pb), from which its review catalog keeps its identity
