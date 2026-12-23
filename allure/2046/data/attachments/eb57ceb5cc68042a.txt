@@ -1,0 +1,26 @@
+SUBPROCESS __kpex__:kpex_cli.py:4466 main extract --pdk ihp-sg13g2 --mode RC --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/sidewall_cap_vpp_04p4x04p6_m1_redux_all_layers.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_ihp-sg13g2 --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1588 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/sidewall_cap_vpp_04p4x04p6_m1_redux_all_layers__sidewall_cap_vpp_04p4x04p6_l1_redux/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4758 Peak memory (resident set size) after preparing the LVSDB: 429.9 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4777 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:4777 (29, 0) -> (via2_drw)
+INFO     __kpex__:kpex_cli.py:4777 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4777 (8, 0) -> (metal1_n_mom metal1_mom)
+INFO     __kpex__:kpex_cli.py:4777 (10, 0) -> (metal2_n_mom metal2_mom)
+INFO     __kpex__:kpex_cli.py:4777 (30, 0) -> (metal3_n_mom metal3_mom)
+INFO     __kpex__:kpex_cli.py:4777 (30, 2) -> (metal3_pin_con)
+INFO     __kpex__:kpex_cli.py:2895 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/sidewall_cap_vpp_04p4x04p6_m1_redux_all_layers__sidewall_cap_vpp_04p4x04p6_l1_redux/sidewall_cap_vpp_04p4x04p6_l1_redux_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2925 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/sidewall_cap_vpp_04p4x04p6_m1_redux_all_layers__sidewall_cap_vpp_04p4x04p6_l1_redux/sidewall_cap_vpp_04p4x04p6_l1_redux_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 2pins
+INFO     __kpex__:kpex_cli.py:2643 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 429.9 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:extractor.py:678 Peak memory (resident set size) after the capacitance extraction: 429.9 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:3850 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/sidewall_cap_vpp_04p4x04p6_m1_redux_all_layers__sidewall_cap_vpp_04p4x04p6_l1_redux/sidewall_cap_vpp_04p4x04p6_l1_redux_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3969 Not shown, as it has more than 100 lines: 870 capacitors and 479 resistors, in /home/runner/work/kpex/kpex/output_ihp-sg13g2/sidewall_cap_vpp_04p4x04p6_m1_redux_all_layers__sidewall_cap_vpp_04p4x04p6_l1_redux/sidewall_cap_vpp_04p4x04p6_l1_redux_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4037 /home/runner/work/kpex/kpex/output_ihp-sg13g2/sidewall_cap_vpp_04p4x04p6_m1_redux_all_layers__sidewall_cap_vpp_04p4x04p6_l1_redux/sidewall_cap_vpp_04p4x04p6_l1_redux_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:102 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:4063 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_ihp-sg13g2/sidewall_cap_vpp_04p4x04p6_m1_redux_all_layers__sidewall_cap_vpp_04p4x04p6_l1_redux/sidewall_cap_vpp_04p4x04p6_l1_redux_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4096 Peak memory (resident set size) after the netlist: 429.9 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4583 Peak memory (resident set size) after the run: 429.9 MiB, largest subprocess 713.5 MiB

@@ -1,0 +1,16 @@
+SUBPROCESS __kpex__:kpex_cli.py:4466 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0 --out-pex-input /tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb
+INFO     __kpex__:kpex_cli.py:1588 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/nfet_li1__nfet_li1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4758 Peak memory (resident set size) after preparing the LVSDB: 582.7 MiB
+INFO     __kpex__:kpex_cli.py:4777 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4777 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4777 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4777 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4777 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4777 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:2895 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/nfet_li1__nfet_li1/nfet_li1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2925 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/nfet_li1__nfet_li1/nfet_li1_k25d_pex_geometry.pbi
+ERROR    __kpex__:kpex_cli.py:4579 Cannot write protobuf artifact '/tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb': [Errno 17] File exists: '/tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb.5e5f4a26bca146f6ab1cd8668060ff55.tmp' -> '/tmp/pytest-of-runner/pytest-0/test_pex_input_does_not_replac0/input.pb'
+INFO     __kpex__:kpex_cli.py:4583 Peak memory (resident set size) after the run: 583.3 MiB
