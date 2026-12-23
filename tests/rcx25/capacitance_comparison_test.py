@@ -29,9 +29,11 @@ neighborhood visitors, which it uses on layers with sloping shapes (see tests.co
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+import re
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 from unittest import mock
 
 import allure
@@ -40,11 +42,17 @@ import pytest
 
 from kpex.klayout.planar_geometry import grid_area, grid_segment, klayout_edge, klayout_region
 from kpex.pdk_config import PDK
+from kpex.rcx25.c._diagnostics import (
+    EDGE_NEIGHBORHOOD_CATEGORY_NAME, FRINGE_CATEGORY_NAME, OVERLAP_CATEGORY_NAME, SIDEWALL_CATEGORY_NAME,
+    CapacitanceDiagnostics,
+)
 from kpex.rcx25.c.overlap_extractor import OverlapExtractor
+from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor
 from kpex.rcx25.extraction_results import (
     CellExtractionResults, OverlapCap, OverlapKey, SideOverlapKey, SidewallKey,
 )
 from kpex.tech_info import TechInfo
+from kpex_protobuf.kpex.result.diagnostic_markers_pb2 import DiagnosticCategory
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
 from tests.common.analytical_capacitance import (
@@ -53,7 +61,7 @@ from tests.common.analytical_capacitance import (
 from tests.common.capacitance_comparison import (
     CapacitanceInputs, ExtractedCapacitances, assert_same_capacitances, capacitance_differences,
     capacitance_inputs_of_kpex, extract_as_kpex, extract_with_visitors, extracted_capacitances,
-    with_reversed_shapes,
+    visitors_on_all_layers, with_reversed_shapes,
 )
 from tests.common.lvsdb_fixtures import LVSDBFixture, committed_fixtures
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
@@ -186,6 +194,76 @@ def test_visitors_find_the_overlaps_of_sloping_shapes(sloping_layer: Optional[st
         obtained = extracted_capacitances(inputs, extract_as_kpex)
     assert visited == visited_layers
     assert_same_capacitances(extracted_capacitances(inputs, extract_with_visitors), obtained)
+
+
+# NOTE: only the visitor has the rounding of sloping neighbors in the frame of an edge. So it takes the layers with
+#       sloping shapes, and those with sloping shapes of other layers within the halo of 2 µm. The slope is 3 µm away
+#       from the other shapes, except from the one near it. A sloping well makes the substrate around it one, too
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('sloping_layer,near_layer,visited_layers', [
+    (None, None, []),
+    ('m2', None, ['m2']),
+    ('m2', 'm1', ['m1', 'm2']),
+    ('m2', 'm3', ['m2', 'm3']),
+    ('VSUBS', None, ['m1', 'm2', 'm3']),
+])
+def test_visitors_find_the_neighbors_of_edges_near_sloping_shapes(
+        sloping_layer: Optional[str], near_layer: Optional[str], visited_layers: List[str]):
+    layout = RandomLayout.of_seed(1)
+    left = min(conductor.polygon.bbox().left for conductor in layout.conductors)
+    conductors = list(layout.conductors)
+    if sloping_layer is not None:
+        slope = kdb.Polygon([kdb.Point(left - 5000, 0), kdb.Point(left - 5000, 9001), kdb.Point(left - 3000, 9001)])
+        conductors.append(Conductor(sloping_layer, 'A', slope))
+    if near_layer is not None:
+        conductors.append(box(near_layer, 'B', left - 2700, 8000, left - 2500, 9000))
+    inputs = replace(layout, conductors=tuple(conductors)).inputs(analytical_technology(side_halo_um=2.0)) \
+        .without_networks(distribute_by_geometry=True)
+    visited = []
+    extract_with_visitor = SidewallAndFringeExtractor.extract_with_visitor
+
+    def observed(extractor: SidewallAndFringeExtractor, layer_index: int, *args: Any):
+        visited.append(extractor.all_layer_names[layer_index])
+        extract_with_visitor(extractor, layer_index, *args)
+
+    with mock.patch.object(SidewallAndFringeExtractor, 'extract_with_visitor', observed):
+        obtained = extracted_capacitances(inputs, extract_as_kpex)
+    assert visited == visited_layers
+    assert_same_capacitances(extracted_capacitances(inputs, extract_with_visitors), obtained)
+
+
+def edge_markers(inputs: CapacitanceInputs) -> Counter[Tuple[Any, ...]]:
+    """
+    :return: the markers of the sidewalls, fringes and edge neighborhoods in the report, without their numbers
+    """
+    diagnostics = CapacitanceDiagnostics(contributions=True, edge_neighborhoods=True)
+    extract_as_kpex(inputs, inputs.without_networks(distribute_by_geometry=False).results, diagnostics)
+
+    def without_number(name: str) -> str:
+        return re.sub(r'^#\d+', '#', name)
+
+    def markers(categories: Iterable[DiagnosticCategory], path: Tuple[str, ...] = ()) -> Iterator[Tuple[Any, ...]]:
+        for category in categories:
+            here = (*path, without_number(category.name))
+            yield from markers(category.categories, here)
+            yield from ((*here, without_number(marker.title), *sorted(str(shape) for shape in marker.shapes))
+                        for marker in category.markers)
+
+    return Counter(markers(category for category in diagnostics.categories()
+                           if category.name != OVERLAP_CATEGORY_NAME))
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('seed', [0, 1])
+def test_report_has_the_same_edges_from_sweep_and_visitors(seed: int):
+    inputs = RandomLayout.of_seed(seed).inputs(analytical_technology())
+    with visitors_on_all_layers():
+        expected = edge_markers(inputs)
+    assert {path[0] for path in expected} == {SIDEWALL_CATEGORY_NAME, FRINGE_CATEGORY_NAME,
+                                              EDGE_NEIGHBORHOOD_CATEGORY_NAME}
+    assert edge_markers(inputs) == expected
 
 
 # ------------------------------------------------------------------------------------------ the comparison itself

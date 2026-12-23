@@ -42,7 +42,7 @@ from contextlib import contextmanager
 import copy
 from dataclasses import dataclass, fields, replace
 import math
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Sequence, Tuple, TypeVar
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar
 from unittest import mock
 
 import klayout.db as kdb
@@ -116,14 +116,19 @@ class CapacitanceInputs:
 CapacitanceExtraction = Callable[[CapacitanceInputs, CellExtractionResults], None]
 
 
-def extract_as_kpex(inputs: CapacitanceInputs, results: CellExtractionResults):
+def extract_as_kpex(inputs: CapacitanceInputs, results: CellExtractionResults,
+                    diagnostics: Optional[CapacitanceDiagnostics] = None):
     """
     Adds the capacitances to the results as RCX25Extractor does
+
+    :param diagnostics: for the report, if any
     """
+    if diagnostics is None:
+        diagnostics = CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False)
     common = dict(all_layer_names=list(inputs.layer_regions_by_name),
                   layer_regions_by_name=inputs.layer_regions_by_name, dbu=inputs.dbu, tech_info=inputs.tech_info,
                   device_capacitor_plates=inputs.device_capacitor_plates, results=results,
-                  diagnostics=CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False))
+                  diagnostics=diagnostics)
     OverlapExtractor(**common).extract()
     SidewallAndFringeExtractor(scale_ratio_to_fit_halo=inputs.scale_ratio_to_fit_halo,
                                mos_channels=inputs.mos_channels, **common).extract()
@@ -134,7 +139,8 @@ def visitors_on_all_layers() -> Iterator[None]:
     """
     The capacitance extractors use KLayout's neighborhood visitors on all layers, as on those with sloping shapes
     """
-    with mock.patch.object(OverlapExtractor, 'swept_layer_indexes', lambda self: set()):
+    with mock.patch.object(OverlapExtractor, 'swept_layer_indexes', lambda self: set()), \
+         mock.patch.object(SidewallAndFringeExtractor, 'swept_layer_indexes', lambda self: set()):
         yield
 
 

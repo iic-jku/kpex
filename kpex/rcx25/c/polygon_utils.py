@@ -33,6 +33,21 @@ from klayout.dbcore import EdgeWithProperties
 from kpex.rcx25.types import EdgeDistance
 
 
+def properties_key(polygon: kdb.PolygonWithProperties) -> str:
+    """
+    :return: the same for polygons with the same properties
+    """
+    return repr(sorted((repr(name), repr(value)) for name, value in polygon.properties().items()))
+
+
+def polygon_order(polygon: kdb.PolygonWithProperties) -> Tuple[str, str]:
+    """
+    :return: a key of the points and the properties of the polygon, which orders polygons the same way,
+             whatever the order they come in
+    """
+    return str(polygon.downcast()), properties_key(polygon)
+
+
 # NOTE: first lateral nearby shape blocks everything beyond (like sidewall situation) up to halo
 def nearest_edge_distance(polygon: kdb.Polygon) -> float:
     if polygon.is_box():

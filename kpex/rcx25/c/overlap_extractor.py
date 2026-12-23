@@ -36,18 +36,10 @@ from kpex.tech_info import TechInfo
 from kpex.rcx25.c.capacitance_integrals import _overlap_capacitance
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.c.overlap_sweep import StackedShape, overlap_areas, overlap_rectangles
+from kpex.rcx25.c.polygon_utils import polygon_order
 from kpex.rcx25.types import PolygonNeighborhood
 from kpex.rcx25.extraction_results import *
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
-
-
-def polygon_order(polygon: kdb.PolygonWithProperties) -> Tuple[str, str]:
-    """
-    :return: a key of the points and the properties of the polygon, which orders polygons the same way,
-             whatever the order they come in
-    """
-    properties = sorted((repr(name), repr(value)) for name, value in polygon.properties().items())
-    return str(polygon.downcast()), repr(properties)
 
 
 class OverlapExtractor:
