@@ -123,6 +123,13 @@ def true_or_false(arg) -> bool:
             raise argparse.ArgumentTypeError('Boolean value expected.')
 
 
+def y_or_n(value: bool) -> str:
+    """
+    :return: the value of an option of true_or_false, as messages show it
+    """
+    return 'y' if value else 'n'
+
+
 class SectionedHelpFormatter(RichHelpFormatter):
     """
     Leave the subcommands out of the option groups.

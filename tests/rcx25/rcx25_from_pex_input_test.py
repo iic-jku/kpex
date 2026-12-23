@@ -426,15 +426,27 @@ def test_failed_retry_removes_result_only(tmp_path: Path, prepared_inputs: Calla
     assert source.read_bytes() == prepared_inputs(DEVICE)
 
 
-@pytest.mark.parametrize('arguments', [
-    ('--mode', 'C'), ('--pdk', 'ihp-sg13g2'), ('--corner', 'capiche-low-c'), ('-c', 'OTHER'),
-    ('--halo', '9999'), ('--scale', 'y'), ('--blackbox', 'y'), ('--port-labels', 'top'), ('--diel', 'none'),
+# NOTE: the message shows both values as the option takes them, y or n rather than True or False, and the halo
+#       in µm as given rather than as a float
+@pytest.mark.parametrize('arguments,message', [
+    (('--mode', 'C'), '--mode C conflicts with the saved value CC'),
+    (('--pdk', 'ihp-sg13g2'), '--pdk ihp-sg13g2 conflicts with the saved value sky130A'),
+    (('--corner', 'capiche-low-c'), '--corner capiche-low-c conflicts with the saved value {corner}'),
+    (('-c', 'OTHER'), '--cell OTHER conflicts with the saved value {cell}'),
+    (('--halo', '9999'), '--halo 9999 conflicts with the saved value 10000'),
+    (('--scale', 'y'), '--scale y conflicts with the saved value n'),
+    (('--blackbox', 'y'), '--blackbox y conflicts with the saved value n'),
+    (('--port-labels', 'top'), '--port-labels top conflicts with the saved value auto'),
+    (('--diel', 'none'), '--diel none conflicts with the saved value all'),
 ])
 def test_preparation_options_must_match_saved_values(tmp_path: Path, prepared_inputs: Callable[..., bytes],
-                                                    arguments: Tuple[str, ...]):
+                                                    arguments: Tuple[str, ...], message: str):
     source = tmp_path / 'input.pb'
     source.write_bytes(prepared_inputs())
-    assert_rejected(replay(tmp_path / 'out', source, *arguments), 'conflicts with the saved value')
+    saved = read_pex_input(source)
+    assert_rejected(replay(tmp_path / 'out', source, *arguments),
+                    message.format(corner=saved.technology_selection.scenario_id,
+                                   cell=snapshot_top_circuit(saved.connectivity).name))
 
 
 def test_matching_explicit_options_and_fresh_report(tmp_path: Path, prepared_inputs: Callable[..., bytes]):
