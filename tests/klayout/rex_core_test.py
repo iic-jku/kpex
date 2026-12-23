@@ -1161,6 +1161,37 @@ def test_square_counting_counts_fewer_squares_between_a_terminal_and_more_vias(w
     assert all_vias == pytest.approx(inner, rel=0.15)
 
 
+@pytest.mark.parametrize('overlapping, inward, other', [
+    ((250, 629), (0, -1), (250, 150)), ((1029, 629), (-1, -1), (850, 150)), ((1029, 150), (-1, 0), (1029, 450)),
+    ((500, 629), (0, -1), (500, -29)),
+], ids=['side', 'corner', 'end', 'opposite sides'])
+def test_square_counting_connects_a_via_that_only_touches_a_side(overlapping: Tuple[int, int],
+                                                                 inward: Tuple[int, int], other: Tuple[int, int]):
+    # LVS connects a 60 nm cut that touches the metal from outside, at a side or a corner. Beside another contact, no
+    # line of the grid ran along that side, so the cut took no node and was open (#1090). It connects like one that
+    # overlaps the metal by 1 nm, which changes the squares by less than twice as much as another nm does
+    plate = kdb.Region(kdb.Box(0, 0, 1000, 600))
+    touching, by_1, by_2 = (squares_in_every_orientation(
+        plate, [kdb.Point(overlapping[0] + nm * inward[0], overlapping[1] + nm * inward[1]), kdb.Point(*other)],
+        via_ends=True) for nm in (-1, 0, 1))
+    assert touching == pytest.approx([touching[0]] * 8, rel=VIA_PRECISION, abs=0)
+    assert abs(touching[0] - by_1[0]) <= 2 * abs(by_1[0] - by_2[0]) + VIA_PRECISION
+
+
+def test_square_counting_places_the_grid_of_vias_at_the_end_they_touch():
+    # Two vias touch the end of a wire from outside, 100 nm beyond a pin across the wire. Without a line at the end,
+    # their grid went through the middle of the wire, and the squares from the pin to it were negative: −2 of them
+    metal = kdb.Region(kdb.Box(0, 0, 1000, 200))
+    pins = [kdb.Point(900, 100), kdb.Point(1030, 40), kdb.Point(1030, 160)]
+    for trans in every_orientation():
+        resistances, ports = wire_network(metal.transformed(trans), [trans * pin for pin in pins],
+                                          via_ends=[False, True, True])
+        assert min(resistances.values()) > 0
+        assert {node for nodes in resistances for node in nodes} >= set(ports)
+        assert wire_squares(metal.transformed(trans), [trans * pin for pin in pins],
+                            via_ends=[False, True, True]) >= 100 / 200
+
+
 @pytest.mark.parametrize('contacts', [
     [(0, 0), (1200, 1200)], [(300, 900), (900, 300)], [(100, 200), (500, 600), (900, 1000)],
 ], ids=['in opposite corners', 'within', 'three'])

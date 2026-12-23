@@ -922,7 +922,7 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     through a point or polygon port, as KLayout locates it, through each edge of a via or a given line of contact along
     the axis, or through a join, is a node of its own. A zone is a finite-volume grid through the coordinates of its
     contacts and joins: through each point and polygon port, through the edges of each via and given line of contact
-    within the rectangle, and along each side that joins another rectangle. Each node stands for the part of the
+    within the rectangle, along each side that one only touches, and along each side that joins another rectangle. Each node stands for the part of the
     rectangle closer to it than to the neighboring lines, cross-sections and zones, and it is joined to its neighbors by
     the squares between them over the width of that part. A cross-section next to a zone thus joins each node of the
     zone's nearest line.
@@ -1082,9 +1082,11 @@ def _zone_grid(items: Sequence[Tuple[_Port, Tuple[int, int], Tuple[int, int]]],
             joins.append((port, extents))
             continue
         for axis, bounds in ((0, along_bounds), (1, across_bounds)):
-            # An edge of a via on a side adds no line, as the parts of the nodes next to the side reach it
-            lines[axis].update(edge for edge in extents[axis]
-                               if port[0] not in _ACROSS_AREA or bounds[0] < edge < bounds[1])
+            # An edge of a via on a side adds no line, as the parts of the nodes next to the side reach it, unless the
+            # via only touches the side from outside
+            low, high = extents[axis]
+            lines[axis].update(edge for edge in (low, high)
+                               if port[0] not in _ACROSS_AREA or low == high or bounds[0] < edge < bounds[1])
         contacts.append((port, extents))
     # A line of contact that ends within the zone ends at a line of the grid
     spans = ((min(lines[0], default=0), max(lines[0], default=0)), across_bounds)
