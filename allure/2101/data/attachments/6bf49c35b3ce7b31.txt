@@ -1,0 +1,88 @@
+SUBPROCESS __kpex__:kpex_cli.py:4494 main extract --pdk ihp-sg13g2 --mode R --blackbox y --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\sg13g2_pr__cmim\cmim.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1606 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4786 Peak memory (resident set size) after preparing the LVSDB: 375.1 MiB
+INFO     __kpex__:kpex_cli.py:4805 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4805 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:4805 (36, 0) -> (cmim_top)
+INFO     __kpex__:kpex_cli.py:4805 (125, 10) -> (mim_via)
+INFO     __kpex__:kpex_cli.py:4805 (67, 0) -> (metal5_cap metal5_n_cap)
+INFO     __kpex__:kpex_cli.py:4805 (126, 2) -> (topmetal1_pin_con)
+INFO     __kpex__:kpex_cli.py:4805 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:2918 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2948 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 0pins
+INFO     __kpex__:extractor.py:611 Peak memory (resident set size) after the resistance extraction: 375.1 MiB
+INFO     __kpex__:kpex_cli.py:3873 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3990 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3990 R1;$3;$3.$25.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R2;$3;$3.$26.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R3;$3;$3.$27.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R4;$3;$3.$28.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R5;$3;$3.$29.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R6;$3;$3.$30.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R7;$3;$3.$31.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R8;$3;$3.$32.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R9;$3;$3.$33.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R10;$3;$3.$34.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R11;$3;$3.$35.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R12;$3;$3.$36.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R13;$3;$3.$37.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R14;$3;$3.$38.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R15;$3;$3.$39.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R16;$3;$3.$40.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R17;$3;$3.$41.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R18;$3;$3.$42.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R19;$3;$3.$43.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R20;$3;$3.$44.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R21;$3;$3.$45.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R22;$3;$3.$46.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R23;$3;$3.$47.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R24;$3;$3.$48.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R25;$3;$3.$49.TopMetal1;;2.2
+SUBPROCESS __kpex__:kpex_cli.py:3990 R26;$3.$25.TopMetal1;$3.$26.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R27;$3.$25.TopMetal1;$3.$30.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R28;$3.$26.TopMetal1;$3.$27.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R29;$3.$26.TopMetal1;$3.$31.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R30;$3.$27.TopMetal1;$3.$28.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R31;$3.$27.TopMetal1;$3.$32.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R32;$3.$28.TopMetal1;$3.$29.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R33;$3.$28.TopMetal1;$3.$33.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R34;$3.$29.TopMetal1;$3.$34.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R35;$3.$30.TopMetal1;$3.$31.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R36;$3.$30.TopMetal1;$3.$35.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R37;$3.$31.TopMetal1;$3.$32.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R38;$3.$31.TopMetal1;$3.$36.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R39;$3.$32.TopMetal1;$3.$33.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R40;$3.$32.TopMetal1;$3.$37.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R41;$3.$33.TopMetal1;$3.$34.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R42;$3.$33.TopMetal1;$3.$38.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R43;$3.$34.TopMetal1;$3.$39.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R44;$3.$35.TopMetal1;$3.$36.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R45;$3.$35.TopMetal1;$3.$40.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R46;$3.$36.TopMetal1;$3.$37.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R47;$3.$36.TopMetal1;$3.$41.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R48;$3.$37.TopMetal1;$3.$38.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R49;$3.$37.TopMetal1;$3.$42.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R50;$3.$38.TopMetal1;$3.$39.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R51;$3.$38.TopMetal1;$3.$43.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R52;$3.$39.TopMetal1;$3.$44.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R53;$3.$40.TopMetal1;$3.$41.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R54;$3.$40.TopMetal1;$3.$45.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R55;$3.$41.TopMetal1;$3.$42.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R56;$3.$41.TopMetal1;$3.$46.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R57;$3.$42.TopMetal1;$3.$43.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R58;$3.$42.TopMetal1;$3.$47.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R59;$3.$43.TopMetal1;$3.$44.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R60;$3.$43.TopMetal1;$3.$48.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R61;$3.$44.TopMetal1;$3.$49.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R62;$3.$45.TopMetal1;$3.$46.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R63;$3.$46.TopMetal1;$3.$47.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R64;$3.$47.TopMetal1;$3.$48.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:3990 R65;$3.$48.TopMetal1;$3.$49.TopMetal1;;0.012
+SUBPROCESS __kpex__:kpex_cli.py:4060 D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4086 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4124 Peak memory (resident set size) after the netlist: 375.1 MiB
+INFO     __kpex__:kpex_cli.py:4611 Peak memory (resident set size) after the run: 375.1 MiB
