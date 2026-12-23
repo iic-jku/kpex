@@ -35,6 +35,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
+from heapq import heappop, heappush
 import math
 from typing import *
 
@@ -133,6 +134,36 @@ class NodeSites:
             if math.hypot(dx, dy) <= radius:
                 candidates.append(s)
         return candidates
+
+
+def others_nearest_first(sites: Sequence[NodeSite],
+                         positions: Sequence[float],
+                         index: int) -> Iterator[Tuple[float, NodeSite]]:
+    """
+    The other sites by their distance to the site of the index, equally distant ones in their order.
+    Looks only at the sites as near along the axis of the positions as the last one it returns, not at all of them
+
+    :param positions: the x or the y of each site, ascending
+    :return: (squared distance, site)
+    """
+    site, position = sites[index], positions[index]
+    before, after = index - 1, index + 1  # NOTE: the next sites to look at
+    seen: List[Tuple[float, int]] = []  # NOTE: a heap
+    while True:
+        gap_before = position - positions[before] if before >= 0 else math.inf
+        gap_after = positions[after] - position if after < len(sites) else math.inf
+        gap = min(gap_before, gap_after)
+        # NOTE: a site not looked at yet is at least as far as the gap to it along the axis
+        while seen and seen[0][0] < gap * gap:
+            distance_squared, i = heappop(seen)
+            yield distance_squared, sites[i]
+        if gap == math.inf:
+            return
+        if gap_before <= gap_after:
+            i, before = before, before - 1
+        else:
+            i, after = after, after + 1
+        heappush(seen, ((sites[i].x - site.x) ** 2 + (sites[i].y - site.y) ** 2, i))
 
 
 def edge_parts(p: Point, q: Point, sites: Sequence[NodeSite]) -> List[Tuple[float, float, NetName]]:
@@ -240,40 +271,55 @@ class Area:
         if len(candidates) == 1:
             yield candidates[0].node_name, self
             return
+        # NOTE: along the longer side, where a cell has fewer other sites beside it
+        if right - left >= top - bottom:
+            positions = [site.x for site in candidates]
+        else:
+            candidates = sorted(candidates, key=lambda site: (site.y, site.x, site.node_name))
+            positions = [site.y for site in candidates]
         for i, site in enumerate(candidates):
-            part = self.clipped_to_cell(candidates, i, origin)
+            part = self.clipped_to_cell(candidates, positions, i, origin)
             if part.contours:
                 yield site.node_name, part
 
-    def clipped_to_cell(self, sites: Sequence[NodeSite], index: int, origin: GridPoint) -> Area:
+    def clipped_to_cell(self,
+                        sites: Sequence[NodeSite],
+                        positions: Sequence[float],
+                        index: int,
+                        origin: GridPoint) -> Area:
         """
         The part of the area nearer to the site of the index than to the other sites (its Voronoi cell)
+
+        :param positions: the x or the y of each site, ascending
         """
-        sx, sy = sites[index].x - origin[0], sites[index].y - origin[1]
+        site = sites[index]
+        sx, sy = site.x - origin[0], site.y - origin[1]
         contours = self.contours
-        bounds: Optional[Tuple[float, float, float, float]] = None
-        for j, other in enumerate(sites):
-            if not contours:
+        left = bottom = right = top = 0.0
+        reach_squared: Optional[float] = None
+        # NOTE: nearest first, as few near sites cut the cell to its size, and the others are beyond its reach:
+        #       in another order, nearly every site along a wire makes a cut (#1032)
+        for distance_squared, other in others_nearest_first(sites, positions, index):
+            if reach_squared is None:
+                xs, ys = zip(*(point for contour, _ in contours for point in contour))
+                left, bottom, right, top = min(xs), min(ys), max(xs), max(ys)
+                # NOTE: to the farthest corner of the box
+                reach_squared = max(sx - left, right - sx) ** 2 + max(sy - bottom, top - sy) ** 2
+            # NOTE: each point of the cell is nearer to the site than to one at twice its reach or beyond
+            if distance_squared >= 4.0 * reach_squared:
                 break
-            if j == index:
-                continue
             ox, oy = other.x - origin[0], other.y - origin[1]
             # NOTE: |x - s|² ≤ |x - o|²  ⇔  (o - s)·x ≤ (|o|² - |s|²) / 2
             nx, ny, c = ox - sx, oy - sy, (ox * ox + oy * oy - sx * sx - sy * sy) / 2.0
-            if bounds is None:
-                xs, ys = zip(*(point for contour, _ in contours for point in contour))
-                bounds = min(xs), min(ys), max(xs), max(ys)
             # NOTE: a linear form reaches its maximum over a box at a corner. If even that corner is
-            #       inside the half-plane, clip would return every vertex unchanged. Keep the order of the
-            #       remaining cuts: sorting by distance can change floating-point intersections and tip
-            #       the later merging of small capacitances (#500).
-            x = bounds[2] if nx >= 0 else bounds[0]
-            y = bounds[3] if ny >= 0 else bounds[1]
-            if nx * x + ny * y - c <= 0.0:
+            #       inside the half-plane, clip would return every vertex unchanged
+            if nx * (right if nx >= 0 else left) + ny * (top if ny >= 0 else bottom) <= c:
                 continue
             contours = [(clipped, sign) for contour, sign in contours
                         if len(clipped := clip(contour, nx, ny, c)) >= 3]
-            bounds = None
+            if not contours:
+                break
+            reach_squared = None
         return Area(contours)
 
 

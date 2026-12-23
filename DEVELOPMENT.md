@@ -1567,6 +1567,8 @@ on the fixtures and invariant tests:
   a grid step to the even one
 - The Voronoi split by the nodes takes each polygon of an area by itself, relative to the
   center of its bounding box, rounded down to the grid
+- The bisectors with the other nodes cut the part of a node nearest first, equally distant nodes in the
+  order of their coordinates, as the order of the cuts changes the rounding of the areas
 - The capacitances of each kind add up separately, in a fixed order, as it changes the rounding of their sums (#500)
 - A small capacitance merges into the largest one on both of its nodes. Those within 10⁻⁶ of the largest count as
   equal to it, and the first of them by name is taken, so that rounding doesn't move small capacitances between
