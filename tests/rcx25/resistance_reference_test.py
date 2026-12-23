@@ -478,6 +478,50 @@ def test_pin_beside_a_plate_on_tessellated_metal(metal: kdb.Region, gap: int, fr
         assert network_resistance(network, 'A', 'P') >= gap / UM
 
 
+# NOTE: plates that touch each other are one node, with the resistances of a single plate across both. KLayout's
+#       tessellation keeps only the node of one of them, which left the others open (#1070). On the sheet with a pad,
+#       they kept the mesh of the whole sheet too coarse, also where they lie behind another plate
+@pytest.mark.parametrize('metal', [
+    pytest.param(strip(40 * UM), id='rectilinear'),
+    pytest.param((strip(40 * UM) + SLOPING_END).merged(), id='with a sloping end'),
+    pytest.param(with_pad(20 * UM), id='with a pad'),
+])
+@pytest.mark.parametrize('first, second', [
+    pytest.param(kdb.Box(10 * UM, 0, 15 * UM, UM), kdb.Box(15 * UM, 0, 20 * UM, UM), id='abutting'),
+    pytest.param(kdb.Box(10 * UM, 0, 16 * UM, UM), kdb.Box(14 * UM, 0, 20 * UM, UM), id='overlapping'),
+    pytest.param(kdb.Box(12 * UM, 200, 14 * UM, 800), kdb.Box(10 * UM, 0, 20 * UM, UM), id='nested'),
+])
+def test_plates_that_touch_each_other(metal: kdb.Region, first: kdb.Box, second: kdb.Box):
+    pins = [(0, 21 * UM, UM // 2, 'A'), (0, 22 * UM, UM // 2, 'B'), (0, 5 * UM, UM // 2, 'C')]
+    behind = (0, kdb.Box(2 * UM, 0, 4 * UM, UM), 'S')
+
+    def resistances(*plates: TerminalSpecification) -> Dict[Tuple[str, str], float]:
+        names = [name for _, _, name in (behind, *plates)]
+        request = request_of({0: metal}, pins=pins, terminals=[behind, *plates], mim_capacitor_plates=names)
+        network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+        return {pair: network_resistance(network, *pair)
+                for pair in itertools.combinations([pin[-1] for pin in pins] + names, 2)}
+
+    single = resistances((0, first + second, 'P'))
+    assert single['A', 'B'] >= 1 and single['A', 'P'] >= 1
+    both = resistances((0, first, 'P'), (0, second, 'Q'))
+    assert both.pop(('P', 'Q')) == 0
+    expected = {pair: single[tuple('P' if name == 'Q' else name for name in pair)] for pair in both}
+    assert both == pytest.approx(expected, rel=1e-9)
+
+
+# NOTE: also at a corner only, where the metal beside the plates is one piece. The squares of the wire stay a lower bound
+#       of the resistance to a pin and between pins
+def test_plates_that_touch_at_a_corner():
+    plates = [(0, kdb.Box(18 * UM, 0, 19 * UM, UM // 2), 'P'), (0, kdb.Box(19 * UM, UM // 2, 20 * UM, UM), 'Q')]
+    request = request_of({0: with_pad(20 * UM)}, pins=[(0, 21 * UM, UM // 2, 'A'), (0, 22 * UM, UM // 2, 'B')],
+                         terminals=plates, mim_capacitor_plates=['P', 'Q'])
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert network_resistance(network, 'P', 'Q') == 0
+    assert network_resistance(network, 'A', 'B') >= 1
+    assert network_resistance(network, 'A', 'P') >= 1
+
+
 def test_given_mesh_limit_beside_a_plate():
     # NOTE: the automatic limit, about 0.1 µm² here, must not replace a given one. The resistance of a pin grows where a
     #       finer mesh resolves how the current spreads around it

@@ -40,6 +40,7 @@ number of contacts on such a mesh.
 """
 
 from dataclasses import dataclass
+from itertools import combinations
 from math import inf, pi, radians
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
@@ -75,11 +76,11 @@ def finer_sheet(sheet: kdb.Polygon, points: Sequence[kdb.Point], plates: Mapping
                 area_limit: float, min_b: float, dbu: float) -> Optional[FinerSheet]:
     """
     :param points: the contacts of the sheet at a point, each of them once
-    :param plates: its contacts across their area, by any index, which don't touch each other
+    :param plates: its contacts across their area, by any index. Those that touch each other are joined
     :param area_limit: the maximum area of a triangle, in µm²
     :param min_b: the minimum ratio of the shortest edge of a triangle to its circumradius
     :param dbu: in µm
-    :return: None if the area limit is fine enough for the sheet
+    :return: None if KLayout's extraction with the area limit is good enough for the sheet
     :raise RuntimeError: if KLayout fails to triangulate the sheet (#1022)
     """
     squares = _squares_between(sheet, points, list(plates.values()), area_limit, min_b, dbu)
@@ -96,7 +97,9 @@ def _squares_between(sheet: kdb.Polygon, points: Sequence[kdb.Point], plates: Se
 
     # The metal below a plate carries no current
     pieces = list((kdb.Region(sheet) - kdb.Region(list(plates))).merged(True, 0).each()) if plates else [sheet]
-    contacts: List[Tuple[int, int, float]] = []
+    joined = [(len(points) + first, len(points) + second, 0.0)
+              for (first, plate), (second, other) in combinations(enumerate(plates), 2) if plate.touches(other)]
+    contacts = list(joined)
     beside: List[int] = []
     for index, point in enumerate(points):
         plate = next((k for k, polygon in enumerate(plates) if polygon.inside(point)), None)
@@ -110,7 +113,8 @@ def _squares_between(sheet: kdb.Polygon, points: Sequence[kdb.Point], plates: Se
         on_piece = [index for index in beside if piece.inside(points[index])]
         outlines.append((contours, on_piece, _outline_points(contours, micrometers(points[index] for index in on_piece),
                                                              area_limit, dbu)))
-    if not any(added for _, _, added in outlines):
+    # KLayout's extraction has only one node for plates that touch each other, which leaves the others open (#1070)
+    if not joined and not any(added for _, _, added in outlines):
         return None
 
     vertices, triangles = np.empty((0, 2)), np.empty((0, 3), dtype=int)
@@ -134,7 +138,7 @@ def _squares_between(sheet: kdb.Polygon, points: Sequence[kdb.Point], plates: Se
                 contact_of[int(vertex)] = len(points) + number
     contact_of.update(beside_plates)
     conductances = _reduced_conductances(vertices, triangles, contact_of, len(points) + len(plates))
-    scale = np.sqrt(np.diag(conductances))
+    scale = np.sqrt(np.maximum(np.diag(conductances), 0))  # rounding can leave less than 0 where a contact has no other
     for first, second in zip(*np.nonzero(np.triu(np.abs(conductances) > _ROUNDING * np.outer(scale, scale), 1))):
         contacts.append((int(first), int(second), -1 / float(conductances[first, second])))
     return contacts

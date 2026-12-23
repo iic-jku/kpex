@@ -1740,6 +1740,8 @@ turn by more than 20° (#1059):
 - KLayout triangulates such a sheet, but KPEX reduces its triangles to the resistances between the
   contacts, with a sparse factorization. KLayout eliminates one vertex after another, which took 40 s
   instead of 0.5 s for a wire with 500 contacts on such a mesh
+- Sheets with MIM capacitor plates that touch each other take the same path, as KLayout keeps only the
+  node of one of them, while all are one node (#1070)
 - Other sheets stay with KLayout's tessellation, as do layers with a requested area limit or an
   explicit algorithm
 - If KLayout fails to triangulate a sheet that needs the finer mesh, KPEX tries it without its spikes as

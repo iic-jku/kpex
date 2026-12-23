@@ -622,8 +622,7 @@ def _finer_sheets(conductor: pb_RExtractorTech.Conductor, metal: kdb.Region, poi
         # As in _sheet_around, a plate contacts the sheet that it lies on
         across = {index: plate for index, plate in plates.items()
                   if plate.bbox().inside(sheet.bbox()) and (kdb.Region(plate) - kdb.Region(sheet)).is_empty()}
-        # KLayout joins plates that touch each other
-        if len(contacts) + len(across) < 2 or kdb.Region(list(across.values())).merged().count() != len(across):
+        if len(contacts) + len(across) < 2:
             continue
 
         def refined(polygon: kdb.Polygon) -> Optional['FinerSheet']:
