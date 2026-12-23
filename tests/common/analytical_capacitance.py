@@ -37,10 +37,8 @@ from typing import Dict, Mapping, Optional, Sequence, Tuple, Union
 
 import klayout.db as kdb
 
-from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
+from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
-from kpex.rcx25.c.overlap_extractor import OverlapExtractor
-from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor
 from kpex.rcx25.exclusion import Exclusions
 from kpex.rcx25.extraction_results import CellExtractionResults, OverlapKey, SideOverlapKey, SidewallKey
 from kpex.rcx25.side_halo import side_halo_grid, substrate_margin
@@ -48,6 +46,7 @@ from kpex.tech_info import TechInfo
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
+from tests.common.capacitance_comparison import CapacitanceInputs, extract_as_kpex
 from tests.common.recorded_capacitances import RecordingCellExtractionResults
 
 DBU = 0.001  # µm
@@ -69,9 +68,10 @@ _SIDE_OVERLAPS = {('m1', 'm2'): 30.0, ('m2', 'm1'): 28.0, ('m1', 'm3'): 12.0,
 
 @dataclass(frozen=True)
 class Conductor:
-    layer: str
+    layer: str  # NOTE: a conductor on the substrate layer is a well
     net: str
     polygon: kdb.Polygon  # in DBU
+    is_device_plate: bool = False  # see DeviceCapacitorPlates
 
     def moved(self, dx: int, dy: int) -> Conductor:
         return replace(self, polygon=self.polygon.moved(dx, dy))
@@ -101,20 +101,62 @@ def analytical_technology(side_halo_um: float = 2.0) -> TechInfo:
 
 def layer_regions(conductors: Sequence[Conductor], technology: TechInfo) -> Dict[str, kdb.Region]:
     """
-    The regions in stack order, with the substrate below the conductors and their halo, on its net
+    The regions in stack order, with the substrate below the conductors and their halo, on its net but for the wells
     """
     regions = {name: kdb.Region() for name in LAYER_NAMES}
     for region in regions.values():
         region.enable_properties()
     bounds = kdb.Box()
+    wells = kdb.Region()
     for conductor in conductors:
-        regions[conductor.layer].insert(kdb.PolygonWithProperties(conductor.polygon, {'net': conductor.net}))
+        properties = {'net': conductor.net}
+        if conductor.is_device_plate:
+            properties[DEVICE_CAPACITOR_PLATE_PROPERTY] = True
+        regions[conductor.layer].insert(kdb.PolygonWithProperties(conductor.polygon, properties))
         bounds += conductor.polygon.bbox()
+        if conductor.layer == SUBSTRATE_LAYER:
+            wells.insert(conductor.polygon)
     if not bounds.empty():
         margin = substrate_margin(side_halo_grid(technology.tech.process_parasitics.side_halo, DBU))
-        regions[SUBSTRATE_LAYER].insert(kdb.PolygonWithProperties(kdb.Polygon(bounds.enlarged(margin, margin)),
-                                                                  {'net': SUBSTRATE_NET}))
+        for rest in (kdb.Region(bounds.enlarged(margin, margin)) - wells).each():
+            regions[SUBSTRATE_LAYER].insert(kdb.PolygonWithProperties(rest, {'net': SUBSTRATE_NET}))
     return regions
+
+
+def analytical_inputs(conductors: Sequence[Conductor],
+                      technology: TechInfo,
+                      results: CellExtractionResults,
+                      *,
+                      device_capacitor_plates: Optional[DeviceCapacitorPlates] = None,
+                      mos_channels: Optional[kdb.Region] = None,
+                      scale_ratio_to_fit_halo: bool = True) -> CapacitanceInputs:
+    """
+    :param results: without capacitances, see analytical_results
+    """
+    return CapacitanceInputs(layer_regions_by_name=layer_regions(conductors, technology), dbu=DBU,
+                             tech_info=technology, scale_ratio_to_fit_halo=scale_ratio_to_fit_halo,
+                             mos_channels=kdb.Region() if mos_channels is None else mos_channels,
+                             device_capacitor_plates=device_capacitor_plates or DeviceCapacitorPlates(),
+                             results=results)
+
+
+def analytical_results(*,
+                       exclusions: Optional[Exclusions] = None,
+                       distribute_by_geometry: bool = False,
+                       r_result: Optional[pex_result_pb2.RExtractionResult] = None,
+                       recording: bool = False) -> CellExtractionResults:
+    """
+    Results without capacitances, for the parameters see extract_analytical
+    """
+    results = (RecordingCellExtractionResults if recording else CellExtractionResults)(
+        cell_name='TOP',
+        distribute_by_geometry=distribute_by_geometry,
+        substrate_layer_name=SUBSTRATE_LAYER,
+        substrate_net_name=SUBSTRATE_NET,
+        exclusions=exclusions)
+    if r_result is not None:
+        results.r_extraction_result = r_result
+    return results
 
 
 def extract_analytical(conductors: Sequence[Conductor],
@@ -131,20 +173,9 @@ def extract_analytical(conductors: Sequence[Conductor],
     :param r_result: the resistor networks, which the capacitances go onto
     :param recording: whether the results record the parts of the capacitances (see RecordingCellExtractionResults)
     """
-    regions = layer_regions(conductors, technology)
-    results = (RecordingCellExtractionResults if recording else CellExtractionResults)(
-        cell_name='TOP',
-        distribute_by_geometry=distribute_by_geometry,
-        substrate_layer_name=SUBSTRATE_LAYER,
-        substrate_net_name=SUBSTRATE_NET,
-        exclusions=exclusions)
-    if r_result is not None:
-        results.r_extraction_result = r_result
-    diagnostics = CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False)
-    common = dict(all_layer_names=list(regions), layer_regions_by_name=regions, dbu=DBU, tech_info=technology,
-                  device_capacitor_plates=DeviceCapacitorPlates(), results=results, diagnostics=diagnostics)
-    OverlapExtractor(**common).extract()
-    SidewallAndFringeExtractor(scale_ratio_to_fit_halo=True, mos_channels=kdb.Region(), **common).extract()
+    results = analytical_results(exclusions=exclusions, distribute_by_geometry=distribute_by_geometry,
+                                 r_result=r_result, recording=recording)
+    extract_as_kpex(analytical_inputs(conductors, technology, results), results)
     return results
 
 
