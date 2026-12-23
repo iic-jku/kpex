@@ -91,13 +91,16 @@ def run_cli_process(module: str,
                           encoding='utf-8', env={**os.environ, **env}, timeout=timeout)
 
 
-def run_python_script(script: str) -> subprocess.CompletedProcess:
+def run_python_script(script: str, env: Mapping[str, str] = {}) -> subprocess.CompletedProcess:
     """
     Runs a Python script in a fresh process, which imports the modules of the checkout
 
+    :param env: variables to set besides those of this process, e.g. PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION, which
+                protobuf reads on import
     :return: the result, with the output decoded as UTF-8
     """
-    return subprocess.run([sys.executable, '-c', script], cwd=REPO_DIR, capture_output=True, encoding='utf-8')
+    return subprocess.run([sys.executable, '-c', script], cwd=REPO_DIR, capture_output=True, encoding='utf-8',
+                          env={**os.environ, **env})
 
 
 def assert_netlist_cli_loads_neither_klayout_nor_protobuf(argv: Sequence[str]):
