@@ -1,0 +1,53 @@
+SUBPROCESS __kpex__:kpex_cli.py:4482 main extract --pdk sky130A --mode CC --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield.lvsdb.gz --out-dir /tmp/tmp1n8hc8e_ --2.5D
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/tmp1n8hc8e_/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4774 Peak memory (resident set size) after preparing the LVSDB: 429.4 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4793 (67, 20) -> (li_con li_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (67, 44) -> (mcon_con mcon_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (68, 44) -> (via1_con via1_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (68, 20) -> (met1_con met1_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (69, 20) -> (met2_con met2_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (69, 16) -> (met2_pin_con)
+INFO     __kpex__:kpex_cli.py:4793 (64, 44) -> (vpp_sub)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: /tmp/tmp1n8hc8e_/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: /tmp/tmp1n8hc8e_/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2653 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:678 Peak memory (resident set size) after the capacitance extraction: 429.4 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:3861 Wrote 2.5D extraction result to: /tmp/tmp1n8hc8e_/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3978 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3978 C1;C0;C1;13.896;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C2;C0;SUB;2.572;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C3;C1;SUB;0.751;
+SUBPROCESS __kpex__:kpex_cli.py:4048 /tmp/tmp1n8hc8e_/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:102 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:4074 Wrote expanded netlist to: /tmp/tmp1n8hc8e_/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4112 Peak memory (resident set size) after the netlist: 429.4 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 429.4 MiB, largest subprocess 713.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4482 main extract --pdk sky130A --mode RC --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield.lvsdb.gz --out-dir /tmp/tmpy8zp8w_w --2.5D
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/tmpy8zp8w_w/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4774 Peak memory (resident set size) after preparing the LVSDB: 429.4 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4793 (67, 20) -> (li_con li_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (67, 44) -> (mcon_con mcon_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (68, 44) -> (via1_con via1_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (68, 20) -> (met1_con met1_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (69, 20) -> (met2_con met2_vpp)
+INFO     __kpex__:kpex_cli.py:4793 (69, 16) -> (met2_pin_con)
+INFO     __kpex__:kpex_cli.py:4793 (64, 44) -> (vpp_sub)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: /tmp/tmpy8zp8w_w/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: /tmp/tmpy8zp8w_w/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 3pins
+INFO     __kpex__:kpex_cli.py:2653 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 429.4 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:extractor.py:678 Peak memory (resident set size) after the capacitance extraction: 429.4 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:3861 Wrote 2.5D extraction result to: /tmp/tmpy8zp8w_w/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3980 Not shown, as it has more than 100 lines: 877 capacitors and 306 resistors, in /tmp/tmpy8zp8w_w/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4048 /tmp/tmpy8zp8w_w/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:102 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:4074 Wrote expanded netlist to: /tmp/tmpy8zp8w_w/cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield/cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4112 Peak memory (resident set size) after the netlist: 429.4 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 429.4 MiB, largest subprocess 713.5 MiB
