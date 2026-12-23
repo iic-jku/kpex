@@ -23,13 +23,17 @@
 #
 import allure
 import gc
+import itertools
+import math
 import pytest
 import random
 import time
+from typing import Dict, FrozenSet, List
 import unittest
 import weakref
 
 from kpex.common.planar_geometry import GridSegment
+from kpex.rcx25._summary import CAPACITANCE_ROUNDING, MIN_NODE_CAPACITANCE
 from kpex.rcx25.extraction_results import *
 from tests.common.cli_runner import run_python_script
 from tests.common.grid_geometry import box_area, box_polygon
@@ -276,6 +280,107 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
         self.assertAlmostEqual(0.00005, merged[NetCoupleKey('A.$1', 'C')], places=15)
         self.assertEqual(0.00004, merged[NetCoupleKey('B', 'C')])
 
+    def test_rounding_does_not_change_where_small_capacitances_go(self):
+        # NOTE: the capacitances on symmetric nodes are the same but for rounding, which depends on the order
+        #       of the cuts, and moved the small one from one node to the other (#1032)
+        net_by_node = {'A.$1': 'A', 'A.$2': 'A', 'B.$1': 'B', 'B.$2': 'B'}
+        first, second = NetCoupleKey('A.$1', 'B.$1'), NetCoupleKey('A.$2', 'B.$2')
+        between = NetCoupleKey('A.$1', 'B.$2')  # NOTE: on a node of both
+        apart = NetCoupleKey('A.$3', 'B.$3')  # NOTE: on a node of neither
+
+        # NOTE: up to the rounding, the first by name, beyond it the larger one
+        for case, value, goes_to in (('smaller by the last bit', math.nextafter(1.0, 0.0), first),
+                                     ('equal', 1.0, first),
+                                     ('larger by the last bit', math.nextafter(1.0, 2.0), first),
+                                     ('larger within the rounding', 1.0 + 0.99 * CAPACITANCE_ROUNDING, first),
+                                     ('larger beyond the rounding', 1.0 + 1.01 * CAPACITANCE_ROUNDING, second)):
+            for small in (between, apart):
+                with self.subTest(case, small=small):
+                    merged = merged_small_capacitances({first: 1.0, second: value, small: 1e-5},
+                                                       {**net_by_node, 'A.$3': 'A', 'B.$3': 'B'}, min_capacitance=1e-4)
+                    expected = {first: 1.0, second: value}
+                    expected[goes_to] += 1e-5
+                    self.assertEqual(expected, merged)
+            with self.subTest(case, small='both'):
+                merged = merged_small_capacitances({first: 1.0, second: value}, net_by_node, min_capacitance=2.0)
+                self.assertEqual({goes_to: 1.0 + value}, merged)
+
+    def test_one_limit_decides_which_capacitances_on_both_nodes_are_the_same(self):
+        # NOTE: the small one shares A.$3 with two, and B.$1 with two others. The largest of all is on A.$3. On B.$1,
+        #       the first by name is the same as the other there but for rounding, but not as the largest
+        net_by_node = {f'{net}.${i}': net for net in ('A', 'B') for i in (1, 2, 3)}
+        small = NetCoupleKey('A.$3', 'B.$1')
+        goes_to = NetCoupleKey('A.$2', 'B.$1')
+        capacitances = {NetCoupleKey('A.$1', 'B.$1'): 1.0 - 1.5 * CAPACITANCE_ROUNDING,
+                        goes_to: 1.0 - 0.8 * CAPACITANCE_ROUNDING,
+                        NetCoupleKey('A.$3', 'B.$2'): 1.0 - 0.75 * CAPACITANCE_ROUNDING,
+                        NetCoupleKey('A.$3', 'B.$3'): 1.0}
+        expected = {**capacitances, goes_to: capacitances[goes_to] + 0.0008}
+        for order in itertools.permutations([*capacitances.items(), (small, 0.0008)]):
+            self.assertEqual(expected, merged_small_capacitances(dict(order), net_by_node, MIN_NODE_CAPACITANCE))
+
+    def test_rounding_does_not_change_which_capacitances_are_small(self):
+        net_by_node = {'A.$1': 'A', 'A.$2': 'A'}
+        large, limit = NetCoupleKey('A.$1', 'B'), NetCoupleKey('A.$2', 'B')
+        for case, value, stays in (('larger by the last bit', math.nextafter(1e-3, 1.0), True),
+                                   ('equal', 1e-3, True),
+                                   ('smaller by the last bit', math.nextafter(1e-3, 0.0), True),
+                                   ('smaller within the rounding', 1e-3 * (1.0 - 0.99 * CAPACITANCE_ROUNDING), True),
+                                   ('smaller beyond the rounding', 1e-3 * (1.0 - 1.01 * CAPACITANCE_ROUNDING), False)):
+            with self.subTest(case):
+                merged = merged_small_capacitances({large: 1.0, limit: value}, net_by_node, min_capacitance=1e-3)
+                self.assertEqual({large: 1.0, limit: value} if stays else {large: 1.0 + value}, merged)
+
+    def test_small_capacitances_go_to_kept_ones_around_the_minimum(self):
+        # NOTE: both are the same but for rounding, but only the second is large enough to stay. They share no node
+        net_by_node = {'A.$1': 'A', 'A.$2': 'A', 'B.$1': 'B', 'B.$2': 'B'}
+        small, large = NetCoupleKey('A.$1', 'B.$1'), NetCoupleKey('A.$2', 'B.$2')
+        below = MIN_NODE_CAPACITANCE * (1.0 - 1.25 * CAPACITANCE_ROUNDING)
+        above = MIN_NODE_CAPACITANCE * (1.0 - 0.5 * CAPACITANCE_ROUNDING)
+        for order in itertools.permutations([(small, below), (large, above)]):
+            self.assertEqual({large: above + below},
+                             merged_small_capacitances(dict(order), net_by_node, MIN_NODE_CAPACITANCE))
+
+    def test_small_capacitances_go_to_the_ones_of_the_rule_around_both_limits(self):
+        # NOTE: against the rule as DEVELOPMENT.md has it, comparing each with all others, on few nodes, so that they
+        #       share one, both or none. All lie up to two roundings below the minimum, or below a small and a large
+        #       value: many are then just small or just stay, and many of the same nets are the same but for rounding,
+        #       or only through a third one between them
+        rng = random.Random(1032)
+        nodes = {f'{net}.${i}': net for net in ('A', 'B') for i in range(1, 5)}
+        part_by_node = {**nodes, 'B.$4': 'B.$4'}  # NOTE: a node cut off from its net
+        pairs = [NetCoupleKey(a, b).normed() for a, b in itertools.combinations([*nodes, 'C'], 2)]
+        for _ in range(500):
+            values = rng.choice(((1.0,), (0.3, 5.0)))
+            capacitances = {pair: (rng.choice(values) * MIN_NODE_CAPACITANCE
+                                   * (1.0 - rng.uniform(0.0, 2.0) * CAPACITANCE_ROUNDING))
+                            for pair in rng.sample(pairs, rng.randint(2, len(pairs)))}
+            merged = merged_small_capacitances(capacitances, part_by_node, MIN_NODE_CAPACITANCE)
+            self.assertEqual(self.merged_by_comparing_all(capacitances, part_by_node), merged, capacitances)
+            self.assertAlmostEqual(math.fsum(capacitances.values()), math.fsum(merged.values()), delta=1e-15)
+
+    @staticmethod
+    def merged_by_comparing_all(capacitances: Dict[NetCoupleKey, float],
+                                part_by_node: Dict[str, str]) -> Dict[NetCoupleKey, float]:
+        def first_of_largest(keys: List[NetCoupleKey]) -> NetCoupleKey:
+            limit = max(capacitances[key] for key in keys) * (1.0 - CAPACITANCE_ROUNDING)
+            return min(key for key in keys if capacitances[key] >= limit)
+
+        keys_by_parts: Dict[FrozenSet[str], List[NetCoupleKey]] = {}
+        for key in sorted(capacitances):
+            parts = frozenset(part_by_node.get(node, node) for node in (key.net1, key.net2))
+            keys_by_parts.setdefault(parts, []).append(key)
+        merged: Dict[NetCoupleKey, float] = {}
+        for keys in keys_by_parts.values():
+            large = [key for key in keys if capacitances[key] >= MIN_NODE_CAPACITANCE * (1.0 - CAPACITANCE_ROUNDING)]
+            kept = large or [first_of_largest(keys)]
+            merged.update({key: capacitances[key] for key in kept})
+            for key in keys:
+                if key not in kept:
+                    on_its_nodes = [other for other in kept if {other.net1, other.net2} & {key.net1, key.net2}]
+                    merged[first_of_largest(on_its_nodes or kept)] += capacitances[key]
+        return merged
+
     def test_small_capacitances_between_many_nodes_go_to_the_largest_one_on_their_nodes_quickly(self):
         # NOTE: comparing each small one with every large one between the same nets is quadratic,
         #       and the netlists of a large design would take minutes (#1020)
@@ -294,6 +399,22 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
         expected[NetCoupleKey('A.$0', 'B.$0')] = 1.0
         expected[NetCoupleKey(f'A.${n - 1}', f'B.${n - 1}')] += 0.00001
         self.assertEqual(expected, merged)
+
+    def test_small_capacitances_to_one_node_find_the_first_of_many_equal_ones_quickly(self):
+        # NOTE: like the nodes of a power net to the substrate, whose capacitances here only differ by rounding,
+        #       and rise with the name, so that each is the largest up to it
+        n = 10000
+        nodes = [f'A.${i:05}' for i in range(2 * n)]
+        large = {NetCoupleKey(node, 'S'): 1.0 + 0.5 * CAPACITANCE_ROUNDING * i / n for i, node in enumerate(nodes[:n])}
+        small = {NetCoupleKey(node, 'S'): 0.00001 for node in nodes[n:]}
+
+        start = time.perf_counter()
+        merged = merged_small_capacitances({**large, **small}, {node: 'A' for node in nodes}, min_capacitance=1e-4)
+        self.assertLess(time.perf_counter() - start, 1.0)
+
+        first = NetCoupleKey(nodes[0], 'S')
+        self.assertAlmostEqual(1.0 + n * 0.00001, merged.pop(first), places=9)
+        self.assertEqual({key: value for key, value in large.items() if key != first}, merged)
 
     def test_small_capacitances_are_merged_within_the_parts_of_the_networks(self):
         # the node n3 of the net A on a part of its own, which a resistor or a model join can join to the net

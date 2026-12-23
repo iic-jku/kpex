@@ -30,9 +30,10 @@ identifies their endpoints. Both use the same node names, ties and branch reduct
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from typing import Collection, Dict, Final, Iterable, List, Mapping, Sequence, Set, TypeVar
+from typing import Collection, Dict, Final, Iterable, List, Mapping, Optional, Sequence, Set, TypeVar
 
 from ..log import debug
 from ..netlist._names import unique_name
@@ -101,6 +102,52 @@ def add_capacitance(capacitance_table: Dict[NetCoupleKey, float],
 #       of the nets, to keep the netlist small (like the minimum of the fringe capacitances, but keeping the sum)
 MIN_NODE_CAPACITANCE: Final[float] = 1e-3  # fF
 
+# NOTE: capacitances nearer to each other than this are the same but for rounding, e.g. on symmetric nodes.
+#       The areas of the distribution are differences of products of coordinates (see signed_area), whose rounding
+#       is about 1e-8 of a small area far from the center of a large one
+CAPACITANCE_ROUNDING: Final[float] = 1e-6  # relative
+
+
+def lowest_up_to_rounding(capacitance: float) -> float:
+    """
+    :return: the lowest of the capacitances that are the same as this one but for rounding
+    """
+    return capacitance - CAPACITANCE_ROUNDING * abs(capacitance)
+
+
+class _RisingCapacitances:
+    """
+    Of a sequence of capacitances, those larger than all before. The first one to reach a limit is always one of them
+    """
+
+    def __init__(self, capacitances: Iterable[float] = ()):
+        self.indices: List[int] = []  # in the sequence
+        self.values: List[float] = []
+        for index, capacitance in enumerate(capacitances):
+            self.add(index, capacitance)
+
+    def add(self, index: int, capacitance: float):
+        if not self.values or capacitance > self.values[-1]:
+            self.indices.append(index)
+            self.values.append(capacitance)
+
+    @property
+    def largest(self) -> float:
+        return self.values[-1]
+
+    def first_index_reaching(self, limit: float) -> Optional[int]:
+        position = bisect_left(self.values, limit)
+        return self.indices[position] if position < len(self.indices) else None
+
+
+def first_index_of_largest(sequences: Sequence[_RisingCapacitances]) -> int:
+    """
+    :return: the index of the largest capacitance of all sequences, the first of those that are the same but for rounding
+    """
+    limit = lowest_up_to_rounding(max(sequence.largest for sequence in sequences))
+    indices = [sequence.first_index_reaching(limit) for sequence in sequences]
+    return min(index for index in indices if index is not None)
+
 
 def merged_small_capacitances(capacitances: Dict[NetCoupleKey, float],
                               part_by_node: Dict[NetName, NetName],
@@ -108,7 +155,9 @@ def merged_small_capacitances(capacitances: Dict[NetCoupleKey, float],
     """
     Each capacitance below the minimum goes to a larger one between the same parts of the nets,
     preferably one on a node of it, so that the capacitance between each pair of parts stays the same,
-    also on a part cut off from its net (see RNetwork)
+    also on a part cut off from its net (see RNetwork).
+    Rounding doesn't change where it goes: to the largest one on both of its nodes, and of those that are the same
+    as this one but for rounding, to the first by name.
 
     :param part_by_node: a node that stands for the part of each node of the resistor networks,
                          which the other nets are a part of their own
@@ -120,25 +169,24 @@ def merged_small_capacitances(capacitances: Dict[NetCoupleKey, float],
 
     merged: Dict[NetCoupleKey, float] = {}
     for keys in keys_by_nets.values():
-        # NOTE: the largest one stays, if all are small
-        large = [k for k in keys if capacitances[k] >= min_capacitance] or [max(keys, key=capacitances.get)]
+        large = [k for k in keys if capacitances[k] >= lowest_up_to_rounding(min_capacitance)]
+        if not large:
+            # NOTE: the largest one stays, if all are small
+            large = [keys[first_index_of_largest([_RisingCapacitances(capacitances[k] for k in keys)])]]
         for key in large:
             merged[key] = capacitances[key]
-        # NOTE: the largest one on each node, the first of equal ones, so that a small one finds the largest one
-        #       on its nodes without comparing all large ones, which is quadratic in the size of the parts
-        #       (e.g. the many nodes of a power net to the substrate)
-        largest_by_node: Dict[NetName, int] = {}
+        # NOTE: by node, so that a small one finds the largest one on its nodes without comparing all large ones,
+        #       which is quadratic in the size of the parts (e.g. the many nodes of a power net to the substrate)
+        rising = _RisingCapacitances(capacitances[k] for k in large)
+        rising_by_node: Dict[NetName, _RisingCapacitances] = defaultdict(_RisingCapacitances)
         for index, key in enumerate(large):
             for node in (key.net1, key.net2):
-                if node not in largest_by_node or capacitances[key] > capacitances[large[largest_by_node[node]]]:
-                    largest_by_node[node] = index
-        largest = max(large, key=capacitances.get)
+                rising_by_node[node].add(index, capacitances[key])
         for key in keys:
             if key in merged:
                 continue
-            indices = sorted({largest_by_node[node] for node in (key.net1, key.net2) if node in largest_by_node})
-            neighbors = [large[index] for index in indices] or [largest]
-            merged[max(neighbors, key=capacitances.get)] += capacitances[key]
+            neighbors = [rising_by_node[node] for node in (key.net1, key.net2) if node in rising_by_node]
+            merged[large[first_index_of_largest(neighbors or [rising])]] += capacitances[key]
     return merged
 
 

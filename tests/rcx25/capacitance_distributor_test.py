@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import allure
+import random
 from typing import *
 import unittest
 from unittest import mock
@@ -38,6 +39,7 @@ from kpex.rcx25.capacitance_distributor import (
     NodeSites,
     edge_parts,
     clip,
+    others_nearest_first,
 )
 import kpex_protobuf.kpex.layout.location_pb2 as location_pb2
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
@@ -82,10 +84,83 @@ class Test(unittest.TestCase):
         sites = [NodeSite(0, 5, 'A'), NodeSite(10, 5, 'B')]
         sites.extend(NodeSite(x, 5, str(x)) for x in range(11, 101))
         with mock.patch('kpex.rcx25.capacitance_distributor.clip', wraps=clip) as clipping:
-            cell = area.clipped_to_cell(sites, 0, (0, 0))
+            cell = area.clipped_to_cell(sites, [s.x for s in sites], 0, (0, 0))
         self.assertEqual([([(5.0, 0.0), (0, 0), (0, 10), (5.0, 10.0)], -1.0)], cell.contours)
         self.assertEqual(50, cell.area())
         self.assertEqual(1, clipping.call_count)
+
+    def test_voronoi_cells_along_a_wire_look_at_few_sites_each(self):
+        # NOTE: in the order of x, nearly every site on one side of a cell cuts it, the farthest first:
+        #       about n²/2 cuts, which took minutes for the power nets of a large layout (#1032)
+        n = 200
+        along, across = [10 * i + 5 for i in range(n)], [20 + i % 2 for i in range(n)]
+        horizontal, vertical = box_area(0, 0, 10 * n, 10), box_area(0, 0, 10, 10 * n)
+        for case, area, points in (('horizontal', horizontal, [(p, 5) for p in along]),
+                                   ('horizontal, sites beside it', horizontal, list(zip(along, across))),
+                                   ('vertical', vertical, [(5, p) for p in along]),
+                                   ('vertical, sites beside it', vertical, list(zip(across, along)))):
+            looked_at: List[NodeSite] = []
+
+            def others(*args) -> Iterator[Tuple[float, NodeSite]]:
+                for distance_squared, site in others_nearest_first(*args):
+                    looked_at.append(site)
+                    yield distance_squared, site
+
+            with self.subTest(case), \
+                    mock.patch('kpex.rcx25.capacitance_distributor.clip', wraps=clip) as clipping, \
+                    mock.patch('kpex.rcx25.capacitance_distributor.others_nearest_first', others):
+                sites = NodeSites(NodeSite(x, y, f"N{i}") for i, (x, y) in enumerate(points))
+                cells = list(Area.from_grid_area(area, (0, 0)).parts(sites, 'N', (0, 0)))
+                self.assertEqual(n, len(cells))
+                self.assertAlmostEqual(10 * 10 * n, sum(cell.area() for _, cell in cells), places=6)
+                self.assertLessEqual(clipping.call_count, 4 * n)
+                self.assertLessEqual(len(looked_at), 10 * n)
+
+    def test_other_sites_come_nearest_first(self):
+        # NOTE: on a coarse grid, so that many are equally distant, or at the same x or y, which their order decides
+        rng = random.Random(1032)
+        for case in range(20):
+            points = sorted({(rng.randrange(8), rng.randrange(8)) for _ in range(25)})
+            by_x = [NodeSite(x, y, f"{x},{y}") for x, y in points]
+            for axis, sites in (('x', by_x), ('y', sorted(by_x, key=lambda s: (s.y, s.x)))):
+                positions = [getattr(site, axis) for site in sites]
+                for index, site in enumerate(sites):
+                    expected = sorted(((other.x - site.x) ** 2 + (other.y - site.y) ** 2, i)
+                                      for i, other in enumerate(sites) if i != index)
+                    with self.subTest(case=case, axis=axis, index=index):
+                        self.assertEqual([(distance_squared, sites[i]) for distance_squared, i in expected],
+                                         list(others_nearest_first(sites, positions, index)))
+
+    def test_voronoi_cell_is_cut_by_sites_within_twice_its_reach(self):
+        # NOTE: the farthest point of the square from the site at its corner (0, 0) is (10, 10). The bisector with
+        #       a site on its diagonal passes through it for (20, 20), and cuts off a triangle before
+        area = Area([([(0, 0), (0, 10), (10, 10), (10, 0)], -1.0)])
+        for position, expected in ((19, 99.5), (20, 100.0), (21, 100.0)):
+            with self.subTest(position):
+                sites = [NodeSite(0, 0, 'A'), NodeSite(position, position, 'B')]
+                cell = area.clipped_to_cell(sites, [0, position], 0, (0, 0))
+                self.assertAlmostEqual(expected, cell.area(), places=9)
+
+    def test_voronoi_cells_are_the_ones_of_all_cuts(self):
+        # NOTE: random sites on a coarse grid, so that many are equally distant, inside and outside of a concave area
+        #       with a hole, against the cuts with every other site
+        area = Area([([(0, 0), (0, 40), (100, 40), (100, 30), (20, 30), (20, 10), (100, 10), (100, 0)], -1.0),
+                     ([(2, 2), (18, 2), (18, 8), (2, 8)], -1.0)])
+        rng = random.Random(1032)
+        for case in range(50):
+            points = sorted({(10 * rng.randrange(-2, 13), 10 * rng.randrange(-2, 7)) for _ in range(30)})
+            sites = [NodeSite(x, y, str(i)) for i, (x, y) in enumerate(points)]
+            for index, site in enumerate(sites):
+                contours = area.contours
+                for other in sites:
+                    if other is not site:
+                        middle_x, middle_y = (site.x + other.x) / 2, (site.y + other.y) / 2
+                        nx, ny = other.x - site.x, other.y - site.y
+                        contours = [(clip(contour, nx, ny, nx * middle_x + ny * middle_y), sign)
+                                    for contour, sign in contours]
+                with self.subTest(case=case, index=index):
+                    cell = area.clipped_to_cell(sites, [s.x for s in sites], index, (0, 0))
+                    self.assertAlmostEqual(Area(contours).area(), cell.area(), places=9)
 
     # a wire of 100 µm x 1 µm (DBU 1 nm) on met1, with a node at each end
     WIRE = box_area(0, 0, 100000, 1000)
