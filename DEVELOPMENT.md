@@ -1534,6 +1534,10 @@ on the fixtures and invariant tests:
 - The capacitances of each kind add up separately, in a fixed order, as the merging of
   small capacitances depends on the rounding of their sums (#500)
 
+`tests/common/capacitance_comparison.py` compares two implementations on the same inputs,
+including the geometry of each contribution. The inputs are random layouts and those that
+`kpex` prepares from the committed LVS databases, with its options.
+
 #### Requirements for a native geometry implementation
 
 - The batches above, with the same neighborhoods: upwards from each polygon for overlaps,

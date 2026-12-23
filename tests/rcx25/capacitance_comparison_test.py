@@ -1,0 +1,293 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+"""
+The capacitances of the 2.5D engine must not depend on the form in which its inputs come: the order of the shapes,
+their division into polygons, the place and the orientation of the layout. Each implementation of its geometry
+operations must agree with the others on the same inputs (see tests.common.capacitance_comparison)
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, Callable, Dict, Tuple
+from unittest import mock
+
+import allure
+import klayout.db as kdb
+import pytest
+
+from kpex.klayout.planar_geometry import grid_area, grid_segment, klayout_edge, klayout_region
+from kpex.pdk_config import PDK
+from kpex.rcx25.extraction_results import (
+    CellExtractionResults, OverlapCap, OverlapKey, SideOverlapKey, SidewallKey,
+)
+from kpex.tech_info import TechInfo
+import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
+
+from tests.common.analytical_capacitance import (
+    METAL_LAYERS, SUBSTRATE_LAYER, CapacitanceKey, analytical_technology,
+)
+from tests.common.capacitance_comparison import (
+    CapacitanceInputs, ExtractedCapacitances, assert_same_capacitances, capacitance_differences,
+    capacitance_inputs_of_kpex, extract_as_kpex, extracted_capacitances, with_reversed_shapes,
+)
+from tests.common.lvsdb_fixtures import LVSDBFixture, committed_fixtures
+from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.common.random_layouts import RandomLayout
+
+parent_suite = "kpex/2.5D comparison of capacitances"
+tags = ("PEX", "2.5D", "Capacitance")
+
+# as in CC and in RC mode, without and with exclusions, and with the plates of devices
+CC: Dict[str, Any] = dict()
+RC: Dict[str, Any] = dict(distribute_by_geometry=True)
+EXCLUSIONS: Dict[str, Any] = dict(with_exclusions=True)
+DEVICES: Dict[str, Any] = dict(device_net_pairs=(('A', 'B'), ('A', 'VSUBS')))
+UNSCALED: Dict[str, Any] = dict(scale_ratio_to_fit_halo=False)
+
+# NOTE: a halo between two grid points, one narrower than most spaces, and one wider than most of them.
+#       Even seeds have channels of transistors, odd ones have edges one database unit beside each other
+RANDOM_CASES = [
+    (0, 2.0005, CC), (1, 2.0005, CC),
+    (2, 1.0, RC), (3, 1.0, RC),
+    (4, 0.3, RC | EXCLUSIONS), (5, 2.0005, RC | EXCLUSIONS),
+    (6, 1.0, RC | DEVICES), (7, 1.0, CC | EXCLUSIONS | DEVICES),
+    (8, 0.3, CC | UNSCALED), (9, 2.0005, RC | EXCLUSIONS | DEVICES | UNSCALED),
+]
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('seed,side_halo_um,options', RANDOM_CASES)
+def test_random_layouts_keep_their_capacitances_in_another_form(seed: int, side_halo_um: float,
+                                                                options: Dict[str, Any]):
+    technology = analytical_technology(side_halo_um)
+    layout = RandomLayout.of_seed(seed)
+    inputs = layout.inputs(technology, **options)
+    expected = extracted_capacitances(inputs, extract_as_kpex)
+    assert {type(key) for _, key, *_ in expected.values} == {OverlapKey, SidewallKey, SideOverlapKey}
+    assert bool(expected.node_values) == options.get('distribute_by_geometry', False)
+
+    assert_same_capacitances(expected, extracted_capacitances(with_reversed_shapes(inputs), extract_as_kpex))
+    assert_same_capacitances(expected, extracted_capacitances(layout.in_pieces().inputs(technology, **options),
+                                                              extract_as_kpex))
+    for trans in (kdb.Trans(-12345, 6789), kdb.Trans(kdb.Trans.R90), kdb.Trans(kdb.Trans.M45)):
+        moved = extracted_capacitances(layout.transformed(trans).inputs(technology, **options), extract_as_kpex)
+        assert_same_capacitances(expected.without_geometry(), moved.without_geometry())
+
+
+OPPOSITE_LAYERS = dict(zip(METAL_LAYERS, reversed(METAL_LAYERS)))
+
+
+def upside_down_technology(technology: TechInfo) -> TechInfo:
+    tech = tech_pb2.Technology()
+    tech.CopyFrom(technology.tech)
+    capacitance = tech.process_parasitics.capacitance
+    for overlap in capacitance.overlaps:
+        overlap.top_layer_name, overlap.bottom_layer_name = \
+            OPPOSITE_LAYERS[overlap.bottom_layer_name], OPPOSITE_LAYERS[overlap.top_layer_name]
+    for sidewall in capacitance.sidewalls:
+        sidewall.layer_name = OPPOSITE_LAYERS[sidewall.layer_name]
+    for side_overlap in capacitance.sideoverlaps:
+        side_overlap.in_layer_name = OPPOSITE_LAYERS[side_overlap.in_layer_name]
+        side_overlap.out_layer_name = OPPOSITE_LAYERS[side_overlap.out_layer_name]
+    return TechInfo(tech, None)
+
+
+def upside_down_key(key: CapacitanceKey) -> CapacitanceKey:
+    if isinstance(key, OverlapKey):
+        return OverlapKey(layer_top=OPPOSITE_LAYERS[key.layer_bot], net_top=key.net_bot,
+                          layer_bot=OPPOSITE_LAYERS[key.layer_top], net_bot=key.net_top)
+    if isinstance(key, SidewallKey):
+        return replace(key, layer=OPPOSITE_LAYERS[key.layer])
+    return replace(key, layer_inside=OPPOSITE_LAYERS[key.layer_inside],
+                   layer_outside=OPPOSITE_LAYERS[key.layer_outside])
+
+
+# NOTE: the shapes shield each other from above as from below. Without the substrate, which has no counterpart on top
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('seed,options', [(10, RC), (11, RC | DEVICES)])
+def test_random_layouts_keep_their_capacitances_upside_down(seed: int, options: Dict[str, Any]):
+    technology = analytical_technology(1.0)
+    layout = RandomLayout.of_seed(seed)
+    metal = replace(layout, conductors=tuple(c for c in layout.conductors if c.layer in OPPOSITE_LAYERS))
+    upside_down = replace(metal, conductors=tuple(replace(c, layer=OPPOSITE_LAYERS[c.layer])
+                                                  for c in metal.conductors))
+
+    def extracted(turned: RandomLayout, turned_technology: TechInfo) -> ExtractedCapacitances:
+        inputs = turned.inputs(turned_technology, **options).without_networks(distribute_by_geometry=True)
+        regions = {**inputs.layer_regions_by_name, SUBSTRATE_LAYER: kdb.Region()}
+        return extracted_capacitances(replace(inputs, layer_regions_by_name=regions), extract_as_kpex)
+
+    expected = extracted(metal, technology)
+    assert_same_capacitances(
+        replace(expected, values={(kind, upside_down_key(key), *where): value
+                                  for (kind, key, *where), value in expected.values.items()}),
+        extracted(upside_down, upside_down_technology(technology)))
+
+
+# ------------------------------------------------------------------------------------------ the comparison itself
+
+
+def add_nothing(add: Callable, cap: Any, *args: Any):
+    pass
+
+
+def add_twice(add: Callable, cap: Any, *args: Any):
+    add(cap, *args)
+    add(cap, *args)
+
+
+def add_with_another_value(add: Callable, cap: Any, *args: Any):
+    add(replace(cap, cap_value=cap.cap_value * (1 + 1e-10)), *args)
+
+
+def add_to_another_net(add: Callable, cap: Any, *args: Any):
+    net_fields = {OverlapKey: 'net_bot', SidewallKey: 'net2', SideOverlapKey: 'net_outside'}
+    add(replace(cap, key=replace(cap.key, **{net_fields[type(cap.key)]: 'D'})), *args)
+
+
+def add_on_another_edge(add: Callable, cap: Any, *args: Any):
+    add(replace(cap, inside_edge=grid_segment(klayout_edge(cap.inside_edge).moved(1, 0))), *args)
+
+
+def add_on_another_area(add: Callable, cap: OverlapCap):
+    add(replace(cap, area=grid_area(klayout_region(cap.area).moved(1, 0))))
+
+
+def with_first_cap_changed(method: str, change: Callable):
+    """
+    The extraction of kpex, which adds its first capacitance of a kind in another way
+    """
+    def extract(inputs: CapacitanceInputs, results: CellExtractionResults):
+        add = getattr(results, method)
+        pending = [change]
+
+        def changed_add(cap: Any, *args: Any):
+            if pending:
+                pending.pop()(add, cap, *args)
+            else:
+                add(cap, *args)
+
+        with mock.patch.object(results, method, changed_add):
+            extract_as_kpex(inputs, results)
+
+    return extract
+
+
+# NOTE: a comparison that misses one of these would accept a wrong implementation
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('method,change', [
+    *((method, change) for method in ('add_overlap_cap', 'add_sidewall_cap', 'add_sideoverlap_cap')
+      for change in (add_nothing, add_twice, add_with_another_value, add_to_another_net)),
+    ('add_overlap_cap', add_on_another_area),
+    ('add_sidewall_cap', add_on_another_edge),
+    ('add_sideoverlap_cap', add_on_another_edge),
+])
+def test_comparison_reports_one_wrong_contribution(method: str, change: Callable):
+    inputs = RandomLayout.of_seed(1).inputs(analytical_technology()).without_networks(distribute_by_geometry=True)
+    expected = extracted_capacitances(inputs, extract_as_kpex)
+    wrong = extracted_capacitances(inputs, with_first_cap_changed(method, change))
+    differences = capacitance_differences(expected, wrong)
+    # at most the sum and the old and new geometry of a contribution, for both nets of one that moves to another net
+    assert 0 < len(differences) <= 6, differences
+    with pytest.raises(AssertionError, match='differences'):
+        assert_same_capacitances(expected, wrong)
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_comparison_accepts_another_division_of_an_overlap_area():
+    def add_halves(add: Callable, cap: OverlapCap):
+        region = klayout_region(cap.area)
+        box = region.bbox()
+        left = kdb.Region(kdb.Box(box.left, box.bottom, box.center().x, box.top))
+        for half in (region & left, region - left):
+            share = half.area() / region.area()
+            add(replace(cap, area=grid_area(half), cap_value=cap.cap_value * share))
+
+    inputs = RandomLayout.of_seed(1).inputs(analytical_technology()).without_networks(distribute_by_geometry=True)
+    assert_same_capacitances(extracted_capacitances(inputs, extract_as_kpex),
+                             extracted_capacitances(inputs, with_first_cap_changed('add_overlap_cap', add_halves)))
+
+
+# ------------------------------------------------------------------------------------------ inputs of kpex
+
+
+def inputs_of_design(fixture: LVSDBFixture, out_dir: Path, *options: str) -> CapacitanceInputs:
+    return capacitance_inputs_of_kpex([
+        '--pdk', str(fixture.pdk), '--cell', fixture.cell_name, '--lvsdb', fixture.up_to_date_lvsdb_path(),
+        '--layout', fixture.gds_path, '--out-dir', str(out_dir), *options])
+
+
+# NOTE: each option that changes the inputs or the rules of the capacitance extraction:
+#       - markers with floating ends and with ports, cut cells with their devices, and excluded nets,
+#         on rectilinear layouts and across sloping edges
+#       - the plates of devices, with the capacitances within them, which the checks add up
+#       - halos beyond all shapes and narrower than most spaces, and the fringe without the correction for them
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('pdk_name,design,options', [
+    (PDKName.IHP_SG13G2, 'test_patterns/exclusion_wire_end', ('--mode', 'RC', '--exclusion-markers', 'tie')),
+    (PDKName.IHP_SG13G2, 'test_patterns/exclusion_wire_through', ('--mode', 'RC', '--exclusion-markers', 'ports')),
+    (PDKName.IHP_SG13G2, 'test_patterns/exclusion_slanted_wire', ('--mode', 'CC', '--exclusion-markers', 'tie')),
+    (PDKName.IHP_SG13G2, 'test_patterns/cut_coil', ('--mode', 'CC', '--cut', 'coil=xind', '--cut-keep-net', 'VDD')),
+    (PDKName.IHP_SG13G2, 'test_patterns/cut_block_with_mos', ('--mode', 'RC', '--cut', 'block=X',
+                                                             '--exclude-net', 'A')),
+    (PDKName.IHP_SG13G2, 'test_patterns/cap_cmomf_w5u_l5u_m2_m4_plus_from_m1', ('--mode', 'CC', '--blackbox', 'y',
+                                                                               '--check-device-caps')),
+    (PDKName.SKY130A, 'nmos_diode2/nmos_diode2', ('--mode', 'RC', '--halo', '10000')),
+    (PDKName.SKY130A, 'nmos_diode2/nmos_diode2', ('--mode', 'CC', '--halo', '0.5', '--scale', 'n')),
+])
+def test_designs_keep_their_capacitances_in_another_form(pdk_name: PDKName, design: str,
+                                                         options: Tuple[str, ...], tmp_path: Path):
+    gds_path = PDKTestConfig(pdk_name).gds_path(*f"{design}.gds.gz".split('/'))
+    inputs = inputs_of_design(LVSDBFixture(PDK.from_string(pdk_name), gds_path), tmp_path, *options)
+    has_exclusions = bool({'--exclusion-markers', '--cut', '--exclude-net'} & set(options))
+    assert (inputs.results.exclusions is not None) == has_exclusions
+    expected = extracted_capacitances(inputs, extract_as_kpex)
+    assert any(kind == 'sum' for kind, *_ in expected.values)
+    assert any(kind == 'within a device' and value > 0.0 for (kind, *_), value in expected.values.items()) == \
+        ('--check-device-caps' in options)
+    assert_same_capacitances(expected, extracted_capacitances(with_reversed_shapes(inputs), extract_as_kpex))
+
+
+# NOTE: kpex prepares the same capacitance inputs in CC and in RC mode, so one run of it is enough. The networks take
+#       most of the time in RC mode, and split up only what the comparison sees with its geometry
+@pytest.mark.slow
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('fixture', [
+    pytest.param(fixture, id=f'{fixture.pdk}-{Path(fixture.path_stem).name}') for fixture in committed_fixtures()])
+def test_all_designs_keep_their_capacitances_in_another_form(fixture: LVSDBFixture, tmp_path: Path):
+    inputs = inputs_of_design(fixture, tmp_path, '--mode', 'CC')
+    expected = extracted_capacitances(inputs.without_networks(distribute_by_geometry=True), extract_as_kpex)
+    reversed_inputs = with_reversed_shapes(inputs)
+    assert_same_capacitances(expected, extracted_capacitances(
+        reversed_inputs.without_networks(distribute_by_geometry=True), extract_as_kpex))
+    assert_same_capacitances(expected.without_geometry(), extracted_capacitances(
+        reversed_inputs.without_networks(distribute_by_geometry=False), extract_as_kpex))
