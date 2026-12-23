@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_31e83241eddb0cfa_tech_tables_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-23 15:07 +0000
+            created at 2026-12-23 15:51 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -198,7 +198,7 @@
     <p class="run"><span class="n"><a id="t116" href="#t116">116</a></span><span class="t">        <span class="nam">jsonpb_path</span> <span class="op">=</span> <span class="nam">source</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t117" href="#t117">117</a></span><span class="t">        <span class="com"># Checked here rather than where a name is used: by then the collision</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t118" href="#t118">118</a></span><span class="t">        <span class="com"># has already happened, and what it cost is no longer visible.</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t119" href="#t119">119</a></span><span class="t">        <span class="nam">problems</span> <span class="op">=</span> <span class="nam">TechInfo</span><span class="op">.</span><span class="nam">duplicate_names</span><span class="op">(</span><span class="nam">tech</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t119" href="#t119">119</a></span><span class="t">        <span class="nam">problems</span> <span class="op">=</span> <span class="nam">TechInfo</span><span class="op">.</span><span class="nam">duplicate_names</span><span class="op">(</span><span class="nam">tech</span><span class="op">)</span> <span class="op">+</span> <span class="nam">DeviceModels</span><span class="op">(</span><span class="nam">tech</span><span class="op">.</span><span class="nam">device_models</span><span class="op">)</span><span class="op">.</span><span class="nam">schematic_model_problems</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t120" href="#t120">120</a></span><span class="t">        <span class="key">if</span> <span class="nam">problems</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t121" href="#t121">121</a></span><span class="t">            <span class="key">raise</span> <span class="nam">TechDefError</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t122" href="#t122">122</a></span><span class="t">                <span class="fst">f&quot;</span><span class="fst">Names have to be unique, but in </span><span class="op">{</span><span class="nam">jsonpb_path</span><span class="op">}</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
@@ -788,7 +788,7 @@
             <a class="nav" href="z_31e83241eddb0cfa_tech_tables_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-23 15:07 +0000
+            created at 2026-12-23 15:51 +0000
         </p>
     </div>
 </footer>

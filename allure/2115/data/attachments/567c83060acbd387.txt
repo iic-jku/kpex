@@ -1,0 +1,62 @@
+SUBPROCESS __kpex__:kpex_cli.py:4499 kpex extract --pdk ihp-sg13g2 --2.5D --lvsdb 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\ports.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\extracted' --halo 10000 --scale n --mode R --out-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\input.pb'
+INFO     __kpex__:kpex_cli.py:1612 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\extracted\ports__inductor2_w2u_d15u48_tm2_wires_50u\kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:888 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - ind2_ports (TopMetal1): 4 of 4 shapes are not within topmetal1_con
+INFO     __kpex__:kpex_cli.py:4791 Peak memory (resident set size) after preparing the LVSDB: 627.7 MiB
+INFO     __kpex__:kpex_cli.py:4810 (27, 2) -> (ind_pin)
+INFO     __kpex__:kpex_cli.py:4810 (46, 0) -> (pwell pwell_sub ind2_sub)
+INFO     __kpex__:kpex_cli.py:4810 (134, 0) -> (topmetal2_con)
+INFO     __kpex__:kpex_cli.py:4810 (134, 2) -> (topmetal2_pin_con)
+INFO     __kpex__:kpex_cli.py:2926 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\extracted\ports__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2956 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\extracted\ports__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 3pins
+INFO     __kpex__:kpex_cli.py:2916 Wrote PEX input to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\input.pb
+INFO     __kpex__:extractor.py:611 Peak memory (resident set size) after the resistance extraction: 627.7 MiB
+INFO     __kpex__:kpex_cli.py:3878 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\extracted\ports__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3995 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3995 R1;LA;LA.P0.TopMetal2;;0.275
+SUBPROCESS __kpex__:kpex_cli.py:3995 R2;LB;LB.P0.TopMetal2;;0.275
+SUBPROCESS __kpex__:kpex_cli.py:4065 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\extracted\ports__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4091 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\extracted\ports__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4129 Peak memory (resident set size) after the netlist: 627.7 MiB
+INFO     __kpex__:kpex_cli.py:4616 Peak memory (resident set size) after the run: 627.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4499 kpex extract --pdk ihp-sg13g2 --2.5D --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\inductor2_w2u_d15u48_tm2_wires_50u.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\expected' --halo 10000 --scale n --mode R
+INFO     __kpex__:kpex_cli.py:1612 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\expected\inductor2_w2u_d15u48_tm2_wires_50u__inductor2_w2u_d15u48_tm2_wires_50u\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4791 Peak memory (resident set size) after preparing the LVSDB: 627.7 MiB
+INFO     __kpex__:kpex_cli.py:4810 (27, 2) -> (ind_pin)
+INFO     __kpex__:kpex_cli.py:4810 (46, 0) -> (pwell pwell_sub ind2_sub)
+INFO     __kpex__:kpex_cli.py:4810 (134, 0) -> (topmetal2_con)
+INFO     __kpex__:kpex_cli.py:4810 (134, 2) -> (topmetal2_pin_con)
+INFO     __kpex__:kpex_cli.py:2926 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\expected\inductor2_w2u_d15u48_tm2_wires_50u__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2956 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\expected\inductor2_w2u_d15u48_tm2_wires_50u__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 3pins
+INFO     __kpex__:extractor.py:611 Peak memory (resident set size) after the resistance extraction: 627.7 MiB
+INFO     __kpex__:kpex_cli.py:3878 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\expected\inductor2_w2u_d15u48_tm2_wires_50u__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3995 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3995 R1;LA;LA.P0.TopMetal2;;0.275
+SUBPROCESS __kpex__:kpex_cli.py:3995 R2;LB;LB.P0.TopMetal2;;0.275
+SUBPROCESS __kpex__:kpex_cli.py:4065 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\expected\inductor2_w2u_d15u48_tm2_wires_50u__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4091 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\expected\inductor2_w2u_d15u48_tm2_wires_50u__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4129 Peak memory (resident set size) after the netlist: 627.7 MiB
+INFO     __kpex__:kpex_cli.py:4616 Peak memory (resident set size) after the run: 627.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4499 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\input.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\replayed'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\replayed\input__inductor2_w2u_d15u48_tm2_wires_50u\kpex_result.json
+INFO     __kpex__:extractor.py:611 Peak memory (resident set size) after the resistance extraction: 627.7 MiB
+INFO     __kpex__:kpex_cli.py:3878 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\replayed\input__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3995 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3995 R1;LA;LA.P0.TopMetal2;;0.275
+SUBPROCESS __kpex__:kpex_cli.py:3995 R2;LB;LB.P0.TopMetal2;;0.275
+SUBPROCESS __kpex__:kpex_cli.py:4065 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\replayed\input__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4091 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\replayed\input__inductor2_w2u_d15u48_tm2_wires_50u\inductor2_w2u_d15u48_tm2_wires_50u_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4129 Peak memory (resident set size) after the netlist: 627.7 MiB
+INFO     __kpex__:kpex_cli.py:4616 Peak memory (resident set size) after the run: 627.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4499 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\changed.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\rejected'
+ERROR    __kpex__:kpex_cli.py:1546 --from-pex-input C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_terminals_on_unnamed_lvs_0\changed.pb: The resistance extraction request differs from the one of the saved layers and technology: the terminal inductor_1 of device $1 has a region on TopMetal1 that the saved geometry lacks, lacks the region on TopMetal2 of the saved geometry
