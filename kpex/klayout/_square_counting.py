@@ -58,6 +58,7 @@ squares at a step from one to two widths, so no correction is applied to bends a
 """
 
 import heapq
+import math
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
@@ -498,10 +499,8 @@ _AT_POINT = (_POINT, _POLYGON)
 # The kinds of ports that contact a rectangle across the part of them within it: given lines of contact, and the areas
 # of polygon ports and vias
 _ACROSS_AREA = (_LINE_ALONG_X, _LINE_ALONG_Y, _TERMINAL_AREA, _VIA_AREA)
-# The share of the conductance at a node below which one to a single other node is left out (see _without_grid_nodes).
-# As many small shares add up, the largest change of a resistance is 2e-11 of it in the test designs, and 1e-8 in a zone
-# of 447 vias. A share of 1e-7 changes some by 1e-4 of them, even in the test designs
-_NEGLIGIBLE_SHARE = 1e-12
+# A conductance is left out if that raises no resistance by more than this fraction of it (see _without_grid_nodes)
+_NEGLIGIBLE_CHANGE = 1e-12
 
 
 def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
@@ -1222,8 +1221,10 @@ def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[
     degree ordering of sparse elimination, to keep the number of elements low.
 
     The contacts between two others screen them from each other, so that the conductance between the two falls off
-    exponentially with their distance. One that is negligible at both of its nodes is left out, but not to the
-    neighbor with the largest conductance to a replaced node, through which all its neighbors stay connected.
+    exponentially with their distance, and most become negligible. Without a conductance g between two nodes that have
+    the resistance R between them, the network dissipates at least 1 − g·R of its power at any voltages, so no
+    resistance rises by more than about g·R of it. R is at most the resistance along any path between the two. The only
+    connection between two parts has g·R = 1, so it always stays.
 
     :param elements: in squares, with more than zero squares at each grid node
     """
@@ -1240,7 +1241,19 @@ def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[
         if a[0] == _GRID or b[0] == _GRID:
             for port, other in ((numbers[a], numbers[b]), (numbers[b], numbers[a])):
                 conductances[port][other] = conductances[port].get(other, 0.0) + 1.0 / squares
-    totals = [sum(others.values()) for others in conductances]
+
+    # From one node of each connected part to all others, along the path with the lowest resistance. Two nodes have at
+    # most the sum of theirs between them, which replacing nodes does not change
+    distances = [math.inf] * len(ports)
+    for start in range(len(ports)):
+        paths = [(0.0, start)] if distances[start] == math.inf else []
+        while paths:
+            distance, node = heapq.heappop(paths)
+            if distance < distances[node]:
+                distances[node] = distance
+                for other, conductance in conductances[node].items():
+                    if distance + 1.0 / conductance < distances[other]:
+                        heapq.heappush(paths, (distance + 1.0 / conductance, other))
 
     # NOTE: an entry whose number of neighbors has changed since is outdated, and a newer one follows it
     queue = [(len(conductances[node]), node) for node in range(first_grid_node, len(ports))]
@@ -1251,25 +1264,20 @@ def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[
         if eliminated[node] or degree != len(conductances[node]):
             continue
         eliminated[node] = True
-        if degree == 0:  # the last one of a grid without contacts, such as below vias that only touch a side of it
-            continue
         total = sum(conductances[node].values())
-        nearest = max(conductances[node], key=conductances[node].__getitem__)
         neighbors = []
         for port, conductance in conductances[node].items():
-            others = conductances[port]
-            del others[node]
-            totals[port] -= conductance * conductance / total
-            neighbors.append((port, conductance, others, _NEGLIGIBLE_SHARE * totals[port] if port != nearest else 0.0))
+            del conductances[port][node]
+            neighbors.append((port, conductance, conductances[port], distances[port]))
         conductances[node] = {}
         while neighbors:
-            a, conductance_a, others_a, negligible_a = neighbors.pop()
+            a, conductance_a, others_a, distance_a = neighbors.pop()
             share = conductance_a / total
-            for b, conductance_b, others_b, negligible_b in neighbors:
+            for b, conductance_b, others_b, distance_b in neighbors:
                 conductance = share * conductance_b
                 if b in others_a:
                     conductance += others_a[b]
-                elif conductance < negligible_a and conductance < negligible_b:
+                elif conductance * (distance_a + distance_b) < _NEGLIGIBLE_CHANGE:
                     continue
                 others_a[b] = others_b[a] = conductance
             if a >= first_grid_node:

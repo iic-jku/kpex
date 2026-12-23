@@ -23,7 +23,7 @@
 #
 import sys
 from collections import defaultdict
-from itertools import combinations
+from itertools import combinations, count
 import random
 from types import FrameType
 from typing import Callable, Dict, FrozenSet, List, Sequence, Tuple
@@ -32,7 +32,9 @@ import allure
 import klayout.db as kdb
 import pytest
 
-from kpex.klayout._square_counting import _GRID, _POINT, _VIA_AREA, _without_grid_nodes, rectangles, shared_edges
+from kpex.klayout._square_counting import (
+    _GRID, _POINT, _VIA_AREA, _contact_network, _without_grid_nodes, rectangles, shared_edges
+)
 from tests.rcx25.rcx25_test_helpers import effective_resistance
 
 
@@ -198,10 +200,34 @@ def test_networks_without_grid_nodes_have_the_same_resistances(seed: int):
                                                                    rel=1e-9, abs=0)
 
 
+def test_a_conductance_much_lower_than_the_others_of_its_nodes_is_kept():
+    # Low conductances join a, b and c, and high ones tie a to p and b to q. The one between a and b has less than 1e-12
+    # of the conductance at both, but carries two thirds of the current between them: 2e6 squares, and 6e6 without it
+    a, b, c, p, q = ((_POINT, index) for index in range(5))
+    low, high = 1e6, 1e-6
+    elements = [((_GRID, 0), a, high), ((_GRID, 0), p, high), ((_GRID, 1), b, high), ((_GRID, 1), q, high),
+                ((_GRID, 2), c, low), ((_GRID, 2), a, low), ((_GRID, 2), b, low)]
+    reduced = {frozenset(ports): resistance for *ports, resistance in _without_grid_nodes(elements)}
+    assert reduced == pytest.approx({frozenset((a, p)): 2 * high, frozenset((b, q)): 2 * high,
+                                     **{frozenset(pair): 3 * low for pair in ((a, b), (b, c), (a, c))}},
+                                    rel=1e-12, abs=0)
+
+
+def test_vias_of_one_nm_on_a_plate_of_some_mm_keep_their_resistances():
+    # Lines of the grid from 1 nm to 2 mm apart give conductances over twelve decades. The lowest ones add up here:
+    # left out where they had less than 1e-12 of the conductance at their nodes, they changed a resistance by 1.3e-6
+    corners = [(3999990, 40), (2000002, 100), (2000005, 3999996), (2, 3999930), (2000000, 4), (1000000, 3999990)]
+    vias = [((_VIA_AREA, index), kdb.Box(x, y, x + 1, y + 1)) for index, (x, y) in enumerate(corners)]
+    elements, _ = _contact_network(kdb.Box(0, 0, 4000000, 4000000), vias, False, count())
+    ports = [port for port, _ in vias]
+    # The solution of the original network rounds to about 1e-8
+    assert resistances_between(_without_grid_nodes(elements), ports) == \
+        pytest.approx(resistances_between(elements, ports), rel=1e-7, abs=0)
+
+
 @pytest.mark.parametrize('squares', [1e9, 1e12, 1e15])
 def test_a_tiny_conductance_that_alone_joins_contacts_is_kept(squares: float):
-    # Beside the conductances of its ends to the contact next to each, the one in the middle is negligible from about
-    # 1e12 squares. Left out, the network would be open there
+    # Without the one in the middle, much lower than the others from 1e12 squares, the network would be open there
     a, b, c, d = ((_POINT, index) for index in range(4))
     elements = [(a, (_GRID, 0), 0.5), ((_GRID, 0), b, 0.5), (b, (_GRID, 1), squares / 2),
                 ((_GRID, 1), c, squares / 2), (c, (_GRID, 2), 0.5), ((_GRID, 2), d, 0.5)]
@@ -211,7 +237,6 @@ def test_a_tiny_conductance_that_alone_joins_contacts_is_kept(squares: float):
 
 
 def test_a_grid_without_contacts_leaves_no_nodes():
-    # Vias that only touch a side of the rectangle from outside take no nodes of its grid
     contacts = ((_VIA_AREA, 0), (_VIA_AREA, 1), 1.0)
     assert _without_grid_nodes([((_GRID, 0), (_GRID, 1), 1.0), contacts, ((_GRID, 1), (_GRID, 2), 2.0)]) == [contacts]
 

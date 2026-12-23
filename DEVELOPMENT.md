@@ -1838,9 +1838,11 @@ On rectilinear wires, square counting locates and separates contacts by five rul
   neighbors (star-mesh transformation), the one with the fewest neighbors first. That keeps the
   resistances between contacts and joins, with about as many nodes as plain square counting. The time of
   an RC extraction grows with the nodes, as each receives its part of the capacitances: with the nodes of
-  the grids, `ota_top` of `sg13g2` took 443 rather than 3 s (#1084). A new resistor is left out if it has
-  less than 10⁻¹² of the conductance at both of its nodes, as between contacts far apart in a long zone.
-  This changes a resistance by less than 10⁻⁶ of it and never opens a connection
+  the grids, `ota_top` of `sg13g2` took 443 rather than 3 s (#1084). Between contacts far apart in a long
+  zone, a new resistor is left out if no resistance can rise by more than about 10⁻¹² of it: if its
+  conductance times an upper bound of the resistance between its nodes is below that. A resistor that alone
+  joins two parts always stays. The resistances change by up to 2 · 10⁻¹² of them in the test designs, and
+  by up to 10⁻¹⁰ in `ota_top`
 - **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections,
   through each point and polygon contact, each edge of a via, a plate or a gate line and each join. A
   cross-section next to a zone joins each node of the zone's nearest line. Between contacts on no
