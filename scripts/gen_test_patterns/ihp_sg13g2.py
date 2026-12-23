@@ -77,6 +77,7 @@ NORCX_M2M3:   GDSPair = (148, 41)
 NORCX_M3SUB:  GDSPair = (148, 125)
 
 LABEL_BY_LAYER: Dict[GDSPair, GDSPair] = {
+    NWELL: (31, 25),
     METAL1: (8, 25),
     METAL2: (10, 25),
     METAL3: (30, 25),
@@ -855,6 +856,21 @@ def labels_without_pin_shapes() -> Pattern:
     metal3_wire(p, vss.right - 100, bottom, vss.right + 50000, bottom + 300, 'P')
     p.label(METAL3, 'Q', vss.right + 49900, bottom + 150)
     p.label(METAL3, 'VDD', 800, 1000)
+    return p
+
+
+def a21o_without_taps_nwell_label() -> Pattern:
+    """
+    The standard cell sg13g2_a21o_1 without its taps, so that its nwell, the bulk of its PMOS transistors,
+    and the substrate are floating, like ports of the bulks in a schematic (#1108), with the label nwell on the nwell
+    """
+    p = pattern('a21o_without_taps_nwell_label')
+    p.copy_design('ihp-sg13g2', 'sg13g2_a21o_1', 'sg13g2_a21o_1.gds.gz')
+    activ = p.top.shapes(p.layout.layer(*ACTIV))
+    transistors = kdb.Region(activ).interacting(kdb.Region(p.top.shapes(p.layout.layer(*GATPOLY))))
+    activ.clear()
+    activ.insert(transistors)
+    p.label(NWELL, 'nwell', 3400, 3000)
     return p
 
 
@@ -1727,6 +1743,7 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'cut_coil_x2': lambda: cut_coil_pattern('cut_coil_x2', instance_count=2),
     'cut_block_with_mos': cut_block_with_mos,
     'cut_block_beside_mos': cut_block_beside_mos,
+    'a21o_without_taps_nwell_label': a21o_without_taps_nwell_label,
     'label_in_child_cell': lambda: label_in_child_cell_pattern('label_in_child_cell'),
     'label_in_child_cell_within_marker': label_in_child_cell_within_marker,
     'label_only_in_child_cell': label_only_in_child_cell,

@@ -52,7 +52,8 @@ class TechBuilder:
     def build_layers(self, tech: Technology):
         #               purpose   name         drw_gds,   pin_gds,   label_gds,  description
         add_layer(tech, DIFF,     "Activ",     (1, 0),    (1, 2),    None,       "Active (diffusion) area")  # ~ diff.drawing
-        add_layer(tech, NWELL,    "NWell",     (31, 0),   (31, 2),   None,       "N-well region")
+        # NOTE: the decks name the nwell after a label on NWell.text (e.g. nwell, a floating well, #1108)
+        add_layer(tech, NWELL,    "NWell",     (31, 0),   (31, 2),   (31, 25),   "N-well region")
         add_layer(tech, PWELL,    "PWell",     (46, 0),   (46, 2),   None,       "P-well region")
 
         if self.is_g2:  # NOTE: nBuLay is a forbidden layer in CMOS5L

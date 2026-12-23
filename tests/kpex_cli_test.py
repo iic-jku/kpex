@@ -744,6 +744,57 @@ def test_ports_of_labels_only_in_a_subcell_are_named_after_them(mode: str, tmp_p
            in output
 
 
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Pins", "Wells")
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+def test_label_on_a_well_keeps_its_port_beside_pin_labels(mode: str, tmp_path):
+    # NOTE: the label nwell names the floating nwell of a cell without taps, the bulk of its PMOS transistors.
+    #       With --layout, the pin labels of the top cell make --port-labels auto keep only the ports of nets
+    #       named by labels of the top cell, which left out those named by labels off metal (#1108)
+    gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('test_patterns', 'a21o_without_taps_nwell_label.gds.gz')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'ihp-sg13g2', '--2.5D', '--mode', mode,
+                                            '--lvsdb', lvsdb_fixture_path('ihp-sg13g2', gds_path),
+                                            '--layout', gds_path,
+                                            '--schematic', gds_path.replace('.gds.gz', '.spice'), '--check', 'y',
+                                            '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    netlist_path = tmp_path / 'a21o_without_taps_nwell_label__a21o_without_taps_nwell_label' / \
+        'a21o_without_taps_nwell_label_k25d_pex_netlist.spice'
+    subckt_line, = [line for line in netlist_path.read_text(encoding='utf-8').splitlines()
+                    if line.startswith('.SUBCKT ')]
+    assert subckt_line == '.SUBCKT a21o_without_taps_nwell_label VSS sub! VDD nwell A1 A2 B1 X'
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Pins")
+def test_text_of_a_layer_without_label_layer_keeps_no_port(tmp_path):
+    # NOTE: the tech info gives the MIM top plate no label layer, whose unset GDS pair reads as 0/0. A text B on 0/0
+    #       in the top cell, over the top plate of net B, whose label is in a child cell only, kept its port
+    gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('test_patterns', 'cap_cmim_20um_x_20um_over_m4_wire.gds.gz')
+    layout = kdb.Layout()
+    layout.read(gds_path)
+    top = layout.top_cell()
+    child = layout.create_cell('label_of_b')
+    label_layer = layout.layer(126, 25)  # NOTE: TopMetal1.text
+    for shape in list(top.shapes(label_layer).each(kdb.Shapes.STexts)):
+        if shape.text_string == 'B':
+            child.shapes(label_layer).insert(shape.text)
+            shape.delete()
+    top.insert(kdb.CellInstArray(child.cell_index(), kdb.Trans()))
+    top.shapes(layout.layer(0, 0)).insert(kdb.Text('B', kdb.Trans(12000, 12000)))
+    layout_path = tmp_path / 'cap_cmim_20um_x_20um_over_m4_wire.gds'
+    layout.write(str(layout_path))
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'ihp-sg13g2', '--2.5D', '--mode', 'CC',
+                                            '--lvsdb', lvsdb_fixture_path('ihp-sg13g2', gds_path),
+                                            '--layout', str(layout_path), '--out-dir', str(tmp_path / 'out')])
+    assert code == 0, output
+    netlist_path = tmp_path / 'out' / 'cap_cmim_20um_x_20um_over_m4_wire__cap_cmim_20um_x_20um_over_m4_wire' / \
+        'cap_cmim_20um_x_20um_over_m4_wire_k25d_pex_netlist.spice'
+    subckt_line, = [line for line in netlist_path.read_text(encoding='utf-8').splitlines()
+                    if line.startswith('.SUBCKT ')]
+    assert subckt_line == '.SUBCKT cap_cmim_20um_x_20um_over_m4_wire A D sub!'
+
+
 def schematic_problems(schematic_path: str, port_names: Sequence[str]) -> List[str]:
     """
     :return: the problems of the schematic of the cell chip, against a netlist without devices with these ports
