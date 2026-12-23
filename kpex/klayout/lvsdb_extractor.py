@@ -49,7 +49,7 @@ from ..netlist._names import unique_name
 from ..netlist.spice_netlist import SpiceNetlist
 from ..schematic_names import SchematicNameError, SchematicNames, match_schematic_names, schematic_port_names
 from ..tech_info import TechInfo
-from ..types import GDSPair, Label, LayerName, LVSLayerName, NetName
+from ..types import DEVICE_CAPACITOR_PLATE_PROPERTY, GDSPair, Label, LayerName, LVSLayerName, NetName
 import kpex_protobuf.kpex.geometry.shapes_pb2 as shapes_pb2
 import kpex_protobuf.kpex.layout.device_pb2 as device_pb2
 import kpex_protobuf.kpex.layout.pin_pb2 as pin_pb2
@@ -65,9 +65,6 @@ PortLabelKey = Tuple[int, int, int, Label]  # annotated layer ID, x, y, label, i
 def pin_label_key(pin: pin_pb2.Pin) -> PortLabelKey:
     return pin.layer.id, pin.label_point.x, pin.label_point.y, pin.label
 PORT_LABEL_MODES = ('auto', 'top')
-
-# the property of the shapes of the plates of a device capacitor (see KLayoutExtractionContext.shapes_of_layer)
-DEVICE_CAPACITOR_PLATE_PROPERTY = 'device_capacitor_plate'
 
 
 class LVSDBError(Exception):

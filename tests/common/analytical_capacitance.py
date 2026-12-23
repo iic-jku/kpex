@@ -37,12 +37,12 @@ from typing import Dict, Mapping, Optional, Sequence, Tuple, Union
 
 import klayout.db as kdb
 
-from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.rcx25.exclusion import Exclusions
 from kpex.rcx25.extraction_results import CellExtractionResults, OverlapKey, SideOverlapKey, SidewallKey
 from kpex.rcx25.side_halo import side_halo_grid, substrate_margin
 from kpex.tech_info import TechInfo
+from kpex.types import DEVICE_CAPACITOR_PLATE_PROPERTY
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 

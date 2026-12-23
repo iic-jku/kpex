@@ -72,7 +72,8 @@ def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeo
                        r_extractor: Optional[RExtractor] = None,
                        r_request: Optional[RExtractionRequest] = None,
                        exclusions: Optional[Exclusions] = None,
-                       device_capacitance_checks: Optional[DeviceCapacitanceChecks] = None) -> RCX25Extractor:
+                       device_capacitance_checks: Optional[DeviceCapacitanceChecks] = None,
+                       process_count: int = 1) -> RCX25Extractor:
     """Bind the validated messages returned by the live writers or the saved input readers.
 
     The geometry is taken from its source as the extraction converts its layers.
@@ -98,4 +99,5 @@ def prepare_extraction(snapshot: ExtractionConnectivity, geometry: ExtractionGeo
                           scale_ratio_to_fit_halo=settings.scale_ratio_to_fit_halo,
                           report_path=report_path, report_caps=report_caps, r_extractor=r_extractor,
                           r_request=r_request,
-                          exclusions=exclusions, device_capacitance_checks=device_capacitance_checks)
+                          exclusions=exclusions, device_capacitance_checks=device_capacitance_checks,
+                          process_count=process_count)

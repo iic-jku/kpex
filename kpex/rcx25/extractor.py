@@ -34,7 +34,6 @@ from ..common.connectivity_snapshot import (
     snapshot_device_name, snapshot_net_names, snapshot_substrate_net_name, snapshot_top_circuit,
 )
 from ..klayout.extraction_geometry import ExtractionGeometryRegions
-from ..klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from ..log import (
     debug,
     get_log_level,
@@ -46,7 +45,7 @@ from ..log import (
     rule
 )
 from ..tech_info import TechInfo
-from ..types import GDSPair, LVSLayerName
+from ..types import DEVICE_CAPACITOR_PLATE_PROPERTY, GDSPair, LVSLayerName
 from ..util.peak_memory import log_peak_memory
 from .extraction_results import *
 from .c._diagnostics import CapacitanceDiagnostics
@@ -354,7 +353,8 @@ class RCX25Extractor:
                  exclusions: Optional[Exclusions] = None,
                  device_capacitance_checks: Optional[DeviceCapacitanceChecks] = None,
                  *,
-                 recorded_technology: Optional[TechnologySelectionRecord]):
+                 recorded_technology: Optional[TechnologySelectionRecord],
+                 process_count: int = 1):
         """
         :param geometry: the validated geometry, connectivity snapshot and resolved technology
         :param recorded_technology: the selection recorded with the inputs. Pass None only for inputs
@@ -363,6 +363,8 @@ class RCX25Extractor:
         :param r_request: only for R and RC modes, of the same layout (see prepare_r_extraction_request)
         :param report_caps: the report has each capacitance contribution with its shapes (see CapacitanceDiagnostics)
         :param exclusions: what a model has the parasitics of (see exclusion.py), after prepare_exclusions
+        :param process_count: that the capacitances can use at most (see SweptEdgeExtractor.extract). With more than
+                              one, the script that Python runs needs the usual guard by __name__, as each imports it
         """
         if recorded_technology is not None and not geometry.tech.matches_recorded_technology(recorded_technology):
             selection = geometry.tech.selection
@@ -385,6 +387,7 @@ class RCX25Extractor:
         self.report_caps = report_caps
         self.exclusions = exclusions
         self.device_capacitance_checks = device_capacitance_checks
+        self.process_count = process_count
 
         if "PolygonWithProperties" not in kdb.__all__:
             raise Exception("KLayout version does not support properties (needs 0.30 at least)")
@@ -670,7 +673,8 @@ class RCX25Extractor:
                 device_capacitor_plates=device_capacitor_plates,
                 mos_channels=self.geometry.mos_channels,
                 results=results,
-                diagnostics=diagnostics
+                diagnostics=diagnostics,
+                process_count=self.process_count
             )
             sidewall_and_fringe_extractor.extract()
             log_peak_memory('the capacitance extraction')

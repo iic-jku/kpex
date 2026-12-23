@@ -1199,6 +1199,7 @@ def nfet_result(plain_extraction: Callable[..., Run]) -> Path:
     (('--2.5D', '--fastercap', '--fastcap'), 'nfet_li1_k25d_pex_result.pb', 'not with --fastercap, --fastcap'),
     (('--2.5D', '--report-caps', 'y'), 'nfet_li1_k25d_pex_result.pb', 'not with --report-caps'),
     (('--2.5D', '--check-device-caps'), 'nfet_li1_k25d_pex_result.pb', 'not with --check-device-caps'),
+    (('--2.5D', '--jobs', '2'), 'nfet_li1_k25d_pex_result.pb', 'not with --jobs'),
     (('--2.5D',), 'nfet_li1_k25d_pex_result.json', 'valid are: .pb (pb), .pb.json (json)'),
 ])
 def test_options_that_extract_are_a_usage_error(tmp_path: Path, arguments: Sequence[str], name: str, message: str):

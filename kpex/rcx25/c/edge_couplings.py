@@ -77,6 +77,15 @@ class EdgeCouplings:
         """
         return self.results.needs_capacitance_geometry or self.diagnostics.contributions
 
+    @property
+    def can_leave_process(self) -> bool:
+        """
+        :return: whether another process can find the capacitances: the exclusions and the checks of the devices
+                 have regions of KLayout, and the report has the edges of all layers in one tree
+        """
+        return self.results.exclusions is None and self.device_capacitor_plates.checks is None and \
+            not self.diagnostics.contributions and not self.diagnostics.edge_neighborhoods
+
     def sidewall(self, layer_name: LayerName, edge: Shape, polygon: Shape) -> Optional[SidewallCoupling]:
         """
         :param layer_name: of the edge and of the polygon that faces it

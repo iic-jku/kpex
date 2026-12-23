@@ -174,6 +174,13 @@ def handle_help_subcommand(parser: argparse.ArgumentParser, args: argparse.Names
     parser.parse_args([args.topic, '--help'])
 
 
+def positive_integer(text: str) -> int:
+    """argparse type: a whole number > 0 in decimal digits, e.g. '4'"""
+    if not (text.isascii() and text.isdecimal() and int(text) > 0):
+        raise argparse.ArgumentTypeError(f"must be a whole number > 0, got '{text}'")
+    return int(text)
+
+
 def positive_spice_seconds(text: str) -> float:
     """argparse type: a time > 0 s as a SPICE number, e.g. '0.1p' or '1e-13'"""
     try:

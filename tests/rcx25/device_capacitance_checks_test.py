@@ -36,8 +36,8 @@ from tests.common.device_capacitance import REFERENCE, device_layer_shapes, layo
 
 from kpex.common.connectivity_snapshot import snapshot_device_name, snapshot_top_circuit
 
-from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from kpex.rcx25.c.device_capacitance_checks import CHECK_DEVICE_PROPERTY, DeviceCapacitanceChecks, _DeviceMarker
+from kpex.types import DEVICE_CAPACITOR_PLATE_PROPERTY
 
 pytestmark = [allure.parent_suite('Unit Tests'), allure.tag('RCX25', 'Device Capacitance Observation')]
 

@@ -177,6 +177,15 @@ class CapacitanceContributions:
         """
         return sum(self.values)
 
+    def extend(self, others: CapacitanceContributions):
+        """
+        :param others: between the same plates, so also with parts on nodes if these have some
+        """
+        self.values.extend(others.values)
+        if others.node_pair_indexes is not None:
+            self.node_pair_indexes.extend(others.node_pair_indexes)
+            self.node_pair_values.extend(others.node_pair_values)
+
 
 class CapacitanceDistribution:
     """
@@ -211,6 +220,15 @@ class CapacitanceDistribution:
             index = self._index_by_node_pair[node_pair] = len(self.node_pairs)
             self.node_pairs.append(node_pair)
         return index
+
+
+class EdgeCapacitances(NamedTuple):
+    """
+    The contributions of some edges, as another process has them (see CellExtractionResults.take_edge_capacitances)
+    """
+    sidewall_table: Dict[SidewallKey, CapacitanceContributions]
+    sideoverlap_table: Dict[SideOverlapKey, CapacitanceContributions]
+    node_pairs: List[NodePair]  # NOTE: that CapacitanceContributions.node_pair_indexes are of
 
 
 @dataclass
@@ -532,6 +550,46 @@ class CellExtractionResults:
                                                                               geometry[0],
                                                                               key.net_outside, key.layer_outside,
                                                                               geometry[1], geometry[2]))
+
+    def for_edges_in_another_process(self, net_names: Collection[Optional[NetName]]) -> CellExtractionResults:
+        """
+        :param net_names: of all shapes, as the nodes get their names here, once for all processes
+        :return: results without capacitances, to which another process adds those of edges, without exclusions
+        """
+        if self.exclusions is not None:
+            raise ValueError(f"Cell {self.cell_name}: the exclusions are only in the process that prepared them")
+        for net_name in (self.substrate_net_name, *sorted(set(net_names) - {None})):
+            distribution = self._capacitance_distribution(net_name, net_name)
+        networks = pex_result_pb2.RExtractionResult()  # NOTE: only the distributor needs their nodes
+        results = replace(self, r_extraction_result=networks, overlap_table={}, sidewall_table={}, sideoverlap_table={})
+        results._distribution = CapacitanceDistribution(networks, distribution.net_names, {}, distribution.distributor)
+        return results
+
+    def take_edge_capacitances(self) -> EdgeCapacitances:
+        """
+        :return: the contributions of edges since the last time, which these results then no longer have
+        """
+        distribution = self._distribution
+        capacitances = EdgeCapacitances(self.sidewall_table, self.sideoverlap_table, distribution.node_pairs)
+        self.sidewall_table, self.sideoverlap_table = {}, {}
+        self._distribution = CapacitanceDistribution(distribution.r_extraction_result, distribution.net_names,
+                                                     distribution.node_names_by_id, distribution.distributor)
+        return capacitances
+
+    def add_edge_capacitances(self, capacitances: EdgeCapacitances):
+        """
+        Adds the contributions from another process (see for_edges_in_another_process) as if this one had found them
+        """
+        distribution = self._distribution
+        indexes = [distribution.node_pair_index(node_pair) for node_pair in capacitances.node_pairs]
+        for table, added_table in ((self.sidewall_table, capacitances.sidewall_table),
+                                   (self.sideoverlap_table, capacitances.sideoverlap_table)):
+            for key, added in added_table.items():
+                contributions = table.setdefault(key, added)
+                if added.node_pair_indexes is not None:
+                    added.node_pair_indexes = array('I', [indexes[index] for index in added.node_pair_indexes])
+                if contributions is not added:
+                    contributions.extend(added)
 
     def net_names(self) -> FrozenSet[NetName]:
         """
