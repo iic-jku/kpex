@@ -1147,7 +1147,7 @@ With `--report-caps y`, the capacitance extractors add a marker of each contribu
 of each overlap, sidewall and fringe, in categories by their layers and nets, numbered in the order the
 extractors find them. A polygon keeps its points and holes as they are. Only the two polygons of an
 overlap have their nets. At `--log-level debug`, the neighborhood of each edge, as the sidewall and
-fringe extraction visits it, adds its markers too. The adapter renders them after the extraction.
+fringe extraction finds it, adds its markers too. The adapter renders them after the extraction.
 Unlike the markers of the resistor networks, the result does not keep them.
 
 `kpex extract --2.5D --from-result PATH` writes the netlists of a result again (see the README).
@@ -1425,17 +1425,17 @@ of a file with `--list`, or prints a selection (`--net`, `--layer`, `--window`),
 ### Analytical capacitance and shielding
 
 The analytical engine divides into geometry operations and models. The geometry operations
-run on the regions of the conductor layers in batches. `KLayout` runs them in its neighborhood
-visitors, which live for one pass over a layer, except most overlap patches, which a sweep
-in plain Python finds. The models compute the capacitances from
-the numbers that the operations hand over, and place them on the nodes of the resistor
+run on the regions of the conductor layers in batches. Sweeps in plain Python find the overlap
+patches and the neighbors of the edges. Only for sloping shapes, `KLayout` finds them in its
+neighborhood visitors, which live for one pass over a layer. The models compute the capacitances
+from the numbers that the operations hand over, and place them on the nodes of the resistor
 networks, without `KLayout`.
 
 | Batch | Geometry operation | Handed to the models |
 |---|---|---|
 | Overlap patches | Each polygon with the polygons of the layers above it that it sees | Area of each patch in DBU², and its polygons |
 | Neighboring edges | Each directed edge with the polygons within the halo, in the frame of the edge | Sidewall: length, and distance at both ends of the nearest edge on the layer. Fringe: width, near and far distances of each visible part of a receiver |
-| Shielding | Polygon subtraction of the polygons between, except full-width rectangular shields | Visible strips and trapezoids of the receivers |
+| Shielding | Intervals between full-width rectangular shields, otherwise polygon subtraction of the polygons between | Visible strips and trapezoids of the receivers |
 | Exclusion clipping | Boolean operations of the capacitance geometry with the blocks and the pieces of nets | Kept parts with their areas or edge intervals, and their pieces of nets |
 | Placement on resistor nodes | None | Capacitance geometry and node locations |
 
@@ -1475,12 +1475,18 @@ edges cross others round to the grid. The sweep takes the other layers.
 
 #### Neighboring edges and fringe
 
-`KLayout` finds the neighbors of each directed edge in local coordinates.
-The edge runs along positive X and the distance outwards increases along Y.
-For each edge interval and receiving layer, the visitor sorts full-width rectangular
-shields once. The model subtracts their combined Y intervals separately from each
-rectangular receiver in integer database units. Partial-width shields, holes and
-diagonal boundaries use polygon subtraction in `KLayout`.
+Each directed edge has a frame of its own. The edge runs along positive X and the distance
+outwards increases along Y. A grid of cells gives the rectangles near the edge, and a sweep
+along the edge divides it into intervals. Beside each one, the strips of the neighbors have
+the same near and far distances all along.
+
+From the edge outwards, each layer leaves gaps between its strips, below the edge and above it
+separately. The next layer is visible in the gaps of all layers before it, in integer database
+units. The nearest shape on the layer of the edge ends them.
+
+`KLayout`'s visitor finds the neighbors of a layer with sloping shapes, and of one with sloping
+shapes of other layers within the halo. Partial-width shields, holes and diagonal boundaries
+use polygon subtraction in `KLayout`.
 
 For example, at 1 nm per database unit, a 4 µm edge sees a receiver from 0 to
 8,001 units. A full-width shield from 1,000 to 3,000 units and an 8 µm halo leave
@@ -1505,8 +1511,9 @@ The search reports the polygons within the halo, clipped one unit beyond it, so 
 at the halo itself appears. The halo is the decimal as written: 0.7 µm are 700 units of 1 nm.
 
 Rectangles use the same integral as trapezoids with constant near and far distances.
-The visitor keeps the net identities, applies the 0.0001 fF cutoff per remaining
-polygon and restores the original direction and position for reports and `RC` placement.
+The 0.0001 fF cutoff applies to each visible strip or remaining polygon. Reports and `RC`
+placement get the parts in the original direction and position. Which shapes couple, by their
+nets, layers and devices, is the same for the sweep and the visitor.
 
 #### Data handed to the models
 

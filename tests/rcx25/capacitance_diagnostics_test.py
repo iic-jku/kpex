@@ -189,10 +189,10 @@ def test_edge_neighborhood_names_the_layers_of_its_children():
                                                              ((0.0, 4.0), {0: []})])
     names = tree(diagnostics.categories())
     prefix = '[C] Edge Neighborhood Visitor/inside_layer=m1/inside_net=A'
-    assert names[prefix] == ['Edge Interval: (0.0, 4.0)', 'Edge Interval: (4.0, 10.0)']
-    assert names[f"{prefix}/Edge Interval: (0.0, 4.0)"] == ['#1', '#2']
-    assert names[f"{prefix}/Edge Interval: (0.0, 4.0)/#1"] == ['Edge']
-    assert names[f"{prefix}/Edge Interval: (0.0, 4.0)/#2"] == ['Edge', 'Child 0: m1']
-    assert names[f"{prefix}/Edge Interval: (4.0, 10.0)/#1"] == ['Edge', 'Child 1: m2', 'Child 2: None']
+    assert names[prefix] == ['Edge Interval: [0.0, 4.0]', 'Edge Interval: [4.0, 10.0]']
+    assert names[f"{prefix}/Edge Interval: [0.0, 4.0]"] == ['#1', '#2']
+    assert names[f"{prefix}/Edge Interval: [0.0, 4.0]/#1"] == ['Edge']
+    assert names[f"{prefix}/Edge Interval: [0.0, 4.0]/#2"] == ['Edge', 'Child 0: m1']
+    assert names[f"{prefix}/Edge Interval: [4.0, 10.0]/#1"] == ['Edge', 'Child 1: m2', 'Child 2: None']
     edge = diagnostics.categories()[0].categories[0].categories[0].categories[0].categories[0].markers[0].shapes[0]
     assert (edge.kind, edge.edge.net) == (DiagnosticShape.EDGE, 'A')
