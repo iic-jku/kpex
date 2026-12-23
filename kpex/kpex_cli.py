@@ -238,6 +238,7 @@ from .util.argparse_helpers import (
     non_negative_micrometers,
     non_negative_number,
     non_negative_square_micrometers,
+    number_as_given,
     positive_integer,
     positive_micrometers,
     positive_number,
@@ -3579,7 +3580,7 @@ class KpexCLI:
             case 'blackbox_devices':
                 return '--blackbox', y_or_n
             case 'side_halo_um':
-                return '--halo', lambda value: f"{value:g} µm"
+                return '--halo', lambda value: f"{number_as_given(value)} µm"
             case 'scale_ratio_to_fit_halo':
                 return '--scale', y_or_n
             case 'port_label_policy':

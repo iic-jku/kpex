@@ -39,7 +39,7 @@ from .pdk_config import PDK
 from .netlist.coupling import CouplingPolicy
 from .rcx25.extraction_result import mode_setting, port_label_policy_setting
 from .rcx25.pex_mode import PEXMode
-from .util.argparse_helpers import y_or_n
+from .util.argparse_helpers import number_as_given, y_or_n
 
 if TYPE_CHECKING:
     import klayout.db as kdb
@@ -89,7 +89,7 @@ def _shown(value: Any) -> str:
     if isinstance(value, bool):
         return y_or_n(value)
     if isinstance(value, float):
-        return f"{value:g}"
+        return number_as_given(value)
     return str(value)
 
 

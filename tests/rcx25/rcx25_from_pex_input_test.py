@@ -427,13 +427,16 @@ def test_failed_retry_removes_result_only(tmp_path: Path, prepared_inputs: Calla
 
 
 # NOTE: the message shows both values as the option takes them, y or n rather than True or False, and the halo
-#       in µm as given rather than as a float
+#       in µm as given rather than as a float. Values beside the saved one in the seventh significant digit
+#       still differ in the message, which 6 significant digits would show as the saved value
 @pytest.mark.parametrize('arguments,message', [
     (('--mode', 'C'), '--mode C conflicts with the saved value CC'),
     (('--pdk', 'ihp-sg13g2'), '--pdk ihp-sg13g2 conflicts with the saved value sky130A'),
     (('--corner', 'capiche-low-c'), '--corner capiche-low-c conflicts with the saved value {corner}'),
     (('-c', 'OTHER'), '--cell OTHER conflicts with the saved value {cell}'),
     (('--halo', '9999'), '--halo 9999 conflicts with the saved value 10000'),
+    (('--halo', '9999.999'), '--halo 9999.999 conflicts with the saved value 10000'),
+    (('--halo', '10000.001'), '--halo 10000.001 conflicts with the saved value 10000'),
     (('--scale', 'y'), '--scale y conflicts with the saved value n'),
     (('--blackbox', 'y'), '--blackbox y conflicts with the saved value n'),
     (('--port-labels', 'top'), '--port-labels top conflicts with the saved value auto'),
