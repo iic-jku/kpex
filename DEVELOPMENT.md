@@ -1532,13 +1532,19 @@ From the edge outwards, each layer leaves gaps between its strips, below the edg
 separately. The next layer is visible in the gaps of all layers before it, in integer database
 units. The nearest shape on the layer of the edge ends them.
 
-The sweep of a large layout runs in several processes, `--jobs` at most, with at least 2048 edges
-for each. The edges have a fixed order and are cut into blocks of 256:
+A layout with more than 2048 edges is swept in parts. The edges are halved by their place until
+each part has at most that many, and get the shapes within their reach, also those of other parts.
+What `kpex` looks up for each pair of nets is dropped with the part, as it would take gigabytes
+for all nets of a large layout.
 
-- Each process takes the next block that no other one has, and sends back the contributions of its
-  edges, in `RC` mode with their split onto the resistor nodes
-- `kpex` adds the blocks in their order, so each sum has the same terms in the same order as in
-  a single process, and the results have the same bits for any number of processes
+The parts run in several processes, `--jobs` at most, with at least 2048 edges for each:
+
+- A process that is free gets the next part, and sends back the contributions of its edges, in `RC`
+  mode with their split onto the resistor nodes. For that, each process has all resistor nodes
+- For `gcd` of `sky130A`, with a million edges, a process needs 130 MB in `CC` mode and 900 MB in
+  `RC` mode. For `counter_top` of `ihp-sg13g2`, with 59,000 edges, it needs 50 MB and 90 MB
+- `kpex` adds the parts in their order. A single process takes the same parts in the same order, so
+  each sum has the same terms in the same order and the same bits for any number of processes
 - The processes start anew on all platforms (`spawn`) and import neither `KLayout` nor the CLI
 - Exclusions and the checks of device capacitances have regions of `KLayout`, which no other process
   can get, and reports list each contribution. With any of these, one process does it all

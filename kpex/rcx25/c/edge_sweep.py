@@ -34,16 +34,16 @@ from __future__ import annotations
 from bisect import insort
 from collections import defaultdict
 import math
-from typing import Dict, Iterator, List, NamedTuple, Sequence, Set, Tuple
+from typing import Dict, Iterable, Iterator, List, NamedTuple, Sequence, Set, Tuple
 
-from ...common.planar_geometry import GridPolygon, GridRectangle, GridSegment, Ring
+from ...common.planar_geometry import GridPolygon, GridRectangle, GridSegment
 
 
 class SweptShape(NamedTuple):
     layer_index: int  # from the bottom of the stack
     kind: int  # NOTE: strips of the same kind (e.g. on the same net) that touch are one
-    polygon: GridPolygon  # rectilinear, with the hull clockwise and the holes counterclockwise
-    rectangles: Sequence[GridRectangle]  # that make up the polygon, without overlapping
+    edges: Sequence[GridSegment]  # to sweep along, with the shape on their right (see edges_of_polygon), maybe not all
+    rectangles: Sequence[GridRectangle]  # that make up the shape, without overlapping: all near the edges to sweep
 
 
 class Strip(NamedTuple):
@@ -144,6 +144,18 @@ class RectangleIndex:
         return any(r.left <= x <= r.right and r.bottom <= y <= r.top
                    for r in (self.rectangles[index] for index in self.near(x, y, x, y)))
 
+    def touching(self, boxes: Iterable[GridRectangle]) -> List[int]:
+        """
+        :return: the indexes of the rectangles that meet or touch one of the boxes, in their order
+        """
+        indexes: Set[int] = set()
+        for box in boxes:
+            for index in self.near(*box) - indexes:
+                r = self.rectangles[index]
+                if r.left <= box.right and r.right >= box.left and r.bottom <= box.top and r.top >= box.bottom:
+                    indexes.add(index)
+        return sorted(indexes)
+
 
 class EdgeSweep:
     def __init__(self, shapes: Sequence[SweptShape], layer_count: int, reach: int):
@@ -160,16 +172,6 @@ class EdgeSweep:
             rectangles.extend(shape.rectangles)
             self._shape_indexes.extend([shape_index] * len(shape.rectangles))
         self._index = RectangleIndex(rectangles, smallest_cell=reach // 2)
-
-    def edges(self, layer_indexes: Set[int]) -> Iterator[Tuple[int, GridSegment]]:
-        """
-        :return: the edges of the shapes on the layers, with the index of their shape
-        """
-        for shape_index, shape in enumerate(self.shapes):
-            if shape.layer_index in layer_indexes:
-                for ring in shape.polygon.rings():
-                    for edge in _edges(ring):
-                        yield shape_index, edge
 
     def intervals(self, shape_index: int, frame: EdgeFrame) -> Iterator[EdgeInterval]:
         """
@@ -243,9 +245,12 @@ class EdgeSweep:
             yield start, stop, child_index, Strip(kind, near, far)
 
 
-def _edges(ring: Ring) -> Iterator[GridSegment]:
-    for (x1, y1), (x2, y2) in zip(ring, (*ring[1:], *ring[:1])):
-        yield GridSegment(x1, y1, x2, y2)
+def edges_of_polygon(polygon: GridPolygon) -> List[GridSegment]:
+    """
+    :param polygon: rectilinear, with the hull clockwise and the holes counterclockwise
+    """
+    return [GridSegment(x1, y1, x2, y2) for ring in polygon.rings()
+            for (x1, y1), (x2, y2) in zip(ring, (*ring[1:], *ring[:1]))]
 
 
 def _joined(strips: List[Strip]) -> List[Strip]:

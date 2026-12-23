@@ -33,7 +33,9 @@ import pytest
 
 from kpex.common.planar_geometry import GridRectangle, GridSegment
 from kpex.klayout.planar_geometry import grid_polygon, grid_rectangles
-from kpex.rcx25.c.edge_sweep import EdgeFrame, EdgeInterval, EdgeSweep, RectangleIndex, Strip, SweptShape, edge_middle
+from kpex.rcx25.c.edge_sweep import (
+    EdgeFrame, EdgeInterval, EdgeSweep, RectangleIndex, Strip, SweptShape, edge_middle, edges_of_polygon
+)
 
 parent_suite = "Unit Tests"
 tags = ("RCX25", "Capacitance", "Sidewall", "Fringe")
@@ -50,16 +52,15 @@ def shape(layer_index: int, kind: int, *boxes: Box) -> SweptShape:
     :param boxes: that make up one polygon
     """
     polygon, = kdb.Region([kdb.Box(*box) for box in boxes]).merged().each()
-    return SweptShape(layer_index, kind, grid_polygon(polygon), grid_rectangles(polygon))
+    return SweptShape(layer_index, kind, edges_of_polygon(grid_polygon(polygon)), grid_rectangles(polygon))
 
 
 def intervals(edge: GridSegment, *shapes: SweptShape) -> List[EdgeInterval]:
     """
     :param edge: of the first shape
     """
-    sweep = EdgeSweep(shapes, LAYER_COUNT, REACH)
-    assert (0, edge) in list(sweep.edges({shapes[0].layer_index}))
-    return list(sweep.intervals(0, EdgeFrame(edge)))
+    assert edge in shapes[0].edges
+    return list(EdgeSweep(shapes, LAYER_COUNT, REACH).intervals(0, EdgeFrame(edge)))
 
 
 # ------------------------------------------------------------------------------------------ frame
@@ -200,16 +201,12 @@ def test_shape_of_the_edge_is_a_child_of_its_own():
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
-def test_edges_of_the_layers_and_their_holes():
+def test_edges_of_a_polygon_and_its_holes():
     frame = kdb.Polygon(kdb.Box(0, 0, 30, 30))
     frame.insert_hole(kdb.Box(10, 10, 20, 20))
-    shapes = [SweptShape(1, 0, grid_polygon(frame), grid_rectangles(frame)), shape(2, 0, (0, 0, 5, 5))]
-    sweep = EdgeSweep(shapes, LAYER_COUNT, REACH)
-    edges = [kdb.Edge(*edge) for shape_index, edge in sweep.edges({1}) if shape_index == 0]
+    edges = [kdb.Edge(*edge) for edge in edges_of_polygon(grid_polygon(frame))]
+    assert len(edges) == 8
     assert sorted(edges) == sorted(frame.each_edge())
-    assert len(list(sweep.edges({1}))) == 8
-    assert {shape_index for shape_index, _ in sweep.edges({1, 2})} == {0, 1}
-    assert list(sweep.edges(set())) == []
 
 
 def neighborhood_by_unit_squares(shapes: List[SweptShape], shape_index: int, frame: EdgeFrame) \
@@ -249,14 +246,14 @@ def test_random_edges_have_the_neighborhood_of_each_unit_square(seed: int):
         width, height = rng.choice([(1, 1), (2, 5), (20, 2), (2, 20), (7, 7)])
         regions[rng.randrange(LAYER_COUNT), rng.randrange(2)].insert(
             kdb.Box(left, bottom, left + width, bottom + height))
-    shapes = [SweptShape(layer_index, kind, grid_polygon(polygon), grid_rectangles(polygon))
+    shapes = [SweptShape(layer_index, kind, edges_of_polygon(grid_polygon(polygon)), grid_rectangles(polygon))
               for (layer_index, kind), region in sorted(regions.items()) for polygon in region.each_merged()]
     sweep = EdgeSweep(shapes, LAYER_COUNT, REACH)
     directions: Set[Tuple[int, int]] = set()
-    for shape_index, edge in sweep.edges({0, 1, 2}):
-        frame = EdgeFrame(edge)
-        directions.add((frame.along_x, frame.along_y))
-        assert list(sweep.intervals(shape_index, frame)) == neighborhood_by_unit_squares(shapes, shape_index, frame)
+    for shape_index, swept in enumerate(shapes):
+        for frame in map(EdgeFrame, swept.edges):
+            directions.add((frame.along_x, frame.along_y))
+            assert list(sweep.intervals(shape_index, frame)) == neighborhood_by_unit_squares(shapes, shape_index, frame)
     assert len(directions) == 4
 
 

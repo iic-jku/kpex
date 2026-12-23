@@ -45,12 +45,13 @@ from kpex.rcx25.c.capacitance_integrals import (
 )
 from kpex.rcx25.c.edge_couplings import EdgeCouplings, FringeCoupling, SidewallCoupling
 from kpex.rcx25.c.edge_strip_model import FRINGE_CUTOFF
-from kpex.rcx25.c.edge_sweep import SweptShape
+from kpex.rcx25.c.edge_sweep import SweptShape, edges_of_polygon
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.extraction_results import *
 from kpex.rcx25.side_halo import edge_search_distance, edge_search_reach, side_halo_grid
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
-from kpex.rcx25.c.swept_edges import ShapeProperties, SweptEdgeExtractor, SweptLayout
+from kpex.rcx25.c.layout_parts import LayoutPart
+from kpex.rcx25.c.swept_edges import ShapeProperties, SweptEdgeExtractor
 from kpex.rcx25.c.polygon_utils import (
     Trapezoid, find_polygon_with_nearest_edge, nearest_edge, polygon_order, properties_key, vertical_trapezoids
 )
@@ -155,17 +156,16 @@ class SidewallAndFringeExtractor:
                     kind = kinds.setdefault(properties_key(polygon), len(kinds))
                     if kind == len(properties_by_kind):
                         properties_by_kind.append(ShapeProperties(polygon.properties()))
-                    shapes.append(SweptShape(layer_index, kind, grid_polygon(polygon), grid_rectangles(polygon)))
-        layout = SweptLayout(
-            layer_names=self.all_layer_names, shapes=shapes, properties_by_kind=properties_by_kind,
-            channels=[rectangle for channel in self.mos_channel_region.each() if channel.is_rectilinear()
-                      for rectangle in grid_rectangles(channel)],
-            dbu=self.dbu, halo_grid=self.halo_grid
-        )
+                    edges = edges_of_polygon(grid_polygon(polygon)) if layer_index in layer_indexes else ()
+                    shapes.append(SweptShape(layer_index, kind, edges, grid_rectangles(polygon)))
+        channels = [rectangle for channel in self.mos_channel_region.each() if channel.is_rectilinear()
+                    for rectangle in grid_rectangles(channel)]
         couplings = EdgeCouplings(tech_info=self.tech_info, scale_ratio_to_fit_halo=self.scale_ratio_to_fit_halo,
                                   device_capacitor_plates=self.device_capacitor_plates, results=self.results,
                                   diagnostics=self.diagnostics)
-        SweptEdgeExtractor(layout, couplings).extract(layer_indexes, self.process_count)
+        extractor = SweptEdgeExtractor(layer_names=self.all_layer_names, properties_by_kind=properties_by_kind,
+                                       dbu=self.dbu, halo_grid=self.halo_grid, couplings=couplings)
+        extractor.extract(LayoutPart(shapes, channels), self.process_count)
 
     def extract_with_visitor(self, layer_index: int, bounded_neighbors: Sequence[kdb.Region]):
         """
