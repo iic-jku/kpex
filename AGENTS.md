@@ -210,6 +210,15 @@ If your human is not a KPEX maintainer, these rules come first:
 - Explain why the selected corner cases matter in test comments or the review notes. Keep
   that reasoning concise and specific to the failure modes. Do not add a generic checklist
   or irrelevant edge cases to every test.
+- Run exploratory scripts under `kpex.common.resource_guard` when their memory use is
+  unknown or can grow with the input, e.g. randomized or degenerate geometry, meshing and
+  extractions of large designs. A timeout does not limit memory. Start with `--memory 4G`
+  and raise it only for a measured need. Where no hard limit is available, as on macOS,
+  pass `--memory-control sampled`. This does not replace the hard limit that field-solver
+  runs require.
+- When a script is unexpectedly slow or the guard stops it, check the peak memory in
+  `resources.txt` before raising a limit. Growing memory can be a defect in the code
+  under test, so rerun the case on `main` and report the result.
 - For exploratory or large field-solver runs, reuse the existing resource guard.
   Verify a hard memory limit for the entire process tree before launching. Require
   disabled swap except for the monitored Docker batch workers described below.
