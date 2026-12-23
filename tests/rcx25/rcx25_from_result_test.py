@@ -194,7 +194,7 @@ def test_changed_companion_database_cannot_be_attributed_to_extracted_values(tmp
         Path(cli.run_lvs_database_path(args)).write_bytes(b'changed companion')
         return save_result(cli, args, *rest, **kwargs)
 
-    cli = KpexCLI()
+    cli = ExtractionKeepingCLI()
     with mock.patch('kpex.kpex_cli.LVSRunner.run_klayout_lvs', side_effect=run_lvs), \
             mock.patch.object(KpexCLI, 'save_kpex_2_5d_result', replace_before_save):
         code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', 'sky130A', '--layout', NFET.gds_path,
@@ -872,7 +872,7 @@ def extract_with_its_lvs(out_dir: Path, *arguments: str) -> Run:
     executable = out_dir.with_name(out_dir.name + '-tools') / 'klayout'
     executable.parent.mkdir(exist_ok=True)
     executable.touch()
-    cli = KpexCLI()
+    cli = ExtractionKeepingCLI()
 
     def run_lvs(*, lvsdb_path: str, **kwargs):
         shutil.copyfile(NFET.lvsdb_path, lvsdb_path)
@@ -890,7 +890,7 @@ def extract_again_with_its_lvs(out_dir: Path, result_path: Path, *arguments: str
     Writes the netlists of a result of extract_with_its_lvs again, failing if it extracts, runs LVS or reads an
     LVS database, without the KLayout executable
     """
-    cli = KpexCLI()
+    cli = ExtractionKeepingCLI()
     with mock.patch.dict(os.environ, {'KPEX_KLAYOUT_EXE': '/nonexistent'}), \
             mock.patch.object(RCX25Extractor, '__init__', side_effect=AssertionError('extracts')), \
             mock.patch.object(KpexCLI, 'create_lvsdb', side_effect=AssertionError('runs LVS')), \
