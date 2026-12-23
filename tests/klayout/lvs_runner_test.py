@@ -150,6 +150,16 @@ class LVSRunnerFailureTest(unittest.TestCase):
             self.assertIn(f"{name}={value}", args)
         self.assertIn('verbose=false', args)
 
+    def test_repeatability_script_is_run_before_the_lvs_script(self):
+        # NOTE: what it does needs the KLayout executable, see repeatable_lvs_test.py
+        fake_klayout = mock.Mock(wraps=FakeKLayoutProcess(output="", returncode=0, writes_report=True))
+        self.run_lvs(fake_klayout)
+        args = fake_klayout.call_args.args[0]
+        script_path = args[args.index('-rm') + 1]
+        self.assertTrue(os.path.isabs(script_path))
+        self.assertTrue(os.path.isfile(script_path))
+        self.assertLess(args.index('-rm'), args.index('-r'))
+
     def test_result_script_parameters_leave_out_the_neutral_ones(self):
         parameters = LVSRunner.result_script_parameters()
         self.assertEqual('deep', parameters['run_mode'])

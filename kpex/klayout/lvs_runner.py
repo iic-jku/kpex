@@ -47,6 +47,10 @@ class LVSError(Exception):
 
 
 class LVSRunner:
+    # Ruby script that KLayout runs before the LVS script: the order of the LVS database and of the extracted netlist
+    # then doesn't depend on the load of the machine (#1040)
+    REPEATABILITY_SCRIPT_PATH: str = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'repeatable_lvs.rb')
+
     # Parameters passed to the LVS scripts (-rd name=value), besides the paths and the verbosity
     SCRIPT_PARAMETERS: Dict[str, str] = {
         'thr': '22',
@@ -116,6 +120,7 @@ class LVSRunner:
         args = [
             exe_path,
             '-b',
+            '-rm', LVSRunner.REPEATABILITY_SCRIPT_PATH,
             '-r', lvs_script,
             '-rd', f"input={os.path.abspath(gds_path)}",
             '-rd', f"report={os.path.abspath(lvsdb_path)}",

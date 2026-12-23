@@ -440,6 +440,29 @@ or refuses to start:
 - `resources.txt` in the output directory records the limits, the peaks and why a command was stopped, `worker.log` its output
 - The exit status is that of the command, or 125 if the guard stopped it or did not start it
 
+### Repeatable LVS runs
+
+LVS of the same inputs gives the same LVS database and extracted netlist, whatever the load of the machine
+(#1040). `KLayout` 0.30.14 alone does not ensure this
+([KLayout #2591](https://github.com/KLayout/klayout/issues/2591)):
+
+- The LVS database lists the layers by their index. The order and the numbers of nets and devices can follow it too
+- A temporary layer of the LVS script frees its index once Ruby's garbage collector releases it
+- `KLayout` starts the collector before an operation of the script only if 0.5 s have passed since the last time
+
+KPEX therefore passes `kpex/klayout/repeatable_lvs.rb` with `-rm`, which `KLayout` runs before the LVS script:
+
+- `$drc_force_gc = true` starts the collector before every operation. `-rd drc_force_gc=true` has no effect,
+  as it sets a string
+- Only minor collections run. The LVS scripts have 1,000 to 1,230 operations: full collections add 7 to 10 s to every
+  run, minor ones 0.3 to 0.5 s. They release a layer that the script has used for longer only at the end, which
+  hardly changes the peak memory (768 instead of 757 MB on `gcd`)
+
+Remove the script once KPEX requires a `KLayout` release that orders the layers itself
+([KLayout #2597](https://github.com/KLayout/klayout/pull/2597)).
+
+Databases from before, in `testdata/lvsdb` and in LVS caches, keep their order until their inputs change.
+
 ### Preparing calibration patterns
 
 Follow the [nominal calibration walkthrough](calibration/sky130A/nominal/magic-compatible/replay.md)
