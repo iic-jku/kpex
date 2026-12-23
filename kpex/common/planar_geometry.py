@@ -216,6 +216,20 @@ class GridSegment(NamedTuple):
                            round(self.x1 + interval[1] * dx), round(self.y1 + interval[1] * dy))
 
 
+class GridRectangle(NamedTuple):
+    """
+    An axis-parallel rectangle with an area, e.g. a part of a rectilinear polygon
+    """
+    left: int
+    bottom: int
+    right: int
+    top: int
+
+    def polygon(self) -> GridPolygon:
+        left, bottom, right, top = self
+        return GridPolygon(((left, bottom), (left, top), (right, top), (right, bottom)))
+
+
 class GridBox(NamedTuple):
     """
     An axis-parallel box, its edges included: a point where both corners are the same

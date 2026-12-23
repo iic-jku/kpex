@@ -154,6 +154,19 @@ class Test(unittest.TestCase):
                               ('X', 'VSUBS'): 47.5 * 10 / 1900,
                               ('Y', 'VSUBS'): 47.5 * 10 / 1900}, fractions)
 
+    def test_polygons_of_an_area_are_split_between_the_nodes_near_them_only(self):
+        # NOTE: a power grid has thousands of polygons and of nodes, too many to cut each one at the cell of each
+        #       node. Here a grid of separate pads, each with a node at its left and right side
+        pads = [(x, y) for x in range(0, 100000, 10000) for y in range(0, 100000, 10000)]
+        sites = {('G', 'met1'): [(x + dx, y + 500, f"G.${x}_{y}_{dx}") for x, y in pads for dx in (0, 1000)]}
+        area = tuple(polygon for x, y in pads for polygon in box_area(x, y, x + 1000, y + 1000))
+        with mock.patch.object(Area, 'clipped_to_cell', autospec=True, side_effect=Area.clipped_to_cell) as clipped:
+            fractions = distributor(sites).area_fractions('G', 'met1', 'VSUBS', 'VSUBS', area)
+        self.assertFractions({(node_name, 'VSUBS'): 1 / 200 for _, _, node_name in sites[('G', 'met1')]}, fractions)
+        # NOTE: the contours to cut, not only the calls: cutting the whole area once at each node has as many calls,
+        #       but 100 times the contours
+        self.assertEqual(200, sum(len(call.args[0].contours) for call in clipped.call_args_list))
+
     def test_overlap_of_two_wires_goes_to_the_node_pairs_on_top_of_each_other(self):
         # met2 wire V on top of met1 wire W, with nodes at the same ends
         sites = dict(self.WIRE_SITES)

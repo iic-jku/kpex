@@ -89,7 +89,7 @@ class CapacitanceDiagnostics:
         :param contributions: whether the extractors add each capacitance contribution (overlap, sidewall, fringe),
                               with its shapes, which takes much memory and time on large layouts (see --report-caps)
         :param edge_neighborhoods: whether the sidewall and fringe extractor adds the neighborhood of each edge,
-                                   as its visitor finds it, for debugging
+                                   as its sweep or visitor finds it, for debugging
         """
         self.contributions = contributions
         self.edge_neighborhoods = edge_neighborhoods
@@ -178,8 +178,8 @@ class CapacitanceDiagnostics:
         """
         path = (EDGE_NEIGHBORHOOD_CATEGORY_NAME, f"inside_layer={inside_layer}", f"inside_net={net}")
         self._category(*path)  # NOTE: also for an edge without intervals
-        for interval, polygons_by_child in neighborhood:
-            interval_category = self._category(*path, f"Edge Interval: {interval}")
+        for (start, stop), polygons_by_child in neighborhood:
+            interval_category = self._category(*path, f"Edge Interval: {[float(start), float(stop)]}")
             markers = [_marker('Edge', [edge_shape(edge, net)])]
             for child_index, polygons in polygons_by_child.items():
                 layer_name = layer_names[child_index] if child_index < len(layer_names) else None
