@@ -94,6 +94,22 @@ def render_enum_help(topic: str,
     return enum_help
 
 
+class HelpMarkdown:
+    """
+    Markdown in a help text. It is parsed only when it is shown, as the import of rich.markdown takes a
+    noticeable part of a short run, and the parsers with their help texts are built in each run (#1038)
+    """
+
+    def __init__(self, markup: str):
+        self.markup = markup
+
+    def __rich_console__(self,
+                         console: rich.console.Console,
+                         options: rich.console.ConsoleOptions) -> rich.console.RenderResult:
+        from rich.markdown import Markdown
+        yield Markdown(self.markup, style='argparse.text')
+
+
 def true_or_false(arg) -> bool:
     if isinstance(arg, bool):
         return arg

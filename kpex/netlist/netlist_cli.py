@@ -29,7 +29,6 @@ import os
 import os.path
 
 import rich.console
-import rich.markdown
 import rich.text
 from rich_argparse import RichHelpFormatter
 import shlex
@@ -56,6 +55,7 @@ from kpex.netlist.ground_subcommand import add_ground_subcommand, run_ground_sub
 from kpex.netlist.reduce_subcommand import add_reduce_subcommand, run_reduce_subcommand
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.util.argparse_helpers import (
+    HelpMarkdown,
     SectionedHelpFormatter,
     add_argument_with_former_name,
     add_help_subcommand,
@@ -119,8 +119,7 @@ class NetlistCLI:
                                                   formatter_class=RichHelpFormatter,
                                                   epilog=rich.console.Group(
                                                       rich.text.Text('Exit codes:', style='argparse.groups'),
-                                                      rich.markdown.Markdown(SVG_EPILOG_MARKDOWN,
-                                                                             style='argparse.text')))
+                                                      HelpMarkdown(SVG_EPILOG_MARKDOWN)))
         parser_netlistsvg.add_argument("input_netlist_path",
                                        type=str, help="Path to the input netlist file")
 

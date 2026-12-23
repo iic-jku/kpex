@@ -34,13 +34,14 @@ import os
 from typing import *
 
 import rich.console
-import rich.markdown
 import rich.text
 from rich_argparse import RichHelpFormatter
 
 from ..log import error, info, rule
 from ..pex25d.diagnostics import ExitCode
-from ..util.argparse_helpers import add_argument_with_former_name, positive_spice_seconds, relative_error, true_or_false
+from ..util.argparse_helpers import (
+    HelpMarkdown, add_argument_with_former_name, positive_spice_seconds, relative_error, true_or_false,
+)
 from ..util.unit_formatter import format_spice_number, parse_spice_number
 from .admittance_check import AdmittanceCheckOptions
 from .netlist_reduction import UnknownNodesError, reduce_spice_netlist, reduced_netlist_path
@@ -169,7 +170,7 @@ def add_reduce_subcommand(subparsers: argparse._SubParsersAction) -> argparse.Ar
                     "the capacitor-only nodes are eliminated exactly.",
         formatter_class=RichHelpFormatter,
         epilog=rich.console.Group(rich.text.Text('Passes, kept nodes and exit codes:', style='argparse.groups'),
-                                  rich.markdown.Markdown(EPILOG_MARKDOWN, style='argparse.text')))
+                                  HelpMarkdown(EPILOG_MARKDOWN)))
     parser.add_argument("input_netlist_path", metavar="INPUT_NETLIST", help="Path to the SPICE netlist to reduce")
     add_argument_with_former_name(parser, "--out-netlist", "--output", "-o", dest="output_netlist_path",
                                   metavar="OUTPUT_NETLIST", default=None,

@@ -28,7 +28,6 @@ import argparse
 from dataclasses import replace
 
 import rich.console
-import rich.markdown
 import rich.text
 from rich_argparse import RichHelpFormatter
 
@@ -37,6 +36,7 @@ from .netlist_grounding import GroundingOptions, ground_spice_netlist, grounded_
 from .spice_rc_netlist import NetlistReadError
 from ..log import error, info, warning
 from ..pex25d.diagnostics import ExitCode
+from ..util.argparse_helpers import HelpMarkdown
 
 
 EPILOG = """
@@ -77,7 +77,7 @@ def add_ground_subcommand(subparsers: argparse._SubParsersAction) -> argparse.Ar
         description='Ground inter-net capacitance in a SPICE netlist without layout or technology data.',
         formatter_class=RichHelpFormatter,
         epilog=rich.console.Group(rich.text.Text('Selection, approximation and exit codes:', style='argparse.groups'),
-                                  rich.markdown.Markdown(EPILOG, style='argparse.text')))
+                                  HelpMarkdown(EPILOG)))
     parser.add_argument('input_netlist_path', metavar='INPUT_NETLIST')
     parser.add_argument('--out-netlist', '-o', dest='output_netlist_path', metavar='OUTPUT_NETLIST',
                         help="Output netlist (default: INPUT_NETLIST with '_grounded' before its extension)")

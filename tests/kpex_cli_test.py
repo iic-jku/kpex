@@ -67,7 +67,7 @@ from kpex.version import __version__
 from tests.common.file_system import file_system_identifies, file_tree
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
-from tests.common.cli_runner import run_cli, run_cli_process, run_result
+from tests.common.cli_runner import run_cli, run_cli_process, run_python_script, run_result
 from tests.common.device_model_mappings import NMOS, device_models
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
@@ -260,6 +260,37 @@ def test_log_names_the_peak_memory_of_a_failed_run(tmp_path):
                                                 '--out-dir', str(tmp_path)])
     assert code == ExitCode.DIAGNOSTIC_ERRORS, output
     assert logged_peak_memory_stages(output) == ['the run'], output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
+def test_extraction_loads_no_modules_only_help_or_calibration_need():
+    # NOTE: they took 35 ms of each run, also of short ones (#1038)
+    result = run_python_script("import sys\n"
+                               "from kpex.env import Env\n"
+                               "from kpex.kpex_cli import KpexCLI\n"
+                               "args = KpexCLI.parse_args(['extract', '--pdk', 'sky130A', '--2.5D'], "
+                               "Env.from_os_environ())\n"
+                               "assert args.command == 'extract'\n"
+                               "loaded = [m for m in sys.modules if m.startswith(('rich.markdown', 'markdown_it', "
+                               "'kpex.calibration'))]\n"
+                               "assert not loaded, loaded\n")
+    assert result.returncode == 0, result.stderr
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
+@pytest.mark.parametrize('arguments, expected', [
+    (['--help'], ['calibrate Prepare, solve, collect', 'PDK_ROOT Optional (required for default magicrc)']),
+    (['calibrate', '--help'], ['Prepare patterns, run bounded field solves', 'export-candidate Assemble replayed']),
+    (['help', 'calibrate'], ['Prepare patterns, run bounded field solves', 'export-candidate Assemble replayed']),
+])
+def test_help_shows_tables_and_calibration_commands(arguments: List[str], expected: List[str]):
+    code, output = run_cli(KpexCLI().main, ['kpex', *arguments])
+    assert code == 0, output
+    for text in expected:
+        assert text in ' '.join(output.split()), output
+    assert '| ---' not in output  # NOTE: Markdown of a table that wasn't rendered
 
 
 @allure.parent_suite("Unit Tests")
