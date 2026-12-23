@@ -612,11 +612,16 @@ class KLayoutExtractionContext:
     def make_pins_of_pin_labels(self):
         """
         Gives each net of the top circuit with a label on a pin shape a pin, if it has none,
-        as KLayout's make_top_level_pins makes none for a net without devices (e.g. a wire between two pins)
+        as KLayout's make_top_level_pins makes none for a net without devices (e.g. a wire between two pins).
+        So also the substrate net, if a label names it that is on its pin shapes (of a pin layer among the substrate's
+        LVS layers), e.g. VNB on the p-well pin of a standard cell without devices (#1074), as a port without
+        capacitances to the substrate too (e.g. of --mode R), which make a port of it otherwise
         """
         circuit = self.top_circuit
         net_names = {pin.net_name for pins in self.pins_pb2_by_layer.values() for pin in pins
                      if pin.net_name and self.pin_can_be_port(pin)}
+        if self.substrate_has_pin_label():
+            net_names.add(self.substrate_net_name)
         for name in sorted(net_names):
             net = circuit.net_by_name(name)
             if net is not None and net.pin_count() == 0:
@@ -1072,6 +1077,23 @@ class KLayoutExtractionContext:
             raise LVSDBError("The tech info names no substrate net (substrate.net_names), "
                              "which the capacitances to the substrate need, as the layout has none")
         return substrate.net_names[0]
+
+    def substrate_has_pin_label(self) -> bool:
+        """
+        Whether a label on the pin shapes of the substrate names its net (see make_pins_of_pin_labels):
+        the layout has shapes on a pin layer among the substrate's LVS layers, and the substrate net has a name
+        other than those of the tech info, of a label (e.g. VNB rather than sky130_gnd)
+        """
+        substrate = self.tech.tech.substrate
+        lvs_layer_names = set(self.lvsdb.layer_names())
+        for lvs_layer_name in substrate.lvs_layer_names:
+            info = self.tech.computed_layer_info_by_name.get(lvs_layer_name, None)
+            if info is not None and info.kind == tech_pb2.ComputedLayerInfo.Kind.KIND_PIN and \
+                    lvs_layer_name in lvs_layer_names and not self.lvsdb.layer_by_name(lvs_layer_name).is_empty():
+                # NOTE: only then, as a layout without a substrate net needs one of the tech info
+                net = self.top_circuit.net_by_name(self.substrate_net_name)
+                return net is not None and bool(net.name) and net.name not in substrate.net_names
+        return False
 
     @cached_property
     def terminal_refs(self) -> Dict[Tuple[int, int], List[kdb.NetTerminalRef]]:
