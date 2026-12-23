@@ -1,0 +1,14 @@
+SUBPROCESS __kpex__:kpex_cli.py:4497 kpex extract --pdk sky130A --2.5D --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\nfet_li1.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_saving_input_and_continui5\first' --prepare-only --out-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_saving_input_and_continui5\previous.pb'
+INFO     __kpex__:kpex_cli.py:1607 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_saving_input_and_continui5\first\nfet_li1__nfet_li1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4789 Peak memory (resident set size) after preparing the LVSDB: 382.1 MiB
+INFO     __kpex__:kpex_cli.py:2911 Wrote PEX input to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_saving_input_and_continui5\previous.pb
+INFO     __kpex__:kpex_cli.py:4614 Peak memory (resident set size) after the run: 382.1 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4497 kpex extract --pdk sky130A --2.5D --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\nfet_li1.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_saving_input_and_continui5' --out-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_saving_input_and_continui5\fresh.pb' --netlist-format vacask --report-caps y
+INFO     __kpex__:kpex_cli.py:1607 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:1944 Unsafe output file C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_saving_input_and_continui5\nfet_li1__nfet_li1\nfet_li1_k25d_pex_netlist.inc, expected an unlinked regular file
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_saving_input_and_continui5\nfet_li1__nfet_li1\kpex_result.json
