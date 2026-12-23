@@ -229,8 +229,8 @@ def test_vias_of_one_nm_on_a_plate_of_some_mm_keep_their_resistances():
 @pytest.mark.parametrize('total_change', [0.0, 1e-3, 1e-2])
 def test_all_conductances_left_out_change_resistances_within_the_limit(total_change: float,
                                                                        monkeypatch: pytest.MonkeyPatch):
-    # Limits far above those in use, so that the change shows. In a long strip with a contact at every fourth node of its
-    # lower side, each conductance left out changes the resistances by less than 1e-2, but all of them by more
+    # Limits far above those in use, so that the change shows. In a long strip with a contact at every fourth node of
+    # its lower side, each conductance left out changes the resistances by less than 1e-2, but all of them by more
     monkeypatch.setattr(_square_counting, '_NEGLIGIBLE_CHANGE', 1e-2)
     monkeypatch.setattr(_square_counting, '_NEGLIGIBLE_TOTAL_CHANGE', total_change)
     ports = {(i, j): (_VIA_AREA if j == 0 and i % 4 == 0 else _GRID, 4 * i + j) for i in range(41) for j in range(4)}

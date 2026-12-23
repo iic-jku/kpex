@@ -923,10 +923,10 @@ def _contact_network(box: kdb.Box, ports: Sequence[Tuple[_Port, kdb.Box]], along
     through a point or polygon port, as KLayout locates it, through each edge of a via or a given line of contact along
     the axis, or through a join, is a node of its own. A zone is a finite-volume grid through the coordinates of its
     contacts and joins: through each point and polygon port, through the edges of each via and given line of contact
-    within the rectangle, along each side that one only touches, and along each side that joins another rectangle. Each node stands for the part of the
-    rectangle closer to it than to the neighboring lines, cross-sections and zones, and it is joined to its neighbors by
-    the squares between them over the width of that part. A cross-section next to a zone thus joins each node of the
-    zone's nearest line.
+    within the rectangle, along each side that one only touches, and along each side that joins another rectangle. Each
+    node stands for the part of the rectangle closer to it than to the neighboring lines, cross-sections and zones, and
+    it is joined to its neighbors by the squares between them over the width of that part. A cross-section next to a
+    zone thus joins each node of the zone's nearest line.
 
     Each node within a via or a given line of contact belongs to it, and each node within a join belongs to that join. A
     node where joins meet, such as at the inner corner of a bend, stands for each of them that has other nodes of its
