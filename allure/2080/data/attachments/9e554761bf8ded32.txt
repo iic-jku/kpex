@@ -1,0 +1,56 @@
+SUBPROCESS __kpex__:kpex_cli.py:4482 main extract --pdk sky130A --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\exclusion_pfet_between_taps.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_sky130A' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_sky130A\exclusion_pfet_between_taps__exclusion_pfet_between_taps\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4774 Peak memory (resident set size) after preparing the LVSDB: 572.3 MiB
+INFO     __kpex__:kpex_cli.py:4793 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4793 (94, 20) -> (psd)
+INFO     __kpex__:kpex_cli.py:4793 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4793 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4793 (66, 16) -> (poly_pin_con)
+INFO     __kpex__:kpex_cli.py:4793 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4793 (66, 4404) -> (licon_ntap_con)
+INFO     __kpex__:kpex_cli.py:4793 (65, 144) -> (ntap_conn)
+INFO     __kpex__:kpex_cli.py:4793 (66, 4402) -> (licon_psd_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_sky130A\exclusion_pfet_between_taps__exclusion_pfet_between_taps\exclusion_pfet_between_taps_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: D:\a\kpex\kpex\output_sky130A\exclusion_pfet_between_taps__exclusion_pfet_between_taps\exclusion_pfet_between_taps_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 4pins
+INFO     __kpex__:kpex_cli.py:2653 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 572.3 MiB
+INFO     __kpex__:extractor.py:678 Peak memory (resident set size) after the capacitance extraction: 572.3 MiB
+INFO     __kpex__:kpex_cli.py:3861 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_sky130A\exclusion_pfet_between_taps__exclusion_pfet_between_taps\exclusion_pfet_between_taps_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3978 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3978 C1;A;S;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C2;A;sky130_gnd;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C3;A,VPWR;D;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C4;A,VPWR;G;0.023;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C5;A,VPWR;G.P0.poly;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C6;A,VPWR;S;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C7;A,VPWR.$2.nwell;G;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C8;A,VPWR.$2.nwell;G.P0.poly;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C9;A,VPWR.$2.nwell;S;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C10;A,VPWR.$3.nwell;D;0.01;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C11;A,VPWR.$3.nwell;G;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C12;A,VPWR.$3.nwell;G.P0.poly;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C13;D;G.P0.poly;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C14;D;S;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C15;D;S.P0.psdm;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C16;D;sky130_gnd;0.012;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C17;D.P0.psdm;S;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C18;G;sky130_gnd;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C19;G.P0.poly;S;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C20;G.P0.poly;sky130_gnd;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C21;S;sky130_gnd;0.012;
+SUBPROCESS __kpex__:kpex_cli.py:3978 C22;VPWR;sky130_gnd;0.019;
+SUBPROCESS __kpex__:kpex_cli.py:3978 R1;A;A,VPWR.$2.nwell;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R2;A,VPWR;A,VPWR.$2.nwell;;3210.167
+SUBPROCESS __kpex__:kpex_cli.py:3978 R3;A,VPWR;A,VPWR.$3.nwell;;5193.5
+SUBPROCESS __kpex__:kpex_cli.py:3978 R4;A,VPWR.$3.nwell;VPWR;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R5;D;D.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:3978 R6;G;G.P0.poly;;374.675
+SUBPROCESS __kpex__:kpex_cli.py:3978 R7;S;S.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:4048 D:\a\kpex\kpex\output_sky130A\exclusion_pfet_between_taps__exclusion_pfet_between_taps\exclusion_pfet_between_taps_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4074 Wrote expanded netlist to: D:\a\kpex\kpex\output_sky130A\exclusion_pfet_between_taps__exclusion_pfet_between_taps\exclusion_pfet_between_taps_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4112 Peak memory (resident set size) after the netlist: 572.3 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 572.3 MiB

@@ -1,0 +1,6 @@
+SUBPROCESS __kpex__:kpex_cli.py:4482 kpex calibrate solve --manifest missing.json --jobs 0 --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_cli_commands_and_validati0\out'
+ERROR    __kpex__:solve_cli.py:149 jobs must be an integer from 1 to 32
+SUBPROCESS __kpex__:kpex_cli.py:4482 kpex calibrate solve --manifest missing.json --solver-timeout-seconds 8589934.0 --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_cli_commands_and_validati0\out'
+ERROR    __kpex__:solve_cli.py:149 solver_timeout_seconds must be at most 4.29497e+06 on this platform
+SUBPROCESS __kpex__:kpex_cli.py:4482 kpex calibrate solve --manifest missing.json --solver fastercap --solver-options 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_cli_commands_and_validati0\controls.json' --solver-timeout-seconds 8589934.0 --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_cli_commands_and_validati0\out'
+ERROR    __kpex__:solve_cli.py:149 solver_timeout_seconds must be at most 4.29497e+06 on this platform
