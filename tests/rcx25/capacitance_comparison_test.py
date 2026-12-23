@@ -30,6 +30,7 @@ operations must agree with the others on the same inputs (see tests.common.capac
 from __future__ import annotations
 
 from dataclasses import replace
+import math
 from pathlib import Path
 from typing import Any, Callable, Dict, Tuple
 from unittest import mock
@@ -217,6 +218,22 @@ def test_comparison_reports_one_wrong_contribution(method: str, change: Callable
     assert 0 < len(differences) <= 6, differences
     with pytest.raises(AssertionError, match='differences'):
         assert_same_capacitances(expected, wrong)
+
+
+# NOTE: NaN compares as false, and infinity makes a relative tolerance infinite
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+@pytest.mark.parametrize('table', ['values', 'node_values'])
+@pytest.mark.parametrize('expected,obtained', [
+    pair for value in (math.nan, math.inf, -math.inf) for pair in ((0.03, value), (value, 0.03), (value, value))
+])
+def test_comparison_reports_values_that_are_not_finite(table: str, expected: float, obtained: float):
+    def capacitances(value: float) -> ExtractedCapacitances:
+        return replace(ExtractedCapacitances(values={('sum', 'A'): 1.0}, node_values={('nodes', 'A'): 1.0}),
+                       **{table: {('first',): value, ('second',): 1.0}})
+
+    differences = capacitance_differences(capacitances(expected), capacitances(obtained))
+    assert differences == [f"first: expected {expected}, got {obtained}"]
 
 
 @allure.parent_suite(parent_suite)

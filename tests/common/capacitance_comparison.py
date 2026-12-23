@@ -252,8 +252,13 @@ def _differences(expected: Mapping[Tuple[Any, ...], float],
     found: List[Tuple[float, str]] = []
     for where in {**expected, **obtained}:
         a, b = expected.get(where, None), obtained.get(where, None)
-        difference = abs((a or 0.0) - (b or 0.0))
-        if difference > max(absolute, relative * max(abs(a or 0.0), abs(b or 0.0))) or \
+        # NOTE: no tolerance applies to NaN and infinity, which are wrong even if both have them
+        if not (math.isfinite(a or 0.0) and math.isfinite(b or 0.0)):
+            difference = math.inf
+        else:
+            difference = abs((a or 0.0) - (b or 0.0))
+        if difference == math.inf or \
+                difference > max(absolute, relative * max(abs(a or 0.0), abs(b or 0.0))) or \
                 (absolute == 0.0 and (a is None or b is None)):
             found.append((difference, f"{' '.join(str(part) for part in where)}: expected {a}, got {b}"))
     return found
