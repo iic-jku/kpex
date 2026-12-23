@@ -306,20 +306,22 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
     return message
 
 
-def write_pex_input(path: Path, message: PEXInput, *, validated: bool = False) -> Path:
-    """
-    Write a new file without replacing an earlier preparation.
+def write_pex_input(path: Path, message: PEXInput) -> Path:
+    """Write a new file without replacing an earlier preparation."""
+    ProtobufEncoding.of_path(path)  # NOTE: a wrong suffix is reported before the validation, which takes longer
+    try:
+        validate_pex_input(message)
+    except ValueError as exc:
+        raise ArtifactError(f"Invalid PEX input for '{path}': {exc}") from exc
+    return _write_validated_pex_input(path, message)
 
-    :param validated: for a message as prepare_pex_input returned it, unchanged: validating it again
-                      takes as long as the preparation, and a second copy of a large message
+
+def _write_validated_pex_input(path: Path, message: PEXInput) -> Path:
     """
-    encoding = ProtobufEncoding.of_path(path)
-    if not validated:
-        try:
-            validate_pex_input(message)
-        except ValueError as exc:
-            raise ArtifactError(f"Invalid PEX input for '{path}': {exc}") from exc
-    return write_message(path, message, encoding=encoding, max_bytes=MAX_PEX_INPUT_BYTES)
+    Only for a message as prepare_pex_input returned it, unchanged: validating it again takes as long
+    as preparing it, and a second copy of a large message.
+    """
+    return write_message(path, message, encoding=ProtobufEncoding.of_path(path), max_bytes=MAX_PEX_INPUT_BYTES)
 
 
 def read_pex_input(path: Path, *, sha256: Optional[str] = None) -> PEXInput:

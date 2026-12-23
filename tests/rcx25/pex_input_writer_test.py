@@ -427,11 +427,11 @@ def test_pex_input_does_not_replace_a_file_created_during_preparation(tmp_path: 
 
     saved = tmp_path / 'input.pb'
 
-    def publish(path: Path, message: PEXInput, **options: Any) -> Path:
+    def publish(path: Path, message: PEXInput) -> Path:
         saved.write_bytes(b'previous preparation')
-        return write_pex_input(path, message, **options)
+        return write_pex_input(path, message)
 
-    with mock.patch('kpex.kpex_cli.write_pex_input', publish):
+    with mock.patch('kpex.kpex_cli._write_validated_pex_input', publish):
         run = extract(tmp_path, NFET, '--out-pex-input', str(saved))
     assert run.code != 0 and not run.written(), run.output
     assert saved.read_bytes() == b'previous preparation'
