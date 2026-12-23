@@ -33,8 +33,9 @@ import os
 from pathlib import Path
 import pickle
 import signal
-from typing import Any, Callable, Dict, Final, Iterator, Optional, Tuple, TypeVar
+from typing import Any, Callable, Dict, Final, Iterable, Iterator, Optional, Tuple, TypeVar
 
+Task = TypeVar('Task')
 Result = TypeVar('Result')
 
 _CGROUP: Final[Path] = Path('/sys/fs/cgroup')
@@ -72,24 +73,21 @@ def usable_core_count() -> int:
     return cores if limit is None else max(1, min(cores, int(limit)))
 
 
-def _work(results: Connection, preparation: Connection, next_task: Any, task_count: int):
+def _work(results: Connection, tasks: Connection):
     """
-    What each process runs: the next task that no other one has, until there are none left
+    What each process runs: one task after the other, until there are none left
 
-    :param preparation: gives the pickled function that prepares the work, with its arguments
-    :param next_task: a number that the processes share (see multiprocessing.Value)
+    :param tasks: gives the pickled function that prepares the work, with its arguments, then each pickled task
     """
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # NOTE: Ctrl-C is for the parent, which ends the processes
-    prepare, arguments = pickle.loads(preparation.recv_bytes())
+    prepare, arguments = pickle.loads(tasks.recv_bytes())
     function = prepare(*arguments)
     while True:
-        with next_task.get_lock():
-            task_index = next_task.value
-            next_task.value += 1
-        if task_index >= task_count:
-            results.send(None)
+        try:
+            pickled_task = tasks.recv_bytes()
+        except EOFError:  # NOTE: also if the parent has ended
             return
-        results.send((task_index, function(task_index)))
+        results.send(function(pickle.loads(pickled_task)))
 
 
 def _error_of_ended_process(process: multiprocessing.process.BaseProcess, process_count: int) -> ProcessError:
@@ -99,32 +97,33 @@ def _error_of_ended_process(process: multiprocessing.process.BaseProcess, proces
                         f"If the memory was short, use fewer")
 
 
-def results_of_processes(prepare: Callable[..., Callable[[int], Result]],
+def results_of_processes(prepare: Callable[..., Callable[[Task], Result]],
                          arguments: Tuple[Any, ...],
-                         task_count: int,
+                         tasks: Iterable[Task],
                          process_count: int) -> Iterator[Result]:
     """
     :param prepare: a function of a module, which each process imports anew. Called once in each with the arguments,
-                    it returns what gives the result of a task by its index
+                    it returns what gives the result of a task
+    :param tasks: each goes to the next process that is free, and is only made shortly before that, so that they never
+                  take memory all at once
     :return: the results in the order of the tasks, whichever processes have them
     :raise ProcessError: if a process doesn't start or ends early, e.g. as the system stops it for lack of memory
     """
     # NOTE: new processes rather than forks, which can block if this one has threads, and alike on all platforms
     context = multiprocessing.get_context('spawn')
-    next_task = context.Value('q', 0)
     pickled_preparation = pickle.dumps((prepare, arguments), pickle.HIGHEST_PROTOCOL)  # NOTE: once for all
+    pickled_tasks = enumerate(pickle.dumps(task, pickle.HIGHEST_PROTOCOL) for task in tasks)
     process_by_connection: Dict[Connection, multiprocessing.process.BaseProcess] = {}
-    preparation_by_connection: Dict[Connection, Connection] = {}
+    tasks_by_connection: Dict[Connection, Connection] = {}
     try:
         for _ in range(process_count):
             receiver, sender = context.Pipe(duplex=False)
-            preparation_receiver, preparation_sender = context.Pipe(duplex=False)
+            task_receiver, task_sender = context.Pipe(duplex=False)
             # NOTE: without the preparation, as start can block forever on large arguments if the process ends
             #       before it has read them (in Python 3.12, which keeps its own copy of the reading end open)
-            process = context.Process(target=_work, args=(sender, preparation_receiver, next_task, task_count),
-                                      daemon=True)
+            process = context.Process(target=_work, args=(sender, task_receiver), daemon=True)
             process_by_connection[receiver] = process
-            preparation_by_connection[receiver] = preparation_sender
+            tasks_by_connection[receiver] = task_sender
             try:
                 process.start()
             except OSError as exc:
@@ -133,33 +132,50 @@ def results_of_processes(prepare: Callable[..., Callable[[int], Result]],
             finally:
                 # NOTE: so that the other ends notice the end of the process
                 sender.close()
-                preparation_receiver.close()
-        for receiver, preparation_sender in preparation_by_connection.items():
-            try:
-                preparation_sender.send_bytes(pickled_preparation)
-            except OSError as exc:
-                raise _error_of_ended_process(process_by_connection[receiver], process_count) from exc
+                task_receiver.close()
 
-        working = dict(process_by_connection)
+        def send(connection: Connection, message: bytes):
+            try:
+                tasks_by_connection[connection].send_bytes(message)
+            except OSError as exc:
+                raise _error_of_ended_process(process_by_connection[connection], process_count) from exc
+
+        for receiver in process_by_connection:
+            send(receiver, pickled_preparation)
+
+        task_index_by_connection: Dict[Connection, int] = {}  # of the processes at work
+        next_task = next(pickled_tasks, None)  # NOTE: ready before a process is free, which so needn't wait for it
+
+        def send_next_task(connection: Connection):
+            """
+            :param connection: of a process that waits for it, as one that sends a large result would block, and so
+                               would this one
+            """
+            nonlocal next_task
+            if next_task is not None:
+                task_index_by_connection[connection], message = next_task
+                send(connection, message)
+                next_task = next(pickled_tasks, None)
+
+        for receiver in process_by_connection:
+            send_next_task(receiver)
         waiting: Dict[int, Result] = {}  # for those of the tasks before them
-        task_index = 0
-        while task_index < task_count:
-            for receiver in wait(list(working)):
+        result_index = 0
+        while task_index_by_connection:
+            for receiver in wait(list(task_index_by_connection)):
                 try:
-                    message = receiver.recv()
+                    result = receiver.recv()
                 except (EOFError, OSError) as exc:  # NOTE: OSError if it ends in the middle of a message
-                    raise _error_of_ended_process(working[receiver], process_count) from exc
-                if message is None:
-                    del working[receiver]
-                else:
-                    waiting[message[0]] = message[1]
-            while task_index in waiting:
-                yield waiting.pop(task_index)
-                task_index += 1
+                    raise _error_of_ended_process(process_by_connection[receiver], process_count) from exc
+                waiting[task_index_by_connection.pop(receiver)] = result
+                send_next_task(receiver)
+            while result_index in waiting:
+                yield waiting.pop(result_index)
+                result_index += 1
     finally:
         for receiver, process in process_by_connection.items():
             receiver.close()
-            preparation_by_connection[receiver].close()
+            tasks_by_connection[receiver].close()
             if process.pid is not None:
                 process.terminate()  # NOTE: those that are done have no work left, only their exit
                 process.join()

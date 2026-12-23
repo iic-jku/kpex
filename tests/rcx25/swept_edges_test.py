@@ -23,25 +23,32 @@
 #
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import replace
 from fractions import Fraction
 import math
+from operator import itemgetter
 from pathlib import Path
 import subprocess
 import sys
 from typing import Any, List, Optional, Tuple
 from unittest import mock
+import weakref
 
 import allure
 import pytest
 
+from kpex.common.planar_geometry import GridRectangle, GridSegment
 from kpex.common.processes import ProcessError
 from kpex.pdk_config import PDK
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.rcx25.c import swept_edges
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
+from kpex.rcx25.c.edge_strip_model import EdgeStripModel
+from kpex.rcx25.c.edge_sweep import SweptShape
+from kpex.rcx25.c.layout_parts import LayoutPart
 from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtractor
-from kpex.rcx25.c.swept_edges import EDGES_PER_BLOCK, SweptEdgeExtractor
+from kpex.rcx25.c.swept_edges import MAX_EDGES_PER_PART, SweptEdgeExtractor
 from kpex.rcx25.extraction_results import CellExtractionResults
 
 from tests.common.capacitance_comparison import CapacitanceInputs, capacitance_inputs_of_kpex, extract_as_kpex
@@ -90,7 +97,12 @@ def inputs_of_design(pdk_name: PDKName, design: str, out_dir: Path, *options: st
         '--layout', fixture.gds_path, '--out-dir', str(out_dir), *options])
 
 
-# NOTE: with several blocks of edges, and without and with resistor networks, whose nodes the processes find
+def edges_per_part(count: int) -> Any:
+    return mock.patch.object(swept_edges, 'MAX_EDGES_PER_PART', count)
+
+
+# NOTE: with many parts, smaller than the halo is wide, and without and with resistor networks, whose nodes the
+#       processes find
 @pytest.mark.parametrize('pdk_name,design,mode', [
     (PDKName.IHP_SG13G2, 'test_patterns/cap_cmomi_w5u_l5u_m3_m5_same_m1_m2_wire', 'CC'),
     (PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors', 'RC'),
@@ -98,20 +110,66 @@ def inputs_of_design(pdk_name: PDKName, design: str, out_dir: Path, *options: st
 def test_capacitances_have_the_same_bits_for_any_number_of_processes(pdk_name: PDKName, design: str, mode: str,
                                                                      tmp_path: Path):
     inputs = inputs_of_design(pdk_name, design, tmp_path, '--mode', mode)
-    alone = extracted(inputs, process_count=1, diagnostics=without_report())
+    with edges_per_part(100):
+        alone = extracted(inputs, process_count=1, diagnostics=without_report())
     expected = contributions(alone)
     assert any(expected[:2]) and bool(expected[2]) == (mode == 'RC')
     for process_count in (2, 3):
-        with mock.patch.object(swept_edges, 'MIN_EDGES_PER_PROCESS', 1), \
+        with edges_per_part(100), mock.patch.object(swept_edges, 'MIN_EDGES_PER_PROCESS', 1), \
              mock.patch.object(swept_edges, 'results_of_processes', wraps=swept_edges.results_of_processes) as split:
             shared = extracted(inputs, process_count, without_report())
         assert split.call_args.kwargs['process_count'] == process_count
-        assert split.call_args.kwargs['task_count'] >= process_count  # so that each can have a block
         assert contributions(shared) == expected
         assert shared.distributed_capacitances() == alone.distributed_capacitances()
 
 
-def test_blocks_after_the_overlaps_add_to_the_same_nodes(tmp_path: Path):
+@pytest.mark.parametrize('pdk_name,design,mode', [
+    (PDKName.IHP_SG13G2, 'test_patterns/cap_cmomi_w5u_l5u_m3_m5_same_m1_m2_wire', 'CC'),
+    (PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors', 'RC'),
+])
+def test_parts_have_the_capacitances_of_the_whole_layout(pdk_name: PDKName, design: str, mode: str, tmp_path: Path):
+    inputs = inputs_of_design(pdk_name, design, tmp_path, '--mode', mode)
+
+    def terms(edges_of_a_part: int) -> Tuple[List[Any], int]:
+        """
+        :return: the values of each sum and, in RC mode, of each pair of nodes, whatever their order, and the
+                 number of parts
+        """
+        with edges_per_part(edges_of_a_part), \
+             mock.patch.object(swept_edges, '_PartExtractor', wraps=swept_edges._PartExtractor) as part_extractor:
+            results = extracted(inputs, process_count=1, diagnostics=without_report())
+        *tables, node_pairs = contributions(results)
+        sums = [(repr(key), sorted(values)) for table in tables for key, values, *_ in table]
+        nodes = [(repr(key), Counter((node_pairs[index], value) for index, value in zip(indexes, node_values)))
+                 for table in tables for key, _, indexes, node_values in table if indexes]
+        return sorted(sums, key=itemgetter(0)) + sorted(nodes, key=itemgetter(0)), part_extractor.call_count
+
+    whole, part_count = terms(edges_of_a_part=10 ** 9)
+    assert part_count == 1
+    for edge_count in (100, 7):
+        parts, part_count = terms(edge_count)
+        assert part_count > 1
+        assert parts == whole
+
+
+# NOTE: those between all nets of a large layout took gigabytes in each process (#1106)
+def test_couplings_of_a_part_are_dropped_with_it(tmp_path: Path):
+    inputs = inputs_of_design(PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors', tmp_path, '--mode', 'CC')
+    models: List[weakref.ref] = []
+    alive_counts: List[int] = []
+
+    def model(*args: Any, **kwargs: Any) -> EdgeStripModel:
+        alive_counts.append(sum(reference() is not None for reference in models))
+        result = EdgeStripModel(*args, **kwargs)
+        models.append(weakref.ref(result))
+        return result
+
+    with edges_per_part(30), mock.patch.object(swept_edges, 'EdgeStripModel', model):
+        extracted(inputs, process_count=1, diagnostics=without_report())
+    assert len(alive_counts) > 2 and max(alive_counts) <= 1  # NOTE: that of the part before, until this one replaces it
+
+
+def test_parts_after_the_overlaps_add_to_the_same_nodes(tmp_path: Path):
     # NOTE: the overlaps come before the edges, so the indexes of their pairs of nodes come first
     inputs = inputs_of_design(PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors', tmp_path, '--mode', 'RC')
     results = []
@@ -135,19 +193,20 @@ def test_blocks_after_the_overlaps_add_to_the_same_nodes(tmp_path: Path):
 def test_number_of_processes_follows_the_edges(edge_count: int, process_count: int, expected: Optional[int],
                                                tmp_path: Path):
     couplings = mock.Mock(can_leave_process=True)
-    layout = mock.Mock(properties_by_kind=[], halo_grid=Fraction(8000))
-    extractor = SweptEdgeExtractor(layout, couplings)
-    extractor.sweep = mock.Mock(edges=lambda layer_indexes: [None] * edge_count)
+    extractor = SweptEdgeExtractor(layer_names=[], properties_by_kind=[], dbu=0.001, halo_grid=Fraction(8000),
+                                   couplings=couplings)
+    edges = [GridSegment(0, y, 10, y) for y in range(edge_count)]
+    layout = LayoutPart([SweptShape(0, 0, edges, [GridRectangle(0, 0, 10, edge_count)])], [])
     with mock.patch.object(swept_edges, 'replace'), \
          mock.patch.object(swept_edges, 'results_of_processes', return_value=[]) as split, \
-         mock.patch.object(extractor, 'extract_edges') as extract_edges:
-        extractor.extract({0}, process_count)
+         mock.patch.object(swept_edges, '_PartExtractor') as part_extractor:
+        extractor.extract(layout, process_count)
     if expected is None:
-        assert split.call_count == 0 and extract_edges.call_count == 1
+        assert split.call_count == 0 and part_extractor.call_count == math.ceil(edge_count / MAX_EDGES_PER_PART)
     else:
-        assert split.call_args.kwargs == {'process_count': expected,
-                                          'task_count': math.ceil(edge_count / EDGES_PER_BLOCK)}
-        assert extract_edges.call_count == 0
+        assert split.call_args.kwargs['process_count'] == expected
+        assert len(list(split.call_args.kwargs['tasks'])) >= expected  # so that each has something to do
+        assert part_extractor.call_count == 0
 
 
 @pytest.mark.parametrize('design,options,reported', [

@@ -32,7 +32,7 @@ import shutil
 import sys
 import threading
 import time
-from typing import Any, Callable, Dict, Final, Optional, Tuple
+from typing import Any, Callable, Dict, Final, Iterator, List, Optional, Tuple
 from unittest import mock
 
 import allure
@@ -56,6 +56,10 @@ def squares(offset: int) -> Callable[[int], int]:
         return offset + index ** 2
 
     return square
+
+
+def doubled() -> Callable[[bytes], bytes]:
+    return lambda task: task * 2
 
 
 def ending_at(last_index: int, exit_code: Optional[int]) -> Callable[[int], int]:
@@ -103,8 +107,40 @@ def without_results(results: Connection, *_: Any):
     (7, 2),
 ])
 def test_results_are_in_the_order_of_the_tasks(task_count: int, process_count: int):
-    results = list(results_of_processes(squares, (100,), task_count, process_count))
+    results = list(results_of_processes(squares, (100,), range(task_count), process_count))
     assert results == [100 + index ** 2 for index in range(task_count)]
+    assert not multiprocessing.active_children()
+
+
+# NOTE: neither fits into the buffer of a pipe, so a process that sends one must not get the next task meanwhile
+def test_large_tasks_and_results_do_not_block_each_other():
+    tasks = [bytes([index]) * 1_000_000 for index in range(6)]
+    assert list(results_of_processes(doubled, (), tasks, process_count=2)) == [task * 2 for task in tasks]
+
+
+def test_tasks_are_made_when_a_process_is_free():
+    made: List[int] = []
+
+    def tasks() -> Iterator[int]:
+        for index in range(100):
+            made.append(index)
+            yield index
+
+    results = results_of_processes(squares, (0,), tasks(), process_count=1)
+    for index in range(5):
+        assert next(results) == index ** 2
+        assert len(made) <= index + 3  # that of the process, and the one after it
+    results.close()
+    assert not multiprocessing.active_children()
+
+
+def test_error_while_a_task_is_made_ends_the_processes():
+    def tasks() -> Iterator[int]:
+        yield from range(3)
+        raise ValueError('no more tasks')
+
+    with pytest.raises(ValueError, match='no more tasks'):
+        list(results_of_processes(squares, (0,), tasks(), process_count=2))
     assert not multiprocessing.active_children()
 
 
@@ -112,12 +148,12 @@ def test_results_are_in_the_order_of_the_tasks(task_count: int, process_count: i
 def test_process_that_ends_early_is_an_error(exit_code: Optional[int], reported_code: int):
     # NOTE: a normal end of the other process, or results so far, must not hide it
     with pytest.raises(ProcessError, match=f"exit code {reported_code}"):
-        list(results_of_processes(ending_at, (3, exit_code), task_count=5, process_count=2))
+        list(results_of_processes(ending_at, (3, exit_code), range(5), process_count=2))
     assert not multiprocessing.active_children()
 
 
 def test_process_that_ends_while_it_sends_a_result_is_an_error():
-    results = results_of_processes(ending_while_sending, (1,), task_count=2, process_count=1)
+    results = results_of_processes(ending_while_sending, (1,), range(2), process_count=1)
     assert next(results) == 0
     # NOTE: nobody receives the next result until the process has ended, so only the start of it arrives
     for process in multiprocessing.active_children():
@@ -131,7 +167,7 @@ def test_process_that_lives_on_without_its_pipe_is_an_error():
     with mock.patch.object(processes, '_work', without_results), \
          mock.patch.object(processes, '_MAX_EXIT_SECONDS', 0.1), \
          pytest.raises(ProcessError, match='ended before its work was done. If'):
-        list(results_of_processes(squares, (0,), task_count=1, process_count=1))
+        list(results_of_processes(squares, (0,), range(1), process_count=1))
     assert not multiprocessing.active_children()
 
 
@@ -144,14 +180,14 @@ def test_process_that_ends_while_it_starts_is_an_error():
     spawn.set_executable(shutil.which('false'))
     try:
         with pytest.raises(ProcessError, match='(?i)one of 2 processes'):
-            list(results_of_processes(squares, (LARGE,), task_count=1, process_count=2))
+            list(results_of_processes(squares, (LARGE,), range(1), process_count=2))
     finally:
         spawn.set_executable(python)
     assert not multiprocessing.active_children()
 
 
 def test_no_process_outlives_an_error_of_the_caller():
-    results = results_of_processes(squares, (0,), task_count=1000, process_count=2)
+    results = results_of_processes(squares, (0,), range(1000), process_count=2)
     assert next(results) == 0
     results.close()
     assert not multiprocessing.active_children()

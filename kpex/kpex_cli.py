@@ -756,7 +756,8 @@ class KpexCLI:
         group_25d.add_argument('--jobs', dest='job_count', metavar='N', type=positive_integer, default=None,
                                help='Processes that extract the sidewall and fringe capacitances of a large layout '
                                     'at the same time. The capacitances are the same for any number, but each '
-                                    'process needs some 100 MB of memory. By default as many as there are cores '
+                                    'process needs memory: some 130 MB for a design with a million edges, '
+                                    'in RC mode 900 MB. By default as many as there are cores '
                                     f'for kpex, at most {MAX_DEFAULT_JOBS}. A single process with exclusion markers, '
                                     '--cut, --exclude-net, --check-device-caps or --report-caps y')
         group_25d.add_argument("--check", dest="check_rc_netlist",
