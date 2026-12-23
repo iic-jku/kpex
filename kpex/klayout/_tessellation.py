@@ -236,7 +236,8 @@ def _outline_points(contours: Sequence[np.ndarray], contacts: np.ndarray, area_l
                 (middle + step * spacing, spacing) for step in range(-count, count + 1)
                 if half > 0 and 0 < middle + step * spacing < lengths[index])
     on_edges = _contacts_on_edges(contacts, starts, edges, lengths, dbu / 4)
-    # KLayout fails to triangulate next to a contact beside a sloping edge, up to 0.07 DBU from it (#1071)
+    # KLayout fails to triangulate next to a contact beside a sloping edge, up to 0.07 DBU from it (#1071). With one on
+    # the edge, it can refine the mesh without end (#1075)
     if not any(added.values()) and not any(edges[index].all() for index in on_edges):
         return {}
     result: Dict[int, List[np.ndarray]] = {}
