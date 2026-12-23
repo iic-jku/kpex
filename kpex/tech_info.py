@@ -116,7 +116,7 @@ class TechInfo:
         jsonpb_path = source
         # Checked here rather than where a name is used: by then the collision
         # has already happened, and what it cost is no longer visible.
-        problems = TechInfo.duplicate_names(tech)
+        problems = TechInfo.duplicate_names(tech) + DeviceModels(tech.device_models).schematic_model_problems()
         if problems:
             raise TechDefError(
                 f"Names have to be unique, but in {jsonpb_path}"

@@ -520,6 +520,19 @@ class Test(unittest.TestCase):
             with self.assertRaises(TechDefError):
                 TechInfo.parse_tech_def(write_tech_def(tmp_dir, tech_with_duplicates()))
 
+    def test_the_reader_refuses_a_schematic_model_of_two_device_classes(self):
+        # NOTE: the schematic check would take the device of the model for either
+        tech = tech_pb2.Technology(name='test')
+        tech.device_models.device_model_mappings.add(lvs_device_class_name='nmos', spice_prefix='X',
+                                                     schematic_model_names=['special_nmos'])
+        tech.device_models.device_model_mappings.add(lvs_device_class_name='nmos_lvt', spice_prefix='X',
+                                                     model_name='special_nmos')
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            with self.assertRaisesRegex(TechDefError, r"but in .*test_tech\.pb\.json\n"
+                                                      r"  - the schematic model special_nmos of the device class nmos "
+                                                      r"is a model of nmos_lvt too$"):
+                TechInfo.parse_tech_def(write_tech_def(tmp_dir, tech))
+
     def test_the_reader_refuses_a_layer_of_the_stack_off_the_gds_pair_of_the_lvs_layer_naming_it(self):
         # NOTE: kpex looks up the layers of the stack after reading, where it can't report a TechDefError
         tech = tech_with_metal_on_one_gds_pair(['met5_ncap', 'met5_cap'],

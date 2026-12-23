@@ -203,6 +203,37 @@ class Test(unittest.TestCase):
         self.assertIsNone(models.lvs_device_class_name(SpiceElement(name='XM1', model='pmos')))
         self.assertIsNone(models.lvs_device_class_name(SpiceElement(name='R1', value=1e3)))
 
+    def test_lvs_device_class_of_a_schematic_device_of_a_further_model(self):
+        # NOTE: e.g. a variant of the model in the schematics of a library, whose layout LVS extracts as the class
+        models = device_models({**NMOS, 'schematic_model_names': ['special_nmos']}, RPPD)
+        element = SpiceElement(name='X1', model='SPECIAL_NMOS', parameters={'w': 1e-6})
+        self.assertEqual('nmos', models.lvs_device_class_name(element))
+        self.assertEqual(['nmos'], [m.lvs_device_class_name for m in models.mappings_of_model(element)])
+        # NOTE: of the SPICE prefix of the mapping only, as its model
+        self.assertIsNone(models.lvs_device_class_name(SpiceElement(name='M1', model='special_nmos')))
+
+    def test_schematic_models_of_another_device_class_are_reported(self):
+        # NOTE: a schematic device of such a model would be of either class
+        nmos = {**NMOS, 'schematic_model_names': ['special_nmos']}
+        lvt = {**NMOS, 'lvs_device_class_name': 'nmos_lvt'}
+        for name, other, problems in [
+            ('another further model', {**lvt, 'schematic_model_names': ['special_nmos_lvt']}, []),
+            ('its own model', {**nmos, 'schematic_model_names': ['nmos']}, []),
+            ('the model of another SPICE prefix', {**lvt, 'spice_prefix': 'M', 'model_name': 'special_nmos'}, []),
+            ('no SPICE prefix', {**lvt, 'spice_prefix': '', 'schematic_model_names': ['special_nmos']}, []),
+            ('the model of another class', {**lvt, 'model_name': 'Special_NMOS'},
+             ['the schematic model special_nmos of the device class nmos is a model of nmos_lvt too']),
+            ('the further model of another class', {**lvt, 'schematic_model_names': ['SPECIAL_NMOS']},
+             ['the schematic model special_nmos of the device class nmos is a model of nmos_lvt too',
+              'the schematic model SPECIAL_NMOS of the device class nmos_lvt is a model of nmos too']),
+            # NOTE: which a schematic device of any SPICE prefix may name (see lvs_device_class_name)
+            ('the name of another class', {**RPPD, 'spice_prefix': 'R', 'lvs_device_class_name': 'special_nmos'},
+             ['the schematic model special_nmos of the device class nmos is a model of special_nmos too']),
+        ]:
+            with self.subTest(name):
+                mappings = [other] if other['lvs_device_class_name'] == 'nmos' else [nmos, other]
+                self.assertEqual(problems, device_models(*mappings).schematic_model_problems())
+
     def test_lvs_parameters_of_a_schematic_device(self):
         for name in ('XM1', 'M1'):
             with self.subTest(name=name):

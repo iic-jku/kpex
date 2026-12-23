@@ -26,7 +26,7 @@ Helpers to fill a kpex.tech.Technology message, one table row per call (see the 
 """
 from __future__ import annotations
 
-from typing import Iterable, List, Mapping, Optional, Set, Tuple
+from typing import Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 import kpex_protobuf.kpex.tech.device_models_pb2 as device_models_pb2
@@ -462,11 +462,13 @@ def add_device_model_mapping(dmi: DeviceModelsInfo,
                              terminal_names: List[str],
                              parameters: List[DeviceModelParameter],
                              model_name: str = '',  # empty if the same as the LVS device class name
-                             kind: DeviceModelMapping.Kind = DeviceModelMapping.KIND_UNSPECIFIED):
+                             kind: DeviceModelMapping.Kind = DeviceModelMapping.KIND_UNSPECIFIED,
+                             schematic_model_names: Sequence[str] = ()):
     dmi.device_model_mappings.add(lvs_device_class_name=lvs_device_class_name,
                                   kind=kind,
                                   spice_prefix=spice_prefix,
                                   model_name=model_name,
+                                  schematic_model_names=schematic_model_names,
                                   terminal_names=terminal_names,
                                   parameters=parameters)
 
