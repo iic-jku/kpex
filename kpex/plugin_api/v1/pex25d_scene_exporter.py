@@ -79,7 +79,7 @@ def _requiring_content(capability: SceneCapability) -> str:
         case SceneCapability.GROUND_CUTOUTS:
             return 'openings in the ground plane'
         case SceneCapability.ELECTRICAL_IDENTITY:
-            return 'conductors whose nets differ from their names'
+            return 'a ground net named other than the ground plane, or a floating conductor named like a net'
         case _:
             raise NotImplementedError(f'No description of the scene content requiring {capability}')
 
