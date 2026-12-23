@@ -48,7 +48,6 @@ from kpex.kpex_cli import KpexCLI
 from kpex.pdk_config import PDK
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.rcx25._capacitance_inputs import prepare_extraction
-from kpex.rcx25.extraction_results import ExtractionResults
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import FileKind
 from kpex.tech_identity import message_sha256
@@ -70,7 +69,7 @@ PLATES = Design(PDKName.SKY130A, ('test_patterns', 'overlap_plates_100um_x_100um
 def test_restored_coefficients_give_same_live_and_saved_capacitances(tmp_path: Path):
     run_engine = KpexCLI.run_kpex_2_5d_engine
 
-    def restore_before_extraction(cli: KpexCLI, **arguments: Any) -> ExtractionResults:
+    def restore_before_extraction(cli: KpexCLI, **arguments: Any):
         selected = arguments['tech_info']
         table = selected.tech.process_parasitics.capacitance
         original = deepcopy(table)
@@ -80,7 +79,7 @@ def test_restored_coefficients_give_same_live_and_saved_capacitances(tmp_path: P
         _ = selected.overlap_cap_by_layer_names
         table.CopyFrom(original)
         assert message_sha256(selected.tech) == selected.selection.resolved_technology_sha256
-        return run_engine(cli, **arguments)
+        run_engine(cli, **arguments)
 
     saved = tmp_path / 'input.pb'
     with mock.patch.object(KpexCLI, 'run_kpex_2_5d_engine', restore_before_extraction):

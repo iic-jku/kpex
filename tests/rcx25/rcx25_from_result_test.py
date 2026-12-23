@@ -85,6 +85,7 @@ from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.saved_fastercap_result import save_fastercap_result
 from tests.common.saved_pex_result import rewrite_result
+from tests.rcx25.rcx25_test_helpers import ExtractionKeepingCLI
 
 pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX', '2.5D')]
 
@@ -118,7 +119,7 @@ FLOATING_METAL = Design(PDKName.SKY130A, ('test_patterns', 'r_ptap_li1_m1_and_fl
 
 @dataclass(frozen=True)
 class Run:
-    cli: KpexCLI
+    cli: ExtractionKeepingCLI
     code: int
     output: str
 
@@ -138,7 +139,7 @@ def extract(out_dir: Path, design: Design, *arguments: str, lvsdb_path: Optional
     """
     :param lvsdb_path: else that of the design
     """
-    cli = KpexCLI()
+    cli = ExtractionKeepingCLI()
     code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', str(design.pdk), '--2.5D',
                                       '--lvsdb', lvsdb_path or design.lvsdb_path, '--out-dir', str(out_dir),
                                       *arguments])
@@ -299,7 +300,6 @@ def test_connectivity_snapshot_replaced_after_writing_is_not_published(tmp_path:
 def test_extraction_rejects_technology_swapped_after_preparation(tmp_path: Path, change: str):
     from typing import Any
     from kpex.pdk_config import PDK
-    from kpex.rcx25.extraction_results import ExtractionResults
     from kpex.tech_info import TechInfo
 
     # This other technology maps none of the plates. Previously that yielded a successful empty result.
@@ -313,9 +313,9 @@ def test_extraction_rejects_technology_swapped_after_preparation(tmp_path: Path,
             row.capacitance *= 2
     run_engine = KpexCLI.run_kpex_2_5d_engine
 
-    def with_other_technology(cli: KpexCLI, **arguments: Any) -> ExtractionResults:
+    def with_other_technology(cli: KpexCLI, **arguments: Any):
         arguments['tech_info'] = other
-        return run_engine(cli, **arguments)
+        run_engine(cli, **arguments)
 
     with mock.patch.object(KpexCLI, 'run_kpex_2_5d_engine', with_other_technology):
         run = extract(tmp_path, design, '--mode', 'C')

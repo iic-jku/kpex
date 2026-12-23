@@ -23,6 +23,7 @@
 #
 from __future__ import annotations
 
+import argparse
 import csv
 from dataclasses import dataclass
 import math
@@ -33,15 +34,17 @@ from unittest import mock
 import klayout.db as kdb
 import numpy as np
 
+from kpex.klayout.connectivity_snapshot import ConnectivityNetlist
 from kpex.kpex_cli import KpexCLI
 from kpex.netlist.netlist_format import NetlistFormat
 from kpex.netlist.spice_netlist import SpiceSubcircuit
 from kpex.netlist.spice_rc_netlist import SpiceRCNetlist
-from kpex.rcx25.extraction_results import CellExtractionResults
+from kpex.rcx25.extraction_results import CellExtractionResults, ExtractionResults
 from kpex.pdk_config import PDK
 from kpex.rcx25.pex_mode import PEXMode
 from kpex.util.disjoint_sets import DisjointSets
 from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork, RNode
+from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 from tests.common.csv_comparison import assert_csv_matches_expected
 from tests.common.layout_preview import attach_layout_preview
 from tests.common.lvsdb_fixtures import LVSDBFixture
@@ -49,6 +52,19 @@ from tests.common.pdk_test_config import PDKTestConfig
 
 
 CSVPath = str
+
+
+class ExtractionKeepingCLI(KpexCLI):
+    """
+    Keeps the extraction for comparisons, while kpex itself releases it once its result is saved (#1112)
+    """
+    rcx25_extraction_results: ExtractionResults
+
+    def save_kpex_2_5d_result(self, args: argparse.Namespace, connectivity: ConnectivityNetlist,
+                              database_unit_um: float, extraction_results: ExtractionResults,
+                              *arguments: Any) -> PEXResult:
+        self.rcx25_extraction_results = extraction_results
+        return super().save_kpex_2_5d_result(args, connectivity, database_unit_um, extraction_results, *arguments)
 
 
 def netlist_path_of(cli: KpexCLI) -> str:
@@ -83,14 +99,14 @@ class RCX25Extraction:
         lvsdb.read(self.lvsdb_fixture(*path_components).up_to_date_lvsdb_path())
         return lvsdb
 
-    def run_kpex(self, *path_components, extra_args: Sequence[str] = ()) -> KpexCLI:
+    def run_kpex(self, *path_components, extra_args: Sequence[str] = ()) -> ExtractionKeepingCLI:
         """
         Extracts the single cell with the options of the tests and the extra ones,
         from the committed LVS database of the design, without running LVS (see LVSDBFixture)
 
         :return: the CLI, e.g. for the paths it wrote
         """
-        cli = KpexCLI()
+        cli = ExtractionKeepingCLI()
         cli.main(['main', 'extract',
                   '--pdk', self.pdk.name,
                   '--mode', self.pex_mode,
@@ -105,7 +121,6 @@ class RCX25Extraction:
 
     def run_rcx25d_single_cell(self, *path_components) -> Tuple[CellExtractionResults, CSVPath]:
         cli = self.run_kpex(*path_components)
-        assert cli.rcx25_extraction_results is not None
         assert len(cli.rcx25_extraction_results.cell_extraction_results) == 1  # assume single cell test
         results = list(cli.rcx25_extraction_results.cell_extraction_results.values())[0]
         assert results.cell_name == path_components[-1][:-len('.gds.gz')]

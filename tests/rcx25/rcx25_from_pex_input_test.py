@@ -75,6 +75,7 @@ from tests.rcx25.rcx25_from_result_test import (
     extract_with_its_lvs, text_without_date,
 )
 from tests.rcx25.rcx25_simulation_test import SIMULATORS
+from tests.rcx25.rcx25_test_helpers import ExtractionKeepingCLI
 
 pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX', '2.5D')]
 
@@ -112,7 +113,7 @@ def prepared_inputs(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., b
 
 
 def replay(root: Path, source: Path, *options: str) -> Run:
-    cli = KpexCLI()
+    cli = ExtractionKeepingCLI()
     with mock.patch.object(TechInfo, 'from_catalog', side_effect=AssertionError('resolved a live catalog')), \
          mock.patch.object(TechInfo, 'parse_tech_def', side_effect=AssertionError('read a live technology')), \
          mock.patch.object(KpexCLI, 'create_lvsdb', side_effect=AssertionError('opened an LVS database')):

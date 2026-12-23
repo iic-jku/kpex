@@ -2626,16 +2626,43 @@ class KpexCLI:
                              report_path: str,
                              netlist_csv_path: Optional[str],
                              expanded_netlist_path: Optional[str],
-                             exclusions: Optional[Exclusions]) -> ExtractionResults:
+                             exclusions: Optional[Exclusions]):
         """
         Extracts from a live layout or a validated PEX input, saves the result
         and writes its netlists from the same connectivity
+
+        :param saved_inputs: see extract_2_5d_result
+        """
+        # NOTE: the netlists are made of the result alone. Writing them takes the most memory of the run,
+        #       so nothing here refers to the extraction, which is gigabytes for a large layout (#1112)
+        result, connectivity, device_capacitance_problems = self.extract_2_5d_result(
+            args, pex_context, snapshot, geometry, saved_inputs, tech_info, report_path, exclusions)
+        self.write_kpex_2_5d_netlists(args=args,
+                                      connectivity=connectivity,
+                                      tech_info=tech_info,
+                                      result=result,
+                                      netlist_csv_path=netlist_csv_path,
+                                      expanded_netlist_path=expanded_netlist_path,
+                                      device_capacitance_problems=device_capacitance_problems)
+
+    def extract_2_5d_result(self,
+                            args: argparse.Namespace,
+                            pex_context: Optional[KLayoutExtractionContext],
+                            snapshot: ExtractionConnectivity,
+                            geometry: ExtractionGeometrySource,
+                            saved_inputs: Optional[ExtractionInputProvenance],
+                            tech_info: TechInfo,
+                            report_path: str,
+                            exclusions: Optional[Exclusions]) -> Tuple[PEXResult, ConnectivityNetlist, List[str]]:
+        """
+        Extracts from a live layout or a validated PEX input, and saves the result and the report
 
         :param pex_context: of the live layout, None for a PEX input
         :param snapshot: of the live layout (see export_2_5d_inputs), or of the PEX input
         :param geometry: of the snapshot, of the live layout as export_2_5d_inputs returns it
         :param saved_inputs: the snapshot and the geometry of the live layout that export_2_5d_inputs saved,
                              None for a PEX input or a JSON result
+        :return: the result as saved, the netlist of the snapshot, and the problems of the device capacitances
         """
         if pex_context is None:
             replay = args.pex_input_replay.message
@@ -2713,14 +2740,7 @@ class KpexCLI:
 
         result = self.save_kpex_2_5d_result(args, connectivity, geometry.header.database_unit_um,
                                              extraction_results, exclusions, settings, tech_info.device_models)
-        self.write_kpex_2_5d_netlists(args=args,
-                                      connectivity=connectivity,
-                                      tech_info=tech_info,
-                                      result=result,
-                                      netlist_csv_path=netlist_csv_path,
-                                      expanded_netlist_path=expanded_netlist_path,
-                                      device_capacitance_problems=device_capacitance_problems)
-        return extraction_results
+        return result, connectivity, device_capacitance_problems
 
     @staticmethod
     def repair_unloadable_report(report_path: str):
@@ -4921,7 +4941,7 @@ class KpexCLI:
             remove_pex_result(self.kpex_2_5d_result_stem(args))
         # NOTE: a live run has removed its earlier outputs before exporting its inputs
 
-        self._rcx25_extraction_results = self.run_kpex_2_5d_engine(  # NOTE: store for test case
+        self.run_kpex_2_5d_engine(
             args=args,
             pex_context=pex_context,
             snapshot=snapshot,
@@ -4935,12 +4955,6 @@ class KpexCLI:
         )
 
         self._rcx25_extracted_csv_path = netlist_csv_path
-
-    @property
-    def rcx25_extraction_results(self) -> ExtractionResults:
-        if not hasattr(self, '_rcx25_extraction_results'):
-            raise Exception('rcx25_extraction_results is not initialized, was run_kpex_2_5d_engine called?')
-        return self._rcx25_extraction_results
 
     @property
     def rcx25_extracted_csv_path(self) -> str:
