@@ -106,25 +106,30 @@ def test_returns_status_of_command(tmp_path: Path, code: str, status: int):
     assert result.returncode == status, result.stderr
     receipt = _receipt(tmp_path / 'run')
     assert f'No hard memory limit, sampled limit {300 * MIB} bytes\n' in receipt
-    # Earlier receipts compare RSS with the limit (#1103)
+    # Earlier receipts compare RSS with the limit (#1103). A short command can end before the first sample.
     assert f'Process-tree {MEASURE} limit {300 * MIB} bytes\n' in receipt
-    assert re.search(f'^Peak sampled process-tree {MEASURE} [1-9][0-9]* bytes$', receipt, re.MULTILINE), receipt
+    assert re.search(f'^Peak sampled process-tree {MEASURE} [0-9]+ bytes$', receipt, re.MULTILINE), receipt
     if status == 0:
         assert (tmp_path / 'run/worker.log').read_text(encoding='utf-8') == 'done\n'
         assert _receipt(tmp_path / 'run').endswith('Guard none\n')
 
 
 @supported_platform
-@pytest.mark.parametrize('code, timeout, reason', [
-    (ALLOCATE, 30, f'Sampled process-tree {MEASURE} limit exceeded'),
-    (SLEEP, 2, 'Wall-clock deadline exceeded'),
+@pytest.mark.parametrize('code, timeout, reason, peak_above', [
+    # The guard stops the command only once a sample exceeds the limit of 300 MiB.
+    (ALLOCATE, 30, f'Sampled process-tree {MEASURE} limit exceeded', 300 * MIB),
+    # The command runs for the whole deadline, so the guard samples it.
+    (SLEEP, 2, 'Wall-clock deadline exceeded', 0),
 ])
-def test_limits_cover_solver_in_own_session(tmp_path: Path, code: str, timeout: float, reason: str):
+def test_limits_cover_solver_in_own_session(tmp_path: Path, code: str, timeout: float, reason: str, peak_above: int):
     pid_file = tmp_path / 'pid'
     result = run_guarded(tmp_path / 'run', sys.executable, '-c', _in_new_session(code, pid_file, wait=True),
                          timeout=timeout)
     assert result.returncode == GUARD_FAILURE_STATUS, result.stderr
-    assert f'Guard {reason}' in _receipt(tmp_path / 'run')
+    receipt = _receipt(tmp_path / 'run')
+    assert f'Guard {reason}' in receipt
+    peak, = re.findall(f'^Peak sampled process-tree {MEASURE} ([0-9]+) bytes$', receipt, re.MULTILINE)
+    assert int(peak) > peak_above, receipt
     _assert_stopped(pid_file)
 
 
@@ -254,6 +259,18 @@ def test_memory_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, simula
         monitor.sample(worker)
     assert monitor.peak_memory == limit + excess
     assert monitor.peak_processes == 2
+
+
+@supported_platform
+def test_receipt_of_command_that_ends_before_first_sample(tmp_path: Path, simulated_processes: List[ProcessSample]):
+    # A short command can end before the guard sees it in the process table. Its peak is then zero.
+    output = tmp_path / 'run'
+    status = resource_guard.supervise([sys.executable, '-c', ''], output,
+                                      lambda: ProcessTreeMonitor(output, GIB, 0, None), 30)
+    receipt = _receipt(output)
+    assert status == 0, receipt
+    assert ', peak live processes 0\nPeak sampled process-tree RSS and swap 0 bytes\n' in receipt
+    assert receipt.endswith('Guard none\n')
 
 
 @pytest.mark.parametrize('kills', [0, 1])
