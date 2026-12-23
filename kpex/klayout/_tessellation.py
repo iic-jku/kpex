@@ -207,8 +207,8 @@ def _outline_points(contours: Sequence[np.ndarray], contacts: np.ndarray, area_l
                     dbu: float) -> Dict[int, List[np.ndarray]]:
     """
     :param contours: in µm, with the metal on their right
-    :return: the points to add to the edges of the contours, numbered through, in the direction of the edge. Empty if the
-             area limit is fine enough
+    :return: the points to add to the edges of the contours, numbered through, in the direction of the edge. Empty if
+             KLayout's extraction needs none
     """
     starts = np.concatenate(contours)
     ends = np.concatenate([np.roll(contour, -1, axis=0) for contour in contours])
@@ -235,27 +235,39 @@ def _outline_points(contours: Sequence[np.ndarray], contacts: np.ndarray, area_l
             added.setdefault(index, []).extend(
                 (middle + step * spacing, spacing) for step in range(-count, count + 1)
                 if half > 0 and 0 < middle + step * spacing < lengths[index])
+    on_edges = _contacts_on_edges(contacts, starts, edges, lengths, dbu / 4)
+    # KLayout fails to triangulate next to a contact beside a sloping edge, up to 0.07 DBU from it (#1071)
+    if not any(added.values()) and not any(edges[index].all() for index in on_edges):
+        return {}
     result: Dict[int, List[np.ndarray]] = {}
-    if not any(added.values()):
-        return result
-    for index, (start, edge, length) in enumerate(zip(starts, edges, lengths)):
-        direction = edge / length
-        from_start = contacts - start
-        along = from_start @ direction
-        # KLayout can fail to triangulate next to a contact that is on the edge up to rounding to the grid
-        between_ends = (along > dbu / 4) & (along < length - dbu / 4)
-        on_edge = between_ends & (np.abs(_cross(direction, from_start)) < dbu / 4)
-        points = list(zip(along[on_edge].tolist(), contacts[on_edge]))
-        fixed = np.concatenate([[0, length], along[on_edge]])
+    for index in sorted({*added, *on_edges}):
+        points = list(on_edges.get(index, ()))
+        fixed = np.array([0, lengths[index], *(distance for distance, _ in points)])
         last, last_spacing = -inf, inf
         for distance, spacing in sorted(added.get(index, ())):
             # Contacts close to each other share the points
             if distance - last < min(spacing, last_spacing) / 2 or np.abs(distance - fixed).min() < spacing / 2:
                 continue
-            points.append((distance, start + distance * direction))
+            points.append((distance, starts[index] + distance * edges[index] / lengths[index]))
             last, last_spacing = distance, spacing
         if points:
             result[index] = [point for _, point in sorted(points, key=itemgetter(0))]
+    return result
+
+
+def _contacts_on_edges(contacts: np.ndarray, starts: np.ndarray, edges: np.ndarray, lengths: np.ndarray,
+                       tolerance: float) -> Dict[int, List[Tuple[float, np.ndarray]]]:
+    """
+    :return: the contacts between the ends of each edge, with their distances from its start
+    """
+    result: Dict[int, List[Tuple[float, np.ndarray]]] = {}
+    directions = edges / lengths[:, None]
+    for contact in contacts:
+        from_start = contact - starts
+        along = (from_start * directions).sum(axis=1)
+        between_ends = (along > tolerance) & (along < lengths - tolerance)
+        for index in np.flatnonzero(between_ends & (np.abs(_cross(directions, from_start)) < tolerance)).tolist():
+            result.setdefault(index, []).append((float(along[index]), contact))
     return result
 
 

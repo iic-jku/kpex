@@ -1742,6 +1742,9 @@ turn by more than 20° (#1059):
   instead of 0.5 s for a wire with 500 contacts on such a mesh
 - Sheets with MIM capacitor plates that touch each other take the same path, as KLayout keeps only the
   node of one of them, while all are one node (#1070)
+- So do sheets with a pin just beside a sloping edge, where rounding to the grid often puts a pin meant to
+  be on it. KLayout's triangulation fails up to 0.07 DBU from the edge (KLayout 0.30.14), so KPEX makes a
+  pin up to a quarter of a DBU from an edge a point of the outline (#1071)
 - Other sheets stay with KLayout's tessellation, as do layers with a requested area limit or an
   explicit algorithm
 - If KLayout fails to triangulate a sheet that needs the finer mesh, KPEX tries it without its spikes as

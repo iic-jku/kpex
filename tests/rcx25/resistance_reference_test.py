@@ -300,7 +300,7 @@ def test_pins_on_a_wire_with_a_pad(pad: int, angle: float, across: float):
 
 # NOTE: pins exactly on the edges of a 0.2 µm wire, at its corners and 1 DBU beside them. The mesh has points on an
 #       edge at multiples of a quarter of the width from the foot of a pin. KLayout fails to triangulate the wire if one of
-#       them meets another pin on the edge up to rounding, or if a pin lies up to 0.01 DBU off a sloping edge
+#       them meets another pin on the edge up to rounding
 @pytest.mark.parametrize('angle', [0, 45, 90, 120.6, 153.6])
 def test_pins_on_the_edges_of_a_wire_with_a_pad(angle: float, caplog: pytest.LogCaptureFixture):
     placed, width = kdb.ICplxTrans(1, angle, False, 0, 0), 200
@@ -317,6 +317,35 @@ def test_pins_on_the_edges_of_a_wire_with_a_pad(angle: float, caplog: pytest.Log
     for (i, (_, x)), (j, (_, other)) in itertools.combinations(enumerate(pins), 2):
         squares = (abs(x - other) - (2 if angle % 90 else 0)) / width
         assert network_resistance(network, f'P{i}', f'P{j}') >= squares, (i, j)
+
+
+# NOTE: KLayout fails to triangulate a wire with a pin up to 0.07 DBU beside a sloping edge, but not with one on the
+#       edge or further away (#1071). KPEX counted squares instead, which gave down to 2.3 for 5 squares at 44°. The wire is
+#       0.2 µm wide, with the second pin on its center line. With a pad, it needs the finer mesh, too
+@pytest.mark.parametrize('pad', [False, True])
+@pytest.mark.parametrize('end, pin, other, distance', [
+    ((5726, 5587), (1483, 1447), (4511, 4541), 0.0001),
+    ((3001, 2000), (1505, 1003), (2345, 1683), 0.0008),
+    ((5726, 5587), (1483, 1448), (4511, 4541), 0.7),
+    ((4000, 3000), (1000, 750), (3140, 2480), 0),
+])
+def test_pin_beside_a_sloping_edge(end: Tuple[int, int], pin: Tuple[int, int], other: Tuple[int, int],
+                                   distance: float, pad: bool, caplog: pytest.LogCaptureFixture):
+    along = kdb.DVector(*end) / math.hypot(*end)
+    across = kdb.DVector(-along.y, along.x)
+    from_start, to_other = kdb.DVector(*pin), kdb.DVector(other[0] - pin[0], other[1] - pin[1])
+    assert across.sprod(from_start) == pytest.approx(distance, abs=0.05 if distance > 0.1 else 5e-5)
+    origin, far = kdb.DPoint(0, 0), kdb.DPoint(*end)
+    outline = [origin, origin + across * 200, far + across * 200]
+    if pad:
+        outline += [far + across * 20000, far + across * 20000 + along * 20000, far + along * 20000]
+    outline.append(far)
+    metal = kdb.Region(kdb.DPolygon(outline).to_itype(1))
+    with caplog.at_level(logging.WARNING):
+        network, = RExtractor(KLayoutResistanceSolver()).extract(
+            request_of({0: metal}, pins=[(0, *pin, 'A'), (0, *other, 'B')])).networks
+    assert "KLayout's tessellation" not in caplog.text
+    assert network_resistance(network, 'A', 'B') >= along.sprod(to_other) / 200
 
 
 # NOTE: the cross-sections at the pins and the squares of the arms between them and the corner of the bend are a lower
