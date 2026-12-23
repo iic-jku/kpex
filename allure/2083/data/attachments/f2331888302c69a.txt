@@ -1,0 +1,22 @@
+SUBPROCESS __kpex__:kpex_cli.py:4474 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\input.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\first'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:extractor.py:230 The netlist leaves out the 1 devices of the cut cells
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\first\input__cut_block_with_mos\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2654 Sidewall halo: 10000 µm (--from-pex-input)
+WARNING  __kpex__:extractor.py:340 --mode CC has one node per net, so the netlist has no ports where nets enter what is left out, use --mode R or RC of the 2.5D engine to connect a model
+INFO     __kpex__:extractor.py:680 Peak memory (resident set size) after the capacitance extraction: 591.5 MiB
+INFO     __kpex__:kpex_cli.py:3860 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\first\input__cut_block_with_mos\cut_block_with_mos_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3977 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3977 C1;A;B;1.204;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C2;A;R;0.08;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C3;A;sub!;0.371;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C4;B;R;0.215;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C5;B;sub!;0.396;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C6;R;sub!;1.438;
+SUBPROCESS __kpex__:kpex_cli.py:4046 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\first\input__cut_block_with_mos\cut_block_with_mos_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4072 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\first\input__cut_block_with_mos\cut_block_with_mos_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4105 Peak memory (resident set size) after the netlist: 591.5 MiB
+INFO     __kpex__:kpex_cli.py:4591 Peak memory (resident set size) after the run: 591.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4474 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\input.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\rewritten' --from-result 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\first\input__cut_block_with_mos\cut_block_with_mos_k25d_pex_result.pb'
+ERROR    __kpex__:kpex_cli.py:1542 --from-result C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_result_removes_exactly_th1\first\input__cut_block_with_mos\cut_block_with_mos_k25d_pex_result.pb: The devices the result removes differ from those of the cut cells of the PEX input: the result keeps the device 1 of the cut cells

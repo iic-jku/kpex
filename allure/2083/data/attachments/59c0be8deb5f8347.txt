@@ -1,0 +1,34 @@
+SUBPROCESS __kpex__:kpex_cli.py:4474 main extract --pdk ihp-sg13g2 --2.5D --blackbox y --mode RC --check n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/test_patterns/cap_cmomf_w10u_l25u_m2_m4_m5_wire.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/test_patterns/cap_cmomf_w10u_l25u_m2_m4_m5_wire.gds.gz --check-device-caps /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/reference.json --reduce ticer --reduce-tau 1n --check-frequency-range 1G 1T --check-points-per-decade 1 --check-include-dc --out-dir /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output
+INFO     __kpex__:kpex_cli.py:1599 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1655 No explicit top cell specified, using top cell 'cap_cmomf_w10u_l25u_m2_m4_m5_wire'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output/cap_cmomf_w10u_l25u_m2_m4_m5_wire__cap_cmomf_w10u_l25u_m2_m4_m5_wire/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4766 Peak memory (resident set size) after preparing the LVSDB: 581.5 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4785 (29, 0) -> (via2_drw)
+INFO     __kpex__:kpex_cli.py:4785 (49, 0) -> (via3_drw)
+INFO     __kpex__:kpex_cli.py:4785 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4785 (67, 0) -> (metal5_mom metal5_n_cap)
+INFO     __kpex__:kpex_cli.py:4785 (10, 0) -> (metal2_mom)
+INFO     __kpex__:kpex_cli.py:4785 (30, 0) -> (metal3_mom)
+INFO     __kpex__:kpex_cli.py:4785 (50, 0) -> (metal4_mom)
+INFO     __kpex__:kpex_cli.py:4785 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:4785 (50, 2) -> (metal4_pin_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output/cap_cmomf_w10u_l25u_m2_m4_m5_wire__cap_cmomf_w10u_l25u_m2_m4_m5_wire/cap_cmomf_w10u_l25u_m2_m4_m5_wire_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output/cap_cmomf_w10u_l25u_m2_m4_m5_wire__cap_cmomf_w10u_l25u_m2_m4_m5_wire/cap_cmomf_w10u_l25u_m2_m4_m5_wire_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 3pins
+INFO     __kpex__:kpex_cli.py:2654 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:extractor.py:609 Peak memory (resident set size) after the resistance extraction: 581.5 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:extractor.py:680 Peak memory (resident set size) after the capacitance extraction: 581.5 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:2690 $1 (cap_cmomf), mim_top / mim_btm: marker coupling 236.403 fF, model reference 228.75 fF, ratio 1.03345 (passed; min 1, max 1.05)
+INFO     __kpex__:kpex_cli.py:3860 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output/cap_cmomf_w10u_l25u_m2_m4_m5_wire__cap_cmomf_w10u_l25u_m2_m4_m5_wire/cap_cmomf_w10u_l25u_m2_m4_m5_wire_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3979 Not shown, as it has more than 100 lines: 703 capacitors and 786 resistors, in /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output/cap_cmomf_w10u_l25u_m2_m4_m5_wire__cap_cmomf_w10u_l25u_m2_m4_m5_wire/cap_cmomf_w10u_l25u_m2_m4_m5_wire_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4046 /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output/cap_cmomf_w10u_l25u_m2_m4_m5_wire__cap_cmomf_w10u_l25u_m2_m4_m5_wire/cap_cmomf_w10u_l25u_m2_m4_m5_wire_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4072 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output/cap_cmomf_w10u_l25u_m2_m4_m5_wire__cap_cmomf_w10u_l25u_m2_m4_m5_wire/cap_cmomf_w10u_l25u_m2_m4_m5_wire_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4105 Peak memory (resident set size) after the netlist: 581.5 MiB, largest subprocess 713.5 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4124 .SUBCKT cap_cmomf_w10u_l25u_m2_m4_m5_wire: 786 R, 703 C, 478 nodes → 2 R, 9 C, 6 nodes (TICER eliminated 472 nodes; 0 floating islands merged, 0 nodes less; 0 capacitor-only nodes eliminated, 0 tied)
+INFO     __kpex__:kpex_cli.py:4125 Wrote reduced netlist to: /tmp/pytest-of-runner/pytest-0/test_device_and_reduction_chec2/output/cap_cmomf_w10u_l25u_m2_m4_m5_wire__cap_cmomf_w10u_l25u_m2_m4_m5_wire/cap_cmomf_w10u_l25u_m2_m4_m5_wire_k25d_pex_netlist_reduced.spice
+INFO     __kpex__:kpex_cli.py:4135 Peak memory (resident set size) after the netlist reduction: 581.5 MiB, largest subprocess 713.5 MiB
+ERROR    __kpex__:kpex_cli.py:4587 The reduced netlist failed its requested admittance check:
+  - .SUBCKT cap_cmomf_w10u_l25u_m2_m4_m5_wire: admittance at 5 sampled frequencies from 1G to 1T Hz including DC: worst relative Frobenius error 0.0122972 at 1T Hz, limit 0.01
+INFO     __kpex__:kpex_cli.py:4591 Peak memory (resident set size) after the run: 581.5 MiB, largest subprocess 713.5 MiB

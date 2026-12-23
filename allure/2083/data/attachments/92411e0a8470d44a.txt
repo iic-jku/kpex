@@ -1,0 +1,52 @@
+SUBPROCESS __kpex__:kpex_cli.py:4474 main extract --pdk sky130A --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\overlap_shield_same_net_100um_x_100um_li1_m1_m2.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_sky130A' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1599 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_sky130A\overlap_shield_same_net_100um_x_100um_li1_m1_m2__overlap_shield_same_net_100um_x_100um_li1_m1_m2\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4766 Peak memory (resident set size) after preparing the LVSDB: 591.5 MiB
+INFO     __kpex__:kpex_cli.py:4785 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4785 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4785 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4785 (69, 20) -> (met2_con)
+INFO     __kpex__:kpex_cli.py:4785 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4785 (69, 16) -> (met2_pin_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_sky130A\overlap_shield_same_net_100um_x_100um_li1_m1_m2__overlap_shield_same_net_100um_x_100um_li1_m1_m2\overlap_shield_same_net_100um_x_100um_li1_m1_m2_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: D:\a\kpex\kpex\output_sky130A\overlap_shield_same_net_100um_x_100um_li1_m1_m2__overlap_shield_same_net_100um_x_100um_li1_m1_m2\overlap_shield_same_net_100um_x_100um_li1_m1_m2_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 2pins
+INFO     __kpex__:kpex_cli.py:2654 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:609 Peak memory (resident set size) after the resistance extraction: 591.5 MiB
+INFO     __kpex__:extractor.py:680 Peak memory (resident set size) after the capacitance extraction: 591.5 MiB
+INFO     __kpex__:kpex_cli.py:3860 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_sky130A\overlap_shield_same_net_100um_x_100um_li1_m1_m2__overlap_shield_same_net_100um_x_100um_li1_m1_m2\overlap_shield_same_net_100um_x_100um_li1_m1_m2_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3977 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3977 C1;A;sky130_gnd;0.053;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C2;A.$0.li1;sky130_gnd;0.063;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C3;A.$1.li1;sky130_gnd;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C4;A.$2.li1;sky130_gnd;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C5;A.$3.li1;sky130_gnd;38.749;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C6;A.$4.li1;sky130_gnd;0.063;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C7;A.$5.li1;sky130_gnd;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C8;A.$6.li1;sky130_gnd;305.243;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C9;A.$7.li1;sky130_gnd;38.749;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C10;A.$8.met1;B;1475.7;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C11;A.$8.met1;sky130_gnd;14.499;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C12;B;sky130_gnd;13.168;
+SUBPROCESS __kpex__:kpex_cli.py:3977 R1;A;A.$0.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:3977 R2;A;A.$1.li1;;6.4
+SUBPROCESS __kpex__:kpex_cli.py:3977 R3;A;A.$4.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:3977 R4;A.$0.li1;A.$2.li1;;17.965
+SUBPROCESS __kpex__:kpex_cli.py:3977 R5;A.$0.li1;A.$3.li1;;5.492
+SUBPROCESS __kpex__:kpex_cli.py:3977 R6;A.$1.li1;A.$2.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:3977 R7;A.$1.li1;A.$5.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:3977 R8;A.$2.li1;A.$3.li1;;5.44
+SUBPROCESS __kpex__:kpex_cli.py:3977 R9;A.$2.li1;A.$6.li1;;17.965
+SUBPROCESS __kpex__:kpex_cli.py:3977 R10;A.$3.li1;A.$6.li1;;0.052
+SUBPROCESS __kpex__:kpex_cli.py:3977 R11;A.$4.li1;A.$5.li1;;17.965
+SUBPROCESS __kpex__:kpex_cli.py:3977 R12;A.$4.li1;A.$7.li1;;5.492
+SUBPROCESS __kpex__:kpex_cli.py:3977 R13;A.$5.li1;A.$6.li1;;17.965
+SUBPROCESS __kpex__:kpex_cli.py:3977 R14;A.$5.li1;A.$7.li1;;5.44
+SUBPROCESS __kpex__:kpex_cli.py:3977 R15;A.$6.li1;A.$7.li1;;0.052
+SUBPROCESS __kpex__:kpex_cli.py:3977 R16;A.$6.li1;A.$8.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:4046 D:\a\kpex\kpex\output_sky130A\overlap_shield_same_net_100um_x_100um_li1_m1_m2__overlap_shield_same_net_100um_x_100um_li1_m1_m2\overlap_shield_same_net_100um_x_100um_li1_m1_m2_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4072 Wrote expanded netlist to: D:\a\kpex\kpex\output_sky130A\overlap_shield_same_net_100um_x_100um_li1_m1_m2__overlap_shield_same_net_100um_x_100um_li1_m1_m2\overlap_shield_same_net_100um_x_100um_li1_m1_m2_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4105 Peak memory (resident set size) after the netlist: 591.5 MiB
+INFO     __kpex__:kpex_cli.py:4591 Peak memory (resident set size) after the run: 591.5 MiB

@@ -1,0 +1,99 @@
+SUBPROCESS __kpex__:kpex_cli.py:4474 main extract --pdk sky130A --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\cut_ntaps_in_one_nwell.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_sky130A' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1599 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_sky130A\cut_ntaps_in_one_nwell__cut_ntaps_in_one_nwell\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4766 Peak memory (resident set size) after preparing the LVSDB: 591.5 MiB
+INFO     __kpex__:kpex_cli.py:4785 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4785 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:4785 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4785 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4785 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4785 (65, 144) -> (ntap_conn)
+INFO     __kpex__:kpex_cli.py:4785 (66, 4404) -> (licon_ntap_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_sky130A\cut_ntaps_in_one_nwell__cut_ntaps_in_one_nwell\cut_ntaps_in_one_nwell_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: D:\a\kpex\kpex\output_sky130A\cut_ntaps_in_one_nwell__cut_ntaps_in_one_nwell\cut_ntaps_in_one_nwell_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 1pins
+INFO     __kpex__:kpex_cli.py:2654 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:609 Peak memory (resident set size) after the resistance extraction: 591.5 MiB
+INFO     __kpex__:extractor.py:680 Peak memory (resident set size) after the capacitance extraction: 591.5 MiB
+INFO     __kpex__:kpex_cli.py:3860 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_sky130A\cut_ntaps_in_one_nwell__cut_ntaps_in_one_nwell\cut_ntaps_in_one_nwell_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3977 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3977 C1;VL;sky130_gnd;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C2;VL,VR;sky130_gnd;0.027;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C3;VL,VR.$10.li1;sky130_gnd;0.027;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C4;VL,VR.$12.li1;sky130_gnd;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C5;VL,VR.$14.li1;sky130_gnd;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C6;VL,VR.$16.li1;sky130_gnd;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C7;VL,VR.$18.li1;sky130_gnd;0.027;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C8;VL,VR.$2.li1;sky130_gnd;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C9;VL,VR.$20.met1;sky130_gnd;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C10;VL,VR.$21.met1;sky130_gnd;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C11;VL,VR.$23.met1;sky130_gnd;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C12;VL,VR.$24.met1;sky130_gnd;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C13;VL,VR.$25.met1;sky130_gnd;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C14;VL,VR.$26.met1;sky130_gnd;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C15;VL,VR.$28.met1;sky130_gnd;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C16;VL,VR.$29.met1;sky130_gnd;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C17;VL,VR.$4.li1;sky130_gnd;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C18;VL,VR.$6.li1;sky130_gnd;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C19;VL,VR.$8.li1;sky130_gnd;0.027;
+SUBPROCESS __kpex__:kpex_cli.py:3977 C20;VR;sky130_gnd;0.024;
+SUBPROCESS __kpex__:kpex_cli.py:3977 R1;VL;VL,VR.$21.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3977 R2;VL;VL,VR.$23.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3977 R3;VL;VL,VR.$4.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R4;VL,VR;VL,VR.$2.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3977 R5;VL,VR;VL,VR.$20.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R6;VL,VR;VL,VR.$30.nwell;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R7;VL,VR.$10.li1;VL,VR.$12.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3977 R8;VL,VR.$10.li1;VL,VR.$25.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R9;VL,VR.$10.li1;VL,VR.$36.nwell;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R10;VL,VR.$12.li1;VL,VR.$14.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3977 R11;VL,VR.$12.li1;VL,VR.$26.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R12;VL,VR.$12.li1;VL,VR.$37.nwell;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R13;VL,VR.$14.li1;VL,VR.$16.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3977 R14;VL,VR.$14.li1;VL,VR.$38.nwell;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R15;VL,VR.$14.li1;VR;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R16;VL,VR.$16.li1;VL,VR.$18.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3977 R17;VL,VR.$16.li1;VL,VR.$28.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R18;VL,VR.$16.li1;VL,VR.$39.nwell;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R19;VL,VR.$18.li1;VL,VR.$29.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R20;VL,VR.$18.li1;VL,VR.$40.nwell;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R21;VL,VR.$2.li1;VL,VR.$21.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R22;VL,VR.$2.li1;VL,VR.$31.nwell;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R23;VL,VR.$2.li1;VL,VR.$4.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3977 R24;VL,VR.$20.met1;VL,VR.$21.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3977 R25;VL,VR.$23.met1;VL,VR.$24.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3977 R26;VL,VR.$23.met1;VL,VR.$6.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R27;VL,VR.$24.met1;VL,VR.$8.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:3977 R28;VL,VR.$25.met1;VL,VR.$26.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3977 R29;VL,VR.$26.met1;VR;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3977 R30;VL,VR.$28.met1;VL,VR.$29.met1;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3977 R31;VL,VR.$28.met1;VR;;0.305
+SUBPROCESS __kpex__:kpex_cli.py:3977 R32;VL,VR.$30.nwell;VL,VR.$31.nwell;;372.05
+SUBPROCESS __kpex__:kpex_cli.py:3977 R33;VL,VR.$30.nwell;VL,VR.$35.nwell;;4177.75
+SUBPROCESS __kpex__:kpex_cli.py:3977 R34;VL,VR.$31.nwell;VL,VR.$32.nwell;;372.05
+SUBPROCESS __kpex__:kpex_cli.py:3977 R35;VL,VR.$31.nwell;VL,VR.$35.nwell;;8355.5
+SUBPROCESS __kpex__:kpex_cli.py:3977 R36;VL,VR.$32.nwell;VL,VR.$33.nwell;;372.05
+SUBPROCESS __kpex__:kpex_cli.py:3977 R37;VL,VR.$32.nwell;VL,VR.$35.nwell;;8355.5
+SUBPROCESS __kpex__:kpex_cli.py:3977 R38;VL,VR.$32.nwell;VL,VR.$4.li1;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R39;VL,VR.$33.nwell;VL,VR.$34.nwell;;372.05
+SUBPROCESS __kpex__:kpex_cli.py:3977 R40;VL,VR.$33.nwell;VL,VR.$35.nwell;;8355.5
+SUBPROCESS __kpex__:kpex_cli.py:3977 R41;VL,VR.$33.nwell;VL,VR.$6.li1;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R42;VL,VR.$34.nwell;VL,VR.$35.nwell;;4177.75
+SUBPROCESS __kpex__:kpex_cli.py:3977 R43;VL,VR.$34.nwell;VL,VR.$8.li1;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:3977 R44;VL,VR.$35.nwell;VL,VR.$36.nwell;;4177.75
+SUBPROCESS __kpex__:kpex_cli.py:3977 R45;VL,VR.$35.nwell;VL,VR.$37.nwell;;8355.5
+SUBPROCESS __kpex__:kpex_cli.py:3977 R46;VL,VR.$35.nwell;VL,VR.$38.nwell;;8355.5
+SUBPROCESS __kpex__:kpex_cli.py:3977 R47;VL,VR.$35.nwell;VL,VR.$39.nwell;;8355.5
+SUBPROCESS __kpex__:kpex_cli.py:3977 R48;VL,VR.$35.nwell;VL,VR.$40.nwell;;4177.75
+SUBPROCESS __kpex__:kpex_cli.py:3977 R49;VL,VR.$36.nwell;VL,VR.$37.nwell;;372.05
+SUBPROCESS __kpex__:kpex_cli.py:3977 R50;VL,VR.$37.nwell;VL,VR.$38.nwell;;372.05
+SUBPROCESS __kpex__:kpex_cli.py:3977 R51;VL,VR.$38.nwell;VL,VR.$39.nwell;;372.05
+SUBPROCESS __kpex__:kpex_cli.py:3977 R52;VL,VR.$39.nwell;VL,VR.$40.nwell;;372.05
+SUBPROCESS __kpex__:kpex_cli.py:3977 R53;VL,VR.$4.li1;VL,VR.$6.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:3977 R54;VL,VR.$6.li1;VL,VR.$8.li1;;31.247
+SUBPROCESS __kpex__:kpex_cli.py:4046 D:\a\kpex\kpex\output_sky130A\cut_ntaps_in_one_nwell__cut_ntaps_in_one_nwell\cut_ntaps_in_one_nwell_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4072 Wrote expanded netlist to: D:\a\kpex\kpex\output_sky130A\cut_ntaps_in_one_nwell__cut_ntaps_in_one_nwell\cut_ntaps_in_one_nwell_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4105 Peak memory (resident set size) after the netlist: 591.5 MiB
+INFO     __kpex__:kpex_cli.py:4591 Peak memory (resident set size) after the run: 591.5 MiB
