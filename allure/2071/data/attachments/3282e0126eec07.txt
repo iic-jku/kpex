@@ -1,0 +1,48 @@
+SUBPROCESS __kpex__:kpex_cli.py:4482 main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\cut_strip_along_wire.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n --layout 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\cut_strip_along_wire.gds.gz' --exclusion-markers ignore
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1651 No explicit top cell specified, using top cell 'cut_strip_along_wire'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4774 Peak memory (resident set size) after preparing the LVSDB: 615.2 MiB
+INFO     __kpex__:kpex_cli.py:4793 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4793 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:4793 (30, 2) -> (metal3_pin_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 1pins
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 615.2 MiB
+INFO     __kpex__:kpex_cli.py:3861 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3978 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3978 R1;A;A,B;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3978 R2;A;B;;8.782
+SUBPROCESS __kpex__:kpex_cli.py:4048 D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4074 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4112 Peak memory (resident set size) after the netlist: 615.2 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 615.2 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4482 main extract --pdk ihp-sg13g2 --mode R --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\cut_strip_along_wire.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n --layout 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\cut_strip_along_wire.gds.gz' --exclusion-markers ports
+INFO     __kpex__:kpex_cli.py:1595 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1651 No explicit top cell specified, using top cell 'cut_strip_along_wire'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4774 Peak memory (resident set size) after preparing the LVSDB: 615.2 MiB
+INFO     __kpex__:kpex_cli.py:4793 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4793 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:4793 (30, 2) -> (metal3_pin_con)
+INFO     __kpex__:kpex_cli.py:2906 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2936 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_geometry.pbi
+WARNING  __kpex__:extractor.py:291 These nets are partly within exclusion markers, so the extraction leaves out their parasitics there, for the model of what the markers stand for (a wire across a marker loses them too):
+  - A,B: Metal3
+INFO     __kpex__:r_extraction_request.py:91 LVSDB: found 1pins
+INFO     __kpex__:r_extractor.py:1239 The metal of these nets goes on beside exclusion blocks, along their cuts, so it carries the current alone, with a short port for each model, as a port can't connect a model in parallel to it: A,B
+INFO     __kpex__:extractor.py:608 Peak memory (resident set size) after the resistance extraction: 615.2 MiB
+INFO     __kpex__:kpex_cli.py:3861 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3978 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3978 R1;A;A,B;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3978 R2;A;A_B__m0_0;;6.591
+SUBPROCESS __kpex__:kpex_cli.py:3978 R3;A_B__m0_0;B;;6.591
+SUBPROCESS __kpex__:kpex_cli.py:4048 D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4074 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\cut_strip_along_wire__cut_strip_along_wire\cut_strip_along_wire_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4112 Peak memory (resident set size) after the netlist: 615.2 MiB
+INFO     __kpex__:kpex_cli.py:4599 Peak memory (resident set size) after the run: 615.2 MiB
