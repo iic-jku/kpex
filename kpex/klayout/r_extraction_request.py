@@ -22,15 +22,18 @@
 # --------------------------------------------------------------------------------
 #
 
-"""Prepare the resistance extraction request of the top circuit of an LVS database."""
+"""Prepare the resistance extraction request of the top circuit of an LVS database, or restore a saved one."""
 
 from typing import Dict, Set
 
+import klayout.db as kdb
+
+from kpex.klayout.extraction_geometry import ExtractionGeometryRegions
 from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.shapes_pb2_converter import ShapesConverter
 from kpex.log import info, warning
 from kpex.rcx25.r._materials import RExtractionTechError, resistance_materials
-from kpex.types import NetName
+from kpex.types import GDSPair, NetName
 import kpex_protobuf.kpex.request.pex_request_pb2 as pex_request_pb2
 from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionLayers
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
@@ -87,7 +90,12 @@ def prepare_layers(pex_context: KLayoutExtractionContext, layers: RExtractionLay
     return layers
 
 
-def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_request_pb2.RExtractionRequest:
+def prepare_r_extraction_request(pex_context: KLayoutExtractionContext, *,
+                                 for_pex_input: bool = False) -> pex_request_pb2.RExtractionRequest:
+    """
+    :param for_pex_input: without the shapes and the device terminals of the nets, which a PEX input has in its
+                          extraction geometry and in the devices of the request (see restored_r_extraction_request)
+    """
     info(f"LVSDB: found {pex_context.top_circuit.pin_count()}pins")
     shapes_converter = ShapesConverter(dbu=pex_context.dbu)
     rex_request = pex_request_pb2.RExtractionRequest(database_unit_um=pex_context.dbu)
@@ -121,7 +129,9 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
 
     for device in rex_request.devices:
         for terminal in device.terminals:
-            get_or_create_net_request(terminal.net_name).device_terminals.add().CopyFrom(terminal)
+            net_request = get_or_create_net_request(terminal.net_name)
+            if not for_pex_input:
+                net_request.device_terminals.add().CopyFrom(terminal)
 
     tech = pex_context.tech
     layout = pex_context.annotated_layout
@@ -167,7 +177,10 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
                     r = pex_context.shapes_of_net(lvs_gds_pair, net)
                     if not r:
                         continue
-                    l2r = get_or_create_net_request(net_name).region_by_layer.add()
+                    net_request = get_or_create_net_request(net_name)
+                    if for_pex_input:
+                        continue
+                    l2r = net_request.region_by_layer.add()
                     l2r.layer.id = layer_id
                     l2r.layer.canonical_layer_name = pex_context.tech.canonical_layer_name_by_gds_pair[lvs_gds_pair]
                     l2r.layer.lvs_layer_name = lyr_info.source_layers[0].lvs_layer_name
@@ -178,3 +191,43 @@ def prepare_r_extraction_request(pex_context: KLayoutExtractionContext) -> pex_r
 
     rex_request.circuit_net_names.extend(sorted({net.name for net in pex_context.top_circuit.each_net() if net.name}))
     return rex_request
+
+
+def restored_r_extraction_request(saved: pex_request_pb2.RExtractionRequest,
+                                  geometry: ExtractionGeometryRegions) -> pex_request_pb2.RExtractionRequest:
+    """
+    :param saved: of a PEX input, whose devices and layers agree with its geometry (see PEXInputReplay.select)
+    :param geometry: of the same PEX input
+    :return: the request with the device terminals of its nets, from its devices, and with their shapes, from the
+             geometry, in the order of prepare_r_extraction_request
+    """
+    tech = geometry.tech
+    request = pex_request_pb2.RExtractionRequest()
+    request.CopyFrom(saved)
+    net_request_by_name = {net_request.net_name: net_request for net_request in request.net_extraction_requests}
+    for device in request.devices:
+        for terminal in device.terminals:
+            net_request_by_name[terminal.net_name].device_terminals.add().CopyFrom(terminal)
+
+    layer_id_by_gds_pair: Dict[GDSPair, int] = {
+        tech.gds_pair(layer.lvs_layer_name): layer.id
+        for layer in (*(conductor.layer for conductor in request.layers.conductors),
+                      *(via.layer for via in request.layers.vias),
+                      *(connection.tap_layer for connection in request.tap_connections))}
+    shapes_converter = ShapesConverter(dbu=request.database_unit_um)
+    for gds_pair, lvs_layer_names in geometry.lvs_layer_names_by_gds_pair.items():
+        layer_id = layer_id_by_gds_pair.get(gds_pair, None)
+        if layer_id is None or \
+                tech.computed_layer_info_by_gds_pair[gds_pair].kind == tech_pb2.ComputedLayerInfo.Kind.KIND_PIN:
+            continue
+        shapes_by_net_name: Dict[NetName, kdb.Region] = {}
+        for lvs_layer_name in lvs_layer_names:
+            for net_name, shapes in geometry.shapes_by_net_name(lvs_layer_name).items():
+                shapes_by_net_name.setdefault(net_name, kdb.Region()).insert(shapes)
+        for net_name, shapes in shapes_by_net_name.items():
+            entry = net_request_by_name[net_name].region_by_layer.add()
+            entry.layer.id = layer_id
+            entry.layer.canonical_layer_name = tech.canonical_layer_name_by_gds_pair[gds_pair]
+            entry.layer.lvs_layer_name = lvs_layer_names[0]
+            shapes_converter.klayout_region_to_pb(shapes, entry.region)
+    return request

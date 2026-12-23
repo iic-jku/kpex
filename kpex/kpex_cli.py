@@ -202,7 +202,7 @@ from .rcx25.netlist_expander import RCX25NetlistExpander
 from .rcx25.pex_mode import PEXMode
 from .rcx25.coupling import CouplingPolicy, CouplingPolicyError, apply_coupling_policy
 from .rcx25.side_halo import check_side_halo
-from .klayout.r_extraction_request import prepare_r_extraction_request
+from .klayout.r_extraction_request import prepare_r_extraction_request, restored_r_extraction_request
 from .klayout.rex_core import KLayoutResistanceSolver
 from .rcx25.r.r_extractor import RExtractionTechError, RExtractor
 from .rcx25.c.device_capacitance_checks import (
@@ -2633,7 +2633,9 @@ class KpexCLI:
         if pex_context is None:
             replay = args.pex_input_replay.message
             settings = replay.settings
-            r_request = replay.r_extraction_request if replay.HasField('r_extraction_request') else None
+            r_request = restored_r_extraction_request(replay.r_extraction_request,
+                                                      ExtractionGeometryRegions(geometry, snapshot, tech_info)) \
+                if replay.HasField('r_extraction_request') else None
             device_layer_shapes = self.device_layer_shapes(args, snapshot, geometry, tech_info)
             snapshot_sha256 = connectivity_sha256(snapshot)
             connectivity = connectivity_netlist(snapshot)
@@ -4796,7 +4798,7 @@ class KpexCLI:
                                        set(exclusions.removed_device_blocks) if exclusions is not None else set())
             self.prepare_2_5d_inputs(args, snapshot, geometry, tech_info,
                                      self.device_layer_shapes(args, snapshot, geometry, tech_info), exclusions,
-                                     prepare_r_extraction_request(pex_context)
+                                     prepare_r_extraction_request(pex_context, for_pex_input=True)
                                      if args.pex_mode.need_resistance() else None)
             return
         rule('Non-empty layers in LVS database')

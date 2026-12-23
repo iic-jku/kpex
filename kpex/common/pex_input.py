@@ -28,9 +28,10 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import Final, Optional, Set, TYPE_CHECKING
+from typing import Final, Optional, Set, Tuple, TYPE_CHECKING
 
 from google.protobuf.json_format import MessageToDict
+from google.protobuf.unknown_fields import UnknownFieldSet
 
 from .artifacts import ArtifactError, ProtobufEncoding, is_sha256_digest, read_message, write_message
 from .connectivity_snapshot import snapshot_top_circuit, validate_connectivity_snapshot
@@ -44,10 +45,11 @@ from ..tech_info import TechDefError, TechInfo
 from ..rcx25.r.r_extraction_request import RExtractionTechError, check_request
 from ..rcx25.side_halo import check_side_halo
 from ..util.multiple_choice import MultipleChoicePattern
+from ..util.protobuf_fields import discard_unknown_fields
 from kpex_protobuf.kpex.layout.extraction_exclusions_pb2 import ExtractionExclusions
 from kpex_protobuf.kpex.layout.extraction_geometry_pb2 import ExtractionGeometry
 from kpex_protobuf.kpex.request.pex_input_pb2 import PEXInput
-from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest
+from kpex_protobuf.kpex.request.pex_request_pb2 import RExtractionRequest, RNetExtractionRequest
 from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import CapacitanceDataset, TechnologyDataset
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
@@ -59,8 +61,11 @@ if TYPE_CHECKING:
     from kpex_protobuf.kpex.layout.device_layer_shapes_pb2 import DeviceLayerShapes
     from kpex_protobuf.kpex.tech.tech_selection_pb2 import SelectedDatasetIdentity, TechnologySelectionRecord
 
-# NOTE: 2 carries the bytes of the schematic
+# NOTE: 2 carries the bytes of the schematic, and the resistance extraction request without the shapes of its nets
 PEX_INPUT_SCHEMA_VERSION: Final[int] = 2
+# Of a net of the resistance extraction request: the extraction geometry has its shapes, and the devices of the request
+# have its device terminals, from which an extraction restores them (see restored_r_extraction_request).
+_UNSAVED_NET_REQUEST_FIELDS: Final[Tuple[str, ...]] = ('region_by_layer', 'device_terminals')
 # The complete input must fit in memory along with its decoded polygons and the extraction regions.
 MAX_PEX_INPUT_BYTES: Final[int] = 256 * 1024 * 1024
 
@@ -271,6 +276,33 @@ def _validate_r_extraction_request(request: RExtractionRequest, snapshot: Extrac
         if net_request.net_name in requested:
             raise ValueError(f"it has net {net_request.net_name!r} more than once")
         requested.add(net_request.net_name)
+        for field in _UNSAVED_NET_REQUEST_FIELDS:
+            if len(getattr(net_request, field)) > 0:
+                raise ValueError(f"it has {field} of net {net_request.net_name!r}, which the input has elsewhere")
+
+
+def _saved_r_extraction_request(request: RExtractionRequest) -> RExtractionRequest:
+    """
+    :return: the request without what a PEX input has elsewhere, the request itself if it has nothing of it
+    :raise ValueError: for fields unknown to the schema that it would lose, which _content_sha256 can't find then
+    """
+    if not any(len(getattr(net_request, field)) > 0
+               for net_request in request.net_extraction_requests for field in _UNSAVED_NET_REQUEST_FIELDS):
+        return request
+    if len(UnknownFieldSet(request)) > 0:
+        raise ValueError("Unknown protobuf fields")
+    nets_field = RExtractionRequest.DESCRIPTOR.fields_by_number[RExtractionRequest.NET_EXTRACTION_REQUESTS_FIELD_NUMBER]
+    saved = RExtractionRequest(**{field.name: value for field, value in request.ListFields() if field != nets_field})
+    # NOTE: net by net, as a copy of the whole request would have the shapes of all nets
+    for net_request in request.net_extraction_requests:
+        saved_net_request = RNetExtractionRequest()
+        saved_net_request.CopyFrom(net_request)
+        if discard_unknown_fields(saved_net_request):
+            raise ValueError("Unknown protobuf fields")
+        for field in _UNSAVED_NET_REQUEST_FIELDS:
+            saved_net_request.ClearField(field)
+        saved.net_extraction_requests.append(saved_net_request)
+    return saved
 
 
 def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geometry: ExtractionGeometry,
@@ -288,17 +320,23 @@ def prepare_pex_input(*, connectivity: ExtractionConnectivity, extraction_geomet
 
     :param device_layer_shapes: of the layout of a black-box extraction, for the device capacitance checks
     :param exclusions: of the layout, if the settings leave anything out of the extraction
-    :param r_extraction_request: of the layout, for the modes R and RC (see prepare_r_extraction_request)
+    :param r_extraction_request: of the layout, for the modes R and RC (see prepare_r_extraction_request), of which the
+                                 input leaves out the shapes and the device terminals of the nets
     :param schematic: of the names and the port order of the connectivity, if any
     :param schematic_netlist: the bytes of that schematic, which the extraction compares with its netlist
     :param lvs_inputs: of the LVS run that wrote the LVS database from the layout, if KPEX ran it
     """
+    try:
+        saved_r_extraction_request = None if r_extraction_request is None else \
+            _saved_r_extraction_request(r_extraction_request)
+    except ValueError as exc:
+        raise ArtifactError(f"Cannot prepare PEX input: {exc}") from exc
     message = PEXInput(schema_version=PEX_INPUT_SCHEMA_VERSION, kpex_version=connectivity.kpex_version,
                        connectivity=connectivity, extraction_geometry=extraction_geometry,
                        technology=technology, technology_selection=technology_selection, settings=settings,
                        lvs_database=lvs_database, layout=layout, schematic=schematic,
                        device_layer_shapes=device_layer_shapes, exclusions=exclusions,
-                       r_extraction_request=r_extraction_request, lvs_inputs=lvs_inputs)
+                       r_extraction_request=saved_r_extraction_request, lvs_inputs=lvs_inputs)
     if schematic_netlist is not None:
         message.schematic_netlist = schematic_netlist
     try:

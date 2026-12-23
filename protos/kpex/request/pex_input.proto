@@ -65,7 +65,9 @@ message PEXInput {
     // checks (kpex --check-device-caps). Absent if prepared without a layout, or without --blackbox y
     kpex.layout.DeviceLayerShapes device_layer_shapes = 100;
     // For --mode R and RC only: the conductors, vias, pins, devices and nets of the resistance extraction,
-    // as prepared from the LVS database, in the database unit of the extraction geometry
+    // as prepared from the LVS database, in the database unit of the extraction geometry. Without region_by_layer and
+    // device_terminals of the nets, which are rejected: an extraction restores them from the extraction geometry and
+    // from the devices of the request
     RExtractionRequest r_extraction_request = 110;
 
     // SHA256 of the deterministic binary message with this field cleared, independent of file encoding.
