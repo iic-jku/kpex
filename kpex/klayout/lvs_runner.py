@@ -47,9 +47,15 @@ class LVSError(Exception):
 
 
 class LVSRunner:
+    # Ruby script that KLayout runs before the LVS script: the order of the LVS database and of the extracted netlist
+    # then doesn't depend on the load of the machine (#1040)
+    REPEATABILITY_SCRIPT_PATH: str = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'repeatable_lvs.rb')
+
     # Parameters passed to the LVS scripts (-rd name=value), besides the paths and the verbosity
     SCRIPT_PARAMETERS: Dict[str, str] = {
-        'thr': '22',
+        # NOTE: with several threads, the order of the shapes of a net varies from run to run (KLayout 0.30.14, #1040),
+        #       and LVS isn't faster, not even for gcd of OpenROAD (33 s)
+        'thr': '1',
         'run_mode': 'deep',
         'spice_net_names': 'true',
         'spice_comments': 'false',
@@ -64,8 +70,9 @@ class LVSRunner:
         'no_simplify': 'true',  # IHP
     }
 
-    # Script parameters that can't change the LVS database:
-    # the thread count, and the options of the SPICE writer for the extracted netlist
+    # Script parameters that can't change the content of the LVS database:
+    # the thread count (only the order of the shapes of a net), and the options of the SPICE writer
+    # for the extracted netlist
     #
     #     NOTE: any other parameter is assumed to change it, so a new one is part of
     #           the LVS cache fingerprint unless it is listed here
@@ -116,6 +123,7 @@ class LVSRunner:
         args = [
             exe_path,
             '-b',
+            '-rm', LVSRunner.REPEATABILITY_SCRIPT_PATH,
             '-r', lvs_script,
             '-rd', f"input={os.path.abspath(gds_path)}",
             '-rd', f"report={os.path.abspath(lvsdb_path)}",
