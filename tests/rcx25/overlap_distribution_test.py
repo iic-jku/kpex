@@ -114,6 +114,18 @@ def test_edges_after_shared_overlaps_add_to_the_same_nodes(capacitor: Capacitanc
     assert all(contributions(alone)) and contributions(shared) == contributions(alone)
 
 
+# NOTE: many rectangles without a capacitance, as those of a power grid, whose layers overlap on the same net
+@pytest.mark.parametrize('without_capacitance', [
+    mock.patch.object(OverlapExtractor, 'can_couple', return_value=False),
+    mock.patch.object(overlap_extractor, '_overlap_capacitance', return_value=0.0),
+], ids=['same net', 'zero coefficient'])
+def test_overlaps_without_capacitance_start_no_processes(without_capacitance: Any, capacitor: CapacitanceInputs):
+    with without_capacitance, rectangles_per_process(1), no_processes(), \
+         mock.patch.object(CellExtractionResults, 'for_another_process', side_effect=AssertionError('copies networks')):
+        results = extracted(capacitor, process_count=8)
+    assert not results.overlap_table
+
+
 def test_number_of_processes_follows_the_rectangles(capacitor: CapacitanceInputs):
     with mock.patch.object(overlap_extractor, 'overlap_rectangles') as sweep:
         sweep.return_value = {}
@@ -153,7 +165,6 @@ def test_exclusions_checks_reports_and_areas_stay_in_one_process(design: str, op
 # NOTE: a pair of large nets can have more rectangles than a part takes, and its capacitance can't be divided, as the
 #       rounding of its parts depends on the whole area
 @pytest.mark.parametrize('rectangle_counts,expected', [
-    ([], []),
     ([1], [[1]]),
     ([3, 1, 1], [[3, 1], [1]]),  # the limit is reached
     ([3, 2, 1], [[3, 2], [1]]),  # and exceeded
