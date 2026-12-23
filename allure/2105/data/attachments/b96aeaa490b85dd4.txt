@@ -1,0 +1,20 @@
+SUBPROCESS __kpex__:kpex_cli.py:4496 kpex extract --2.5D --pdk gf180mcuD --cell nfet_10v0_asym_pair_mvsd_over_source --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/gf180mcuD/test_patterns/nfet_10v0_asym_pair_mvsd_over_source.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/gf180mcuD/test_patterns/nfet_10v0_asym_pair_mvsd_over_source.gds.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa14 --mode CC
+INFO     __kpex__:kpex_cli.py:1606 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1657 Found cell nfet_10v0_asym_pair_mvsd_over_source in layout /home/runner/work/kpex/kpex/testdata/designs/gf180mcuD/test_patterns/nfet_10v0_asym_pair_mvsd_over_source.gds.gz (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa14/nfet_10v0_asym_pair_mvsd_over_source__nfet_10v0_asym_pair_mvsd_over_source/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4788 Peak memory (resident set size) after preparing the LVSDB: 401.7 MiB, largest subprocess 713.6 MiB
+INFO     __kpex__:kpex_cli.py:4807 (35, 0) -> (via1)
+INFO     __kpex__:kpex_cli.py:4807 (22, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:4807 (32, 0) -> (nsd nd_ldmos)
+INFO     __kpex__:kpex_cli.py:4807 (30, 0) -> (poly2_con)
+INFO     __kpex__:kpex_cli.py:4807 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:4807 (36, 0) -> (metal2_con)
+INFO     __kpex__:kpex_cli.py:4807 (33, 4401) -> (contact_nsd_con)
+INFO     __kpex__:kpex_cli.py:4807 (33, 4405) -> (contact_ptap_con)
+INFO     __kpex__:kpex_cli.py:4807 (33, 4403) -> (contact_poly_con)
+INFO     __kpex__:kpex_cli.py:2920 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa14/nfet_10v0_asym_pair_mvsd_over_source__nfet_10v0_asym_pair_mvsd_over_source/nfet_10v0_asym_pair_mvsd_over_source_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2950 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa14/nfet_10v0_asym_pair_mvsd_over_source__nfet_10v0_asym_pair_mvsd_over_source/nfet_10v0_asym_pair_mvsd_over_source_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2666 Sidewall halo: 8 µm (tech info of gf180mcuD)
+INFO     __kpex__:kpex_cli.py:4613 Peak memory (resident set size) after the run: 401.7 MiB, largest subprocess 713.6 MiB
