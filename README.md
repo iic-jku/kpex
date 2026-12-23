@@ -466,8 +466,7 @@ kpex extract --2.5D --from-pex-input inv.pb --out-dir grounded \
 The input supplies the technology, corner, cell, mode, device handling, halo, scaling,
 dielectric filter and port labels. If you give any of those options, they must match. It also supplies
 the schematic it was prepared with, so `--schematic` is not accepted. The extraction compares that schematic
-with its netlist, as one from the layout does. An input of an earlier kpex has only the schematic's
-fingerprint, so its extraction warns that it skips the comparison.
+with its netlist, as one from the layout does.
 `--check-device-caps` needs an input prepared from `--layout` with `--blackbox y`, which has the shapes
 of the recognition markers. The exclusion options are those of the input, give none of them.
 `C` writes grounded capacitances. `CC` also allows grounded output if the netlist keeps the

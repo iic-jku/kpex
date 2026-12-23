@@ -35,7 +35,6 @@ from typing import Any, Dict, Final, Iterable, List, Optional, Set, Tuple, TYPE_
 
 from .common.artifacts import ArtifactError, sha256_file
 from .common.connectivity_snapshot import snapshot_device_name, snapshot_top_circuit
-from .log import warning
 from .pdk_config import PDK
 from .netlist.coupling import CouplingPolicy
 from .rcx25.extraction_result import mode_setting, port_label_policy_setting
@@ -342,11 +341,6 @@ class PEXInputReplay:
         :return: the bytes of the schematic that the input carries, and its source for the messages, if any
         """
         if not self.message.HasField('schematic'):
-            return None
-        if not self.message.HasField('schematic_netlist'):
-            warning(f"PEX input '{self.path}' has only the fingerprint of the schematic {self.message.schematic.path}, "
-                    f"so neither its pins nor its devices are compared with the netlist. Prepare the input again "
-                    f"to compare them")
             return None
         return self.message.schematic_netlist, f"{self.message.schematic.path} of PEX input '{self.path}'"
 
