@@ -70,6 +70,8 @@ message PEXInput {
     // from the devices of the request
     RExtractionRequest r_extraction_request = 110;
 
-    // SHA256 of the deterministic binary message with this field cleared, independent of file encoding.
+    // SHA256 of the other set fields, independent of file encoding and protobuf runtime: of each field's number and
+    // payload, the message_sha256 (canonical protobuf JSON) of a message that can have maps, the deterministic
+    // binary of another message, or the value of a scalar
     string content_sha256 = 80;
 }
