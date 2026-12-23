@@ -65,7 +65,11 @@ def discard_unknown_fields(message: Message) -> bool:
     """
     size = message.ByteSize()
     message.DiscardUnknownFields()
-    return message.ByteSize() != size
+    # NOTE: the length of the encoding rather than ByteSize(), which the pure Python runtime of protobuf keeps from
+    #       before DiscardUnknownFields() (#1105). That runtime also keeps the lengths of the messages within, so a
+    #       message whose inner messages lost fields no longer encodes correctly: callers reject it or parse it again.
+    #       It takes no longer with upb, whose ByteSize() encodes the message too
+    return len(message.SerializePartialToString()) != size
 
 
 def has_unknown_fields(message: Message) -> bool:

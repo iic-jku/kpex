@@ -40,6 +40,7 @@ from kpex.common.indexed_file import (
     IndexedFileKind, IndexedFileReader, IndexedFileWriter, MAX_RECORD_MESSAGE_BYTES,
 )
 from kpex_protobuf.kpex.result.indexed_file_pb2 import IndexedFileTrailer, IndexedFileTypes
+from tests.common.cli_runner import run_python_script
 from tests.common.indexed_files import END_BYTES, IndexedFileParts, PREAMBLE, ReadLog, SIGNATURE, TRAILER_BYTES, varint
 
 pytestmark = allure.parent_suite('Unit Tests')
@@ -336,12 +337,16 @@ def first_shifted_by_one(parts: IndexedFileParts):
         reference.offset += 1
 
 
+def unknown_field_in_second_record(parts: IndexedFileParts):
+    parts.replace_record(1, unknown_field(parts.record(parts.index[1])))
+
+
 # NOTE: what passes the checks on opening but not those of reading the record
 @pytest.mark.parametrize('corrupt,message', [
     (lambda path: flip(path, IndexedFileParts.read(path).index[-1].offset + 2), r'the record at \d+ differs from its'),
     (rewritten(first_shifted_by_one), r'the record at \d+ is not preceded by its length 3'),
     (set_reference(0, length=0), r'the record at \d+ is not preceded by its length 0'),
-    (rewritten(lambda parts: parts.replace_record(1, unknown_field(parts.record(parts.index[1])))),
+    (rewritten(unknown_field_in_second_record),
      r'the record at \d+ has 1 fields unknown to google.protobuf.BytesValue'),
     (rewritten(lambda parts: parts.replace_record(1, b'\x0a\x05ab')), r'the record at \d+ cannot be parsed'),
 ])
@@ -431,6 +436,34 @@ def test_writer_rejects_unknown_fields_before_writing(tmp_path: Path, position: 
         writer.close()
     with open_reader(path) as reader:
         assert [reader.read_record(record) for record in reader.records] == [RECORDS[0]]
+
+
+# NOTE: the reader and the writer find unknown fields with discard_unknown_fields and has_unknown_fields, which
+#       missed them in the pure Python runtime of protobuf (#1105). The other tests run in the runtime of the suite,
+#       by default upb. In a fresh process, as protobuf chooses its runtime on import
+def test_unknown_fields_are_refused_in_the_pure_python_runtime(tmp_path: Path):
+    path = write(tmp_path / 'file.pbi')
+    rewritten(unknown_field_in_second_record)(path)
+    result = run_python_script(f"""
+import io
+from pathlib import Path
+from google.protobuf.internal import api_implementation
+from google.protobuf.wrappers_pb2 import BytesValue
+import pytest
+from kpex.common.artifacts import ArtifactError
+from kpex.common.indexed_file import IndexedFileWriter
+from tests.common.indexed_file_test import HEADER, KIND, entry, open_reader, unknown_field
+assert api_implementation.Type() == 'python', api_implementation.Type()
+with open_reader(Path({str(path)!r})) as reader:
+    with pytest.raises(ArtifactError, match=r'the record at \\d+ has 1 fields unknown to google.protobuf.BytesValue'):
+        for record in reader.records:
+            reader.read_record(record)
+writer = IndexedFileWriter(io.BytesIO(), KIND)
+writer.write_header(HEADER)
+with pytest.raises(ArtifactError, match='a data record has 1 fields unknown to google.protobuf.BytesValue'):
+    writer.write_record(BytesValue.FromString(unknown_field(b'')), entry(1))
+""", env={'PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION': 'python'})
+    assert result.returncode == 0, result.stderr
 
 
 def test_writer_starts_at_the_start_of_the_file():
