@@ -30,7 +30,6 @@ from unittest import mock
 
 import klayout.db as kdb
 
-from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from kpex.klayout.planar_geometry import grid_segment, klayout_polygon
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
@@ -45,6 +44,7 @@ from kpex.rcx25.extraction_results import CellExtractionResults, SideOverlapCap
 from kpex.rcx25.types import EdgeNeighborhood
 from kpex.tech_info import TechInfo
 from kpex.pdk_config import PDK
+from kpex.types import DEVICE_CAPACITOR_PLATE_PROPERTY
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
 DBU = 0.001  # µm

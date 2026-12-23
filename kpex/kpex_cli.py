@@ -93,6 +93,7 @@ from .layout_format import LayoutFormat, SUPPORTED_LAYOUT_FORMATS, layout_format
 from .fastercap.fastercap_input_builder import FasterCapInputBuilder
 from .fastercap.fastercap_error import FasterCapError
 from .common.field_solver import FieldSolverError
+from .common.processes import ProcessError, usable_core_count
 from .fastcap.fastcap_runner import run_fastcap, fastcap_parse_capacitance_matrix
 from .fastcap.output_interpreter import FastCapOutputInterpreter
 from .klayout.connectivity_snapshot import ConnectivityNetlist, connectivity_netlist, export_connectivity_snapshot
@@ -237,6 +238,7 @@ from .util.argparse_helpers import (
     non_negative_micrometers,
     non_negative_number,
     non_negative_square_micrometers,
+    positive_integer,
     positive_micrometers,
     positive_number,
     positive_spice_seconds,
@@ -258,6 +260,8 @@ _MAGIC_DIRECTORY_PREFIX: Final[str] = 'magic_'
 # NOTE: a CSV netlist of more lines is not printed, as a large design has many thousands,
 #       which take a minute on the console (#1020)
 MAX_PRINTED_NETLIST_CSV_LINES: Final[int] = 100
+# of --jobs by default, as more processes need more memory but save little time
+MAX_DEFAULT_JOBS: Final[int] = 8
 # The input of FastCap2, in the format of FasterCap, and the STL preview of its geometry
 _SOLVER_INPUT_DIRECTORY: Final[str] = 'FasterCap_Input_Files'
 _GEOMETRY_DIRECTORY: Final[str] = 'Geometries'
@@ -745,6 +749,12 @@ class KpexCLI:
         group_25d.add_argument("--scale", dest="scale_ratio_to_fit_halo",
                                 action=PreparationOption, type=true_or_false, default=True,
                                 help=f"Scale fringe ratios, so that halo distance is 100%% (default is %(default)s)")
+        group_25d.add_argument('--jobs', dest='job_count', metavar='N', type=positive_integer, default=None,
+                               help='Processes that extract the sidewall and fringe capacitances of a large layout '
+                                    'at the same time. The capacitances are the same for any number, but each '
+                                    'process needs some 100 MB of memory. By default as many as there are cores '
+                                    f'for kpex, at most {MAX_DEFAULT_JOBS}. A single process with exclusion markers, '
+                                    '--cut, --exclude-net, --check-device-caps or --report-caps y')
         group_25d.add_argument("--check", dest="check_rc_netlist",
                                type=true_or_false, default=None,
                                help="Fail the run (after writing the netlist), if the extracted netlist is "
@@ -1058,7 +1068,7 @@ class KpexCLI:
                 extracting = [option for option, given in (
                     ('--magic', args.run_magic), ('--fastercap', args.run_fastercap), ('--fastcap', args.run_fastcap),
                     ('--check-device-caps', args.device_capacitance_reference_path is not None),
-                    ('--report-caps', args.report_caps)) if given]
+                    ('--report-caps', args.report_caps), ('--jobs', args.job_count is not None)) if given]
                 if extracting:
                     parser_extract.error(f'--from-result writes netlists without extracting, '
                                          f'not with {", ".join(extracting)}')
@@ -1231,7 +1241,8 @@ class KpexCLI:
         elif args.prepare_only:
             unsupported.extend(name for name, given in (
                 ('--out-netlist', args.output_netlist_path is not None or args.output_spice_path is not None),
-                ('--report-caps', args.report_caps), ('--coupling', args.coupling_policy is not None),
+                ('--report-caps', args.report_caps), ('--jobs', args.job_count is not None),
+                ('--coupling', args.coupling_policy is not None),
                 ('--check', args.check_rc_netlist is not None),
                 ('--check-device-caps', args.device_capacitance_reference_path is not None),
                 ('--netlist-format', args.netlist_format != NetlistFormat.SPICE),
@@ -2674,7 +2685,8 @@ class KpexCLI:
             snapshot_sha256=snapshot_sha256,
             report_path=report_path, report_caps=args.report_caps,
             r_extractor=r_extractor, r_request=r_request, exclusions=exclusions,
-            device_capacitance_checks=device_capacitance_checks)
+            device_capacitance_checks=device_capacitance_checks,
+            process_count=args.job_count or min(usable_core_count(), MAX_DEFAULT_JOBS))
         extraction_results = extractor.extract()
         if device_capacitance_checks is not None:
             records = device_capacitance_checks.records()
@@ -4591,7 +4603,7 @@ class KpexCLI:
                         except (LVSDBError, RExtractionTechError, CExtractionTechError, DeviceModelError,
                                 RCNetlistCheckError, SpiceReaderError, VacaskWriterError, DSPFNetlistError,
                                 FasterCapError, FieldSolverError, ArtifactError, ExclusionError,
-                                DeviceCapacitanceCheckError) as e:
+                                DeviceCapacitanceCheckError, ProcessError) as e:
                             error(str(e))
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
             finally:

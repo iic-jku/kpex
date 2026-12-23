@@ -28,7 +28,7 @@ The names KPEX works with, as type aliases, so that signatures say which name is
 NOTE: imports neither KLayout nor generated protobuf code, so that format-only paths can use them
 """
 
-from typing import Tuple
+from typing import Final, Tuple
 
 
 # ------------------------------- Layers and GDS -------------------------------
@@ -47,3 +47,9 @@ Label = str                  # the text of a label (e.g. of a pin)
 LVSDeviceClassName = str     # a device class of the LVS netlist (e.g. sky130_fd_pr__nfet_01v8)
 DeviceID = int               # a device of the LVS netlist
 TerminalID = int             # a terminal of a device class
+
+
+# ---------------------------- Properties of Shapes ----------------------------
+
+# of the plates of a device capacitor (see KLayoutExtractionContext.shapes_of_layer)
+DEVICE_CAPACITOR_PLATE_PROPERTY: Final[str] = 'device_capacitor_plate'

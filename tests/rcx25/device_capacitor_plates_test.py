@@ -29,9 +29,9 @@ import unittest
 import klayout.db as kdb
 
 from kpex.klayout.connectivity_snapshot import export_connectivity_snapshot
-from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
 from kpex.schematic_names import SchematicNames
+from kpex.types import DEVICE_CAPACITOR_PLATE_PROPERTY
 from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
 
 

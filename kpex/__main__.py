@@ -21,12 +21,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # --------------------------------------------------------------------------------
 #
-from .kpex_cli import KpexCLI
 import sys
 
 from .util.stdio import use_utf8_stdio
 
 def main():
+    # NOTE: not in the processes that share the extraction, each of which imports this module
+    from .kpex_cli import KpexCLI
+
     use_utf8_stdio()
     cli = KpexCLI()
     cli.main(sys.argv)

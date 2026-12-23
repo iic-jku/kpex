@@ -39,8 +39,7 @@ import klayout.db as kdb
 
 from ...common.connectivity_snapshot import snapshot_device_name, snapshot_substrate_net_name, snapshot_top_circuit
 from ...klayout.extraction_geometry import klayout_polygon
-from ...klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
-from ...types import GDSPair
+from ...types import DEVICE_CAPACITOR_PLATE_PROPERTY, GDSPair
 from .device_capacitance_references import DeviceCapacitanceCheckError, DeviceCapacitanceReference
 
 if TYPE_CHECKING:

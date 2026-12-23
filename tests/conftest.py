@@ -26,6 +26,8 @@
 
 from __future__ import annotations
 
+import multiprocessing
+import sys
 from typing import *
 
 import pytest
@@ -48,3 +50,19 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Gener
     elif report.when == 'teardown' and not item.stash.get(FAILED, False):
         report.sections = [(title, content) for title, content in report.sections
                            if not title.startswith('Captured stdout')]
+
+
+# NOTE: last, as the fixtures of the test can still use processes
+@pytest.hookimpl(trylast=True)
+def pytest_runtest_teardown():
+    """
+    Ends the resource tracker of multiprocessing, a process that otherwise lives as long as the one that has started
+    others, here pytest. On Linux, the tests of the resource guard would take it for one of their command
+    """
+    module = sys.modules.get('multiprocessing.resource_tracker', None)
+    if module is None:
+        return
+    for process in multiprocessing.active_children():  # NOTE: of a failed test. The tracker would wait for their end
+        process.kill()
+        process.join()
+    module._resource_tracker._stop()  # NOTE: does nothing if there is none. There is no public function for it

@@ -1492,6 +1492,17 @@ From the edge outwards, each layer leaves gaps between its strips, below the edg
 separately. The next layer is visible in the gaps of all layers before it, in integer database
 units. The nearest shape on the layer of the edge ends them.
 
+The sweep of a large layout runs in several processes, `--jobs` at most, with at least 2048 edges
+for each. The edges have a fixed order and are cut into blocks of 256:
+
+- Each process takes the next block that no other one has, and sends back the contributions of its
+  edges, in `RC` mode with their split onto the resistor nodes
+- `kpex` adds the blocks in their order, so each sum has the same terms in the same order as in
+  a single process, and the results have the same bits for any number of processes
+- The processes start anew on all platforms (`spawn`) and import neither `KLayout` nor the CLI
+- Exclusions and the checks of device capacitances have regions of `KLayout`, which no other process
+  can get, and reports list each contribution. With any of these, one process does it all
+
 `KLayout`'s visitor finds the neighbors of a layer with sloping shapes, and of one with sloping
 shapes of other layers within the halo. Partial-width shields, holes and diagonal boundaries
 use polygon subtraction in `KLayout`.

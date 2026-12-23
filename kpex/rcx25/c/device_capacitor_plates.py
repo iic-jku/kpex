@@ -25,19 +25,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import combinations
-from typing import FrozenSet, Optional, Set, TYPE_CHECKING, Union
-
-import klayout.db as kdb
+from typing import Any, FrozenSet, Optional, Protocol, Set, TYPE_CHECKING
 
 from kpex.common.connectivity_snapshot import snapshot_top_circuit
-from kpex.klayout.lvsdb_extractor import DEVICE_CAPACITOR_PLATE_PROPERTY
-from kpex.types import NetName
+from kpex.types import DEVICE_CAPACITOR_PLATE_PROPERTY, NetName
 
 if TYPE_CHECKING:
     from kpex_protobuf.kpex.connectivity.connectivity_snapshot_pb2 import ExtractionConnectivity
     from .device_capacitance_checks import DeviceCapacitanceChecks
 
-Shape = Union[kdb.PolygonWithProperties, kdb.EdgeWithProperties]
+
+class Shape(Protocol):
+    """
+    A polygon or an edge with its properties, e.g. of KLayout
+    """
+    def property(self, name: str, /) -> Any:
+        ...
 
 
 @dataclass
@@ -86,7 +89,7 @@ class DeviceCapacitorPlates:
                bool(shape2.property(DEVICE_CAPACITOR_PLATE_PROPERTY)) and \
                frozenset((net1, net2)) in self.terminal_net_pairs
 
-    def is_plate_edge_of_a_device(self, edge: kdb.EdgeWithProperties, net1: NetName, net2: NetName) -> bool:
+    def is_plate_edge_of_a_device(self, edge: Shape, net1: NetName, net2: NetName) -> bool:
         """
         :return: whether the edge is one of a plate of a device between the nets,
                  whose model has the fringe from it to the other plate, also where that is metal beyond the device

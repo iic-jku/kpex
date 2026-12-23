@@ -117,7 +117,7 @@ CapacitanceExtraction = Callable[[CapacitanceInputs, CellExtractionResults], Non
 
 
 def extract_as_kpex(inputs: CapacitanceInputs, results: CellExtractionResults,
-                    diagnostics: Optional[CapacitanceDiagnostics] = None):
+                    diagnostics: Optional[CapacitanceDiagnostics] = None, process_count: int = 1):
     """
     Adds the capacitances to the results as RCX25Extractor does
 
@@ -131,7 +131,7 @@ def extract_as_kpex(inputs: CapacitanceInputs, results: CellExtractionResults,
                   diagnostics=diagnostics)
     OverlapExtractor(**common).extract()
     SidewallAndFringeExtractor(scale_ratio_to_fit_halo=inputs.scale_ratio_to_fit_halo,
-                               mos_channels=inputs.mos_channels, **common).extract()
+                               mos_channels=inputs.mos_channels, process_count=process_count, **common).extract()
 
 
 @contextmanager

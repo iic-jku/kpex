@@ -44,14 +44,13 @@ from kpex.rcx25.c.capacitance_integrals import (
     sidewall_separation, within_distance
 )
 from kpex.rcx25.c.edge_couplings import EdgeCouplings, FringeCoupling, SidewallCoupling
-from kpex.rcx25.c.edge_strip_model import FRINGE_CUTOFF, EdgeStripModel, FringePart
-from kpex.rcx25.c.edge_sweep import (
-    EdgeFrame, EdgeInterval as SweptInterval, EdgeSweep, RectangleIndex, SweptShape, edge_middle
-)
+from kpex.rcx25.c.edge_strip_model import FRINGE_CUTOFF
+from kpex.rcx25.c.edge_sweep import SweptShape
 from kpex.rcx25.c.geometry_restorer import GeometryRestorer
 from kpex.rcx25.extraction_results import *
 from kpex.rcx25.side_halo import edge_search_distance, edge_search_reach, side_halo_grid
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
+from kpex.rcx25.c.swept_edges import ShapeProperties, SweptEdgeExtractor, SweptLayout
 from kpex.rcx25.c.polygon_utils import (
     Trapezoid, find_polygon_with_nearest_edge, nearest_edge, polygon_order, properties_key, vertical_trapezoids
 )
@@ -74,10 +73,12 @@ class SidewallAndFringeExtractor:
                  device_capacitor_plates: DeviceCapacitorPlates,
                  mos_channels: kdb.Region,
                  results: CellExtractionResults,
-                 diagnostics: CapacitanceDiagnostics):
+                 diagnostics: CapacitanceDiagnostics,
+                 process_count: int = 1):
         """
         :param mos_channels: the channels of the transistors, whose gate edges along them have no fringe
                              to the substrate and wells (see emit_fringe)
+        :param process_count: that the sweep can use at most (see SweptEdgeExtractor.extract)
         """
         self.all_layer_names = all_layer_names
         self.layer_regions_by_name = layer_regions_by_name
@@ -87,6 +88,7 @@ class SidewallAndFringeExtractor:
         self.device_capacitor_plates = device_capacitor_plates
         self.results = results
         self.diagnostics = diagnostics
+        self.process_count = process_count
 
         self.mos_channel_region = mos_channels
         # NOTE: found by their boxes, as each gate edge looks them up
@@ -127,12 +129,6 @@ class SidewallAndFringeExtractor:
     def halo_grid(self) -> Fraction:
         return side_halo_grid(self.tech_info.tech.process_parasitics.side_halo, self.dbu)
 
-    @cached_property
-    def couplings(self) -> EdgeCouplings:
-        return EdgeCouplings(tech_info=self.tech_info, scale_ratio_to_fit_halo=self.scale_ratio_to_fit_halo,
-                             device_capacitor_plates=self.device_capacitor_plates, results=self.results,
-                             diagnostics=self.diagnostics)
-
     def swept_layer_indexes(self) -> Set[int]:
         """
         :return: the layers whose edges have no sloping shapes in their neighborhood, nor are sloping themselves
@@ -151,102 +147,25 @@ class SidewallAndFringeExtractor:
         """
         shapes: List[SweptShape] = []
         kinds: Dict[str, int] = {}
-        polygon_by_kind: List[kdb.PolygonWithProperties] = []  # any one of each kind, for the properties
+        properties_by_kind: List[ShapeProperties] = []
         for layer_index, region in enumerate(self.all_layer_regions):
             # NOTE: in the same order for the same layout, for the same sums
             for polygon in sorted(region.each_merged(), key=polygon_order):
                 if polygon.is_rectilinear():  # NOTE: the others are beyond the reach of the edges
                     kind = kinds.setdefault(properties_key(polygon), len(kinds))
-                    if kind == len(polygon_by_kind):
-                        polygon_by_kind.append(polygon)
+                    if kind == len(properties_by_kind):
+                        properties_by_kind.append(ShapeProperties(polygon.properties()))
                     shapes.append(SweptShape(layer_index, kind, grid_polygon(polygon), grid_rectangles(polygon)))
-
-        @lru_cache(maxsize=None)
-        def sidewall_coupling(layer_index: int, kind: int, outside_kind: int) -> Optional[SidewallCoupling]:
-            return self.couplings.sidewall(self.all_layer_names[layer_index], polygon_by_kind[kind],
-                                           polygon_by_kind[outside_kind])
-
-        @lru_cache(maxsize=None)
-        def fringe_coupling(layer_index: int, kind: int,
-                            outside_layer_index: int, outside_kind: int) -> Optional[FringeCoupling]:
-            return self.couplings.fringe(self.all_layer_names[layer_index], polygon_by_kind[kind],
-                                         self.all_layer_names[outside_layer_index], polygon_by_kind[outside_kind])
-
-        layer_count = len(self.all_layer_names)
-        model = EdgeStripModel(dbu=self.dbu, halo_dbu=float(self.halo_grid), layer_count=layer_count,
-                               sidewall_coupling=sidewall_coupling, fringe_coupling=fringe_coupling)
-        channels = RectangleIndex([rectangle for channel in self.mos_channel_region.each()
-                                   if channel.is_rectilinear() for rectangle in grid_rectangles(channel)])
-        sweep = EdgeSweep(shapes, layer_count, edge_search_reach(self.halo_grid))
-        for shape_index, edge in sweep.edges(layer_indexes):
-            shape, frame = shapes[shape_index], EdgeFrame(edge)
-            intervals = list(sweep.intervals(shape_index, frame))
-            if self.diagnostics.edge_neighborhoods:
-                self.report_neighborhood(shape.layer_index, edge, polygon_by_kind[shape.kind].property('net'),
-                                         frame, intervals)
-            for interval in intervals:
-                if interval.stop - interval.start > 1:  # NOTE: the visitor skips the shorter ones, too
-                    self.add_sidewalls(shape, frame, interval, model, polygon_by_kind)
-                    self.add_fringes(shape, frame, interval, model, polygon_by_kind, channels)
-
-    def report_neighborhood(self, layer_index: int, edge: GridSegment, net_name: NetName, frame: EdgeFrame,
-                            intervals: Sequence[SweptInterval]):
-        self.diagnostics.add_edge_neighborhood(
-            inside_layer=self.all_layer_names[layer_index], layer_names=self.all_layer_names, edge=edge, net=net_name,
-            neighborhood=[((start, stop), {child_index: [frame.rectangle(start, stop, strip.near, strip.far).polygon()
-                                                         for strip in strips]
-                                           for child_index, strips in sorted(strips_by_child.items())})
-                          for start, stop, strips_by_child in intervals])
-
-    def add_sidewalls(self, shape: SweptShape, frame: EdgeFrame, interval: SweptInterval, model: EdgeStripModel,
-                      polygon_by_kind: Sequence[kdb.PolygonWithProperties]):
-        """
-        :param shape: that the edge belongs to
-        :param frame: of the edge
-        """
-        start, stop, _ = interval
-        for part in model.sidewall_parts(shape.layer_index, shape.kind, interval):
-            cap = SidewallCap(key=part.coupling.key, cap_value=part.cap_value, distance=part.strip.near * self.dbu,
-                              length=(stop - start) * self.dbu, tech_spec=part.coupling.tech_spec)
-            if self.couplings.needs_geometry:
-                cap.inside_edge = frame.segment(start, stop, 0)
-                cap.outside_edge = frame.segment(start, stop, part.strip.near)
-            self.couplings.add_sidewall(part.coupling, cap, polygon_by_kind[shape.kind],
-                                        polygon_by_kind[part.strip.kind])
-
-    def add_fringes(self, shape: SweptShape, frame: EdgeFrame, interval: SweptInterval, model: EdgeStripModel,
-                    polygon_by_kind: Sequence[kdb.PolygonWithProperties], channels: RectangleIndex):
-        """
-        :param shape: that the edge belongs to
-        :param frame: of the edge
-        """
-        start, stop, _ = interval
-        parts = model.fringe_parts(shape.layer_index, shape.kind, interval)
-
-        # NOTE: the fringe of a gate edge along the channel, over the source/drain,
-        #       to the substrate or well beyond (#290)
-        def is_to_substrate(part: FringePart) -> bool:
-            return self.all_layer_names[part.layer_index] == self.tech_info.internal_substrate_layer_name
-
-        if any(map(is_to_substrate, parts)) and channels.covers(*edge_middle(frame.segment(start, stop, 0))):
-            parts = [part for part in parts if not is_to_substrate(part)]
-
-        def lateral_shield() -> Optional[GridPolygon]:
-            distance = model.lateral_distance(shape.layer_index, interval)
-            return None if distance is None else \
-                frame.rectangle(start, stop, distance, edge_search_reach(self.halo_grid)).polygon()
-
-        for part in parts:
-            near, far = part.near, part.far
-            cap = SideOverlapCap(key=part.coupling.key, cap_value=part.cap_value)
-            if self.couplings.needs_geometry:
-                cap.inside_edge = frame.segment(start, stop, 0)
-                cap.outside_edge = frame.segment(start, stop, int((near + far) // 2))
-                cap.near_edge = frame.segment(start, stop, near)
-            self.couplings.add_fringe(part.coupling, cap, polygon_by_kind[shape.kind],
-                                      polygon_by_kind[part.strip.kind],
-                                      visible_part=lambda: frame.rectangle(start, stop, near, round(far)).polygon(),
-                                      lateral_shield=lateral_shield)
+        layout = SweptLayout(
+            layer_names=self.all_layer_names, shapes=shapes, properties_by_kind=properties_by_kind,
+            channels=[rectangle for channel in self.mos_channel_region.each() if channel.is_rectilinear()
+                      for rectangle in grid_rectangles(channel)],
+            dbu=self.dbu, halo_grid=self.halo_grid
+        )
+        couplings = EdgeCouplings(tech_info=self.tech_info, scale_ratio_to_fit_halo=self.scale_ratio_to_fit_halo,
+                                  device_capacitor_plates=self.device_capacitor_plates, results=self.results,
+                                  diagnostics=self.diagnostics)
+        SweptEdgeExtractor(layout, couplings).extract(layer_indexes, self.process_count)
 
     def extract_with_visitor(self, layer_index: int, bounded_neighbors: Sequence[kdb.Region]):
         """

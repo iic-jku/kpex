@@ -196,7 +196,7 @@ def test_lvs_deck_changed_during_the_run_publishes_nothing(tmp_path: Path, prepa
 @pytest.mark.parametrize('arguments', [
     ('--from-result', 'missing.pb'), ('--magic',), ('--fastercap',), ('--check-device-caps',),
     ('--report-caps', 'y'), ('--out-netlist', 'out.spice'), ('--coupling', 'grounded'),
-    ('--out-pex-input', 'invalid.txt'),
+    ('--out-pex-input', 'invalid.txt'), ('--jobs', '2'),
 ])
 def test_unsupported_preparation_options_fail_before_loading_inputs(tmp_path: Path, arguments: Tuple[str, ...]):
     with mock.patch.object(KpexCLI, 'validate_args', side_effect=AssertionError('loads inputs')):
