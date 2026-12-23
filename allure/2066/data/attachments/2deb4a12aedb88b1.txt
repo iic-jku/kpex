@@ -1,0 +1,52 @@
+SUBPROCESS __kpex__:kpex_cli.py:4462 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/cap_var_lvt_w1_l2_hvt_w2_l0p5.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/cap_var_lvt_w1_l2_hvt_w2_l0p5.gds.gz --mode RC --reduce floating --out-pex-input /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/input.pb
+INFO     __kpex__:kpex_cli.py:1588 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1644 No explicit top cell specified, using top cell 'cap_var_lvt_w1_l2_hvt_w2_l0p5'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct/cap_var_lvt_w1_l2_hvt_w2_l0p5__cap_var_lvt_w1_l2_hvt_w2_l0p5/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4754 Peak memory (resident set size) after preparing the LVSDB: 980.0 MiB
+INFO     __kpex__:kpex_cli.py:4773 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4773 (66, 4405) -> (licon_ptap_con)
+INFO     __kpex__:kpex_cli.py:4773 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4773 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4773 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4773 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4773 (65, 144) -> (ntap_conn)
+INFO     __kpex__:kpex_cli.py:4773 (65, 244) -> (ptap_conn)
+INFO     __kpex__:kpex_cli.py:4773 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4773 (66, 4404) -> (licon_ntap_con)
+INFO     __kpex__:kpex_cli.py:2894 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct/cap_var_lvt_w1_l2_hvt_w2_l0p5__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2924 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct/cap_var_lvt_w1_l2_hvt_w2_l0p5__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 6pins
+WARNING  __kpex__:lvsdb_extractor.py:1219 The resistance network has no nodes for these device terminals, as the tech info has no layer for their LVS layer, and they neither overlap nor abut a conductor of their net (e.g. a terminal on the substrate or a well):
+  - sky130_fd_pr__cap_var_hvt terminal W on LVS layer varactor_bulk_hvt: $2
+  - sky130_fd_pr__cap_var_lvt terminal W on LVS layer varactor_bulk_lvt: $1
+INFO     __kpex__:kpex_cli.py:2884 Wrote PEX input to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/input.pb
+INFO     __kpex__:kpex_cli.py:2643 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:606 Peak memory (resident set size) after the resistance extraction: 980.9 MiB
+INFO     __kpex__:extractor.py:676 Peak memory (resident set size) after the capacitance extraction: 980.9 MiB
+INFO     __kpex__:kpex_cli.py:3848 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct/cap_var_lvt_w1_l2_hvt_w2_l0p5__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3967 Not shown, as it has more than 100 lines: 300 capacitors and 138 resistors, in /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct/cap_var_lvt_w1_l2_hvt_w2_l0p5__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4034 /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct/cap_var_lvt_w1_l2_hvt_w2_l0p5__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4060 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct/cap_var_lvt_w1_l2_hvt_w2_l0p5__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4093 Peak memory (resident set size) after the netlist: 981.0 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4112 .SUBCKT cap_var_lvt_w1_l2_hvt_w2_l0p5: 138 R, 300 C, 87 nodes → 138 R, 300 C, 87 nodes (TICER eliminated 0 nodes; 0 floating islands merged, 0 nodes less; 0 capacitor-only nodes eliminated, 0 tied)
+INFO     __kpex__:kpex_cli.py:4113 Wrote reduced netlist to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/direct/cap_var_lvt_w1_l2_hvt_w2_l0p5__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_netlist_reduced.spice
+INFO     __kpex__:kpex_cli.py:4123 Peak memory (resident set size) after the netlist reduction: 981.0 MiB
+INFO     __kpex__:kpex_cli.py:4579 Peak memory (resident set size) after the run: 981.0 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4462 kpex extract --2.5D --from-pex-input /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/input.pb --out-dir /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/again --reduce floating
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/again/input__cap_var_lvt_w1_l2_hvt_w2_l0p5/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2643 Sidewall halo: 8 µm (--from-pex-input)
+INFO     __kpex__:extractor.py:606 Peak memory (resident set size) after the resistance extraction: 980.8 MiB
+INFO     __kpex__:extractor.py:676 Peak memory (resident set size) after the capacitance extraction: 980.8 MiB
+INFO     __kpex__:kpex_cli.py:3848 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/again/input__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3967 Not shown, as it has more than 100 lines: 300 capacitors and 138 resistors, in /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/again/input__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4034 /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/again/input__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4060 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/again/input__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4093 Peak memory (resident set size) after the netlist: 981.1 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4112 .SUBCKT cap_var_lvt_w1_l2_hvt_w2_l0p5: 138 R, 300 C, 87 nodes → 138 R, 300 C, 87 nodes (TICER eliminated 0 nodes; 0 floating islands merged, 0 nodes less; 0 capacitor-only nodes eliminated, 0 tied)
+INFO     __kpex__:kpex_cli.py:4113 Wrote reduced netlist to: /tmp/pytest-of-runner/pytest-0/test_resistances_of_an_input_a1/again/input__cap_var_lvt_w1_l2_hvt_w2_l0p5/cap_var_lvt_w1_l2_hvt_w2_l0p5_k25d_pex_netlist_reduced.spice
+INFO     __kpex__:kpex_cli.py:4123 Peak memory (resident set size) after the netlist reduction: 981.1 MiB
+INFO     __kpex__:kpex_cli.py:4579 Peak memory (resident set size) after the run: 981.1 MiB

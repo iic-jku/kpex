@@ -1,0 +1,35 @@
+SUBPROCESS __kpex__:kpex_cli.py:4462 kpex extract --pdk sky130A --2.5D --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\test_patterns\r_wire_and_floating_branch_li1.lvsdb.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\direct' --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\r_wire_and_floating_branch_li1.gds.gz' --mode R --out-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\input.pb'
+INFO     __kpex__:kpex_cli.py:1588 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1644 No explicit top cell specified, using top cell 'r_wire_and_floating_branch_li1'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\direct\r_wire_and_floating_branch_li1__r_wire_and_floating_branch_li1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4754 Peak memory (resident set size) after preparing the LVSDB: 595.4 MiB
+INFO     __kpex__:kpex_cli.py:4773 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4773 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2894 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\direct\r_wire_and_floating_branch_li1__r_wire_and_floating_branch_li1\r_wire_and_floating_branch_li1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2924 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\direct\r_wire_and_floating_branch_li1__r_wire_and_floating_branch_li1\r_wire_and_floating_branch_li1_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:92 LVSDB: found 1pins
+INFO     __kpex__:kpex_cli.py:2884 Wrote PEX input to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\input.pb
+INFO     __kpex__:extractor.py:606 Peak memory (resident set size) after the resistance extraction: 595.4 MiB
+INFO     __kpex__:kpex_cli.py:3848 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\direct\r_wire_and_floating_branch_li1__r_wire_and_floating_branch_li1\r_wire_and_floating_branch_li1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3965 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3965 R1;A;A,B;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3965 R2;A;B;;840.533
+SUBPROCESS __kpex__:kpex_cli.py:4034 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\direct\r_wire_and_floating_branch_li1__r_wire_and_floating_branch_li1\r_wire_and_floating_branch_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4060 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\direct\r_wire_and_floating_branch_li1__r_wire_and_floating_branch_li1\r_wire_and_floating_branch_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4093 Peak memory (resident set size) after the netlist: 595.4 MiB
+INFO     __kpex__:kpex_cli.py:4579 Peak memory (resident set size) after the run: 595.4 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4462 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\input.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\again'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\again\input__r_wire_and_floating_branch_li1\kpex_result.json
+INFO     __kpex__:extractor.py:606 Peak memory (resident set size) after the resistance extraction: 595.4 MiB
+INFO     __kpex__:kpex_cli.py:3848 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\again\input__r_wire_and_floating_branch_li1\r_wire_and_floating_branch_li1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:3965 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:3965 R1;A;A,B;;0.001
+SUBPROCESS __kpex__:kpex_cli.py:3965 R2;A;B;;840.533
+SUBPROCESS __kpex__:kpex_cli.py:4034 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\again\input__r_wire_and_floating_branch_li1\r_wire_and_floating_branch_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4060 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_resistances_of_an_input_a6\again\input__r_wire_and_floating_branch_li1\r_wire_and_floating_branch_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4093 Peak memory (resident set size) after the netlist: 595.4 MiB
+INFO     __kpex__:kpex_cli.py:4579 Peak memory (resident set size) after the run: 595.4 MiB
