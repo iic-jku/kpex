@@ -42,12 +42,14 @@ from contextlib import contextmanager
 import copy
 from dataclasses import dataclass, fields, replace
 import math
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar
 from unittest import mock
 
 import klayout.db as kdb
 
 from kpex.kpex_cli import KpexCLI
+from kpex.pdk_config import PDK
 from kpex.klayout.planar_geometry import klayout_region
 from kpex.rcx25 import extractor as extractor_module
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
@@ -59,6 +61,8 @@ from kpex.tech_info import TechInfo
 from kpex.types import LayerName
 import kpex_protobuf.kpex.result.pex_result_pb2 as pex_result_pb2
 
+from tests.common.lvsdb_fixtures import LVSDBFixture
+from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.recorded_capacitances import RecordingCellExtractionResults
 
 ResultsType = TypeVar('ResultsType', bound=CellExtractionResults)
@@ -116,6 +120,10 @@ class CapacitanceInputs:
 CapacitanceExtraction = Callable[[CapacitanceInputs, CellExtractionResults], None]
 
 
+def without_report() -> CapacitanceDiagnostics:
+    return CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False)
+
+
 def extract_as_kpex(inputs: CapacitanceInputs, results: CellExtractionResults,
                     diagnostics: Optional[CapacitanceDiagnostics] = None, process_count: int = 1):
     """
@@ -124,14 +132,14 @@ def extract_as_kpex(inputs: CapacitanceInputs, results: CellExtractionResults,
     :param diagnostics: for the report, if any
     """
     if diagnostics is None:
-        diagnostics = CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False)
+        diagnostics = without_report()
     common = dict(all_layer_names=list(inputs.layer_regions_by_name),
                   layer_regions_by_name=inputs.layer_regions_by_name, dbu=inputs.dbu, tech_info=inputs.tech_info,
                   device_capacitor_plates=inputs.device_capacitor_plates, results=results,
-                  diagnostics=diagnostics)
+                  diagnostics=diagnostics, process_count=process_count)
     OverlapExtractor(**common).extract()
     SidewallAndFringeExtractor(scale_ratio_to_fit_halo=inputs.scale_ratio_to_fit_halo,
-                               mos_channels=inputs.mos_channels, process_count=process_count, **common).extract()
+                               mos_channels=inputs.mos_channels, **common).extract()
 
 
 @contextmanager
@@ -205,7 +213,34 @@ def capacitance_inputs_of_kpex(arguments: Sequence[str]) -> CapacitanceInputs:
     raise AssertionError(f"kpex didn't extract capacitances: {' '.join(arguments)}")
 
 
+def fixture_of_design(pdk_name: PDKName, design: str) -> LVSDBFixture:
+    """
+    :param design: the path of a test layout of the PDK, without its suffix
+    """
+    return LVSDBFixture(PDK.from_string(pdk_name), PDKTestConfig(pdk_name).gds_path(*f"{design}.gds.gz".split('/')))
+
+
+def inputs_of_design(fixture: LVSDBFixture, out_dir: Path, *options: str) -> CapacitanceInputs:
+    """
+    :param options: of kpex extract --2.5D
+    """
+    return capacitance_inputs_of_kpex([
+        '--pdk', str(fixture.pdk), '--cell', fixture.cell_name, '--lvsdb', fixture.up_to_date_lvsdb_path(),
+        '--layout', fixture.gds_path, '--out-dir', str(out_dir), *options])
+
+
 # ------------------------------------------------------------------------------------------ comparison
+
+
+def contributions(results: CellExtractionResults) -> Tuple[List[Any], ...]:
+    """
+    :return: everything that the netlists derive from, in its order, which the sums depend on, too: the contributions
+             of the overlaps, the sidewalls and the fringes, and the pairs of nodes
+    """
+    return *([(key, contributions.values, contributions.node_pair_indexes, contributions.node_pair_values)
+              for key, contributions in table.items()]
+             for table in (results.overlap_table, results.sidewall_table, results.sideoverlap_table)), \
+        results._distribution.node_pairs
 
 
 Values = Dict[Tuple[Any, ...], float]

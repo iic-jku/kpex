@@ -755,7 +755,7 @@ class KpexCLI:
                                 action=PreparationOption, type=true_or_false, default=True,
                                 help=f"Scale fringe ratios, so that halo distance is 100%% (default is %(default)s)")
         group_25d.add_argument('--jobs', dest='job_count', metavar='N', type=positive_integer, default=None,
-                               help='Processes that extract the sidewall and fringe capacitances of a large layout '
+                               help='Processes that extract the capacitances of a large layout '
                                     'at the same time. The capacitances are the same for any number, but each '
                                     'process needs memory: some 130 MB for a design with a million edges, '
                                     'in RC mode 900 MB. By default as many as there are cores '

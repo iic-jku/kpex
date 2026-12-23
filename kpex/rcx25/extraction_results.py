@@ -225,10 +225,12 @@ class CapacitanceDistribution:
         return index
 
 
-class EdgeCapacitances(NamedTuple):
+class PartCapacitances(NamedTuple):
     """
-    The contributions of some edges, as another process has them (see CellExtractionResults.take_edge_capacitances)
+    The contributions of a part of the overlaps or of the edges, as another process has them
+    (see CellExtractionResults.take_part_capacitances)
     """
+    overlap_table: Dict[OverlapKey, CapacitanceContributions]
     sidewall_table: Dict[SidewallKey, CapacitanceContributions]
     sideoverlap_table: Dict[SideOverlapKey, CapacitanceContributions]
     node_pairs: List[NodePair]  # NOTE: that CapacitanceContributions.node_pair_indexes are of
@@ -558,10 +560,10 @@ class CellExtractionResults:
                                                                               key.net_outside, key.layer_outside,
                                                                               geometry[1], geometry[2]))
 
-    def for_edges_in_another_process(self, net_names: Collection[Optional[NetName]]) -> CellExtractionResults:
+    def for_another_process(self, net_names: Collection[Optional[NetName]]) -> CellExtractionResults:
         """
         :param net_names: of all shapes, as the nodes get their names here, once for all processes
-        :return: results without capacitances, to which another process adds those of edges, without exclusions
+        :return: results without capacitances, to which another process adds those of its parts, without exclusions
         """
         if self.exclusions is not None:
             raise ValueError(f"Cell {self.cell_name}: the exclusions are only in the process that prepared them")
@@ -572,24 +574,26 @@ class CellExtractionResults:
         results._distribution = CapacitanceDistribution(networks, distribution.net_names, {}, distribution.distributor)
         return results
 
-    def take_edge_capacitances(self) -> EdgeCapacitances:
+    def take_part_capacitances(self) -> PartCapacitances:
         """
-        :return: the contributions of edges since the last time, which these results then no longer have
+        :return: the contributions since the last time, which these results then no longer have
         """
         distribution = self._distribution
-        capacitances = EdgeCapacitances(self.sidewall_table, self.sideoverlap_table, distribution.node_pairs)
-        self.sidewall_table, self.sideoverlap_table = {}, {}
+        capacitances = PartCapacitances(self.overlap_table, self.sidewall_table, self.sideoverlap_table,
+                                        distribution.node_pairs)
+        self.overlap_table, self.sidewall_table, self.sideoverlap_table = {}, {}, {}
         self._distribution = CapacitanceDistribution(distribution.r_extraction_result, distribution.net_names,
                                                      distribution.node_names_by_id, distribution.distributor)
         return capacitances
 
-    def add_edge_capacitances(self, capacitances: EdgeCapacitances):
+    def add_part_capacitances(self, capacitances: PartCapacitances):
         """
-        Adds the contributions from another process (see for_edges_in_another_process) as if this one had found them
+        Adds the contributions from another process (see for_another_process) as if this one had found them
         """
         distribution = self._distribution
         indexes = [distribution.node_pair_index(node_pair) for node_pair in capacitances.node_pairs]
-        for table, added_table in ((self.sidewall_table, capacitances.sidewall_table),
+        for table, added_table in ((self.overlap_table, capacitances.overlap_table),
+                                   (self.sidewall_table, capacitances.sidewall_table),
                                    (self.sideoverlap_table, capacitances.sideoverlap_table)):
             for key, added in added_table.items():
                 contributions = table.setdefault(key, added)

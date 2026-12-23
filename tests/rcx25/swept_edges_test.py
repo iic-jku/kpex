@@ -40,7 +40,6 @@ import pytest
 
 from kpex.common.planar_geometry import GridRectangle, GridSegment
 from kpex.common.processes import ProcessError
-from kpex.pdk_config import PDK
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.rcx25.c import swept_edges
 from kpex.rcx25.c._diagnostics import CapacitanceDiagnostics
@@ -51,9 +50,10 @@ from kpex.rcx25.c.sidewall_and_fringe_extractor import SidewallAndFringeExtracto
 from kpex.rcx25.c.swept_edges import MAX_EDGES_PER_PART, SweptEdgeExtractor
 from kpex.rcx25.extraction_results import CellExtractionResults
 
-from tests.common.capacitance_comparison import CapacitanceInputs, capacitance_inputs_of_kpex, extract_as_kpex
-from tests.common.lvsdb_fixtures import LVSDBFixture
-from tests.common.pdk_test_config import PDKName, PDKTestConfig
+from tests.common.capacitance_comparison import (
+    CapacitanceInputs, contributions, extract_as_kpex, fixture_of_design, inputs_of_design, without_report
+)
+from tests.common.pdk_test_config import PDKName
 from tests.rcx25.rcx25_from_result_test import NFET, extract
 
 pytestmark = [allure.parent_suite('kpex/2.5D swept edges'), allure.tag('PEX', '2.5D', 'Capacitance', 'Processes')]
@@ -71,32 +71,6 @@ def extracted(inputs: CapacitanceInputs, process_count: int,
     return results
 
 
-def extracted_with_overlaps(inputs: CapacitanceInputs, process_count: int) -> CellExtractionResults:
-    results = inputs.results_without_capacitances(CellExtractionResults)
-    extract_as_kpex(inputs, results, process_count=process_count)
-    return results
-
-
-def without_report() -> CapacitanceDiagnostics:
-    return CapacitanceDiagnostics(contributions=False, edge_neighborhoods=False)
-
-
-def contributions(results: CellExtractionResults) -> Tuple[List[Any], ...]:
-    """
-    :return: everything that the netlists derive from, in its order, which the sums depend on, too
-    """
-    return *([(key, contributions.values, contributions.node_pair_indexes, contributions.node_pair_values)
-              for key, contributions in table.items()]
-             for table in (results.sidewall_table, results.sideoverlap_table)), results._distribution.node_pairs
-
-
-def inputs_of_design(pdk_name: PDKName, design: str, out_dir: Path, *options: str) -> CapacitanceInputs:
-    fixture = LVSDBFixture(PDK.from_string(pdk_name), PDKTestConfig(pdk_name).gds_path(*f"{design}.gds.gz".split('/')))
-    return capacitance_inputs_of_kpex([
-        '--pdk', str(fixture.pdk), '--cell', fixture.cell_name, '--lvsdb', fixture.up_to_date_lvsdb_path(),
-        '--layout', fixture.gds_path, '--out-dir', str(out_dir), *options])
-
-
 def edges_per_part(count: int) -> Any:
     return mock.patch.object(swept_edges, 'MAX_EDGES_PER_PART', count)
 
@@ -109,11 +83,12 @@ def edges_per_part(count: int) -> Any:
 ])
 def test_capacitances_have_the_same_bits_for_any_number_of_processes(pdk_name: PDKName, design: str, mode: str,
                                                                      tmp_path: Path):
-    inputs = inputs_of_design(pdk_name, design, tmp_path, '--mode', mode)
+    inputs = inputs_of_design(fixture_of_design(pdk_name, design), tmp_path, '--mode', mode)
     with edges_per_part(100):
         alone = extracted(inputs, process_count=1, diagnostics=without_report())
     expected = contributions(alone)
-    assert any(expected[:2]) and bool(expected[2]) == (mode == 'RC')
+    *tables, node_pairs = expected
+    assert any(tables) and bool(node_pairs) == (mode == 'RC')
     for process_count in (2, 3):
         with edges_per_part(100), mock.patch.object(swept_edges, 'MIN_EDGES_PER_PROCESS', 1), \
              mock.patch.object(swept_edges, 'results_of_processes', wraps=swept_edges.results_of_processes) as split:
@@ -128,7 +103,7 @@ def test_capacitances_have_the_same_bits_for_any_number_of_processes(pdk_name: P
     (PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors', 'RC'),
 ])
 def test_parts_have_the_capacitances_of_the_whole_layout(pdk_name: PDKName, design: str, mode: str, tmp_path: Path):
-    inputs = inputs_of_design(pdk_name, design, tmp_path, '--mode', mode)
+    inputs = inputs_of_design(fixture_of_design(pdk_name, design), tmp_path, '--mode', mode)
 
     def terms(edges_of_a_part: int) -> Tuple[List[Any], int]:
         """
@@ -154,7 +129,8 @@ def test_parts_have_the_capacitances_of_the_whole_layout(pdk_name: PDKName, desi
 
 # NOTE: those between all nets of a large layout took gigabytes in each process (#1106)
 def test_couplings_of_a_part_are_dropped_with_it(tmp_path: Path):
-    inputs = inputs_of_design(PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors', tmp_path, '--mode', 'CC')
+    inputs = inputs_of_design(fixture_of_design(PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors'), tmp_path,
+                              '--mode', 'CC')
     models: List[weakref.ref] = []
     alive_counts: List[int] = []
 
@@ -171,11 +147,13 @@ def test_couplings_of_a_part_are_dropped_with_it(tmp_path: Path):
 
 def test_parts_after_the_overlaps_add_to_the_same_nodes(tmp_path: Path):
     # NOTE: the overlaps come before the edges, so the indexes of their pairs of nodes come first
-    inputs = inputs_of_design(PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors', tmp_path, '--mode', 'RC')
+    inputs = inputs_of_design(fixture_of_design(PDKName.SKY130A, 'test_patterns/fixed_width_poly_resistors'), tmp_path,
+                              '--mode', 'RC')
     results = []
     for process_count in (1, 2):
         with mock.patch.object(swept_edges, 'MIN_EDGES_PER_PROCESS', 1):
-            results.append(extracted_with_overlaps(inputs, process_count))
+            results.append(inputs.results_without_capacitances(CellExtractionResults))
+            extract_as_kpex(inputs, results[-1], process_count=process_count)
     alone, shared = results
     assert len(alone.overlap_table) > 0
     assert contributions(shared) == contributions(alone)
@@ -217,7 +195,7 @@ def test_number_of_processes_follows_the_edges(edge_count: int, process_count: i
 ])
 def test_exclusions_checks_and_reports_stay_in_one_process(design: str, options: Tuple[str, ...], reported: bool,
                                                            tmp_path: Path):
-    inputs = inputs_of_design(PDKName.IHP_SG13G2, design, tmp_path, *options)
+    inputs = inputs_of_design(fixture_of_design(PDKName.IHP_SG13G2, design), tmp_path, *options)
     if reported:
         inputs = replace(inputs, results=replace(inputs.results, exclusions=None))
     diagnostics = CapacitanceDiagnostics(contributions=reported, edge_neighborhoods=False)
@@ -229,16 +207,17 @@ def test_exclusions_checks_and_reports_stay_in_one_process(design: str, options:
 
 
 def test_results_with_exclusions_do_not_leave_their_process(tmp_path: Path):
-    inputs = inputs_of_design(PDKName.IHP_SG13G2, 'test_patterns/exclusion_wire_through', tmp_path,
+    inputs = inputs_of_design(fixture_of_design(PDKName.IHP_SG13G2, 'test_patterns/exclusion_wire_through'), tmp_path,
                               '--mode', 'CC', '--exclusion-markers', 'ports')
     with pytest.raises(ValueError, match='exclusions'):
-        inputs.results.for_edges_in_another_process(['A'])
+        inputs.results.for_another_process(['A'])
 
 
 def test_processes_import_neither_klayout_nor_the_cli():
     # NOTE: which take most of the memory and of the time to start
-    code = ('import sys, kpex.__main__, kpex.rcx25.c.swept_edges, kpex.rcx25.c.device_capacitor_plates, '
-            'kpex.tech_info; print([name for name in ("klayout.db", "kpex.kpex_cli") if name in sys.modules])')
+    code = ('import sys, kpex.__main__, kpex.rcx25.c.swept_edges, kpex.rcx25.c.overlap_distribution, '
+            'kpex.rcx25.c.device_capacitor_plates, kpex.tech_info; '
+            'print([name for name in ("klayout.db", "kpex.kpex_cli") if name in sys.modules])')
     result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, encoding='utf-8',
                             errors='replace')
     assert result.returncode == 0, result.stderr

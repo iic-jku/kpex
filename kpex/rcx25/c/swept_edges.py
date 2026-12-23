@@ -37,7 +37,7 @@ from typing import Any, Callable, Dict, Final, Optional, Sequence
 from ...common.planar_geometry import GridPolygon, GridSegment
 from ...common.processes import results_of_processes
 from ...types import LayerName
-from ..extraction_results import EdgeCapacitances, SideOverlapCap, SidewallCap
+from ..extraction_results import PartCapacitances, SideOverlapCap, SidewallCap
 from ..side_halo import edge_search_reach
 from .edge_couplings import EdgeCouplings, FringeCoupling, SidewallCoupling
 from .edge_strip_model import EdgeStripModel, FringePart
@@ -94,20 +94,20 @@ class SweptEdgeExtractor:
 
         results = self.couplings.results
         net_names = {properties.property('net') for properties in self.properties_by_kind}
-        couplings = replace(self.couplings, results=results.for_edges_in_another_process(net_names))
+        couplings = replace(self.couplings, results=results.for_another_process(net_names))
         for capacitances in results_of_processes(_capacitances_of_parts, (replace(self, couplings=couplings),),
                                                  tasks=parts, process_count=process_count):
-            results.add_edge_capacitances(capacitances)
+            results.add_part_capacitances(capacitances)
 
 
-def _capacitances_of_parts(extractor: SweptEdgeExtractor) -> Callable[[LayoutPart], EdgeCapacitances]:
+def _capacitances_of_parts(extractor: SweptEdgeExtractor) -> Callable[[LayoutPart], PartCapacitances]:
     """
     :param extractor: whose couplings have the results of a process of its own (see SweptEdgeExtractor.extract)
     :return: gives the capacitances of a part of the layout
     """
-    def capacitances_of_part(part: LayoutPart) -> EdgeCapacitances:
+    def capacitances_of_part(part: LayoutPart) -> PartCapacitances:
         _PartExtractor(extractor, part).extract()
-        return extractor.couplings.results.take_edge_capacitances()
+        return extractor.couplings.results.take_part_capacitances()
 
     return capacitances_of_part
 

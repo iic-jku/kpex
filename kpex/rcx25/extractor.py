@@ -363,8 +363,9 @@ class RCX25Extractor:
         :param r_request: only for R and RC modes, of the same layout (see prepare_r_extraction_request)
         :param exclusions: what a model has the parasitics of (see exclusion.py), after prepare_exclusions
         :param report: to write, of what the mode extracts. Without it, nothing of a report is made, not even in memory
-        :param process_count: that the capacitances can use at most (see SweptEdgeExtractor.extract). With more than
-                              one, the script that Python runs needs the usual guard by __name__, as each imports it
+        :param process_count: that the capacitances can use at most (see OverlapExtractor and
+                              SweptEdgeExtractor.extract). With more than one, the script that Python runs needs the
+                              usual guard by __name__, as each imports it
         """
         if recorded_technology is not None and not geometry.tech.matches_recorded_technology(recorded_technology):
             selection = geometry.tech.selection
@@ -668,7 +669,8 @@ class RCX25Extractor:
                 tech_info=self.tech_info,
                 device_capacitor_plates=device_capacitor_plates,
                 results=results,
-                diagnostics=diagnostics
+                diagnostics=diagnostics,
+                process_count=self.process_count
             )
             overlap_extractor.extract()
 

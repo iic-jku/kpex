@@ -25,16 +25,19 @@
 
 from __future__ import annotations
 
-from typing import Tuple
+from typing import Any, Iterator, Tuple
 
 import klayout.db as kdb
 
-from kpex.common.planar_geometry import GridArea
+from kpex.common.planar_geometry import GridArea, GridRectangle
 from kpex.klayout.planar_geometry import grid_area, grid_polygon, grid_rectangles, klayout_region
 from kpex.tech_info import TechInfo
 
 from kpex.rcx25.c.capacitance_integrals import _overlap_capacitance
 from kpex.rcx25.c.device_capacitor_plates import DeviceCapacitorPlates
+from kpex.rcx25.c.overlap_distribution import (
+    MIN_RECTANGLES_PER_PROCESS, RectangularOverlap, add_overlaps_in_processes
+)
 from kpex.rcx25.c.overlap_sweep import StackedShape, overlap_areas, overlap_rectangles
 from kpex.rcx25.c.polygon_utils import polygon_order
 from kpex.rcx25.types import PolygonNeighborhood
@@ -56,7 +59,12 @@ class OverlapExtractor:
                  tech_info: TechInfo,
                  device_capacitor_plates: DeviceCapacitorPlates,
                  results: CellExtractionResults,
-                 diagnostics: CapacitanceDiagnostics):
+                 diagnostics: CapacitanceDiagnostics,
+                 process_count: int = 1):
+        """
+        :param process_count: that the distribution of the capacitances of the sweep onto the nodes of the resistor
+                              networks can use at most, as few take less time than to start a process
+        """
         self.all_layer_names = all_layer_names
         self.layer_regions_by_name = layer_regions_by_name
         self.dbu = dbu
@@ -64,6 +72,7 @@ class OverlapExtractor:
         self.device_capacitor_plates = device_capacitor_plates
         self.results = results
         self.diagnostics = diagnostics
+        self.process_count = process_count
 
     def extract(self):
         swept_layer_indexes = self.swept_layer_indexes()
@@ -103,19 +112,36 @@ class OverlapExtractor:
 
         needs_areas = self.needs_overlap_areas
         overlaps = overlap_rectangles(shapes) if needs_areas else overlap_areas(shapes)
-        for (bottom, top), overlap in sorted(overlaps.items()):
-            bottom_layer_index, top_layer_index = shapes[bottom].layer_index, shapes[top].layer_index
-            if bottom_layer_index not in layer_indexes or \
-                    not self.can_couple(polygons[bottom], bottom_layer_index, polygons[top], top_layer_index):
-                continue
+        process_count = min(self.process_count, sum(map(len, overlaps.values())) // MIN_RECTANGLES_PER_PROCESS) \
+            if self.can_leave_process else 1
+
+        def coupled_plates() -> Iterator[Tuple[Tuple[kdb.PolygonWithProperties, int,
+                                                     kdb.PolygonWithProperties, int], Any]]:
+            """
+            :return: the polygons that can couple, each with its layer index, and their overlap
+            """
+            for bottom, top in sorted(overlaps):
+                overlap = overlaps.pop((bottom, top))  # NOTE: those of a large layout take a gigabyte
+                plates = polygons[bottom], shapes[bottom].layer_index, polygons[top], shapes[top].layer_index
+                if shapes[bottom].layer_index in layer_indexes and self.can_couple(*plates):
+                    yield plates, overlap
+
+        def area_of(rectangles: Sequence[GridRectangle]) -> int:
+            return sum((right - left) * (top - bottom) for left, bottom, right, top in rectangles)
+
+        if process_count > 1:
+            add_overlaps_in_processes(
+                self.results,
+                (RectangularOverlap.with_rectangles(cap, rectangles) for plates, rectangles in coupled_plates()
+                 if (cap := self.overlap_cap(*plates, area_of(rectangles))) is not None),
+                net_names={polygon.property('net') for polygon in polygons}, process_count=process_count)
+            return
+        for plates, overlap in coupled_plates():
             if needs_areas:
                 # NOTE: not merged, as small polygons are faster to distribute onto the nodes of a large net
-                overlap_area = tuple(rectangle.polygon() for rectangle in overlap)
-                area_dbu2 = sum((right - left) * (top - bottom) for left, bottom, right, top in overlap)
+                self.add_overlap(*plates, area_of(overlap), tuple(rectangle.polygon() for rectangle in overlap))
             else:
-                area_dbu2, overlap_area = overlap, None
-            self.add_overlap(polygons[bottom], bottom_layer_index, polygons[top], top_layer_index,
-                             area_dbu2, overlap_area)
+                self.add_overlap(*plates, overlap, None)
 
     def extract_with_visitor(self, layer_index: int):
         """
@@ -143,6 +169,15 @@ class OverlapExtractor:
         Whether the capacitances need the geometry of the overlaps, and not only the size of their areas
         """
         return self.results.needs_capacitance_geometry or self.diagnostics.contributions
+
+    @property
+    def can_leave_process(self) -> bool:
+        """
+        :return: whether other processes can distribute the capacitances, by the same rule as for those of the edges
+                 (see EdgeCouplings.can_leave_process). In CC mode there is nothing to distribute
+        """
+        return self.results.distribute_by_geometry and self.results.exclusions is None and \
+            self.device_capacitor_plates.checks is None and not self.diagnostics.contributions
 
     def can_couple(self,
                    bottom_polygon: kdb.PolygonWithProperties,
@@ -178,6 +213,28 @@ class OverlapExtractor:
         :param area_dbu2: where the polygons see each other
         :param overlap_area: the same as geometry, only if needs_overlap_areas
         """
+        cap = self.overlap_cap(bottom_polygon, bottom_layer_index, top_polygon, top_layer_index, area_dbu2)
+        if cap is None:
+            return
+        if self.results.needs_capacitance_geometry:
+            cap.area = overlap_area
+        self.results.add_overlap_cap(cap)
+        if self.diagnostics.contributions:
+            self.diagnostics.add_overlap(cap=cap, bottom_polygon=grid_polygon(bottom_polygon),
+                                         top_polygon=grid_polygon(top_polygon),
+                                         overlap_area=grid_area(klayout_region(overlap_area).merged()))
+
+    def overlap_cap(self,
+                    bottom_polygon: kdb.PolygonWithProperties,
+                    bottom_layer_index: int,
+                    top_polygon: kdb.PolygonWithProperties,
+                    top_layer_index: int,
+                    area_dbu2: int) -> Optional[OverlapCap]:
+        """
+        :param area_dbu2: where the polygons, which can couple, see each other
+        :return: the capacitance between them, without its area. None if there is none, or the model of a device
+                 has it, which the checks of the device record
+        """
         net_bot = bottom_polygon.property('net')
         net_top = top_polygon.property('net')
         bot_layer_name = self.all_layer_names[bottom_layer_index]
@@ -193,26 +250,19 @@ class OverlapExtractor:
             if self.device_capacitor_plates.checks is not None:
                 self.device_capacitor_plates.checks.record(
                     bottom_polygon, net_bot, top_polygon, net_top, 'overlap', cap_femto)
-            return
+            return None
 
-        if cap_femto > 0.0:
-            ovk = OverlapKey(layer_top=top_layer_name,
-                             net_top=net_top,
-                             layer_bot=bot_layer_name,
-                             net_bot=net_bot)
-            cap = OverlapCap(key=ovk,
-                             cap_value=cap_femto,
-                             shielded_area=0.0,  # TODO shielded_area_um2,
-                             unshielded_area=0.0,  # TODO unshielded_area_um2,
-                             tech_spec=overlap_cap_spec,
-                             area=overlap_area if self.results.needs_capacitance_geometry else None)
-
-            self.results.add_overlap_cap(cap)
-
-            if self.diagnostics.contributions:
-                self.diagnostics.add_overlap(cap=cap, bottom_polygon=grid_polygon(bottom_polygon),
-                                             top_polygon=grid_polygon(top_polygon),
-                                             overlap_area=grid_area(klayout_region(overlap_area).merged()))
+        if cap_femto <= 0.0:
+            return None
+        ovk = OverlapKey(layer_top=top_layer_name,
+                         net_top=net_top,
+                         layer_bot=bot_layer_name,
+                         net_bot=net_bot)
+        return OverlapCap(key=ovk,
+                          cap_value=cap_femto,
+                          shielded_area=0.0,  # TODO shielded_area_um2,
+                          unshielded_area=0.0,  # TODO unshielded_area_um2,
+                          tech_spec=overlap_cap_spec)
 
     class PEXPolygonNeighborhoodVisitor(kdb.PolygonNeighborhoodVisitor):
         def __init__(self, extractor: OverlapExtractor, inside_layer_index: int):
