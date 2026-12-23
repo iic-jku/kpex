@@ -1,0 +1,28 @@
+SUBPROCESS __kpex__:kpex_cli.py:4520 main extract --pdk ihp-sg13cmos5l --mode RC --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13cmos5l/cap_cmomf_w5u_l5u_m1_m4/cap_cmomf_w5u_l5u_m1_m4.lvsdb.gz --out-dir /tmp/tmpz3nm5k5s --2.5D --check n
+INFO     __kpex__:kpex_cli.py:1613 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/tmpz3nm5k5s/cap_cmomf_w5u_l5u_m1_m4__cap_cmomf_w5u_l5u_m1_m4/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4812 Peak memory (resident set size) after preparing the LVSDB: 579.6 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:4831 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:4831 (29, 0) -> (via2_drw)
+INFO     __kpex__:kpex_cli.py:4831 (49, 0) -> (via3_drw)
+INFO     __kpex__:kpex_cli.py:4831 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4831 (50, 2) -> (metal4_pin_con)
+INFO     __kpex__:kpex_cli.py:4831 (50, 0) -> (metal4_mom)
+INFO     __kpex__:kpex_cli.py:4831 (30, 0) -> (metal3_mom)
+INFO     __kpex__:kpex_cli.py:4831 (8, 0) -> (metal1_mom)
+INFO     __kpex__:kpex_cli.py:4831 (10, 0) -> (metal2_mom)
+INFO     __kpex__:kpex_cli.py:2947 Wrote connectivity snapshot to: /tmp/tmpz3nm5k5s/cap_cmomf_w5u_l5u_m1_m4__cap_cmomf_w5u_l5u_m1_m4/cap_cmomf_w5u_l5u_m1_m4_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2977 Wrote extraction geometry to: /tmp/tmpz3nm5k5s/cap_cmomf_w5u_l5u_m1_m4__cap_cmomf_w5u_l5u_m1_m4/cap_cmomf_w5u_l5u_m1_m4_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 0pins
+INFO     __kpex__:kpex_cli.py:2700 Sidewall halo: 8 µm (tech info of ihp-sg13cmos5l)
+INFO     __kpex__:extractor.py:611 Peak memory (resident set size) after the resistance extraction: 579.6 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:extractor.py:682 Peak memory (resident set size) after the capacitance extraction: 579.6 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:3899 Wrote 2.5D extraction result to: /tmp/tmpz3nm5k5s/cap_cmomf_w5u_l5u_m1_m4__cap_cmomf_w5u_l5u_m1_m4/cap_cmomf_w5u_l5u_m1_m4_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4018 Not shown, as it has more than 100 lines: 879 capacitors and 248 resistors, in /tmp/tmpz3nm5k5s/cap_cmomf_w5u_l5u_m1_m4__cap_cmomf_w5u_l5u_m1_m4/cap_cmomf_w5u_l5u_m1_m4_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4086 /tmp/tmpz3nm5k5s/cap_cmomf_w5u_l5u_m1_m4__cap_cmomf_w5u_l5u_m1_m4/cap_cmomf_w5u_l5u_m1_m4_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:102 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:4112 Wrote expanded netlist to: /tmp/tmpz3nm5k5s/cap_cmomf_w5u_l5u_m1_m4__cap_cmomf_w5u_l5u_m1_m4/cap_cmomf_w5u_l5u_m1_m4_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4150 Peak memory (resident set size) after the netlist: 579.6 MiB, largest subprocess 713.7 MiB
+INFO     __kpex__:kpex_cli.py:4637 Peak memory (resident set size) after the run: 579.6 MiB, largest subprocess 713.7 MiB

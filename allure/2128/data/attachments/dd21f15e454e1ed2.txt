@@ -1,0 +1,23 @@
+SUBPROCESS __kpex__:kpex_cli.py:4520 main extract --pdk sky130A --mode RC --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/bipolar_transistors/sky130_pnp_05v5_W3p40L3p40.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1613 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W3p40L3p40__sky130_pnp_05v5_W3p40L3p40/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4812 Peak memory (resident set size) after preparing the LVSDB: 1.2 GiB
+INFO     __kpex__:kpex_cli.py:4831 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4831 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4831 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4831 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4831 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:2947 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W3p40L3p40__sky130_pnp_05v5_W3p40L3p40/sky130_pnp_05v5_W3p40L3p40_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:2977 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W3p40L3p40__sky130_pnp_05v5_W3p40L3p40/sky130_pnp_05v5_W3p40L3p40_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 3pins
+INFO     __kpex__:kpex_cli.py:2700 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:611 Peak memory (resident set size) after the resistance extraction: 1.2 GiB
+INFO     __kpex__:extractor.py:682 Peak memory (resident set size) after the capacitance extraction: 1.2 GiB
+INFO     __kpex__:kpex_cli.py:3899 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W3p40L3p40__sky130_pnp_05v5_W3p40L3p40/sky130_pnp_05v5_W3p40L3p40_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4018 Not shown, as it has more than 100 lines: 88 capacitors and 99 resistors, in /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W3p40L3p40__sky130_pnp_05v5_W3p40L3p40/sky130_pnp_05v5_W3p40L3p40_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4086 /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W3p40L3p40__sky130_pnp_05v5_W3p40L3p40/sky130_pnp_05v5_W3p40L3p40_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4112 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/sky130_pnp_05v5_W3p40L3p40__sky130_pnp_05v5_W3p40L3p40/sky130_pnp_05v5_W3p40L3p40_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4150 Peak memory (resident set size) after the netlist: 1.2 GiB
+INFO     __kpex__:kpex_cli.py:4637 Peak memory (resident set size) after the run: 1.2 GiB
