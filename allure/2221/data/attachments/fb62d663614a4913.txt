@@ -1,0 +1,59 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk ihp-sg13g2 --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\plates_m1_over_digisub.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\plates_m1_over_digisub__plates_m1_over_digisub\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 635.6 MiB
+INFO     __kpex__:kpex_cli.py:4932 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:4932 (32, 0) -> (nbulay_drw)
+INFO     __kpex__:kpex_cli.py:4932 (46, 0) -> (iso_pwell pwell pwell_sub pwell_digisub)
+INFO     __kpex__:kpex_cli.py:4932 (65, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:4932 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:4932 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4932 (6, 4404) -> (cont_ntap_con)
+INFO     __kpex__:kpex_cli.py:4932 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:4932 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+WARNING  __kpex__:r_extraction_request.py:55 The resistance network leaves out these wells, as the tech info has no sheet resistance for them, so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets:
+  - NWell (LVS nwell_drw)
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 635.6 MiB
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 635.6 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 C1;A;C;0.036;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C2;A;DS;2.585;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C3;A;NW;0.022;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C4;A;VSS;0.131;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C5;B;D;0.025;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C6;B;DS;1.282;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C7;B;ISO;0.019;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C8;B;NR;0.035;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C9;B;VSS;1.417;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C10;C;D;0.022;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C11;C;DS;0.18;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C12;C;ISO;0.012;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C13;C;NR;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C14;C;NW;2.461;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C15;C;VSS;0.043;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C16;D;DS;0.06;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C17;D;ISO;2.512;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C18;D;NR;0.099;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C19;D;NW;0.007;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C20;D;VSS;0.043;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C21;DS;ISO;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C22;DS;NR;0.012;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C23;DS;NW;0.011;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C24;DS;VSS;0.008;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C25;ISO;NR;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C26;ISO;NW;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C27;ISO;VSS;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C28;NR;NW;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C29;NR;VSS;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C30;NW;VSS;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4182 D:\a\kpex\kpex\output_ihp-sg13g2\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 635.6 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 635.6 MiB
