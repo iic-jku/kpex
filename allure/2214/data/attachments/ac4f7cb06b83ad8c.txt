@@ -1,0 +1,48 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --magic --magic-mode RC --layout /tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/chip.gds --cell chip --out-dir /tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/out --out-netlist /tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/copy.spice
+INFO     __kpex__:kpex_cli.py:1647 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1706 Found cell chip in layout /tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/chip.gds (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 MAGIC                  8.3.715  >=8.3.693                                       >=8.3.486
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/out/chip__chip/kpex_result.json
+INFO     __kpex__:magic_runner.py:179 Calling MAGIC
+SUBPROCESS __kpex__:magic_runner.py:180 /home/runner/work/_temp/magic/squashfs-root/AppRun -dnull -noconsole -rcfile /home/runner/work/_temp/magic-pdks/sky130A/libs.tech/magic/sky130A.magicrc /tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/out/chip__chip/magic_RC/chip_MAGIC_RC_Script.tcl, output file: /tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/out/chip__chip/magic_RC/chip_MAGIC_RC_Output.txt
+SUBPROCESS __kpex__:magic_runner.py:199 
+SUBPROCESS __kpex__:magic_runner.py:199 Magic 8.3 revision 715 - Compiled on Sat Dec 12 08:03:55 UTC 2026.
+SUBPROCESS __kpex__:magic_runner.py:199 Starting magic under Tcl interpreter
+SUBPROCESS __kpex__:magic_runner.py:199 Using the terminal as the console.
+SUBPROCESS __kpex__:magic_runner.py:199 Using NULL graphics device.
+SUBPROCESS __kpex__:magic_runner.py:199 Processing system .magicrc file
+SUBPROCESS __kpex__:magic_runner.py:199 Switching to WIRING tool.
+SUBPROCESS __kpex__:magic_runner.py:199 Switching to NETLIST tool.
+SUBPROCESS __kpex__:magic_runner.py:199 Switching to PICK tool.
+SUBPROCESS __kpex__:magic_runner.py:199 Switching to BOX tool.
+SUBPROCESS __kpex__:magic_runner.py:199 Sourcing design .magicrc for technology sky130A ...
+SUBPROCESS __kpex__:magic_runner.py:199 2 Magic internal units = 1 Lambda
+SUBPROCESS __kpex__:magic_runner.py:199 Input style sky130(): scaleFactor=2, multiplier=2
+SUBPROCESS __kpex__:magic_runner.py:199 The following types are not handled by extraction and will be treated as non-electrical types:
+SUBPROCESS __kpex__:magic_runner.py:199     ubm 
+SUBPROCESS __kpex__:magic_runner.py:199 Scaled tech values by 2 / 1 to match internal grid scaling
+SUBPROCESS __kpex__:magic_runner.py:199 Loading sky130A Device Generator Menu ...
+SUBPROCESS __kpex__:magic_runner.py:199 Loading "/tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/out/chip__chip/magic_RC/chip_MAGIC_RC_Script.tcl" from command line.
+SUBPROCESS __kpex__:magic_runner.py:199 Warning: Calma reading is not undoable!  I hope that's OK.
+SUBPROCESS __kpex__:magic_runner.py:199 Library written using GDS-II Release 6.0
+SUBPROCESS __kpex__:magic_runner.py:199 Library name: LIB
+SUBPROCESS __kpex__:magic_runner.py:199 Reading "conn".
+SUBPROCESS __kpex__:magic_runner.py:199 Reading "chip".
+SUBPROCESS __kpex__:magic_runner.py:199 Extracting chip into /tmp/pytest-of-runner/pytest-0/test_magic_joins_nets_by_label7/out/chip__chip/magic_RC/chip.ext:
+SUBPROCESS __kpex__:magic_runner.py:199 Processing chip
+SUBPROCESS __kpex__:magic_runner.py:199 chip: 3 warnings
+SUBPROCESS __kpex__:magic_runner.py:199 Processing cell chip for resistance extraction.
+SUBPROCESS __kpex__:magic_runner.py:199 Extracting conn_0.bl
+SUBPROCESS __kpex__:magic_runner.py:199 Total Nets: 2
+SUBPROCESS __kpex__:magic_runner.py:199 Nets extracted: 1 (0.500000)
+SUBPROCESS __kpex__:magic_runner.py:199 Nets output: 0 (0.000000)
+SUBPROCESS __kpex__:magic_runner.py:199 Total of 3 warnings.
+SUBPROCESS __kpex__:magic_runner.py:199 Warning:  Ports "BL" and "conn_0.bl" are electrically shorted.
+SUBPROCESS __kpex__:magic_runner.py:199 exttospice finished.
+INFO     __kpex__:magic_runner.py:208 MAGIC succeeded after 0.2347s
+ERROR    __kpex__:kpex_cli.py:4730 MAGIC's netlist is wrong, as it shorts separate nets that have a label in common:
+  - ports 'BL', 'conn_0.bl', by label 'bl' of cell instance 'conn_0'
+Remove or rename the label on the wrong net. If you need no resistances, --magic-mode CC also keeps the nets apart
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 520.9 MiB

@@ -1,0 +1,7 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --cache-lvs n --out-dir /tmp/pytest-of-runner/pytest-0/test_label_on_a_net_has_to_be_6/out --2.5D --mode CC --layout /tmp/pytest-of-runner/pytest-0/test_label_on_a_net_has_to_be_6/chip.gds --lvsdb /tmp/pytest-of-runner/pytest-0/test_label_on_a_net_has_to_be_6/chip.lvsdb.gz
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1712 No explicit top cell specified, using top cell 'cut_nfets_wired_in_top'
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_label_on_a_net_has_to_be_6/out/chip__cut_nfets_wired_in_top/kpex_result.json
+ERROR    __kpex__:kpex_cli.py:4730 Labels on nets have to be UTF-8, but these aren't:
+  - 'D\xb5' on layer 67/5 at 1.215,1 µm in the cell cut_nfets_wired_in_top
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 533.3 MiB
