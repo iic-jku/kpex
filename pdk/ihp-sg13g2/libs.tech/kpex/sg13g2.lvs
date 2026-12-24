@@ -436,6 +436,10 @@ else
                                         .join(npn13G2v_e_pin).join(npn13G2v_b_pin).join(npn13G2v_c_pin)
                                         .join(pnp_mpa_e))
 
+  # [PEX] the p-well within digiSub, which the deck splits from the p-well outside (digisub_gap), so that it isn't
+  #       sub!, but the net of its p-taps (NOTE: a regular LVS would not do this, we need it for PEX)
+  pwell_digisub = pwell.and(digisub_drw)
+
   # [PEX] Pins (NOTE: a regular LVS would not do this, we need it for PEX)
   poly_pin       = polygons(5  , 2)
   metal1_pin     = polygons(8  , 2)
@@ -515,6 +519,10 @@ else
   # [PEX] The isolated pwells (iso_pwell) on the net of their pwell, e.g. of its taps (NOTE: a regular LVS would not
   #       do this, we need it for PEX, as the capacitances above them go to it)
   connect(iso_pwell, pwell)
+
+  # [PEX] The p-well within digiSub (pwell_digisub) on the net of its pwell, e.g. of its taps (NOTE: a regular LVS
+  #       would not do this, we need it for PEX, as the capacitances above it go to it)
+  connect(pwell_digisub, pwell)
 
 #===!====!===!===!====!===!===!====!===!===!====!===!===!====!===!===!====!===!===!====!===
 

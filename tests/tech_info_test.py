@@ -406,7 +406,9 @@ class Test(unittest.TestCase):
     def test_shipped_substrate_wells_have_the_layer_names_of_the_resistor_networks(self):
         # NOTE: the substrate's side of a capacitance goes to the nodes of its wells (#288),
         #       which are named after the canonical layers
+        # NOTE: in ihp-sg13cmos5l, the p-well within digiSub (#1149), as it has no isolated p-wells
         expected_by_tech = {'sky130A': {'nwell'}, 'ihp-sg13g2': {'NWell', 'PWell'},
+                            'ihp-sg13cmos5l': {'NWell', 'PWell'},
                             'gf180mcuD': {'Nwell', 'LVPWELL', 'DNWELL', 'ISOSUB'}}
         paths_by_tech = {os.path.basename(path).removesuffix('_tech.pb.json'): path for path in tech_pbjson_paths()}
         for tech_name, expected in expected_by_tech.items():

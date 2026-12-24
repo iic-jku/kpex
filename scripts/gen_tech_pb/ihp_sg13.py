@@ -96,6 +96,7 @@ class TechBuilder:
         #                        purpose kind  lvs_name         lvs_gds_pair  orig. layer  process layer    description
         add_computed_layer(tech, PWELL, KREG, "pwell",          (46, 0),      "PWell",     None,            "Computed layer for PWell")
         add_computed_layer(tech, PWELL, KREG, "pwell_sub",      (46, 0),      "PWell",     None,            "Computed layer for PWell")
+        add_computed_layer(tech, PWELL, KREG, "pwell_digisub",  (46, 0),      "PWell",     None,            "Computed layer for the PWell within digiSub")
         add_computed_layer(tech, NWELL, KREG, "nwell_drw",      (31, 0),      "NWell",     None,            "Computed layer for NWell")
 
         if self.is_g2:
@@ -875,6 +876,9 @@ class TechBuilder:
             # NOTE: the isolated p-wells (the holes of the nwell over nBuLay) are nets of their own,
             #       which the PEX-LVS script connects iso_pwell to
             si.well_lvs_layer_names.append("iso_pwell")
+        # NOTE: the p-well within digiSub is a net of its own too, which the PEX-LVS script connects pwell_digisub to,
+        #       below the wells within it, so it comes last (#1149)
+        si.well_lvs_layer_names.append("pwell_digisub")
 
         # NOTE: the contacts over the taps, and the taps abutting a source/drain, which the deck joins
         #       (nsd_ptap_abutt, psd_ntap_abutt)

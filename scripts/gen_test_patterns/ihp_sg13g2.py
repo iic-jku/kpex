@@ -341,6 +341,53 @@ def single_plate_6um_x_8um_m1_over_isolated_pwell() -> Pattern:
     return p
 
 
+def tap_with_pin(p: Pattern, x: int, y: int, ptap: bool, label: str):
+    """
+    A tap of 2 µm x 2 µm centred at (x, y), joined by a contact to a Metal1 pin of 0.6 µm x 0.6 µm labelled label
+
+    :param ptap: a p-tap, otherwise an n-tap (for an NWell around it)
+    """
+    if ptap:
+        p.box(PSD, x - 1200, y - 1200, x + 1200, y + 1200)
+    p.box(ACTIV, x - 1000, y - 1000, x + 1000, y + 1000)
+    p.box(CONT, x - 80, y - 80, x + 80, y + 80)
+    p.box(METAL1, x - 300, y - 300, x + 300, y + 300)
+    p.box(METAL1_PIN, x - 300, y - 300, x + 300, y + 300)
+    p.label(METAL1, label, x, y)
+
+
+def plates_m1_over_digisub(isolated_pwell: bool = True) -> Pattern:
+    """
+    Metal1 plates of 6 µm x 8 µm over a digiSub of 48 µm x 28 µm, whose p-well a p-tap ties to DS:
+    A over that p-well, C over an NWell within it (10 µm x 20 µm, tied by an n-tap to NW), and B across its edge,
+    3 µm over it and 3 µm beyond, where a p-tap ties the substrate to VSS
+
+    :param isolated_pwell: also D over an isolated p-well within the digiSub, the hole of 12 µm x 18 µm
+                           of an NWell ring of 2 µm width (tied by an n-tap to NR) over an nBuLay,
+                           which encloses the ring by 1 µm, tied by a p-tap to ISO
+    """
+    p = pattern('plates_m1_over_digisub')
+    p.box(DIGISUB, 0, -2000, 48000, 26000)
+    tap_with_pin(p, 6000, 19000, ptap=True, label='DS')
+    p.box(NWELL, 13000, 2000, 23000, 22000)
+    tap_with_pin(p, 18000, 19000, ptap=False, label='NW')
+    plates = [('A', 6000), ('C', 18000), ('B', 48000)]
+    if isolated_pwell:
+        p.box(NBULAY, 25000, 0, 43000, 24000)
+        for ring_part in ((26000, 1000, 42000, 3000), (26000, 21000, 42000, 23000),
+                          (26000, 3000, 28000, 21000), (40000, 3000, 42000, 21000)):
+            p.box(NWELL, *ring_part)
+        tap_with_pin(p, 41000, 12000, ptap=False, label='NR')
+        tap_with_pin(p, 34000, 18000, ptap=True, label='ISO')
+        plates.append(('D', 34000))
+    tap_with_pin(p, -6000, 12000, ptap=True, label='VSS')
+    for net, x in plates:
+        p.box(METAL1, x - 3000, 6000, x + 3000, 14000)
+        p.box(METAL1_PIN, x - 500, 9500, x + 500, 10500)
+        p.label(METAL1, net, x, 10000)
+    return p
+
+
 def wires_no_pin() -> Pattern:
     """
     Two Metal3 wires of 50 µm x 0.5 µm, 1.5 µm apart, labelled A and B on the text layer only, without a pin,
@@ -1663,6 +1710,7 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'cap_rfcmim_w7u_l7u_metal5_routes_in_cells': cap_rfcmim_w7u_l7u_metal5_routes_in_cells,
     'cap_rfcmim_w7u_l7u_two_feeds': cap_rfcmim_w7u_l7u_two_feeds,
     'single_plate_6um_x_8um_m1_over_isolated_pwell': single_plate_6um_x_8um_m1_over_isolated_pwell,
+    'plates_m1_over_digisub': plates_m1_over_digisub,
     'wires_no_pin': wires_no_pin,
     'r_wire_over_nbulay_m1': r_wire_over_nbulay_m1,
     'r_ptap_ring_via_stack': r_ptap_ring_via_stack,

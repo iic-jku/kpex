@@ -207,6 +207,49 @@ C5;W;sub!;0.012;"""
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
+def test_plates_over_digisub():
+    # The p-well within digiSub is the net DS of its p-tap: the plate A over it and B across its edge couple to it,
+    # and to the substrate beyond it (VSS), C over the NWell within it (NW) and D over the isolated p-well within it
+    # (ISO, in the NWell ring NR) only by their fringes, with the same totals.
+    # It was the substrate: A had 2.71 fF to VSS, B 2.699 fF (#1149)
+    pex_whiteboxed.assert_expected_matches_obtained(
+        'test_patterns', 'plates_m1_over_digisub.gds.gz',
+        expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+C1;A;C;0.036;
+C2;A;DS;2.585;
+C3;A;NW;0.022;
+C4;A;VSS;0.131;
+C5;B;D;0.025;
+C6;B;DS;1.282;
+C7;B;ISO;0.019;
+C8;B;NR;0.035;
+C9;B;VSS;1.417;
+C10;C;D;0.022;
+C11;C;DS;0.18;
+C12;C;ISO;0.012;
+C13;C;NR;0.016;
+C14;C;NW;2.461;
+C15;C;VSS;0.043;
+C16;D;DS;0.06;
+C17;D;ISO;2.512;
+C18;D;NR;0.099;
+C19;D;NW;0.007;
+C20;D;VSS;0.043;
+C21;DS;ISO;0.004;
+C22;DS;NR;0.012;
+C23;DS;NW;0.011;
+C24;DS;VSS;0.008;
+C25;ISO;NR;0.016;
+C26;ISO;NW;0.002;
+C27;ISO;VSS;0.005;
+C28;NR;NW;0.001;
+C29;NR;VSS;0.003;
+C30;NW;VSS;0.004;"""
+    )
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
 def test_metal_of_the_substrate_net_has_no_capacitance_to_the_substrate():
     # Only the substrate joins A and B, by their p-taps, so their metal is the substrate net A,B, one node with it
     # (see test_metal_of_the_substrate_net_keeps_its_capacitances_to_the_substrate in RC mode)
