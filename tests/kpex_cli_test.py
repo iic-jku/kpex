@@ -321,6 +321,39 @@ def test_extraction_loads_no_modules_only_help_or_calibration_need():
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI")
+def test_only_the_program_collects_garbage_less_often():
+    # NOTE: a program that imports KPEX, and even runs its CLI class, keeps its own settings, and its objects stay
+    #       frozen or not. Their number says nothing, as Python can start with some, and frees them while it runs
+    result = run_python_script("import gc\n"
+                               "from unittest import mock\n"
+                               "gc.set_threshold(500, 7, 8)\n"
+                               "frozen = []\n"
+                               "gc.freeze()\n"
+                               "collected = []\n"
+                               "def settings():\n"
+                               "    ids = set(map(id, gc.get_objects()))\n"
+                               "    of_objects = id(frozen) in ids, id(collected) in ids\n"
+                               "    return gc.get_threshold(), gc.isenabled(), *of_objects\n"
+                               "before = settings()\n"
+                               "assert before == ((500, 7, 8), True, False, True), before\n"
+                               "import kpex.__main__\n"
+                               "import kpex.common.processes\n"
+                               "from kpex.kpex_cli import KpexCLI\n"
+                               "assert settings() == before, settings()\n"
+                               "try:\n"
+                               "    KpexCLI().main(['kpex', '--version'])\n"
+                               "except SystemExit as exit:\n"
+                               "    assert not exit.code, exit.code\n"
+                               "assert settings() == before, settings()\n"
+                               "with mock.patch.object(KpexCLI, 'main') as run:\n"
+                               "    run.side_effect = lambda argv: print('program', *settings()[:2])\n"
+                               "    kpex.__main__.main()\n")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == 'program (100000, 7, 8) True'
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
 @pytest.mark.parametrize('arguments, expected', [
     (['--help'], ['calibrate Prepare, solve, collect', 'PDK_ROOT Optional (required for default magicrc)']),
     (['calibrate', '--help'], ['Prepare patterns, run bounded field solves', 'export-candidate Assemble replayed']),
