@@ -60,7 +60,7 @@ import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 LayerIndexMap = Dict[int, int]  # maps layer indexes of LVSDB to annotated_layout
 LVSDBRegions = Dict[int, kdb.Region]  # maps layer index of annotated_layout to LVSDB region
 PortLabelKey = Tuple[int, int, int, Label]  # annotated layer ID, x, y, label, in extraction DBU
-LabelText = Tuple[int, int, Label]  # x, y, label of a text, in extraction DBU
+LabelText = Tuple[GDSPair, int, int, Label]  # layer, x, y, label of a text, in extraction DBU
 
 
 def pin_label_key(pin: pin_pb2.Pin) -> PortLabelKey:
@@ -99,7 +99,7 @@ def labels_of_texts(texts_by_net_name: Mapping[NetName, Set[LabelText]],
     """
     labels_by_net_name: Dict[NetName, Set[Label]] = {}
     for net_name, texts in texts_by_net_name.items():
-        labels = {label for x, y, label in texts if selection is None or (x, y, label) in selection}
+        labels = {text[-1] for text in texts if selection is None or text in selection}
         if labels:
             labels_by_net_name[net_name] = labels
     return labels_by_net_name
@@ -107,15 +107,17 @@ def labels_of_texts(texts_by_net_name: Mapping[NetName, Set[LabelText]],
 
 def top_cell_texts(source_top_cell: kdb.Cell, dbu: float) -> Set[LabelText]:
     """
-    The texts of the top cell itself of the original layout, on any layer, in the DBU of the extraction,
+    The texts of the top cell itself of the original layout, with their layers, in the DBU of the extraction,
     which the LVS database has flattened with those of its subcells (see label_texts_of_nets)
     """
-    scale = kdb.ICplxTrans(source_top_cell.layout().dbu / dbu)
+    layout = source_top_cell.layout()
+    scale = kdb.ICplxTrans(layout.dbu / dbu)
     texts: Set[LabelText] = set()
-    for layer_index in source_top_cell.layout().layer_indexes():
+    for layer_index in layout.layer_indexes():
+        info = layout.get_info(layer_index)
         for shape in source_top_cell.shapes(layer_index).each(kdb.Shapes.STexts):
             point = scale * shape.text.position()
-            texts.add((point.x, point.y, shape.text_string))
+            texts.add(((info.layer, info.datatype), point.x, point.y, shape.text_string))
     return texts
 
 
@@ -722,7 +724,11 @@ class KLayoutExtractionContext:
     def label_texts_of_nets(lvsdb: kdb.LayoutToNetlist) -> Dict[NetName, Set[LabelText]]:
         """
         The texts on the shapes of each net of the top circuit, by its name, flattened, so also those of subcells,
-        with their labels at their positions in the top cell (see labels_of_texts)
+        with their labels at their positions in the top cell (see labels_of_texts), and their original layers,
+        which the LVS database records for the layers the LVS script reads (e.g. 64/59 of pwell_label of sky130A)
+
+        NOTE: a text layer the LVS script derives, rather than reads, has no original layer, (-1, -1),
+              so its labels match no text of the top cell (see top_cell_texts)
 
         NOTE: in one pass over the LVS layers with texts, rather than one for each net,
               as a large design has many nets (e.g. those without a name), and only these layers,
@@ -733,11 +739,15 @@ class KLayoutExtractionContext:
         layout.dbu = lvsdb.internal_layout().dbu
         top_cell = layout.create_cell(internal_top_cell.name)
         text_layers: LVSDBRegions = {}
+        gds_pairs: Dict[int, GDSPair] = {}
         for layer_index in lvsdb.layer_indexes():
             texts = internal_top_cell.begin_shapes_rec(layer_index)
             texts.shape_flags = kdb.Shapes.STexts
             if not texts.at_end():
-                text_layers[layout.layer()] = lvsdb.layer_by_index(layer_index)
+                text_layer_index = layout.layer()
+                text_layers[text_layer_index] = lvsdb.layer_by_index(layer_index)
+                info = lvsdb.internal_layout().get_info(layer_index)
+                gds_pairs[text_layer_index] = info.layer, info.datatype
         if not text_layers:
             return {}
 
@@ -755,7 +765,8 @@ class KLayoutExtractionContext:
             texts.shape_flags = kdb.Shapes.STexts
             while not texts.at_end():
                 point = texts.trans() * texts.shape().text.position()
-                texts_by_net_name[texts.shape().property('net')].add((point.x, point.y, texts.shape().text_string))
+                texts_by_net_name[texts.shape().property('net')].add(
+                    (gds_pairs[layer_index], point.x, point.y, texts.shape().text_string))
                 texts.next()
         return texts_by_net_name
 

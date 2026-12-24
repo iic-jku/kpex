@@ -901,14 +901,16 @@ def test_pins_of_wells_without_devices_are_ports(directory: str, cell: str, mark
 @allure.tag("CLI", "Pins", "Substrate")
 @pytest.mark.parametrize('cell', [
     'fill_1_without_substrate_label', 'fill_1_in_subcell', 'fill_1_in_subcell_substrate_label_sky130_gnd',
-], ids=['no label', 'subcell', 'subcell sky130_gnd'])
+    'fill_1_in_subcell_substrate_label_sky130_gnd_text_drawing',
+], ids=['no label', 'subcell', 'subcell sky130_gnd', 'subcell sky130_gnd, text.drawing'])
 def test_substrate_pin_without_label_in_top_cell_is_no_port_in_r(cell: str, tmp_path):
     # NOTE: the p-well pin of sky130_fd_sc_hd__fill_1 is on the substrate, which the LVS script names sky130_gnd,
     #       here without its label VNB, or with it in a subcell, which names no port of the substrate (#1108),
     #       also renamed to sky130_gnd, the name the substrate has either way, which only the original layout
-    #       tells apart from a label in the top cell. So R, without capacitances to the substrate, which make a port
-    #       of it otherwise, has none, unlike with a label in the top cell, also one of the name sky130_gnd
-    #       (see test_pins_of_wells_without_devices_are_ports)
+    #       tells apart from a label in the top cell, also beside a text sky130_gnd at the same point in the top cell,
+    #       but on text.drawing (83/44), which the LVS script doesn't connect. So R, without capacitances to the
+    #       substrate, which make a port of it otherwise, has none, unlike with a label in the top cell, also one of
+    #       the name sky130_gnd (see test_pins_of_wells_without_devices_are_ports)
     gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', f'{cell}.gds.gz')
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'R',
                                             '--lvsdb', lvsdb_fixture_path('sky130A', gds_path), '--layout', gds_path,
@@ -943,8 +945,10 @@ def test_substrate_label_of_name_of_lvs_script_in_subcell_is_port_in_r_without_l
     ('inv_1_in_subcell', False, False, ['A', 'sky130_gnd', 'VGND', 'VPB', 'VPWR', 'Y']),
     ('inv_1_in_subcell_substrate_label', True, False, ['A', 'VGND', 'VPB', 'VPWR', 'Y', 'VSUBS']),
     ('inv_1_in_subcell_substrate_label_sky130_gnd', True, True, ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
+    ('inv_1_in_subcell_substrate_label_sky130_gnd_text_drawing', True, True,
+     ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
 ], ids=['subcell label, schematic', 'subcell label', 'top-level label beside subcell label, schematic',
-        'subcell label sky130_gnd, schematic, layout'])
+        'subcell label sky130_gnd, schematic, layout', 'subcell label sky130_gnd, text.drawing, schematic, layout'])
 def test_only_label_in_top_cell_names_substrate(cell: str, schematic: bool, layout: bool, ports: List[str],
                                                 mode: str, tmp_path):
     # NOTE: the label VNB of the standard cell sky130_fd_sc_hd__inv_1 is on its p-well pin, i.e. on the substrate
@@ -952,8 +956,8 @@ def test_only_label_in_top_cell_names_substrate(cell: str, schematic: bool, layo
     #       which the LVS script names sky130_gnd, nor a port, and it doesn't keep the schematic from naming them
     #       (vsub). A label in the top cell on a p-well pin (VSUBS) names both, before the schematic (#1108).
     #       Nor does the label renamed to sky130_gnd, the name the substrate has either way, which only the original
-    #       layout tells apart from one in the top cell. The other ports are named after their labels in the subcell
-    #       (#417)
+    #       layout tells apart from one in the top cell, also beside a text sky130_gnd at the same point in the top
+    #       cell, on text.drawing (83/44). The other ports are named after their labels in the subcell (#417)
     gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', f'{cell}.gds.gz')
     args = ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
             '--lvsdb', lvsdb_fixture_path('sky130A', gds_path), '--check', 'y', '--out-dir', str(tmp_path / 'out')]
