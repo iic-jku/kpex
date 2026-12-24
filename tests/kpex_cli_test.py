@@ -50,6 +50,7 @@ import klayout.rdb as rdb
 
 from kpex.common.pex_result import read_pex_result
 from kpex.fastercap.fastercap_error import FasterCapError
+from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext, labels_of_texts
 from kpex.klayout.netlist_csv import NetlistCSVWriter
 from kpex.kpex_cli import ArgumentValidationError, KpexCLI, halo_default_help, side_halo_by_pdk
 from kpex.log import LogLevel
@@ -974,6 +975,85 @@ def test_only_label_in_top_cell_names_substrate(cell: str, schematic: bool, layo
     assert code == 0, output
     assert 'retained from layout' not in output, output
     assert spice_netlist_ports(str(tmp_path / 'out' / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == ports
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Pins", "Substrate")
+@pytest.mark.parametrize('pdk', [PDKName.IHP_SG13G2, PDKName.IHP_SG13CMOS5L])
+@pytest.mark.parametrize('cell, ports, other_name', [
+    ('nmos_metal1_substrate_label', ['D', 'G', 'S', 'substrate'], 'sub!'),
+    ('nmos_metal1_substrate_label_in_subcell', ['D', 'G', 'S', 'sub!'], 'substrate'),
+], ids=['top cell', 'subcell'])
+def test_only_substrate_label_in_top_cell_names_substrate(pdk: PDKName, cell: str, ports: List[str], other_name: str,
+                                                          tmp_path):
+    # NOTE: a label substrate on Substrate.text names the substrate net and its port, rather than sub! of the LVS
+    #       script, but only in the top cell, not in a subcell (here the transistor's), unlike the labels of the other
+    #       nets (#417, #1108). The capacitances to the substrate go to the net of that name only
+    gds_path = PDKTestConfig(pdk).gds_path('test_patterns', f'{cell}.gds.gz')
+    lvsdb_path = lvsdb_fixture_path(pdk, gds_path)
+    # NOTE: in both, the label is on the substrate net
+    lvsdb = kdb.LayoutVsSchematic()
+    lvsdb.read(lvsdb_path)
+    assert 'substrate' in labels_of_texts(KLayoutExtractionContext.label_texts_of_nets(lvsdb)).get(ports[-1], set())
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', pdk, '--2.5D', '--mode', 'CC',
+                                            '--lvsdb', lvsdb_path, '--layout', gds_path,
+                                            '--out-dir', str(tmp_path / 'out')])
+    assert code == 0, output
+    netlist_path = tmp_path / 'out' / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice'
+    assert spice_netlist_ports(str(netlist_path)) == ports
+    netlist = netlist_path.read_text(encoding='utf-8')
+    assert any(line.startswith('C') and ports[-1] in line.split()[1:3] for line in netlist.splitlines()), netlist
+    assert other_name not in netlist.split(), netlist
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Substrate")
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+@pytest.mark.parametrize('pdk', [PDKName.IHP_SG13G2, PDKName.IHP_SG13CMOS5L])
+@pytest.mark.parametrize('cell, substrate', [
+    ('nmos_metal1_substrate_label', 'substrate'),
+    ('nmos_metal1_substrate_label_in_subcell', 'vsub'),
+], ids=['top cell', 'subcell'])
+def test_substrate_label_in_top_cell_names_substrate_before_schematic(pdk: PDKName, cell: str, substrate: str,
+                                                                      mode: str, tmp_path):
+    # NOTE: the schematic calls the substrate vsub. A label substrate on Substrate.text in the top cell names it
+    #       before the schematic, but one in a subcell, which the LVS script joins to the substrate all the same,
+    #       doesn't keep the schematic from naming it, its port and the bulk of the transistor (#1108)
+    gds_path = PDKTestConfig(pdk).gds_path('test_patterns', f'{cell}.gds.gz')
+    schematic_path = tmp_path / f'{cell}.spice'
+    schematic_path.write_text(f'.subckt {cell} D G S vsub\n'
+                              f'XN0 D G S vsub sg13_lv_nmos w=150n l=130n ng=1 m=1\n'
+                              f'.ends\n', encoding='utf-8')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', pdk, '--2.5D', '--mode', mode,
+                                            '--lvsdb', lvsdb_fixture_path(pdk, gds_path), '--layout', gds_path,
+                                            '--schematic', str(schematic_path), '--check', 'y',
+                                            '--out-dir', str(tmp_path / 'out')])
+    assert code == 0, output
+    assert 'retained from layout' not in output, output
+    netlist_path = tmp_path / 'out' / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice'
+    assert spice_netlist_ports(str(netlist_path)) == ['D', 'G', 'S', substrate]
+    lines = netlist_path.read_text(encoding='utf-8').splitlines()
+    nmos_bulks = [line.split()[4] for line in lines if line.startswith('X') and 'sg13_lv_nmos' in line.split()]
+    assert nmos_bulks == [substrate], lines
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Pins", "Substrate")
+@pytest.mark.parametrize('cell, label', [
+    ('r_single_wire_m1_substrate_label', 'substrate'),
+    ('r_single_wire_m1_substrate_label_sub', 'sub!'),
+], ids=['substrate', 'sub!'])
+def test_substrate_label_in_top_cell_makes_port_without_devices(cell: str, label: str, tmp_path):
+    # NOTE: a label on Substrate.text in the top cell names the substrate and makes a port of it, also in R,
+    #       without devices and without capacitances to the substrate, which make a port of it otherwise,
+    #       also with the name of the LVS script, sub!, as it names the net all the same (#1108)
+    gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('test_patterns', f'{cell}.gds.gz')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'ihp-sg13g2', '--2.5D', '--mode', 'R',
+                                            '--lvsdb', lvsdb_fixture_path('ihp-sg13g2', gds_path),
+                                            '--layout', gds_path, '--out-dir', str(tmp_path / 'out')])
+    assert code == 0, output
+    assert spice_netlist_ports(str(tmp_path / 'out' / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == \
+        ['A', 'B', label]
 
 
 def schematic_problems(schematic_path: str, port_names: Sequence[str]) -> List[str]:

@@ -509,6 +509,8 @@ else
   # [PEX] The substrate is one global net, sub! as in the IHP schematics (NOTE: a regular LVS would not do this,
   #       we need it for PEX, as the capacitances to the substrate go to it). pwell_sub excludes the isolated pwells.
   connect_global(pwell_sub, "sub!")
+  # [PEX] A label on the substrate (Substrate.text) names it, e.g. substrate rather than sub!
+  connect(pwell_sub, substrate_text)
 
   # [PEX] The isolated pwells (iso_pwell) on the net of their pwell, e.g. of its taps (NOTE: a regular LVS would not
   #       do this, we need it for PEX, as the capacitances above them go to it)
