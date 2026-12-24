@@ -113,6 +113,7 @@ from .klayout.netlist_printer import NetlistHeader, NetlistPrinter, UnmappedDevi
 from .klayout.netlist_reducer import NetlistReducer
 from .klayout.output_files import write_output_file
 from .klayout.repair_rdb import repair_rdb
+from .klayout.strings import cell_name
 from .log import (
     LogLevel,
     set_log_level,
@@ -217,7 +218,7 @@ from .rcx25.c.device_capacitance_references import (
 )
 from .run_result import DeviceCounts, FileKind, RESULT_FILE_NAME, RunResult, Stage
 from .schematic_devices import schematic_devices
-from .schematic_names import use_schematic_device_names
+from .schematic_names import SchematicEncodingError, check_schematic_names_are_utf8, use_schematic_device_names
 from .device_models import DeviceModelError, DeviceModels
 from .tech_info import TechDefError, TechInfo
 from .types import NetName
@@ -228,6 +229,7 @@ from .tool_version_constraints import (
     check_tool_versions
 )
 from .util.peak_memory import log_peak_memory
+from .util.stdio import is_utf8, printable
 from .util.argparse_helpers import (
     HelpMarkdown,
     SectionedHelpFormatter,
@@ -1318,6 +1320,17 @@ class KpexCLI:
         return f"Can't read layout file at path {path}"
 
     @staticmethod
+    def check_cell_name_is_utf8(name: str, path: str):
+        """
+        :param name: of the cell to extract, which names files, circuits and the messages of the results
+        :raises ArgumentValidationError: if it isn't UTF-8 (see kpex.klayout.strings)
+        """
+        if not is_utf8(name):
+            message = f"The name of the cell '{printable(name)}' in {path} has to be UTF-8"
+            error(message)
+            raise ArgumentValidationError(message)
+
+    @staticmethod
     def _select_board_stack(args: argparse.Namespace) -> bool:
         """
         Reads --gerber-settings and selects the board stack of the Gerber fabrication job, before its artwork is read
@@ -1677,28 +1690,30 @@ class KpexCLI:
 
             if args.cell_name:  # explicit user-specified cell name
                 args.effective_cell_name = args.cell_name
+                KpexCLI.check_cell_name_is_utf8(args.effective_cell_name, args.layout_path)
 
                 found_cell: Optional[kdb.Cell] = None
                 for cell in args.layout.cells('*'):
-                    if cell.name == args.effective_cell_name:
+                    if cell_name(cell) == args.effective_cell_name:
                         found_cell = cell
                         break
                 if not found_cell:
                     error(f"Could not find cell {args.cell_name} in layout {args.layout_path}")
                     found_errors = True
 
-                export_gds = len(top_cells) != 1 or top_cells[0].name != args.cell_name
+                export_gds = len(top_cells) != 1 or cell_name(top_cells[0]) != args.cell_name
                 if not export_gds:
                     info(f"Found cell {args.cell_name} in layout {args.layout_path} (only top cell)")
 
             else:  # find top cell
                 if len(top_cells) == 1:
-                    args.effective_cell_name = top_cells[0].name
+                    args.effective_cell_name = cell_name(top_cells[0])
+                    KpexCLI.check_cell_name_is_utf8(args.effective_cell_name, args.layout_path)
                     info(f"No explicit top cell specified, using top cell '{args.effective_cell_name}'")
                 else:
                     args.effective_cell_name = 'TOP'
                     error(f"Could not determine the default top cell in layout {args.layout_path}, "
-                          f"there are multiple: {', '.join([c.name for c in top_cells])}. "
+                          f"there are multiple: {', '.join(printable(cell_name(c)) for c in top_cells)}. "
                           f"Use --cell to specify the cell")
                     found_errors = True
 
@@ -1718,7 +1733,8 @@ class KpexCLI:
                 #       with each read (#950)
                 args.lvsdb = kdb.LayoutVsSchematic()
                 args.lvsdb.read(args.lvsdb_path)
-                top_cell_name = args.lvsdb.internal_top_cell().name
+                top_cell_name = cell_name(args.lvsdb.internal_top_cell())
+                KpexCLI.check_cell_name_is_utf8(top_cell_name, args.lvsdb_path)
                 input_frame = (args.lvsdb.internal_layout().dbu, args.lvsdb.internal_top_cell())
             elif args.saved_result is not None:
                 # NOTE: not read, as the connectivity snapshot of the result replaces it,
@@ -1738,7 +1754,7 @@ class KpexCLI:
             for cut_request in args.cut_requests:
                 if not any(matches_name(name, cut_request.cell_pattern) for name in cell_names):
                     error(f"--cut {cut_request.cell_pattern}: no such cell below {args.effective_cell_name}, "
-                          f"which has: {', '.join(cell_names) or 'none'}")
+                          f"which has: {printable(', '.join(cell_names)) or 'none'}")
                     found_errors = True
             if not found_errors:
                 try:
@@ -2550,7 +2566,8 @@ class KpexCLI:
         try:
             netlist = SpiceReader().read_bytes(schematic_netlist, schematic_source)
         except SpiceReaderError as e:
-            return [f"kpex can't read the schematic, so neither pins nor device classes are compared: {e}"]
+            return [f"kpex can't read the schematic, so neither pins nor device classes are compared: "
+                    f"{printable(str(e))}"]
         problems = check_schematic_pins(schematic=netlist, top_cell_name=top_cell_name, port_names=port_names,
                                         device_models=device_models, lvs_netlist=lvs_netlist,
                                         left_out_names=left_out_names)
@@ -2558,11 +2575,11 @@ class KpexCLI:
             schematic = schematic_devices(netlist=netlist, device_models=device_models, top_cell_name=top_cell_name)
         except SpiceEvaluationError as e:
             return problems + [f"kpex can't evaluate the schematic, so no device classes are compared: "
-                               f"{schematic_source}: {e}"]
+                               f"{schematic_source}: {printable(str(e))}"]
         if schematic.device_names_by_unknown_model:
             warning("The device class check leaves out the devices of the schematic of models without device model "
                     "mapping:\n" +
-                    '\n'.join(f"  - {model}: {first_names(names)}"
+                    '\n'.join(f"  - {printable(model)}: {first_names(names)}"
                                for model, names in sorted(schematic.device_names_by_unknown_model.items())))
         return problems + check_schematic_device_classes(lvs_netlist=lvs_netlist, schematic=schematic) + \
                check_schematic_device_totals(lvs_netlist=lvs_netlist, schematic=schematic, device_models=device_models)
@@ -4582,7 +4599,7 @@ class KpexCLI:
 
             if not ({'-v', '--version', '-h', '--help'} & set(argv)) and argv[1:2] != ['help']:
                 rule('Command line arguments')
-                subproc(' '.join(map(shlex.quote, argv)))
+                subproc(printable(' '.join(map(shlex.quote, argv))))
 
             args = self.parse_args(arg_list=argv[1:], env=env)
             if args.command == 'calibrate':
@@ -4680,7 +4697,7 @@ class KpexCLI:
                     case 'pex25d':
                         try:
                             self.run_pex25d_generation(args=args, tech_info=tech_info)
-                        except ArtifactError as exc:
+                        except (LVSDBError, ArtifactError) as exc:
                             error(str(exc))
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                     case _:
@@ -4691,10 +4708,10 @@ class KpexCLI:
                             error('Use --coupling coupled to retain the coupled network')
                             error('For floating resistive islands, --mode C extracts ideal-conductor capacitance')
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
-                        except (LVSDBError, RExtractionTechError, CExtractionTechError, DeviceModelError,
-                                RCNetlistCheckError, SpiceReaderError, VacaskWriterError, DSPFNetlistError,
-                                FasterCapError, FieldSolverError, MagicJoinedPortsError, ArtifactError, ExclusionError,
-                                DeviceCapacitanceCheckError, ProcessError) as e:
+                        except (LVSDBError, SchematicEncodingError, RExtractionTechError, CExtractionTechError,
+                                DeviceModelError, RCNetlistCheckError, SpiceReaderError, VacaskWriterError,
+                                DSPFNetlistError, FasterCapError, FieldSolverError, MagicJoinedPortsError,
+                                ArtifactError, ExclusionError, DeviceCapacitanceCheckError, ProcessError) as e:
                             error(str(e))
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
             finally:
@@ -4813,14 +4830,17 @@ class KpexCLI:
     def read_schematic(args: argparse.Namespace) -> Optional[SpiceNetlist]:
         """
         :return: the schematic of --schematic, read, for its net and device names and its port order, if any
+        :raises SchematicEncodingError: see check_schematic_names_are_utf8
         """
         if not args.schematic_path:
             return None
         try:
-            return SpiceReader().read(args.schematic_path)
+            schematic = SpiceReader().read(args.schematic_path)
         except SpiceReaderError as exc:
-            warning(f"Can't read schematic for names and port order: {exc}")
+            warning(f"Can't read schematic for names and port order: {printable(str(exc))}")
             return None
+        check_schematic_names_are_utf8(schematic, args.effective_cell_name)
+        return schematic
 
     def run_extraction(self,
                        args: argparse.Namespace,

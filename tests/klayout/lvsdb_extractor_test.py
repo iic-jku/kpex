@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 import os
+from pathlib import Path
 import tempfile
 from typing import *
 import unittest
@@ -40,6 +41,7 @@ from kpex.klayout.lvsdb_extractor import (
     KLayoutExtractionContext,
     KLayoutMergedExtractedLayerInfo,
     LVSDBError,
+    check_labels_are_utf8,
     device_terminal_regions,
     is_mim_capacitor_plate,
     labels_of_texts,
@@ -53,6 +55,7 @@ from kpex.tech_info import TechInfo
 import kpex_protobuf.kpex.layout.device_pb2 as device_pb2
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 from tests.common.lvsdb_fixtures import lvsdb_fixture_path
+from tests.common.names_not_utf8 import write_gds_with_names
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.klayout.extraction_geometry_test import prepared
 
@@ -940,3 +943,49 @@ def test_net_polygons_are_those_of_the_layout_in_its_order():
             order.append(str(iterator.trans() * iterator.shape().polygon))
         iterator.next()
     assert [str(polygon) for _, polygon in found] == order
+
+
+def labeled_wires(path: Path, dbu: float) -> kdb.Layout:
+    """
+    :return: a cell with a labeled wire, three times in the top cell, which joins them,
+             with labels beside the wires and on another layer
+    """
+    layout = kdb.Layout()
+    layout.dbu = dbu
+    top, wire = layout.create_cell('TOP'), layout.create_cell('WIRE')
+    top.insert(kdb.DCellInstArray(wire, kdb.DTrans(1.0, 2.0), kdb.DVector(5, 0), kdb.DVector(), 3, 1))
+    top.shapes(layout.layer(1, 0)).insert(kdb.DBox(1, 1.5, 14, 2))
+    wire.shapes(layout.layer(1, 0)).insert(kdb.DBox(0, 0, 3, 1))
+    for layer, x in (((1, 1), 0.5), ((1, 1), 4.0), ((2, 1), 0.5)):
+        wire.shapes(layout.layer(*layer)).insert(kdb.DText('LABEL', kdb.DTrans(x, 0.5)))
+    write_gds_with_names(layout, path, {'LABEL': b'\xb5'})
+    read = kdb.Layout()
+    read.read(str(path))
+    return read
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "LVSDB", "Encoding")
+@pytest.mark.parametrize('source_dbu, place', [
+    (None, '1.5,2.5 µm and 2 more positions in the cell TOP or one below it'),
+    (0.001, '0.5,0.5 µm in the cell WIRE'),
+    # NOTE: as an LVS script can have a database unit of its own
+    (0.005, '0.5,0.5 µm in the cell WIRE'),
+])
+def test_label_that_is_not_utf8_is_named_once_for_all_instances(tmp_path: Path, source_dbu: Optional[float],
+                                                                place: str):
+    layout = labeled_wires(tmp_path / 'lvs.gds', dbu=0.001)
+    extraction = kdb.LayoutToNetlist(kdb.RecursiveShapeIterator(layout, layout.top_cell(), []))
+    metal = extraction.make_layer(layout.layer(1, 0), 'metal')
+    extraction.connect(metal)
+    extraction.connect(metal, extraction.make_text_layer(layout.layer(1, 1), 'metal_label'))
+    extraction.extract_netlist()
+    extraction.write(str(tmp_path / 'wires.l2n'))
+    lvsdb = kdb.LayoutToNetlist()
+    lvsdb.read(str(tmp_path / 'wires.l2n'))
+
+    source = labeled_wires(tmp_path / 'source.gds', source_dbu) if source_dbu is not None else None
+    with pytest.raises(LVSDBError) as exc_info:
+        check_labels_are_utf8(lvsdb, source.top_cell() if source is not None else None)
+    assert str(exc_info.value) == rf"""Labels on nets have to be UTF-8, but these aren't:
+  - '\xb5' on layer 1/1 at {place}"""

@@ -44,12 +44,14 @@ from ..log import (
 )
 
 from .shapes_pb2_converter import ShapesConverter
+from .strings import cell_name, text_string
 
 from ..netlist._names import unique_name
 from ..netlist.spice_netlist import SpiceNetlist
 from ..schematic_names import SchematicNameError, SchematicNames, match_schematic_names, schematic_port_names
 from ..tech_info import TechInfo
 from ..types import DEVICE_CAPACITOR_PLATE_PROPERTY, GDSPair, Label, LayerName, LVSLayerName, NetName
+from ..util.stdio import is_utf8, printable
 import kpex_protobuf.kpex.geometry.shapes_pb2 as shapes_pb2
 import kpex_protobuf.kpex.layout.device_pb2 as device_pb2
 import kpex_protobuf.kpex.layout.pin_pb2 as pin_pb2
@@ -117,8 +119,63 @@ def top_cell_texts(source_top_cell: kdb.Cell, dbu: float) -> Set[LabelText]:
         info = layout.get_info(layer_index)
         for shape in source_top_cell.shapes(layer_index).each(kdb.Shapes.STexts):
             point = scale * shape.text.position()
-            texts.add(((info.layer, info.datatype), point.x, point.y, shape.text_string))
+            texts.add(((info.layer, info.datatype), point.x, point.y, text_string(shape)))
     return texts
+
+
+def labels_not_utf8(top_cell: kdb.Cell, layer_index: int) -> Iterator[Tuple[Label, kdb.Point, kdb.Cell, kdb.Point]]:
+    """
+    :return: each label of the layer in the hierarchy of the cell that isn't UTF-8 (see kpex.klayout.strings),
+             with its position there, and the cell that has it, with its position in that one
+    """
+    texts = top_cell.begin_shapes_rec(layer_index)
+    texts.shape_flags = kdb.Shapes.STexts
+    while not texts.at_end():
+        label = text_string(texts.shape())
+        if not is_utf8(label):
+            position = texts.shape().text.position()
+            yield label, texts.trans() * position, texts.cell(), position
+        texts.next()
+
+
+def check_labels_are_utf8(lvsdb: kdb.LayoutToNetlist, source_top_cell: Optional[kdb.Cell]):
+    """
+    Checks the labels that can name nets and ports, as neither KLayout's Python strings nor protobuf messages
+    take names that aren't UTF-8
+
+    NOTE: the LVS database only has the labels on nets, so neither one on a layer that the LVS script doesn't read,
+          nor one beside the metal, which only LVS tells
+
+    :param source_top_cell: of the original layout, if there is one, which has the cells of the labels,
+                            as the LVS database has flattened them
+    :raises LVSDBError: if there are any, with the layer, position and cell of each
+    """
+    layout, top_cell = lvsdb.internal_layout(), lvsdb.internal_top_cell()
+    source_layout = source_top_cell.layout() if source_top_cell is not None else None
+    unknown_cell = f"{printable(cell_name(top_cell))} or one below it"
+    # NOTE: by label, layer and cell, as each instance of the cell has the label
+    positions: Dict[Tuple[str, str, str], Set[Tuple[float, float]]] = defaultdict(set)
+    for layer_index in lvsdb.layer_indexes():
+        labels = [(label, point) for label, point, _, _ in labels_not_utf8(top_cell, layer_index)]
+        if not labels:
+            continue
+        layer = layout.get_info(layer_index)
+        sources: Dict[Tuple[Label, kdb.Point], Tuple[str, kdb.DPoint]] = {}
+        source_layer_index = source_layout.find_layer(layer) if source_layout is not None else None
+        if source_layer_index is not None:
+            scale = kdb.ICplxTrans(source_layout.dbu / layout.dbu)
+            for label, point, cell, position in labels_not_utf8(source_top_cell, source_layer_index):
+                sources[label, scale * point] = printable(cell_name(cell)), position.to_dtype(source_layout.dbu)
+        for label, point in labels:
+            cell, position = sources.get((label, point), (unknown_cell, point.to_dtype(layout.dbu)))
+            positions[printable(label), str(layer) or lvsdb.layer_name(layer_index), cell].add((position.x, position.y))
+    if positions:
+        lines: List[str] = []
+        for (label, layer, cell), points in sorted(positions.items()):
+            x, y = min(points)
+            more = f" and {len(points) - 1} more positions" if len(points) > 1 else ""
+            lines.append(f"  - '{label}' on layer {layer} at {x:.12g},{y:.12g} µm{more} in the cell {cell}")
+        raise LVSDBError("Labels on nets have to be UTF-8, but these aren't:\n" + '\n'.join(lines))
 
 
 def net_named_by_label(net_name: NetName, labels_by_net_name: Mapping[NetName, Set[Label]]) -> bool:
@@ -503,6 +560,8 @@ class KLayoutExtractionContext:
         if port_labels == 'top' and source_top_cell is None:
             raise LVSDBError("The top port-label policy needs the original layout (--layout), "
                             "as the LVS database has flattened its labels")
+        check_labels_are_utf8(lvsdb, source_top_cell)
+
         # NOTE: e.g. the abstract of a device the LVS script removed from the netlist is left as a top cell
         internal_top_cell = lvsdb.internal_top_cell()
         extra_top_cells = [c.name for c in lvsdb.internal_layout().top_cells()
@@ -533,7 +592,7 @@ class KLayoutExtractionContext:
                                                                          device_models=tech.device_models,
                                                                          top_cell_name=top_cell)
             except SchematicNameError as exc:
-                warning(f"Schematic net and device names retained from layout: {exc}")
+                warning(f"Schematic net and device names retained from layout: {printable(str(exc))}")
             else:
                 for message in device_warnings:
                     warning(message)
@@ -651,7 +710,7 @@ class KLayoutExtractionContext:
                 if index is not None:
                     for shape in source_top_cell.shapes(index).each(kdb.Shapes.STexts):
                         point = scale * shape.text.position()
-                        texts.add((point.x, point.y, shape.text_string))
+                        texts.add((point.x, point.y, text_string(shape)))
             top_texts_by_layer[gds_pair] = texts
 
         top_pins: List[pin_pb2.Pin] = []

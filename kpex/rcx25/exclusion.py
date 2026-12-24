@@ -54,11 +54,13 @@ from typing import *
 import klayout.db as kdb
 
 from kpex.klayout.planar_geometry import grid_area, klayout_edge, klayout_region
+from kpex.klayout.strings import cell_name, text_string
 from kpex.klayout.via_geometry import partition_via_cuts, via_contact, via_grid_scale, via_grid_transform
 
 from ..common.capacitance_matrix import CapacitanceMatrix
 from ..common.planar_geometry import GridArea, GridSegment, Interval
 from ..types import GDSPair, LayerName, NetName
+from ..util.stdio import is_utf8, printable
 
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 
@@ -520,7 +522,7 @@ def cells_called_by(layout: kdb.Layout, cell: kdb.Cell) -> List[str]:
     """
     :return: the names of the cells below the cell, sorted
     """
-    return sorted(layout.cell(index).name for index in cell.called_cells())
+    return sorted(cell_name(layout.cell(index)) for index in cell.called_cells())
 
 
 def matches_name(name: str, pattern: str) -> bool:
@@ -567,9 +569,11 @@ def instances_of_cut_cells(layout: kdb.Layout,
     def own_labels(cell: kdb.Cell) -> List[Tuple[str, kdb.Point]]:
         labels = own_labels_by_cell.get(cell.cell_index(), None)
         if labels is None:
-            labels = [(shape.text.string, kdb.Point(shape.text.x, shape.text.y))
+            # NOTE: one that isn't UTF-8 is on no net (see check_labels_are_utf8), so it names no port
+            labels = [(text, kdb.Point(shape.text.x, shape.text.y))
                       for layer_index in label_layer_indexes
-                      for shape in cell.shapes(layer_index).each(kdb.Shapes.STexts)]
+                      for shape in cell.shapes(layer_index).each(kdb.Shapes.STexts)
+                      if is_utf8(text := text_string(shape))]
             own_labels_by_cell[cell.cell_index()] = labels
         return labels
 
@@ -577,7 +581,7 @@ def instances_of_cut_cells(layout: kdb.Layout,
         labels_of_rest.update((text, trans * position) for text, position in own_labels(cell))
         for instance in cell.each_inst():
             child = layout.cell(instance.cell_index)
-            request = next((r for r in cut_requests if matches_name(child.name, r.cell_pattern)), None)
+            request = next((r for r in cut_requests if matches_name(cell_name(child), r.cell_pattern)), None)
             for instance_trans in instance.cell_inst.each_cplx_trans():
                 child_trans = trans * instance_trans
                 if request is not None:
@@ -585,7 +589,7 @@ def instances_of_cut_cells(layout: kdb.Layout,
                     any_angle_instance = any_angle_instance_at(child, child_trans)
                     if any_angle_instance is not None:
                         raise ExclusionError(f"--cut {request.cell_pattern}: an instance of the cell "
-                                             f"{any_angle_instance[0].name} has an angle of "
+                                             f"{printable(cell_name(any_angle_instance[0]))} has an angle of "
                                              f"{any_angle_instance[1]:.6g}°, not a multiple of 90°")
                     instances_by_request[request].append((child, child_trans))
                 else:
@@ -593,7 +597,7 @@ def instances_of_cut_cells(layout: kdb.Layout,
 
     visit(top_cell, scale)
     for instances in instances_by_request.values():
-        instances.sort(key=lambda i: (i[0].name, (i[1] * i[0].bbox()).bottom, (i[1] * i[0].bbox()).left))
+        instances.sort(key=lambda i: (cell_name(i[0]), (i[1] * i[0].bbox()).bottom, (i[1] * i[0].bbox()).left))
     return instances_by_request, labels_of_rest
 
 
@@ -611,7 +615,7 @@ def names_of_blocks_of_cut_cells(instances_by_request: Mapping[CutRequest, Seque
         for index, (cell, _) in enumerate(instances):
             if request.prefix is None:
                 # NOTE: per cell, so that another cell of a pattern doesn't rename its ports
-                safe_cell_name = re.sub(r'[^A-Za-z0-9_]', '_', cell.name)
+                safe_cell_name = re.sub(r'[^A-Za-z0-9_]', '_', cell_name(cell))
                 name = f"{safe_cell_name}_{instance_counts[safe_cell_name]}"
                 instance_counts[safe_cell_name] += 1
             else:
@@ -670,7 +674,7 @@ def blocks_of_cut_cells(layout: kdb.Layout,
             shape_iterator = cell.begin_shapes_rec(layer_index)
             while not shape_iterator.at_end():
                 shape = shape_iterator.shape()
-                if shape.is_text():
+                if shape.is_text() and is_utf8(text_string(shape)):  # NOTE: see own_labels
                     text = shape.text.transformed(shape_iterator.trans())
                     labels.append(BlockLabel(text.string, kdb.Point(text.x, text.y), layer_name))
                 shape_iterator.next()
