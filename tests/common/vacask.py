@@ -46,7 +46,7 @@ from kpex.netlist.spice_netlist import SpiceNetlist
 
 VACASK_EXE = shutil.which('vacask')
 
-requires_vacask = pytest.mark.skipif(VACASK_EXE is None, reason='vacask is not on PATH')
+requires_vacask = pytest.mark.vacask  # NOTE: skipped without VACASK by tests/conftest.py
 
 
 def write_vacaskrc(run_dir: str, models_dir: str):

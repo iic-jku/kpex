@@ -39,6 +39,10 @@ env:
   FASTERCAP_URL: "https://github.com/iic-jku/FasterCap/releases/download/v6.4.0/FasterCap_6.4.0_amd64_ubuntu-24.04.deb"
   FASTERCAP_DEB: "FasterCap_6.4.0_amd64_ubuntu-24.04.deb"
   FASTERCAP_SHA256: "ae1b821036fc1c2a32db192f148cad6f69e34612c96eec631c8f4778d8e391a0"
+  # NOTE: the first release after the development version of IIC-OSIC-TOOLS (vacask --version: 74d7d6d)
+  VACASK_URL: "https://codeberg.org/arpadbuermen/VACASK/releases/download/_0.4/vacask_0.4_amd64.deb"
+  VACASK_DEB: "vacask_0.4_amd64.deb"
+  VACASK_SHA256: "7272cd8523c7256e62fe821188c8e348c660d6a234fb4db8baae3efcd78b3ebb"
 
 jobs:
   run-tests:
@@ -93,7 +97,7 @@ jobs:
       uses: actions/cache/restore@v6
       with:
         path: deb-downloads
-        key: ${{ runner.os }}-deb-downloads-${{ env.KLAYOUT_DEB }}-${{ env.FASTERCAP_DEB }}
+        key: ${{ runner.os }}-deb-downloads-${{ env.KLAYOUT_DEB }}-${{ env.FASTERCAP_DEB }}-${{ env.VACASK_DEB }}
 
     - name: "Download deb 📦s"
       if: steps.cache-deb-downloads.outputs.cache-hit != 'true'
@@ -102,6 +106,7 @@ jobs:
         pushd deb-downloads
         wget "$KLAYOUT_URL"
         wget "$FASTERCAP_URL"
+        wget "$VACASK_URL"
         popd
 
     - name: Verify checksums of deb packages
@@ -110,6 +115,7 @@ jobs:
         sha256sum --check --strict <<EOF
         $KLAYOUT_SHA256  deb-downloads/$KLAYOUT_DEB
         $FASTERCAP_SHA256  deb-downloads/$FASTERCAP_DEB
+        $VACASK_SHA256  deb-downloads/$VACASK_DEB
         EOF
 
     - name: "Save cached deb 📦 downloads"
@@ -117,7 +123,7 @@ jobs:
       uses: actions/cache/save@v6
       with:
         path: deb-downloads
-        key: ${{ runner.os }}-deb-downloads-${{ env.KLAYOUT_DEB }}-${{ env.FASTERCAP_DEB }}
+        key: ${{ runner.os }}-deb-downloads-${{ env.KLAYOUT_DEB }}-${{ env.FASTERCAP_DEB }}-${{ env.VACASK_DEB }}
 
     - name: Configure Ubuntu package downloads
       uses: ./.github/actions/setup-apt
@@ -129,6 +135,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install ./$KLAYOUT_DEB
         sudo apt-get install ./$FASTERCAP_DEB
+        sudo apt-get install ./$VACASK_DEB
         sudo apt-get install ngspice   # NOTE: for the tests that simulate with ngspice, skipped without it
         popd
 
@@ -147,12 +154,14 @@ jobs:
     - name: "[🐍] Run Unit tests"
       env:
         PYTHONWARNDEFAULTENCODING: "1"  # NOTE: see filterwarnings in pyproject.toml
-        KPEX_TESTS_REQUIRE_KLAYOUT: "true"  # NOTE: fails the tests with the KLayout executable if it's missing
+        # NOTE: fail the tests that need these tools if they are missing
+        KPEX_TESTS_REQUIRE_KLAYOUT: "true"
+        KPEX_TESTS_REQUIRE_VACASK: "true"
         GH_TOKEN: ${{ github.token }}   # NOTE: reads the jobs of this run
       # NOTE: stopped once a job of ci-cd.yml's unit-tests failed, whose results the reports still publish
       run: >
         bash .github/scripts/run_until_jobs_fail.sh "Unit Tests"
-        poetry run coverage run --data-file=${{ env.COVERAGE_DATA_PATH }} -m pytest -m "slow or klayout_exe"
+        poetry run coverage run --data-file=${{ env.COVERAGE_DATA_PATH }} -m pytest -m "slow or klayout_exe or vacask"
         --alluredir ${{ env.ALLURE_RESULTS_PATH }}
         --color no 
       shell: bash    # NOTE: required for windows poetry calls

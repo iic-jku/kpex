@@ -35,20 +35,24 @@ import pytest
 FAILED = pytest.StashKey[bool]()
 
 
-# NOTE: first, before the fixtures of the test, which may need the executable too
+# NOTE: first, before the fixtures of the test, which may need the tool too
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item):
     """
-    Skips tests with the marker klayout_exe without the KLayout executable, or fails them where it is required.
-    By this marker, CI selects them for the job that has the executable
+    Skips tests with the markers klayout_exe and vacask without the tool, or fails them where it is required.
+    By these markers, CI selects them for the job that has the tools
     """
-    if item.get_closest_marker('klayout_exe') is None:
-        return
-    # NOTE: only here, as the smoke tests, which this file applies to as well, test the installed kpex
-    from tests.common.lvsdb_fixtures import klayout_exe_path
-    from tests.common.required_tools import skip_or_fail
-    if klayout_exe_path() is None:
-        skip_or_fail('KLAYOUT', 'needs the KLayout executable (KPEX_KLAYOUT_EXE)')
+    # NOTE: imports only for these tests, as this file also applies to the smoke tests, which test the installed kpex
+    if item.get_closest_marker('klayout_exe') is not None:
+        from tests.common.lvsdb_fixtures import klayout_exe_path
+        from tests.common.required_tools import skip_or_fail
+        if klayout_exe_path() is None:
+            skip_or_fail('KLAYOUT', 'needs the KLayout executable (KPEX_KLAYOUT_EXE)')
+    if item.get_closest_marker('vacask') is not None:
+        from tests.common.required_tools import skip_or_fail
+        from tests.common.vacask import VACASK_EXE
+        if VACASK_EXE is None:
+            skip_or_fail('VACASK', 'vacask is not on PATH')
 
 
 # NOTE: innermost (trylast), so that the Allure plugin, which attaches the captured output of the teardown
