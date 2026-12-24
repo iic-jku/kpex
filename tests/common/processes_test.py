@@ -25,14 +25,14 @@ from __future__ import annotations
 
 import multiprocessing
 from multiprocessing import resource_tracker, spawn
-from multiprocessing.connection import Connection
+from multiprocessing.connection import Connection, wait
 import os
 from pathlib import Path
 import shutil
 import sys
 import threading
 import time
-from typing import Any, Callable, Dict, Final, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Final, Iterator, List, Optional, Tuple, Type
 from unittest import mock
 
 import allure
@@ -62,18 +62,54 @@ def doubled() -> Callable[[bytes], bytes]:
     return lambda task: task * 2
 
 
-def ending_at(last_index: int, exit_code: Optional[int]) -> Callable[[int], int]:
+def ending_at(last_index: int, exit_code: Optional[int]) -> Callable[[int], Any]:
     """
-    :param exit_code: None for an exception
+    :param exit_code: None for a result that can't be sent
     """
-    def end(index: int) -> int:
+    def end(index: int) -> Any:
         if index < last_index:
             return index
         if exit_code is None:
-            raise ValueError('no such task')
+            return lambda: index
         os._exit(exit_code)
 
     return end
+
+
+class ErrorOfTask(Exception):
+    """
+    An error that can't be pickled, as its class takes other arguments than the message
+    """
+    def __init__(self, index: int, reason: str):
+        super().__init__(f"task {index} fails: {reason}")
+
+
+def failing_from(first_index: int, error_class: Type[Exception]) -> Callable[[int], int]:
+    def fail(index: int) -> int:
+        if index < first_index:
+            time.sleep(0.2)  # NOTE: so that the other process fails before this result
+            return index
+        raise ErrorOfTask(index, 'too large') if error_class is ErrorOfTask else error_class(f"task {index} fails")
+
+    return fail
+
+
+def failing_at_once(error_by_index: Dict[int, Type[Exception]], path_of_failure: Path) -> Callable[[int], int]:
+    """
+    :param path_of_failure: of a file that tells the other tasks that the second one fails
+    """
+    def fail(index: int) -> int:
+        if index == 1:
+            path_of_failure.touch()
+        else:
+            while not path_of_failure.exists():
+                time.sleep(0.01)
+            time.sleep(0.6 if index == 0 else 0.3)  # NOTE: the failure has arrived by then. The first task is the last
+        if index in error_by_index:
+            raise error_by_index[index](f"task {index} fails")
+        return index
+
+    return fail
 
 
 class ResultThatEndsItsProcess:
@@ -98,6 +134,25 @@ def without_results(results: Connection, *_: Any):
 
 
 # ----------------------------------------------------------------------------------------------------------
+
+
+def unmakeable_from(first_index: int, made: List[int]) -> Iterator[int]:
+    """
+    :param made: gets the tasks as they are made
+    """
+    for index in range(first_index):
+        made.append(index)
+        yield index
+    raise RuntimeError(f"task {first_index} can't be made")
+
+
+def wait_for_all(connections: List[Connection]) -> List[Connection]:
+    """
+    In place of wait: the results of all processes arrive at once, that of the last task first
+    """
+    while len(wait(connections)) < len(connections):
+        time.sleep(0.01)
+    return connections[::-1]
 
 
 @pytest.mark.parametrize('task_count,process_count', [
@@ -149,6 +204,78 @@ def test_process_that_ends_early_is_an_error(exit_code: Optional[int], reported_
     # NOTE: a normal end of the other process, or results so far, must not hide it
     with pytest.raises(ProcessError, match=f"exit code {reported_code}"):
         list(results_of_processes(ending_at, (3, exit_code), range(5), process_count=2))
+    assert not multiprocessing.active_children()
+
+
+# NOTE: the second task fails before the first one is done, and so may the third one
+@pytest.mark.parametrize('error_class,raised_class,message', [
+    (ValueError, ValueError, 'task 1 fails'),
+    (ErrorOfTask, RuntimeError, 'ErrorOfTask: task 1 fails: too large'),
+])
+def test_error_of_a_task_is_raised_in_its_turn(error_class: Type[Exception], raised_class: Type[Exception],
+                                               message: str):
+    results = results_of_processes(failing_from, (1, error_class), range(5), process_count=2)
+    assert next(results) == 0
+    with pytest.raises(raised_class) as raised:
+        next(results)
+    assert str(raised.value) == message
+    note, = raised.value.__notes__
+    assert 'In another process' in note and 'in fail' in note  # NOTE: where it was raised
+    assert not multiprocessing.active_children()
+
+
+def test_error_of_a_task_is_not_hidden_by_a_later_one_that_cannot_be_made():
+    made: List[int] = []
+    results = results_of_processes(failing_from, (0, ValueError), unmakeable_from(2, made), process_count=1)
+    with pytest.raises(ValueError, match='task 0 fails'):
+        next(results)
+    assert made == [0, 1]
+    assert not multiprocessing.active_children()
+
+
+# NOTE: when the second task has failed, the next one is made, but neither may it go to a process, nor may the one after
+#       it be made. The first task is still at work then, and its result comes first. The third task ends its process:
+#       it must not start with two processes, and with three, it is at work already
+@pytest.mark.parametrize('process_count', [2, 3])
+def test_error_of_a_task_is_not_hidden_by_later_ones(process_count: int, tmp_path: Path):
+    made: List[int] = []
+    results = results_of_processes(failing_at_once, ({1: ValueError, 2: MemoryError}, tmp_path / 'failure'),
+                                   unmakeable_from(process_count + 1, made), process_count)
+    assert next(results) == 0
+    with pytest.raises(ValueError, match='task 1 fails'):
+        next(results)
+    assert made == list(range(process_count + 1))
+    assert not multiprocessing.active_children()
+
+
+# NOTE: for two processes, the result of the first task asks for further ones, and for three, one of them ends
+@pytest.mark.parametrize('process_count', [2, 3])
+def test_error_of_a_task_counts_before_what_arrives_with_it(process_count: int, tmp_path: Path):
+    results = results_of_processes(failing_at_once, ({1: ValueError, 2: MemoryError}, tmp_path / 'failure'),
+                                   unmakeable_from(process_count + 1, []), process_count)
+    with mock.patch.object(processes, 'wait', wait_for_all):
+        assert next(results) == 0
+        with pytest.raises(ValueError, match='task 1 fails'):
+            next(results)
+    assert not multiprocessing.active_children()
+
+
+@pytest.mark.parametrize('first_error,raised_class,message', [
+    (KeyError, KeyError, 'task 0 fails'),
+    (MemoryError, ProcessError, 'If the memory was short, use fewer'),
+])
+def test_error_of_an_earlier_task_counts_before_that_which_arrived_first(
+        first_error: Type[Exception], raised_class: Type[Exception], message: str, tmp_path: Path):
+    results = results_of_processes(failing_at_once, ({0: first_error, 1: ValueError}, tmp_path / 'failure'),
+                                   range(5), process_count=2)
+    with pytest.raises(raised_class, match=message):
+        next(results)
+    assert not multiprocessing.active_children()
+
+
+def test_process_short_of_memory_is_an_error_that_advises_fewer():
+    with pytest.raises(ProcessError, match='exit code 1. If the memory was short, use fewer'):
+        list(results_of_processes(failing_from, (1, MemoryError), range(3), process_count=2))
     assert not multiprocessing.active_children()
 
 

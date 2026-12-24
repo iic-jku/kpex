@@ -652,7 +652,8 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                              polygon_ports: Dict[int, List[kdb.Polygon]],
                              dbu: float,
                              terminal_contacts: Optional[Mapping[int, Mapping[int, TerminalContact]]] = None,
-                             net_name: Optional[NetName] = None) -> klp.RNetwork | _LocatedNetwork | _TerminalNetwork:
+                             net_name: Optional[NetName] = None,
+                             process_count: int = 1) -> klp.RNetwork | _LocatedNetwork | _TerminalNetwork:
     """
     Scale conductors, cuts and ports together while retaining physical units.
 
@@ -660,6 +661,7 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                               center of its box (see ResistanceProblem). A tessellated conductor contacts a port with a
                               line of contact at the center of its box, which is the one of the line, too
     :param net_name: for warnings
+    :param process_count: that can count the squares of rectilinear conductors at the same time, at most
     """
     terminal_contacts = terminal_contacts or {}
     net_tech, net_regions = prepare_via_regions(tech, regions)
@@ -825,7 +827,7 @@ def extract_resistor_network(tech: pb_RExtractorTech,
                 for index, polygon in enumerate(polygon_ports.get(layer, []))]
             locations.update(extract_rectilinear_conductor(network, layer, resistances[layer], metal,
                                                            points, polygons, areas, dbu,
-                                                           terminal_contacts.get(layer, {})))
+                                                           terminal_contacts.get(layer, {}), process_count))
         for layer, finer_ones in finer.items():
             locations.update(_add_finer_sheets(network, layer, resistances[layer], finer_ones,
                                                vertex_ports.get(layer, []), polygon_ports.get(layer, []), dbu))
@@ -871,8 +873,13 @@ def resistance_network(network: klp.RNetwork | _LocatedNetwork | _TerminalNetwor
 class KLayoutResistanceSolver:
     """KLayout's resistance extraction, with vertex ports for the point terminals, polygon ports for the others"""
 
-    def __init__(self, options: KLayoutResistanceOptions = KLayoutResistanceOptions()):
+    def __init__(self, options: KLayoutResistanceOptions = KLayoutResistanceOptions(), process_count: int = 1):
+        """
+        :param process_count: that can work on a large net at the same time, at most. Its network is the same for any
+                              number
+        """
         self.options = options
+        self.process_count = process_count
 
     def solve(self, problem: ResistanceProblem) -> ResistanceNetwork:
         tech = pb_RExtractorTech()
@@ -884,7 +891,7 @@ class KLayoutResistanceSolver:
                          for layer, polygons in problem.polygon_terminals.items()}
         try:
             network = extract_resistor_network(tech, regions, vertex_ports, polygon_ports, problem.database_unit_um,
-                                               problem.terminal_contacts, problem.net_name)
+                                               problem.terminal_contacts, problem.net_name, self.process_count)
         except RuntimeError as exc:
             raise RExtractionTechError(f"KLayout's resistance extraction fails for net "
                                        f"{problem.net_name}: {exc}") from exc

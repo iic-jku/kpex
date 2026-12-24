@@ -757,12 +757,12 @@ class KpexCLI:
                                 action=PreparationOption, type=true_or_false, default=True,
                                 help=f"Scale fringe ratios, so that halo distance is 100%% (default is %(default)s)")
         group_25d.add_argument('--jobs', dest='job_count', metavar='N', type=positive_integer, default=None,
-                               help='Processes that extract the capacitances of a large layout '
-                                    'at the same time. The capacitances are the same for any number, but each '
+                               help='Processes that extract the resistances and the capacitances of a large layout '
+                                    'at the same time. The results are the same for any number, but each '
                                     'process needs memory: some 130 MB for a design with a million edges, '
                                     'in RC mode 500 MB. By default as many as there are cores '
-                                    f'for kpex, at most {MAX_DEFAULT_JOBS}. A single process with exclusion markers, '
-                                    '--cut, --exclude-net, --check-device-caps or --report-caps y')
+                                    f'for kpex, at most {MAX_DEFAULT_JOBS}. A single process for the capacitances with '
+                                    'exclusion markers, --cut, --exclude-net, --check-device-caps or --report-caps y')
         group_25d.add_argument("--check", dest="check_rc_netlist",
                                type=true_or_false, default=None,
                                help="Fail the run (after writing the netlist), if the extracted netlist is "
@@ -2752,7 +2752,8 @@ class KpexCLI:
             device_capacitance_checks = DeviceCapacitanceChecks.prepare(
                 references, ExtractionGeometryRegions(geometry, snapshot, tech_info), device_layer_shapes)
 
-        r_extractor = RExtractor(KLayoutResistanceSolver(), exclusions=exclusions) \
+        process_count = args.job_count or min(usable_core_count(), MAX_DEFAULT_JOBS)
+        r_extractor = RExtractor(KLayoutResistanceSolver(process_count=process_count), exclusions=exclusions) \
             if args.pex_mode.need_resistance() else None
         report = ReportRequest(path=report_path, resistances=args.report_resistances, capacitances=args.report_caps) \
             if args.report_resistances or args.report_caps else None
@@ -2761,7 +2762,7 @@ class KpexCLI:
             snapshot_sha256=snapshot_sha256, report=report,
             r_extractor=r_extractor, r_request=r_request, exclusions=exclusions,
             device_capacitance_checks=device_capacitance_checks,
-            process_count=args.job_count or min(usable_core_count(), MAX_DEFAULT_JOBS))
+            process_count=process_count)
         extraction_results = extractor.extract()
         if device_capacitance_checks is not None:
             records = device_capacitance_checks.records()

@@ -233,9 +233,10 @@ def test_jobs_are_the_processes_of_the_extraction(arguments: Tuple[str, ...], co
                                                   tmp_path: Path):
     with mock.patch('kpex.kpex_cli.usable_core_count', return_value=core_count), \
          mock.patch('kpex.kpex_cli.prepare_extraction', side_effect=ProcessError('stopped here')) as prepare:
-        run = extract(tmp_path, NFET, '--mode', 'CC', *arguments)
+        run = extract(tmp_path, NFET, '--mode', 'RC', *arguments)
     assert run.code == ExitCode.DIAGNOSTIC_ERRORS and 'stopped here' in run.output, run.output
     assert prepare.call_args.kwargs['process_count'] == expected
+    assert prepare.call_args.kwargs['r_extractor'].solver.process_count == expected
 
 
 @pytest.mark.parametrize('jobs', ['0', '-1', '1.5', 'x', ''])
