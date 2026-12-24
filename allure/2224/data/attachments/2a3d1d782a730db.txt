@@ -1,0 +1,32 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk ihp-sg13g2 --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\cap_rfcmim_w7u_l7u_over_m4_wire.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 621.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4932 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:4932 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:4932 (125, 10) -> (mim_via)
+INFO     __kpex__:kpex_cli.py:4932 (36, 0) -> (rfmim_top)
+INFO     __kpex__:kpex_cli.py:4932 (67, 0) -> (metal5_n_cap metal5_rfcap metal5_rfcap_feed)
+INFO     __kpex__:kpex_cli.py:4932 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4932 (50, 0) -> (metal4_n_mom)
+INFO     __kpex__:kpex_cli.py:4932 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:4932 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (50, 2) -> (metal4_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (126, 2) -> (topmetal1_pin_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire\cap_rfcmim_w7u_l7u_over_m4_wire_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire\cap_rfcmim_w7u_l7u_over_m4_wire_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 4pins
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 621.7 MiB
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 621.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire\cap_rfcmim_w7u_l7u_over_m4_wire_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4108 Not shown, as it has more than 100 lines: 54 capacitors and 104 resistors, in D:\a\kpex\kpex\output_ihp-sg13g2\cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire\cap_rfcmim_w7u_l7u_over_m4_wire_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4182 D:\a\kpex\kpex\output_ihp-sg13g2\cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire\cap_rfcmim_w7u_l7u_over_m4_wire_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:111 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\cap_rfcmim_w7u_l7u_over_m4_wire__cap_rfcmim_w7u_l7u_over_m4_wire\cap_rfcmim_w7u_l7u_over_m4_wire_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 621.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 621.7 MiB
