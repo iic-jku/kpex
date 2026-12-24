@@ -1,0 +1,53 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --pdk ihp-sg13g2 --magic --magic-mode CC --layout /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/cap_svaricap_nwell_guard_ring.gds.gz --cell cap_svaricap_nwell_guard_ring --out-dir /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/out --out-netlist /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/copy.spice --magic-analyze y
+INFO     __kpex__:kpex_cli.py:1647 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1706 Found cell cap_svaricap_nwell_guard_ring in layout /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/cap_svaricap_nwell_guard_ring.gds.gz (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 MAGIC                  8.3.715  >=8.3.693                                       >=8.3.486
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/out/cap_svaricap_nwell_guard_ring__cap_svaricap_nwell_guard_ring/kpex_result.json
+INFO     __kpex__:magic_runner.py:179 Calling MAGIC
+SUBPROCESS __kpex__:magic_runner.py:180 /home/runner/work/_temp/magic/squashfs-root/AppRun -dnull -noconsole -rcfile /home/runner/work/_temp/magic-pdks/ihp-sg13g2/libs.tech/magic/ihp-sg13g2.magicrc /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/out/cap_svaricap_nwell_guard_ring__cap_svaricap_nwell_guard_ring/magic_CC/cap_svaricap_nwell_guard_ring_MAGIC_CC_Script.tcl, output file: /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/out/cap_svaricap_nwell_guard_ring__cap_svaricap_nwell_guard_ring/magic_CC/cap_svaricap_nwell_guard_ring_MAGIC_CC_Output.txt
+SUBPROCESS __kpex__:magic_runner.py:199 
+SUBPROCESS __kpex__:magic_runner.py:199 Magic 8.3 revision 715 - Compiled on Sat Dec 12 08:03:55 UTC 2026.
+SUBPROCESS __kpex__:magic_runner.py:199 Starting magic under Tcl interpreter
+SUBPROCESS __kpex__:magic_runner.py:199 Using the terminal as the console.
+SUBPROCESS __kpex__:magic_runner.py:199 Using NULL graphics device.
+SUBPROCESS __kpex__:magic_runner.py:199 Processing system .magicrc file
+SUBPROCESS __kpex__:magic_runner.py:199 Switching to WIRING tool.
+SUBPROCESS __kpex__:magic_runner.py:199 Switching to NETLIST tool.
+SUBPROCESS __kpex__:magic_runner.py:199 Switching to PICK tool.
+SUBPROCESS __kpex__:magic_runner.py:199 Switching to BOX tool.
+SUBPROCESS __kpex__:magic_runner.py:199 Sourcing design .magicrc for technology ihp-sg13g2 ...
+SUBPROCESS __kpex__:magic_runner.py:199 2 Magic internal units = 1 Lambda
+SUBPROCESS __kpex__:magic_runner.py:199 Input style sg13g2(): scaleFactor=2, multiplier=2
+SUBPROCESS __kpex__:magic_runner.py:199 The following types are not handled by extraction and will be treated as non-electrical types:
+SUBPROCESS __kpex__:magic_runner.py:199     pblock sealcont difffill nemitter hvnemitter hvisodiffres sealvia1 sealvia2 sealvia3 sealvia4 sealvia5 sealvia6 pillar solder seal glass thruvia inductor 
+SUBPROCESS __kpex__:magic_runner.py:199 Scaled tech values by 2 / 1 to match internal grid scaling
+SUBPROCESS __kpex__:magic_runner.py:199 Loading ihp-sg13g2 Device Generator Menu ...
+SUBPROCESS __kpex__:magic_runner.py:199 Loading "/tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/out/cap_svaricap_nwell_guard_ring__cap_svaricap_nwell_guard_ring/magic_CC/cap_svaricap_nwell_guard_ring_MAGIC_CC_Script.tcl" from command line.
+SUBPROCESS __kpex__:magic_runner.py:199 Warning: Calma reading is not undoable!  I hope that's OK.
+SUBPROCESS __kpex__:magic_runner.py:199 Library written using GDS-II Release 6.0
+SUBPROCESS __kpex__:magic_runner.py:199 Library name: LIB
+SUBPROCESS __kpex__:magic_runner.py:199 Reading "cap_svaricap_nwell_guard_ring".
+SUBPROCESS __kpex__:magic_runner.py:199 Extracting cap_svaricap_nwell_guard_ring into /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/out/cap_svaricap_nwell_guard_ring__cap_svaricap_nwell_guard_ring/magic_CC/cap_svaricap_nwell_guard_ring.ext:
+SUBPROCESS __kpex__:magic_runner.py:199 Processing cap_svaricap_nwell_guard_ring
+SUBPROCESS __kpex__:magic_runner.py:199 Device has multiple lengths:  scaling all widths to length 60
+SUBPROCESS __kpex__:magic_runner.py:199 Device has multiple lengths:  scaling all widths to length 60
+SUBPROCESS __kpex__:magic_runner.py:199 exttospice finished.
+INFO     __kpex__:magic_runner.py:208 MAGIC succeeded after 0.1787s
+INFO     __kpex__:kpex_cli.py:2485 Copied expanded SPICE netlist to: /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/copy.spice
+SUBPROCESS __kpex__:kpex_cli.py:2447 Report DB saved at: /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/out/cap_svaricap_nwell_guard_ring__cap_svaricap_nwell_guard_ring/magic_CC/cap_svaricap_nwell_guard_ring_MAGIC_report.rdb.gz
+SUBPROCESS __kpex__:kpex_cli.py:2448 SPICE netlist saved at: /tmp/pytest-of-runner/pytest-0/test_magic_extracts_varactors0/out/cap_svaricap_nwell_guard_ring__cap_svaricap_nwell_guard_ring/magic_CC/cap_svaricap_nwell_guard_ring.pex.spice
+SUBPROCESS __kpex__:kpex_cli.py:2453 * NGSPICE file created from cap_svaricap_nwell_guard_ring.ext - technology: ihp-sg13g2
+
+.subckt cap_svaricap_nwell_guard_ring
+N0 a_436_n22# well sg13_hv_svaricap l=0.3u w=3.915u
+N1 a_436_128# well sg13_hv_svaricap l=0.3u w=3.915u
+C0 well a_436_128# 0.51638f
+C1 well a_436_n22# 0.45686f
+C2 a_436_128# a_436_n22# 0.32498f
+C3 well sub 0.77411f ; **FLOATING
+.ends
+
+INFO     __kpex__:kpex_cli.py:4881 Peak memory (resident set size) after MAGIC: 538.9 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 538.9 MiB
