@@ -1,0 +1,27 @@
+SUBPROCESS __kpex__:kpex_cli.py:4602 main extract --pdk gf180mcuD --mode RC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\nfet_10v0_asym_pair.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_gf180mcuD' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1654 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: D:\a\kpex\kpex\output_gf180mcuD\nfet_10v0_asym_pair__nfet_10v0_asym_pair\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4897 Peak memory (resident set size) after preparing the LVSDB: 603.5 MiB
+INFO     __kpex__:kpex_cli.py:4916 (35, 0) -> (via1)
+INFO     __kpex__:kpex_cli.py:4916 (32, 0) -> (nsd nd_ldmos)
+INFO     __kpex__:kpex_cli.py:4916 (22, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:4916 (30, 0) -> (poly2_con)
+INFO     __kpex__:kpex_cli.py:4916 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:4916 (36, 0) -> (metal2_con)
+INFO     __kpex__:kpex_cli.py:4916 (33, 4403) -> (contact_poly_con)
+INFO     __kpex__:kpex_cli.py:4916 (33, 4401) -> (contact_nsd_con)
+INFO     __kpex__:kpex_cli.py:4916 (33, 4405) -> (contact_ptap_con)
+INFO     __kpex__:kpex_cli.py:3026 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_gf180mcuD\nfet_10v0_asym_pair__nfet_10v0_asym_pair\nfet_10v0_asym_pair_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3056 Wrote extraction geometry to: D:\a\kpex\kpex\output_gf180mcuD\nfet_10v0_asym_pair__nfet_10v0_asym_pair\nfet_10v0_asym_pair_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 1pins
+INFO     __kpex__:kpex_cli.py:2775 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 603.5 MiB
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 603.5 MiB
+INFO     __kpex__:kpex_cli.py:3981 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_gf180mcuD\nfet_10v0_asym_pair__nfet_10v0_asym_pair\nfet_10v0_asym_pair_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4100 Not shown, as it has more than 100 lines: 97 capacitors and 64 resistors, in D:\a\kpex\kpex\output_gf180mcuD\nfet_10v0_asym_pair__nfet_10v0_asym_pair\nfet_10v0_asym_pair_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4168 D:\a\kpex\kpex\output_gf180mcuD\nfet_10v0_asym_pair__nfet_10v0_asym_pair\nfet_10v0_asym_pair_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4194 Wrote expanded netlist to: D:\a\kpex\kpex\output_gf180mcuD\nfet_10v0_asym_pair__nfet_10v0_asym_pair\nfet_10v0_asym_pair_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4232 Peak memory (resident set size) after the netlist: 603.5 MiB
+INFO     __kpex__:kpex_cli.py:4719 Peak memory (resident set size) after the run: 603.5 MiB

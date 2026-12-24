@@ -1,0 +1,4 @@
+SUBPROCESS __kpex__:kpex_cli.py:4602 kpex extract --pdk sky130A --cache-lvs n --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_name_of_the_top_cell_has_3\out' --magic --layout 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_name_of_the_top_cell_has_3\chip.gds' --cell 'chip\xb5'
+ERROR    __kpex__:kpex_cli.py:1605 Set PDK_ROOT for the selected --pdk or pass --magicrc
+INFO     __kpex__:kpex_cli.py:1646 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1330 The name of the cell 'chip\xb5' in C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_name_of_the_top_cell_has_3\chip.gds has to be UTF-8

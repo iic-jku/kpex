@@ -1,3 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4500 kpex calibrate export-candidate --base-catalog /home/runner/work/kpex/kpex/kpex_protobuf/tech/sky130A/catalog.pb.json --specification /tmp/pytest-of-runner/pytest-0/test_export_rejects_inconsiste0/export.pb.json --out-dir /tmp/pytest-of-runner/pytest-0/test_export_rejects_inconsiste0/export
-ERROR    __kpex__:cli.py:124 Fringe targets 'up' and 'down' require the exact overlap fit '471651844d57dc1a466ace7fdb9c20d345f077d7fb5f7da0ba71e64f7c061f77' in the candidate specification
-ERROR    __kpex__:cli.py:126 Candidate fit input 1 ('/tmp/pytest-of-runner/pytest-0/dependent-fit0/fit/fit-fringe.pb.json') for targets 'up' and 'down'

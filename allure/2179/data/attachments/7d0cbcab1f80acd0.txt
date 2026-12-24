@@ -1,0 +1,74 @@
+SUBPROCESS __kpex__:kpex_cli.py:4602 main extract --pdk ihp-sg13g2 --mode RC --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\nmos_metal1_redux_twice.lvsdb.gz' --out-dir 'C:\Users\RUNNER~1\AppData\Local\Temp\tmppyv9keum' --2.5D --check n
+INFO     __kpex__:kpex_cli.py:1654 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\tmppyv9keum\nmos_metal1_redux_twice__nmos_metal1_redux_twice\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4897 Peak memory (resident set size) after preparing the LVSDB: 603.5 MiB
+INFO     __kpex__:kpex_cli.py:4916 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4916 (5, 0) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4916 (7, 0) -> (nsd_fet)
+INFO     __kpex__:kpex_cli.py:4916 (6, 4403) -> (cont_poly_con)
+INFO     __kpex__:kpex_cli.py:4916 (6, 4401) -> (cont_nsd_con)
+INFO     __kpex__:kpex_cli.py:4916 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4916 (5, 2) -> (poly_pin_con)
+INFO     __kpex__:kpex_cli.py:4916 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:3026 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\tmppyv9keum\nmos_metal1_redux_twice__nmos_metal1_redux_twice\nmos_metal1_redux_twice_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3056 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\tmppyv9keum\nmos_metal1_redux_twice__nmos_metal1_redux_twice\nmos_metal1_redux_twice_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 5pins
+INFO     __kpex__:kpex_cli.py:2775 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 603.5 MiB
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 603.5 MiB
+INFO     __kpex__:kpex_cli.py:3981 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\tmppyv9keum\nmos_metal1_redux_twice__nmos_metal1_redux_twice\nmos_metal1_redux_twice_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4098 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4098 C1;$1;$4;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C2;$1;D.$0.Metal1;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C3;$1;S.$0.Metal1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C4;$1;sub!;0.045;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C5;$1.$0.GatPoly;$4.$0.GatPoly;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C6;$1.$0.GatPoly;D;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C7;$1.$0.GatPoly;sub!;0.05;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C8;$1.$1.Metal1;D;0.028;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C9;$1.$1.Metal1;sub!;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C10;$4;D$1.$0.Metal1;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C11;$4;S$1.$0.Metal1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C12;$4;sub!;0.045;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C13;$4.$0.GatPoly;D$1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C14;$4.$0.GatPoly;sub!;0.05;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C15;$4.$1.Metal1;D;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C16;$4.$1.Metal1;D$1;0.028;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C17;$4.$1.Metal1;sub!;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C18;D;D$1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C19;D;sub!;0.038;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C20;D$1;sub!;0.04;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C21;D$1.$0.Metal1;D.$0.Metal1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C22;D$1.$0.Metal1;S$1.$0.Metal1;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C23;D$1.$0.Metal1;S$1.P0.nSD;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C24;D$1.$0.Metal1;sub!;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C25;D$1.P0.nSD;S$1.$0.Metal1;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C26;D.$0.Metal1;S$1.$0.Metal1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C27;D.$0.Metal1;S.$0.Metal1;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C28;D.$0.Metal1;S.P0.nSD;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C29;D.$0.Metal1;sub!;0.029;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C30;D.P0.nSD;S.$0.Metal1;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C31;S;S$1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C32;S;sub!;0.039;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C33;S$1;sub!;0.039;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C34;S$1.$0.Metal1;S.$0.Metal1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C35;S$1.$0.Metal1;sub!;0.036;
+SUBPROCESS __kpex__:kpex_cli.py:4098 C36;S.$0.Metal1;sub!;0.039;
+SUBPROCESS __kpex__:kpex_cli.py:4098 R1;$1;$1.$0.GatPoly;;33.654
+SUBPROCESS __kpex__:kpex_cli.py:4098 R2;$1.$0.GatPoly;$1.$1.Metal1;;15.0
+SUBPROCESS __kpex__:kpex_cli.py:4098 R3;$4;$4.$0.GatPoly;;33.654
+SUBPROCESS __kpex__:kpex_cli.py:4098 R4;$4.$0.GatPoly;$4.$1.Metal1;;15.0
+SUBPROCESS __kpex__:kpex_cli.py:4098 R5;D;D.$0.Metal1;;0.433
+SUBPROCESS __kpex__:kpex_cli.py:4098 R6;D$1;D$1.$0.Metal1;;0.433
+SUBPROCESS __kpex__:kpex_cli.py:4098 R7;D$1.$0.Metal1;D$1.P0.nSD;;17.0
+SUBPROCESS __kpex__:kpex_cli.py:4098 R8;D.$0.Metal1;D.P0.nSD;;17.0
+SUBPROCESS __kpex__:kpex_cli.py:4098 R9;S;S.$0.Metal1;;0.543
+SUBPROCESS __kpex__:kpex_cli.py:4098 R10;S$1;S$1.$0.Metal1;;0.543
+SUBPROCESS __kpex__:kpex_cli.py:4098 R11;S$1.$0.Metal1;S$1.P0.nSD;;17.0
+SUBPROCESS __kpex__:kpex_cli.py:4098 R12;S.$0.Metal1;S.P0.nSD;;17.0
+SUBPROCESS __kpex__:kpex_cli.py:4168 C:\Users\runneradmin\AppData\Local\Temp\tmppyv9keum\nmos_metal1_redux_twice__nmos_metal1_redux_twice\nmos_metal1_redux_twice_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4194 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\tmppyv9keum\nmos_metal1_redux_twice__nmos_metal1_redux_twice\nmos_metal1_redux_twice_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4232 Peak memory (resident set size) after the netlist: 603.5 MiB
+INFO     __kpex__:kpex_cli.py:4719 Peak memory (resident set size) after the run: 603.5 MiB
