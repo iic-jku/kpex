@@ -1,0 +1,11 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --pdk sky130A --magic --magic-mode RC --layout /tmp/pytest-of-runner/pytest-0/test_ports_that_look_alike_are0/chip.gds --cell chip --out-dir /tmp/pytest-of-runner/pytest-0/test_ports_that_look_alike_are0/out --out-netlist /tmp/pytest-of-runner/pytest-0/test_ports_that_look_alike_are0/copy.spice
+INFO     __kpex__:kpex_cli.py:1647 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1706 Found cell chip in layout /tmp/pytest-of-runner/pytest-0/test_ports_that_look_alike_are0/chip.gds (only top cell)
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_ports_that_look_alike_are0/out/chip__chip/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2485 Copied expanded SPICE netlist to: /tmp/pytest-of-runner/pytest-0/test_ports_that_look_alike_are0/copy.spice
+SUBPROCESS __kpex__:kpex_cli.py:2448 SPICE netlist saved at: /tmp/pytest-of-runner/pytest-0/test_ports_that_look_alike_are0/out/chip__chip/magic_RC/chip.pex.spice
+SUBPROCESS __kpex__:kpex_cli.py:2453 .subckt chip B\xb5 B�
+.ends
+
+INFO     __kpex__:kpex_cli.py:4881 Peak memory (resident set size) after MAGIC: 523.3 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 523.3 MiB

@@ -1,0 +1,448 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1_redux_orientations.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:1078 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - licon (licon1): 32 of 40 shapes are not within licon_nsd_con, licon_psd_con, licon_poly_con, licon_ntap_con, licon_ptap_con, licon_bjt_con
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4932 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;$1.G;$1.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;$1.G.$1.poly;$1.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;$2.G;$2.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;$2.G.$1.poly;$2.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;$3.G;$3.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;$3.G.$1.poly;$3.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;$4.G;$4.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;$4.G.$1.poly;$4.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;$5.G;$5.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;$5.G.$1.poly;$5.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;$6.G;$6.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;$6.G.$1.poly;$6.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;$7.G;$7.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;$7.G.$1.poly;$7.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;$8.G;$8.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;$8.G.$1.poly;$8.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;$I11;$I11.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;$I12;$I12.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;$I14;$I14.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;$I15;$I15.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;$I17;$I17.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;$I18;$I18.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;$I2;$I2.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;$I20;$I20.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;$I21;$I21.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;$I23;$I23.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;$I24;$I24.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;$I3;$I3.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;$I5;$I5.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;$I6;$I6.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;$I8;$I8.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;$I9;$I9.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 847.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1_redux_orientations.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:1078 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - licon (licon1): 32 of 40 shapes are not within licon_nsd_con, licon_psd_con, licon_poly_con, licon_ntap_con, licon_ptap_con, licon_bjt_con
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4932 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;$1.G;$1.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;$1.G.$1.poly;$1.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;$2.G;$2.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;$2.G.$1.poly;$2.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;$3.G;$3.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;$3.G.$1.poly;$3.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;$4.G;$4.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;$4.G.$1.poly;$4.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;$5.G;$5.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;$5.G.$1.poly;$5.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;$6.G;$6.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;$6.G.$1.poly;$6.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;$7.G;$7.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;$7.G.$1.poly;$7.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;$8.G;$8.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;$8.G.$1.poly;$8.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;$I11;$I11.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;$I12;$I12.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;$I14;$I14.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;$I15;$I15.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;$I17;$I17.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;$I18;$I18.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;$I2;$I2.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;$I20;$I20.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;$I21;$I21.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;$I23;$I23.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;$I24;$I24.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;$I3;$I3.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;$I5;$I5.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;$I6;$I6.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;$I8;$I8.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;$I9;$I9.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 847.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1_redux_orientations.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:1078 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - licon (licon1): 32 of 40 shapes are not within licon_nsd_con, licon_psd_con, licon_poly_con, licon_ntap_con, licon_ptap_con, licon_bjt_con
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4932 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;$1.G;$1.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;$1.G.$1.poly;$1.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;$2.G;$2.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;$2.G.$1.poly;$2.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;$3.G;$3.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;$3.G.$1.poly;$3.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;$4.G;$4.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;$4.G.$1.poly;$4.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;$5.G;$5.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;$5.G.$1.poly;$5.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;$6.G;$6.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;$6.G.$1.poly;$6.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;$7.G;$7.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;$7.G.$1.poly;$7.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;$8.G;$8.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;$8.G.$1.poly;$8.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;$I11;$I11.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;$I12;$I12.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;$I14;$I14.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;$I15;$I15.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;$I17;$I17.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;$I18;$I18.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;$I2;$I2.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;$I20;$I20.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;$I21;$I21.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;$I23;$I23.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;$I24;$I24.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;$I3;$I3.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;$I5;$I5.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;$I6;$I6.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;$I8;$I8.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;$I9;$I9.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 847.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1_redux_orientations.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:1078 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - licon (licon1): 32 of 40 shapes are not within licon_nsd_con, licon_psd_con, licon_poly_con, licon_ntap_con, licon_ptap_con, licon_bjt_con
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4932 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;$1.G;$1.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;$1.G.$1.poly;$1.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;$2.G;$2.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;$2.G.$1.poly;$2.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;$3.G;$3.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;$3.G.$1.poly;$3.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;$4.G;$4.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;$4.G.$1.poly;$4.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;$5.G;$5.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;$5.G.$1.poly;$5.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;$6.G;$6.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;$6.G.$1.poly;$6.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;$7.G;$7.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;$7.G.$1.poly;$7.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;$8.G;$8.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;$8.G.$1.poly;$8.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;$I11;$I11.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;$I12;$I12.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;$I14;$I14.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;$I15;$I15.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;$I17;$I17.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;$I18;$I18.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;$I2;$I2.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;$I20;$I20.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;$I21;$I21.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;$I23;$I23.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;$I24;$I24.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;$I3;$I3.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;$I5;$I5.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;$I6;$I6.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;$I8;$I8.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;$I9;$I9.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 847.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1_redux_orientations.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:1078 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - licon (licon1): 32 of 40 shapes are not within licon_nsd_con, licon_psd_con, licon_poly_con, licon_ntap_con, licon_ptap_con, licon_bjt_con
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4932 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;$1.G;$1.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;$1.G.$1.poly;$1.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;$2.G;$2.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;$2.G.$1.poly;$2.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;$3.G;$3.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;$3.G.$1.poly;$3.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;$4.G;$4.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;$4.G.$1.poly;$4.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;$5.G;$5.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;$5.G.$1.poly;$5.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;$6.G;$6.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;$6.G.$1.poly;$6.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;$7.G;$7.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;$7.G.$1.poly;$7.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;$8.G;$8.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;$8.G.$1.poly;$8.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;$I11;$I11.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;$I12;$I12.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;$I14;$I14.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;$I15;$I15.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;$I17;$I17.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;$I18;$I18.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;$I2;$I2.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;$I20;$I20.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;$I21;$I21.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;$I23;$I23.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;$I24;$I24.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;$I3;$I3.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;$I5;$I5.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;$I6;$I6.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;$I8;$I8.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;$I9;$I9.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 847.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1_redux_orientations.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:1078 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - licon (licon1): 32 of 40 shapes are not within licon_nsd_con, licon_psd_con, licon_poly_con, licon_ntap_con, licon_ptap_con, licon_bjt_con
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4932 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;$1.G;$1.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;$1.G.$1.poly;$1.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;$2.G;$2.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;$2.G.$1.poly;$2.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;$3.G;$3.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;$3.G.$1.poly;$3.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;$4.G;$4.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;$4.G.$1.poly;$4.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;$5.G;$5.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;$5.G.$1.poly;$5.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;$6.G;$6.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;$6.G.$1.poly;$6.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;$7.G;$7.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;$7.G.$1.poly;$7.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;$8.G;$8.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;$8.G.$1.poly;$8.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;$I11;$I11.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;$I12;$I12.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;$I14;$I14.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;$I15;$I15.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;$I17;$I17.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;$I18;$I18.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;$I2;$I2.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;$I20;$I20.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;$I21;$I21.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;$I23;$I23.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;$I24;$I24.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;$I3;$I3.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;$I5;$I5.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;$I6;$I6.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;$I8;$I8.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;$I9;$I9.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 847.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1_redux_orientations.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:1078 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - licon (licon1): 32 of 40 shapes are not within licon_nsd_con, licon_psd_con, licon_poly_con, licon_ntap_con, licon_ptap_con, licon_bjt_con
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4932 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;$1.G;$1.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;$1.G.$1.poly;$1.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;$2.G;$2.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;$2.G.$1.poly;$2.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;$3.G;$3.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;$3.G.$1.poly;$3.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;$4.G;$4.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;$4.G.$1.poly;$4.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;$5.G;$5.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;$5.G.$1.poly;$5.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;$6.G;$6.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;$6.G.$1.poly;$6.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;$7.G;$7.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;$7.G.$1.poly;$7.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;$8.G;$8.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;$8.G.$1.poly;$8.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;$I11;$I11.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;$I12;$I12.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;$I14;$I14.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;$I15;$I15.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;$I17;$I17.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;$I18;$I18.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;$I2;$I2.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;$I20;$I20.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;$I21;$I21.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;$I23;$I23.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;$I24;$I24.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;$I3;$I3.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;$I5;$I5.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;$I6;$I6.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;$I8;$I8.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;$I9;$I9.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 847.7 MiB
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk sky130A --mode R --blackbox n --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/nfet_li1_redux_orientations.lvsdb.gz --out-dir /home/runner/work/kpex/kpex/output_sky130A --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:1078 The extraction leaves out these LVS layers, as the tech info doesn't know them:
+  - licon (licon1): 32 of 40 shapes are not within licon_nsd_con, licon_psd_con, licon_poly_con, licon_ntap_con, licon_ptap_con, licon_bjt_con
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4932 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4932 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 9pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;$1.G;$1.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;$1.G.$1.poly;$1.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;$2.G;$2.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;$2.G.$1.poly;$2.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;$3.G;$3.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;$3.G.$1.poly;$3.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;$4.G;$4.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;$4.G.$1.poly;$4.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;$5.G;$5.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;$5.G.$1.poly;$5.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;$6.G;$6.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;$6.G.$1.poly;$6.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;$7.G;$7.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;$7.G.$1.poly;$7.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;$8.G;$8.G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;$8.G.$1.poly;$8.G.P0.poly;;273.133
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;$I11;$I11.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;$I12;$I12.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;$I14;$I14.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;$I15;$I15.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;$I17;$I17.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;$I18;$I18.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;$I2;$I2.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;$I20;$I20.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;$I21;$I21.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;$I23;$I23.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;$I24;$I24.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;$I3;$I3.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;$I5;$I5.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;$I6;$I6.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;$I8;$I8.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;$I9;$I9.$0.li1;;209.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /home/runner/work/kpex/kpex/output_sky130A/nfet_li1_redux_orientations__nfet_li1_redux_orientations/nfet_li1_redux_orientations_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 847.7 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 847.7 MiB
