@@ -77,20 +77,19 @@ class TestMagicExtFileParser:
         assert data.rnodes == [ResNode(name, 0, 10993.5, 0, 0), ResNode(f'{name}.n1', 0, -1.0993e+06, 79972, 0)]
         assert data.resistors == [Resistor(name, f'{name}.n1', 357.018), Resistor(f'{name}.n1', name, 1.5e+06)]
 
-    @pytest.mark.parametrize('device_type', [DeviceType.MOSFET, DeviceType.BJT, DeviceType.DEVRES])
-    def test_device_records_preserve_type_model_and_bounds(self, tmp_path: Path, device_type: DeviceType):
+    # The classes that MAGIC 8.3.715 writes after "device", and one that a later version may add
+    @pytest.mark.parametrize('device_type', [
+        'mosfet', 'asymmetric', 'bjt', 'devres', 'devcap', 'devcaprev', 'vsource', 'diode', 'pdiode', 'ndiode',
+        'subckt', 'rsubckt', 'msubckt', 'csubckt', 'dsubckt', 'veriloga', 'memristor',
+    ])
+    def test_device_records_preserve_type_model_and_bounds(self, tmp_path: Path, device_type: str):
         path = tmp_path / 'device.ext'
-        path.write_text(f'device {device_type.value} test_model -100 -200 300 400 0 0\n', encoding='utf-8')
+        path.write_text(f'device {device_type} test_model -100 -200 300 400 0 0\n', encoding='utf-8')
         data = parse_magic_ext_file(path)
         assert data.devices == [Device(device_type, 'test_model', -100, -200, 300, 400)]
+        assert isinstance(data.devices[0].device_type, DeviceType) == (device_type != 'memristor')
         assert data.ports == []
         assert data.nodes == []
-
-    def test_unknown_device_types_are_rejected(self, tmp_path: Path):
-        path = tmp_path / 'device.ext'
-        path.write_text('device unsupported test_model 0 0 10 10 0 0\n', encoding='utf-8')
-        with pytest.raises(ValueError, match='unsupported'):
-            parse_magic_ext_file(path)
 
     def test_resistance_records_preserve_dotted_names_and_values(self, tmp_path: Path):
         path = tmp_path / 'chip.res.ext'

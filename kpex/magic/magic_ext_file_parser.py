@@ -120,8 +120,7 @@ def parse_magic_ext_file(path: Path) -> ExtData:
                 line.strip())
             if m:
                 t = m.group('type')
-                device_type = DeviceType(t)
-                devices.append(Device(device_type=device_type,
+                devices.append(Device(device_type=DeviceType(t) if t in DeviceType else t,
                                       model=m.group('model'),
                                       x_bot=int(m.group('x_bot')),
                                       y_bot=int(m.group('y_bot')),

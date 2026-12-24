@@ -77,11 +77,12 @@ class DeviceType(StrEnum):
     MSUBCKT = "msubckt"
     CSUBCKT = "csubckt"
     DSUBCKT = "dsubckt"
+    VERILOGA = "veriloga"
 
 
 @dataclass
 class Device:
-    device_type: DeviceType
+    device_type: Union[DeviceType, str]  # NOTE: the name as MAGIC writes it for a type that KPEX doesn't know
     model: str
     x_bot: int
     y_bot: int
