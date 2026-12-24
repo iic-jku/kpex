@@ -449,12 +449,15 @@ V3 r 0 PWL(0 0 1 3G)
         self.assertIn('  parameters w=3000000000.0\n', VacaskWriter().text(netlist))
 
     def test_scale_option_is_written_as_real(self):
-        # NOTE: written exactly rather than as the other numbers
+        # NOTE: written exactly rather than as the other numbers. The reader makes it a float, but a netlist
+        #       built in memory can have an integer. The text is compared, as float() of it would hide that
         with tempfile.TemporaryDirectory() as directory:
-            for scale, text in (('5G', '5000000000.0'), ('1', '1.0'), ('1e16', '1e+16')):
-                with self.subTest(scale=scale):
-                    _, options_path = VacaskWriter().write(SpiceReader().parse(f'.option scale={scale}\n'),
-                                                           Path(directory) / 'circuit.inc')
+            for netlist, text in ((SpiceReader().parse('.option scale=5G\n'), '5000000000.0'),
+                                  (SpiceReader().parse('.option scale=1e16\n'), '1e+16'),
+                                  (SpiceNetlist(scale=5_000_000_000), '5000000000.0'),
+                                  (SpiceNetlist(scale=1), '1.0')):
+                with self.subTest(scale=netlist.scale):
+                    _, options_path = VacaskWriter().write(netlist, Path(directory) / 'circuit.inc')
                     self.assertEqual(f'options scale={text}',
                                      Path(options_path).read_text(encoding='utf-8').splitlines()[-1])
 

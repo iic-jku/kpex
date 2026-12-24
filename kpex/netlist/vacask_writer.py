@@ -266,10 +266,11 @@ class VacaskWriter:
         self._check_scale(netlist)
         # NOTE: render both before opening either file, so an unsupported netlist preserves old outputs.
         text = self._text(netlist, companion_options=True)
-        # NOTE: preserve the float exactly, including values next to 1 and the finite endpoints.
+        # NOTE: preserve the float exactly, including values next to 1 and the finite endpoints. A netlist
+        #       built in memory can have an integer, which VACASK would wrap (see vacask_number).
         options = ("// Include inside the testbench's existing control block, before analyses.\n"
                    "// This scale applies to the entire simulation.\n"
-                   f"options scale={netlist.scale}\n")
+                   f"options scale={float(netlist.scale)}\n")
         for path, content in zip(paths, (text, options)):
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(content)
