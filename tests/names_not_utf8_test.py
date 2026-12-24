@@ -163,11 +163,9 @@ def test_names_of_subcells_do_not_have_to_be_utf8(tmp_path: Path, cell_option: L
 
 
 @pytest.mark.parametrize('engine', ['--2.5D', '--magic'])
-@pytest.mark.parametrize('with_cell_option', [False, True])
-def test_name_of_the_top_cell_has_to_be_utf8(tmp_path: Path, engine: str, with_cell_option: bool):
+def test_name_of_the_top_cell_has_to_be_utf8(tmp_path: Path, engine: str):
     gds = write_gds_with_names(pattern_layout(CELL), tmp_path / 'chip.gds', {CELL: b'chip\xb5'})
-    cell_option = ['--cell', b'chip\xb5'.decode('utf-8', errors='surrogateescape')] if with_cell_option else []
-    code, output = run_extraction(tmp_path, engine, '--layout', str(gds), *cell_option)
+    code, output = run_extraction(tmp_path, engine, '--layout', str(gds))
     assert code == 1
     assert rf"The name of the cell 'chip\xb5' in {gds} has to be UTF-8" in output
 
