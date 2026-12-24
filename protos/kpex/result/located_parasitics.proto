@@ -53,8 +53,14 @@ import "kpex/result/artifact.proto";
 //   the N largest values            the records in the order of their largest value, from the largest,
 //                                   until the next record has none above the N-th largest value found
 
-// The header: what the records refer to by index
+// The header: what the file was asked to have, and what the records refer to by index
 message LocatedParasitics {
+    enum Quantity {
+        QUANTITY_UNSPECIFIED = 0;
+        RESISTANCES = 1;  // the resistor networks
+        CAPACITANCES = 2; // the contributions to the capacitances: overlap, sidewall and fringe
+    }
+
     message Net {
         string name = 1;
         // Of the top circuit of the connectivity snapshot, as in the extraction geometry,
@@ -86,6 +92,9 @@ message LocatedParasitics {
     uint32 schema_version = 1; // Currently 1; other versions are rejected.
     string kpex_version = 2;   // of the producer
     string cell_name = 3;
+    // The quantities that the file was asked to have, at least one, each once, in ascending order. If one of them
+    // has no records, the extraction found none of it. Of the others the file has none, whether they exist or not
+    repeated Quantity requested_quantities = 4;
 
     double database_unit_um = 10;           // the size of a grid unit in µm: positive and finite
     kpex.geometry.Box2D layout_bounds = 11;
