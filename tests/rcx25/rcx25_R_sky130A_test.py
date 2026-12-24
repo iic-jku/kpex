@@ -42,7 +42,6 @@ from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
 from kpex.util.disjoint_sets import DisjointSets
 from tests.common.cli_runner import run_cli
-from tests.common.lvsdb_fixtures import klayout_exe_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction, effective_resistance, pair
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
@@ -59,10 +58,9 @@ pex_blackboxed = RCX25Extraction(pdk=PDKTestConfig(PDKName.SKY130A), pex_mode=PE
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 @pytest.mark.slow
+@pytest.mark.klayout_exe
 @pytest.mark.parametrize('shear', [0, 1, 50], ids=['sloping-stub', 'one-dbu-shear', 'sheared'])
 def test_oblique_gate_keeps_device_terminal_at_center(tmp_path: Path, shear: int):
-    if klayout_exe_path() is None:
-        pytest.skip('needs the KLayout executable')
     layout = kdb.Layout()
     layout.read(pex_whiteboxed.pdk.gds_path('test_patterns', 'nfet_li1.gds.gz'))
     poly = layout.top_cell().shapes(layout.layer(66, 20))

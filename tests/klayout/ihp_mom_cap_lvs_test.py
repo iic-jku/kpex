@@ -46,15 +46,12 @@ def combined_devices(netlist: str, model: str, tmp_path: Path) -> List[Dict[str,
     :param netlist: a SPICE netlist, in the form a schematic has it
     :return: the parameters of the devices of the model, after the deck combined them
     """
-    exe_path = klayout_exe_path()
-    if exe_path is None:
-        pytest.skip("needs the KLayout executable (KPEX_KLAYOUT_EXE)")
     netlist_path = tmp_path / 'netlist.cir'
     netlist_path.write_text(netlist, encoding='utf-8')
     target_netlist_path = tmp_path / 'target.cir'
     # NOTE: the deck wants a layout, which it leaves aside for the netlist
     gds_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('test_patterns', 'r_single_wire_m1.gds.gz')
-    result = subprocess.run([exe_path, '-b', '-r', PDK.IHP_SG13G2.config.pex_lvs_script_path,
+    result = subprocess.run([klayout_exe_path(), '-b', '-r', PDK.IHP_SG13G2.config.pex_lvs_script_path,
                              '-rd', f"input={gds_path}",
                              '-rd', f"layout_netlist={netlist_path}",
                              '-rd', f"target_netlist={target_netlist_path}",
@@ -70,6 +67,7 @@ def combined_devices(netlist: str, model: str, tmp_path: Path) -> List[Dict[str,
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("LVS", "IHP")
+@pytest.mark.klayout_exe
 def test_mom_caps_combine_only_within_their_metal_range(tmp_path: Path):
     devices = combined_devices("""\
 .subckt chip a b
@@ -85,6 +83,7 @@ C4 a b cap_cmomf w=5u l=5u m=1 mmin=2 mmax=5
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("LVS", "IHP")
+@pytest.mark.klayout_exe
 def test_cmomi_caps_combine_only_within_their_feed(tmp_path: Path):
     # NOTE: as a name of the model library (xschem), a number (the extracted netlist) or left to the default
     devices = combined_devices("""\

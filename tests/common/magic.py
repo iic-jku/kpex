@@ -36,11 +36,10 @@ import sys
 from typing import *
 from unittest import mock
 
-import pytest
-
 from kpex.env import Env, EnvVar
 from kpex.pdk_config import PDK
 from kpex.tool_version_constraints import Severity, Tool, effective_version_range
+from tests.common.required_tools import skip_or_fail
 
 
 def missing_magic(pdk: PDK) -> Optional[str]:
@@ -60,18 +59,11 @@ def missing_magic(pdk: PDK) -> Optional[str]:
 
 def skip_without_magic(pdk: PDK):
     """
-    Skips the test unless kpex extract --magic can run for the PDK.
-
-    With KPEX_TESTS_REQUIRE_MAGIC=true, the test fails instead: CI installs MAGIC on Linux, and skipped tests
-    would hide that this broke
+    Skips the test unless kpex extract --magic can run for the PDK, or fails it with KPEX_TESTS_REQUIRE_MAGIC=true
     """
     reason = missing_magic(pdk)
-    if reason is None:
-        return
-    match os.environ.get('KPEX_TESTS_REQUIRE_MAGIC', 'false'):
-        case 'true': pytest.fail(reason)
-        case 'false': pytest.skip(reason)
-        case value: raise ValueError(f"KPEX_TESTS_REQUIRE_MAGIC is {value!r} instead of 'true' or 'false'")
+    if reason is not None:
+        skip_or_fail('MAGIC', reason)
 
 
 @contextlib.contextmanager

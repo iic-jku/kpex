@@ -353,11 +353,15 @@ GitHub's hosted macOS arm64 runners reliably pick up jobs again before restoring
   - the workers write their extraction outputs to `output_<pdk>_worker<N>`
   - more workers gain little: the longest test takes 20 s, and a gf180mcuD LVS needs up to 1.7 GB
   - coverage needs pytest-cov's `--cov` with workers, `coverage run` only sees the main process
+- Tests that need the KLayout executable have the marker `klayout_exe` and are skipped without it. The unit tests
+  of CI have only the KLayout Python module, so the integration tests run them too, slow or not
 - Tests that run `MAGIC` are skipped where it or its files of the PDK in `PDK_ROOT` are missing:
-  - on Linux, the unit tests of CI install both and fail if they are missing (`KPEX_TESTS_REQUIRE_MAGIC=true`)
+  - on Linux, the unit tests of CI install both
   - `.github/actions/setup-magic/action.yml` pins their versions and checksums. They follow IIC-OSIC-TOOLS, so
     update them together with the image that the tests are run in
   - CI installs only the `MAGIC` files of the PDKs, as others decide whether further tests run, e.g. simulations
+- Where CI installs a tool, `KPEX_TESTS_REQUIRE_<tool>=true` (`MAGIC`, `KLAYOUT`) lets the tests that need it fail
+  without it instead of skipping them
 
 ### Running KPEX
 

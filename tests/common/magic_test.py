@@ -39,6 +39,7 @@ import pytest
 from kpex.pdk_config import PDK
 from kpex.tool_version_constraints import Tool
 from tests.common.magic import skip_without_magic
+from tests.common.required_tools import outcome_of
 
 pytestmark = [allure.parent_suite('Unit Tests'), allure.tag('MAGIC')]
 
@@ -46,25 +47,16 @@ SUPPORTED = '99.0.0'
 
 
 def outcome_with(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, version: Optional[str],
-                 required: Optional[str]) -> Tuple[Optional[Type[BaseException]], str]:
+                 required: str) -> Tuple[Optional[Type[BaseException]], str]:
     """
-    NOTE: not with pytest.raises for one kind of outcome: an unexpected skip would pass through it and skip the
-          test here, too, instead of failing it
-
     :param version: the version of the installed MAGIC, None without one
-    :param required: the value of KPEX_TESTS_REQUIRE_MAGIC, None if it isn't set
+    :param required: the value of KPEX_TESTS_REQUIRE_MAGIC
     :return: what ends the test that needs MAGIC, with its message, None if the test runs
     """
     monkeypatch.setenv('PDK_ROOT', str(pdk_root))
-    monkeypatch.delenv('KPEX_TESTS_REQUIRE_MAGIC', raising=False)
-    if required is not None:
-        monkeypatch.setenv('KPEX_TESTS_REQUIRE_MAGIC', required)
+    monkeypatch.setenv('KPEX_TESTS_REQUIRE_MAGIC', required)
     with mock.patch.object(Tool, 'detect_version', return_value=None if version is None else Version(version)):
-        try:
-            skip_without_magic(PDK.SKY130A)
-        except (pytest.skip.Exception, pytest.fail.Exception, ValueError) as exc:
-            return type(exc), str(exc)
-    return None, ''
+        return outcome_of(lambda: skip_without_magic(PDK.SKY130A))
 
 
 @pytest.fixture
@@ -78,27 +70,19 @@ def pdk_root(tmp_path: Path) -> Path:
     return tmp_path
 
 
-@pytest.mark.parametrize('required, outcome', [(None, pytest.skip.Exception), ('false', pytest.skip.Exception),
-                                               ('true', pytest.fail.Exception)])
+@pytest.mark.parametrize('required, outcome', [('false', pytest.skip.Exception), ('true', pytest.fail.Exception)])
 @pytest.mark.parametrize('version, has_pdk, reason', [
     (None, True, r'MAGIC .* is not installed \(found None\)'),
     ('8.3.1', True, r'MAGIC .* is not installed \(found 8\.3\.1\)'),
     (SUPPORTED, False, 'PDK_ROOT has no MAGIC files of sky130A'),
 ])
 def test_missing_magic(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, version: Optional[str], has_pdk: bool,
-                       reason: str, required: Optional[str], outcome: Type[BaseException]):
+                       reason: str, required: str, outcome: Type[BaseException]):
     obtained, message = outcome_with(monkeypatch, pdk_root if has_pdk else pdk_root / 'other', version, required)
     assert obtained is outcome
     assert re.search(reason, message)
 
 
-@pytest.mark.parametrize('required', [None, 'false', 'true'])
-def test_installed_magic(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, required: Optional[str]):
+@pytest.mark.parametrize('required', ['false', 'true'])
+def test_installed_magic(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, required: str):
     assert outcome_with(monkeypatch, pdk_root, SUPPORTED, required) == (None, '')
-
-
-@pytest.mark.parametrize('required', ['', '1', 'True'])
-def test_unknown_value_is_no_silent_skip(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, required: str):
-    obtained, message = outcome_with(monkeypatch, pdk_root, None, required)
-    assert obtained is ValueError
-    assert "instead of 'true' or 'false'" in message

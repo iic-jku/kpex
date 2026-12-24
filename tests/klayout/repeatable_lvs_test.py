@@ -89,13 +89,10 @@ def lvs_outputs(pause_position: int, gds_path: Path, output_dir_path: Path) -> T
     return database, netlist_path.read_text(encoding='utf-8')
 
 
-# NOTE: slow, although it takes seconds, as only the job of CI that runs the slow tests has the KLayout executable
-@pytest.mark.slow
+@pytest.mark.klayout_exe
 @allure.parent_suite("Unit Tests")
 @allure.tag("LVS", "KLayout")
 def test_lvs_database_does_not_depend_on_pauses(tmp_path: Path):
-    if klayout_exe_path() is None:
-        pytest.skip('needs the KLayout executable (KPEX_KLAYOUT_EXE)')
     layout = kdb.Layout()
     top = layout.create_cell('wires')
     for layer in (1, 2):

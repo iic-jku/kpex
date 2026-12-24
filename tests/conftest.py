@@ -35,6 +35,22 @@ import pytest
 FAILED = pytest.StashKey[bool]()
 
 
+# NOTE: first, before the fixtures of the test, which may need the executable too
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item):
+    """
+    Skips tests with the marker klayout_exe without the KLayout executable, or fails them where it is required.
+    By this marker, CI selects them for the job that has the executable
+    """
+    if item.get_closest_marker('klayout_exe') is None:
+        return
+    # NOTE: only here, as the smoke tests, which this file applies to as well, test the installed kpex
+    from tests.common.lvsdb_fixtures import klayout_exe_path
+    from tests.common.required_tools import skip_or_fail
+    if klayout_exe_path() is None:
+        skip_or_fail('KLAYOUT', 'needs the KLayout executable (KPEX_KLAYOUT_EXE)')
+
+
 # NOTE: innermost (trylast), so that the Allure plugin, which attaches the captured output of the teardown
 #       report, sees the change
 @pytest.hookimpl(hookwrapper=True, trylast=True)

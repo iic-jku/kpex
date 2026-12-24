@@ -67,7 +67,7 @@ from kpex_protobuf.kpex.result.solver_run_pb2 import (
 )
 from tests.common.cli_runner import run_cli, run_result
 from tests.common.csv_comparison import assert_csv_matches_expected
-from tests.common.lvsdb_fixtures import klayout_exe_path, lvsdb_fixture_path
+from tests.common.lvsdb_fixtures import lvsdb_fixture_path
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.common.plugin_entry_points import EntryPoint
@@ -916,11 +916,10 @@ def test_saved_result_is_collected_again_without_running_the_solver(install: Cal
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Field Solver", "Result File", "LVS")
+@pytest.mark.klayout_exe
 def test_saved_result_of_a_layout_is_collected_again_from_its_lvs_database(install: Callable[[str], None],
                                                                             tmp_path: Path):
     # The run of the result ran LVS, and its LVS database next to the result is the one to give with --lvsdb
-    if klayout_exe_path() is None:
-        pytest.skip('LVS needs the KLayout executable')
     install('success')
     cli = KpexCLI()
     code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', sky130a.name, '--layout', str(PLATE_GDS),
