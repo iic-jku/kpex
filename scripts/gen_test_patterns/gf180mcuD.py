@@ -76,6 +76,7 @@ CAP_MK: GDSPair = (117, 5)
 MIM_L_MK: GDSPair = (117, 10)
 
 LABEL_BY_LAYER: Dict[GDSPair, GDSPair] = {
+    LVPWELL: (204, 10),
     POLY2: (30, 10),
     METAL1: (34, 10),
     METAL2: (36, 10),
@@ -403,6 +404,25 @@ def plates_m1_over_isosub() -> Pattern:
     return p
 
 
+def plate_m1_over_lvpwell_in_isosub(name: str, ptap: bool) -> Pattern:
+    """
+    A Metal1 plate A of 6 µm x 8 µm over an LVPWELL of 10 µm x 20 µm within an isolated substrate (isosub,
+    14 µm x 24 µm), whose label names their net ISO, and a p-tap outside, which ties the substrate to VSS
+
+    :param ptap: also a p-tap within the LVPWELL, labelled ISO on its Metal1
+    """
+    p = pattern(name)
+    p.box(ISOSUB, 0, 0, 14000, 24000)
+    p.box(LVPWELL, 2000, 2000, 12000, 22000)
+    p.label(LVPWELL, 'ISO', 7000, 20000)
+    if ptap:
+        tap(p, PPLUS, 'ISO', 7000, 17000)
+    tap(p, PPLUS, 'VSS', -6000, 12000)
+    p.box(METAL1, 4000, 6000, 10000, 14000)
+    p.label(METAL1, 'A', 7000, 10000)
+    return p
+
+
 def tap_pair_m1_m2(name: str, implant: GDSPair) -> Pattern:
     """
     Two taps 10 µm apart (see tap), each with a via from its Metal1 to a Metal2 wire of 4 µm,
@@ -631,6 +651,10 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'cap_mim_m4m5': cap_mim_m4m5,
     'plates_m1_over_isolated_pwell_and_dnwell': plates_m1_over_isolated_pwell_and_dnwell,
     'plates_m1_over_isosub': plates_m1_over_isosub,
+    'plate_m1_over_lvpwell_in_isosub_label': lambda: plate_m1_over_lvpwell_in_isosub(
+        'plate_m1_over_lvpwell_in_isosub_label', ptap=False),
+    'plate_m1_over_lvpwell_in_isosub_label_ptap': lambda: plate_m1_over_lvpwell_in_isosub(
+        'plate_m1_over_lvpwell_in_isosub_label_ptap', ptap=True),
 }
 
 
