@@ -91,6 +91,22 @@ Labels in child cells still name internal nets and ports of excluded device mode
 The default is `auto`. Supply `--layout` alongside `--lvsdb` to identify top-level labels: the LVS database has
 flattened them. With `--lvsdb` alone, `auto` retains hierarchical labels, and `top` reports an error.
 
+## Nets joined by `MAGIC`
+
+`MAGIC` joins separate nets in its netlist if they have the same label of a cell instance. It renames repeated
+labels first, but in modes `R` and `RC` not those of the net that is tied to the substrate. A label on the wrong
+net can then short ports, e.g. all bit lines of an array to its ground.
+
+`kpex extract --magic` compares the labels in `MAGIC`'s extraction file with the ports:
+- Ports of separate nets joined: the run fails without a netlist. The error names the ports, the label and its cell
+  instance. Remove or rename the label on the wrong net, or use `--magic-mode CC` if you need no resistances
+- A port's net joined with one that has no port: a warning, as all ports are there
+- A port left out, as another port is on the same net: a warning. Check for a misplaced label if the ports
+  should be separate
+
+A label of the top cell on the wrong net, with the name of another port, only gives the last warning, also where
+`MAGIC` shorts both nets: it looks the same as a port with several shapes, one of which has a second port.
+
 ## Devices without simulation mappings
 
 Netlist export stops by default when a retained LVS device has no model mapping in the technology

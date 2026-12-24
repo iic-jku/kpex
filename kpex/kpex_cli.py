@@ -127,6 +127,7 @@ from .log import (
     rule
 )
 from .magic.magic_ext_file_parser import parse_magic_pex_run
+from .magic.magic_port_check import MagicJoinedPortsError, check_ports
 from .magic.magic_runner import (
     MagicPEXMode,
     MagicShortMode,
@@ -2420,6 +2421,17 @@ class KpexCLI:
             write_output_file(report.save, paths.report)
             self.run_result.add_file(FileKind.REPORT, paths.report, engine=ExtractionEngine.MAGIC)
 
+        netlist_ports: Optional[List[str]] = None
+        if os.path.exists(output_netlist_path):
+            netlist_ports = read_subcircuit_ports(output_netlist_path, args.effective_cell_name)
+        try:
+            for cell_data in magic_pex_run.cells.values():  # NOTE: only the flattened cell
+                check_ports(cell_data.ext_data, netlist_ports, args.magic_pex_mode)
+        except MagicJoinedPortsError:
+            if os.path.exists(output_netlist_path):
+                os.remove(output_netlist_path)  # NOTE: so that nobody takes it for a result
+            raise
+
         rule("Paths")
         if paths.report is not None:
             subproc(f"Report DB saved at: {paths.report}")
@@ -4661,7 +4673,7 @@ class KpexCLI:
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)
                         except (LVSDBError, RExtractionTechError, CExtractionTechError, DeviceModelError,
                                 RCNetlistCheckError, SpiceReaderError, VacaskWriterError, DSPFNetlistError,
-                                FasterCapError, FieldSolverError, ArtifactError, ExclusionError,
+                                FasterCapError, FieldSolverError, MagicJoinedPortsError, ArtifactError, ExclusionError,
                                 DeviceCapacitanceCheckError, ProcessError) as e:
                             error(str(e))
                             sys.exit(ExitCode.DIAGNOSTIC_ERRORS)

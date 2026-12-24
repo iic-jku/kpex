@@ -53,6 +53,13 @@ class Node:
     layer: str
 
 
+@dataclass
+class Alias:
+    """Another label of the net of a node"""
+    net: str  # NOTE: the name of the node
+    name: str
+
+
 class DeviceType(StrEnum):
     FET = "fet"
     MOSFET = "mosfet"
@@ -88,13 +95,14 @@ class ExtData:
     ports: List[Port]
     nodes: List[Node]
     devices: List[Device]
+    aliases: List[Alias]
 
 
 @dataclass
 class ResNode:
     name: str
     int_r: int
-    fin_c: int
+    fin_c: float
     x_bot: int
     y_bot: int
 

@@ -27,7 +27,7 @@ from pathlib import Path
 import allure
 import pytest
 
-from kpex.magic.magic_ext_data_structures import Device, DeviceType, Node, Port, ResNode, Resistor
+from kpex.magic.magic_ext_data_structures import Alias, Device, DeviceType, Node, Port, ResNode, Resistor
 from kpex.magic.magic_ext_file_parser import (
     parse_magic_ext_file, parse_magic_pex_run, parse_magic_res_ext_file,
 )
@@ -52,6 +52,30 @@ class TestMagicExtFileParser:
         assert data.nodes == [Node('VDD', 12, 34, -500, 900, 'm1'),
                               Node('VSUBS', 0, 56, -20, -30, 'pwell')]
         assert data.devices == []
+
+    # A bus, a label in a subcell, a net that MAGIC named, and characters that end a word elsewhere
+    @pytest.mark.parametrize('name', ['bl[0]', 'row_1.conn_0.bl', 'w_n600_0#', 'gnd!', 'a/b', 'x<1>', 'o p', '1'])
+    def test_records_of_any_name_are_read(self, tmp_path: Path, name: str):
+        path = tmp_path / 'chip.ext'
+        path.write_text(
+            f'port "{name}" 5 0 0 28 28 m1\n'
+            f'node "{name}" 357 1.21995e+06 79972 0 m1 0 0\n'
+            f'equiv "{name}" "other"\n'
+            f'equiv "other" "{name}"\n', encoding='utf-8')
+        data = parse_magic_ext_file(path)
+        assert data.ports == [Port(name, 0, 0, 28, 28, 'm1')]
+        assert data.nodes == [Node(name, 357, 1.21995e+06, 79972, 0, 'm1')]
+        assert data.aliases == [Alias(name, 'other'), Alias('other', name)]
+
+        path = tmp_path / 'chip.res.ext'
+        path.write_text(
+            f'rnode "{name}" 0 10993.5 0 0 0\n'
+            f'rnode "{name}.n1" 0 -1.0993e+06 79972 0 0\n'
+            f'resist "{name}" "{name}.n1" 357.018\n'
+            f'resist "{name}.n1" "{name}" 1.5e+06\n', encoding='utf-8')
+        data = parse_magic_res_ext_file(path)
+        assert data.rnodes == [ResNode(name, 0, 10993.5, 0, 0), ResNode(f'{name}.n1', 0, -1.0993e+06, 79972, 0)]
+        assert data.resistors == [Resistor(name, f'{name}.n1', 357.018), Resistor(f'{name}.n1', name, 1.5e+06)]
 
     @pytest.mark.parametrize('device_type', [DeviceType.MOSFET, DeviceType.BJT, DeviceType.DEVRES])
     def test_device_records_preserve_type_model_and_bounds(self, tmp_path: Path, device_type: DeviceType):
@@ -113,5 +137,5 @@ class TestMagicExtFileParser:
         path.touch()
         ext = parse_magic_ext_file(path)
         res_ext = parse_magic_res_ext_file(path)
-        assert (ext.ports, ext.nodes, ext.devices) == ([], [], [])
+        assert (ext.ports, ext.nodes, ext.devices, ext.aliases) == ([], [], [], [])
         assert (res_ext.rnodes, res_ext.resistors) == ([], [])

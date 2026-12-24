@@ -1,0 +1,177 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+"""
+kpex extract --magic with ports of separate nets that MAGIC joins, as a label of a subcell is on both nets
+"""
+
+from pathlib import Path
+import sys
+from typing import *
+from unittest import mock
+
+import allure
+import klayout.db as kdb
+import pytest
+
+from kpex.kpex_cli import KpexCLI
+from kpex.netlist.spice_syntax import read_subcircuit_ports
+from kpex.pdk_config import PDK
+from tests.common.cli_runner import run_cli, run_result
+from tests.common.magic import skip_without_magic
+
+pytestmark = [allure.parent_suite("Unit Tests"), allure.tag("CLI", "MAGIC", "Ports")]
+
+MET1, MET1_PIN, MET1_LABEL = (68, 20), (68, 16), (68, 5)
+# The layers from met1 down to a tap of the substrate, with half the size of their box (µm)
+SUBSTRATE_TAP = {(67, 44): 0.085, (67, 20): 0.2, (66, 44): 0.085, (65, 44): 0.25, (94, 20): 0.4}
+
+
+def write_layout(path: Path, subcell_labels: Tuple[Optional[str], Optional[str]], left_ports: Sequence[str]) -> Path:
+    """
+    Two separate met1 wires for sky130A, each of the cell chip and its subcell conn: the left one is tied to the
+    substrate, the right one has port BL.
+
+    :param subcell_labels: the label in the subcell of the left and of the right wire
+    :param left_ports: the ports of the left wire
+    """
+    layout = kdb.Layout()
+    layout.dbu = 0.005
+    chip, conn = layout.create_cell('chip'), layout.create_cell('conn')
+    chip.insert(kdb.DCellInstArray(conn, kdb.DTrans()))
+    met1, pin, label = (layout.layer(*layer) for layer in (MET1, MET1_PIN, MET1_LABEL))
+    for x, text in zip((0, 4), subcell_labels):
+        conn.shapes(met1).insert(kdb.DBox(x, 0, x + 2, 1))
+        if text is not None:
+            conn.shapes(label).insert(kdb.DText(text, kdb.DTrans(x + 1, 0.2)))
+    for x, ports in ((-3, left_ports), (5.5, ['BL'])):
+        chip.shapes(met1).insert(kdb.DBox(x, 0, x + 3.5, 1))
+        for i, port in enumerate(ports):
+            chip.shapes(pin).insert(kdb.DBox(x + 0.1 + i, 0.1, x + 0.3 + i, 0.3))
+            chip.shapes(label).insert(kdb.DText(port, kdb.DTrans(x + 0.2 + i, 0.2)))
+    for layer, half in SUBSTRATE_TAP.items():
+        chip.shapes(layout.layer(*layer)).insert(kdb.DBox(-1 - half, 0.5 - half, -1 + half, 0.5 + half))
+    layout.write(str(path))
+    return path
+
+
+def extract(layout: Path, mode: str) -> Tuple[int, str, Path]:
+    """
+    :return: the exit code, the output and the run directory
+    """
+    out = layout.parent / 'out'
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--magic', '--magic-mode', mode,
+                                            '--layout', str(layout), '--cell', 'chip', '--out-dir', str(out),
+                                            '--out-netlist', str(layout.parent / 'copy.spice')])
+    return code, output, out / f'{layout.stem}__chip'
+
+
+@pytest.fixture
+def magicrc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """An installation that passes the checks, for tests that replace MAGIC"""
+    path = tmp_path / 'pdks' / 'sky130A' / 'libs.tech' / 'magic' / 'sky130A.magicrc'
+    path.parent.mkdir(parents=True)
+    path.touch()
+    monkeypatch.setenv('PDK_ROOT', str(tmp_path / 'pdks'))
+    monkeypatch.setenv('KPEX_MAGIC_EXE', sys.executable)
+
+
+def extract_with(ext: str, netlist: str, tmp_path: Path) -> Tuple[int, str, Path]:
+    """
+    Runs the extraction with a replaced MAGIC, which writes the given files
+    """
+    def write_outputs(script_path: str, **_: Any):
+        directory = Path(script_path).parent
+        (directory / 'chip.ext').write_text(ext, encoding='utf-8')
+        (directory / 'chip.pex.spice').write_text(netlist, encoding='utf-8')
+
+    layout = write_layout(tmp_path / 'chip.gds', ('bl', 'bl'), ['VSS'])
+    with mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
+            mock.patch('kpex.kpex_cli.run_magic', side_effect=write_outputs):
+        return extract(layout, 'RC')
+
+
+def test_joined_ports_fail_without_a_netlist(tmp_path: Path, magicrc: None):
+    code, output, run_dir = extract_with(
+        'port "BL" 4 1100 0 1800 200 m1\nport "VSS" 3 -600 0 100 200 m1\n'
+        'node "BL" 5 595.85 800 0 m1 0 0\nequiv "BL" "conn_0.bl"\n'
+        'substrate "VSS" 5 0 -600 0 m1 0 0\nequiv "VSS" "conn_0.bl"\n',
+        '.subckt chip BL\n.ends\n', tmp_path)
+    assert code == 1, output
+    assert "'BL', 'VSS'" in output and "label 'bl' of cell instance 'conn_0'" in output, output
+    assert not (tmp_path / 'copy.spice').exists()
+    assert list(run_dir.rglob('*.pex.spice')) == []
+    assert [f['kind'] for f in run_result(run_dir)['files'] if 'netlist' in f['kind']] == []
+
+
+def test_ports_of_one_net_are_only_warned_about(tmp_path: Path, magicrc: None):
+    code, output, run_dir = extract_with(
+        'port "BL" 6 1100 0 1800 200 m1\nport "VNB" 5 -600 0 100 200 m1\nport "VSS" 4 -600 0 100 200 m1\n'
+        'node "BL" 5 595.85 800 0 m1 0 0\n'
+        'substrate "VNB" 5 0 -600 0 m1 0 0\nequiv "VNB" "VSS"\nequiv "VNB" "conn_0.bl"\n',
+        '.subckt chip VSS BL\n.ends\n', tmp_path)
+    assert code == 0, output
+    assert (tmp_path / 'copy.spice').is_file()
+    warnings = [w for w in run_result(run_dir)['warnings'] if 'VNB' in w]
+    assert len(warnings) == 1 and "'VSS'" in warnings[0], output
+
+
+@pytest.mark.parametrize('subcell_labels,left_ports,mode,ports,left_out', [
+    # The modes with resistances don't rename labels of the net that is tied to the substrate (MAGIC 8.3.715)
+    pytest.param(('bl', 'bl'), ['VSS'], 'RC', None, None, id='label on both nets, RC'),
+    pytest.param(('bl', 'bl'), ['VSS'], 'R', None, None, id='label on both nets, R'),
+    pytest.param(('bl', 'bl'), ['VSS'], 'CC', {'VSS', 'BL'}, None, id='label on both nets, CC'),
+    pytest.param((None, 'bl'), ['VSS'], 'RC', {'VSS', 'BL'}, None, id='label on the right net only'),
+    # The label has the name of the other port
+    pytest.param(('BL', 'BL'), ['VSS'], 'RC', None, None, id='label like a port on both nets, RC'),
+    pytest.param(('BL', 'BL'), ['VSS'], 'CC', {'VSS', 'BL'}, None, id='label like a port on both nets, CC'),
+    pytest.param(('BL', None), ['VSS'], 'RC', {'VSS', 'BL'}, None, id='label like a port on the wrong net only'),
+    # The other way round: the port has the name that the label gets by flattening
+    pytest.param(('bl', 'bl'), ['conn_0.bl'], 'RC', None, None, id='port like a flattened label on both nets'),
+    pytest.param((None, 'bl'), ['conn_0.bl'], 'RC', None, None, id='port like a flattened label on the other net'),
+    pytest.param((None, 'bl'), ['conn_0.bl'], 'CC', {'BL', 'conn_0.bl'}, None, id='port like a flattened label, CC'),
+    # In the top cell, it is a port of both nets: only the warning tells that something is wrong
+    pytest.param((None, None), ['VSS', 'BL'], 'RC', {'BL'}, 'VSS', id='port of the other net in the top cell'),
+    pytest.param((None, 'bl'), ['VSS', 'VNB'], 'RC', {'VSS', 'BL'}, 'VNB', id='two ports on one net'),
+])
+def test_magic_joins_nets_by_label(tmp_path: Path, subcell_labels: Tuple[Optional[str], Optional[str]],
+                                   left_ports: Sequence[str], mode: str, ports: Optional[Set[str]],
+                                   left_out: Optional[str]):
+    """
+    :param ports: the ports of the netlist, None if the extraction must fail
+    :param left_out: the port that the netlist lacks, with a warning
+    """
+    skip_without_magic(PDK.SKY130A)
+    code, output, run_dir = extract(write_layout(tmp_path / 'chip.gds', subcell_labels, left_ports), mode)
+    netlist = tmp_path / 'copy.spice'
+    if ports is None:
+        assert code == 1, output
+        joined = ', '.join(f"'{port}'" for port in ['BL', *left_ports])
+        assert any(f"ports {joined}, by label" in e for e in run_result(run_dir)['errors']), output
+        assert not netlist.exists()
+    else:
+        assert code == 0, output
+        assert set(read_subcircuit_ports(str(netlist), 'chip')) == ports
+        warnings = [w for w in run_result(run_dir)['warnings'] if 'leaves out port' in w]
+        assert [f"'{left_out}'" in w for w in warnings] == ([] if left_out is None else [True]), output
