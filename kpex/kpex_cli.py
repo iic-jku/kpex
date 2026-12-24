@@ -2413,17 +2413,18 @@ class KpexCLI:
             extracted.append(Path(paths.resistance))
         magic_pex_run = parse_magic_pex_run(Path(magic_run_dir), ext_files=extracted)
 
+        # NOTE: the netlist first, so that a failure of the report doesn't keep it back
         try:
             self.take_magic_netlist(args, magic_pex_run, output_netlist_path)
-        finally:  # NOTE: a failure of the report must not keep back the netlist, and it shows where joined ports are
-            if paths.report is not None:
-                report = rdb.ReportDatabase('')
-                magic_log_analyzer = MagicLogAnalyzer(magic_pex_run=magic_pex_run,
-                                                      report=report,
-                                                      dbu=layout.dbu)
-                magic_log_analyzer.analyze()
-                write_output_file(report.save, paths.report)
-                self.run_result.add_file(FileKind.REPORT, paths.report, engine=ExtractionEngine.MAGIC)
+        except MagicJoinedPortsError:
+            if paths.report is not None:  # NOTE: it shows where the ports are, but they are the error of the run
+                try:
+                    self.write_magic_report(magic_pex_run, paths.report, layout.dbu)
+                except Exception as exc:
+                    error(f"Can't write the report of MAGIC's extraction: {type(exc).__name__}: {exc}")
+            raise
+        if paths.report is not None:
+            self.write_magic_report(magic_pex_run, paths.report, layout.dbu)
 
         rule("Paths")
         if paths.report is not None:
@@ -2435,6 +2436,12 @@ class KpexCLI:
             with open(output_netlist_path, 'r', encoding='utf-8', errors='replace') as f:
                 subproc(f.read())
             rule()
+
+    def write_magic_report(self, magic_pex_run: MagicPEXRun, path: str, dbu: float):
+        report = rdb.ReportDatabase('')
+        MagicLogAnalyzer(magic_pex_run=magic_pex_run, report=report, dbu=dbu).analyze()
+        write_output_file(report.save, path)
+        self.run_result.add_file(FileKind.REPORT, path, engine=ExtractionEngine.MAGIC)
 
     def take_magic_netlist(self,
                            args: argparse.Namespace,

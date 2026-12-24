@@ -28,6 +28,7 @@ kpex extract --magic with ports of separate nets that MAGIC joins, as a label of
 
 from pathlib import Path
 from typing import *
+from unittest import mock
 
 import allure
 import klayout.db as kdb
@@ -129,6 +130,18 @@ def test_only_equal_labels_that_are_not_utf_8_join_ports(tmp_path: Path, left_la
     else:
         assert code == 1 and not (tmp_path / 'copy.spice').exists(), output
         assert any(r"ports 'B\xb5', 'VSS', by " + shorted_by in e for e in result['errors']), output
+
+
+def test_joined_ports_are_reported_also_if_the_report_fails(tmp_path: Path):
+    with mock.patch('kpex.kpex_cli.MagicLogAnalyzer.analyze', side_effect=RuntimeError('report fault')):
+        code, output, run_dir = extract_with(
+            'port "BL" 4 1100 0 1800 200 m1\nport "VSS" 3 -600 0 100 200 m1\n'
+            'node "BL" 5 595.85 800 0 m1 0 0\nequiv "BL" "conn_0.bl"\n'
+            'substrate "VSS" 5 0 -600 0 m1 0 0\nequiv "VSS" "conn_0.bl"\n',
+            '.subckt chip BL\n.ends\n', tmp_path, '--magic-analyze', 'y')
+    assert code == 1 and not (tmp_path / 'copy.spice').exists(), output
+    errors = run_result(run_dir)['errors']
+    assert len(errors) == 2 and 'report fault' in errors[0] and "ports 'BL', 'VSS'" in errors[1], output
 
 
 def test_ports_of_one_net_are_only_warned_about(tmp_path: Path):
