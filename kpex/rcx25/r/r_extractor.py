@@ -1301,9 +1301,10 @@ class RExtractor:
         ideal_pins: List[IdealPin] = []
         for layer_id in sorted(vertex_ports):
             if layer_id in well_layer_ids or layer_id not in layer_names:
+                # NOTE: the layer of a pin within an exclusion marker is its ideal copy, which has no pin layer name
+                layer_name = layer_names[layer_id] if layer_id in layer_names else pin_layer_names[layer_id]
                 for point, (label, net_name) in zip(vertex_ports.pop(layer_id), vertex_port_pins.pop(layer_id)):
-                    ideal_pins.append(IdealPin(point, layer_names.get(layer_id, pin_layer_names[layer_id]),
-                                               label, net_name))
+                    ideal_pins.append(IdealPin(point, layer_name, label, net_name))
         return ideal_pins
 
     @classmethod

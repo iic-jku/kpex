@@ -873,21 +873,26 @@ def test_text_of_a_layer_without_label_layer_keeps_no_port(tmp_path):
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic", "Pins", "Wells")
 @pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
-def test_pins_of_wells_without_devices_are_ports(mode: str, tmp_path):
+@pytest.mark.parametrize('directory, cell, markers, ports', [
+    ('sky130_fd_sc_hd__fill_1', 'sky130_fd_sc_hd__fill_1', [], ['VGND', 'VNB', 'VPB', 'VPWR']),
+    ('sky130_fd_sc_hd__fill_1', 'sky130_fd_sc_hd__fill_1', ['--exclusion-markers', 'tie',
+                                                            '--exclusion-marker-layer', '64/20'],
+     ['VGND', 'VNB', 'VPB', 'VPWR']),
+], ids=['VNB', 'nwell in tie marker'])
+def test_pins_of_wells_without_devices_are_ports(directory: str, cell: str, markers: List[str], ports: List[str],
+                                                 mode: str, tmp_path):
     # NOTE: the well pins VPB (on the nwell) and VNB (on the p-well, i.e. the substrate) of a standard cell
     #       without devices, which then gave KLayout no reason to make ports of them (#1074).
-    #       VNB also in R, which has no capacitances to the substrate, which make a port of it otherwise
-    gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('sky130_fd_sc_hd__fill_1', 'sky130_fd_sc_hd__fill_1.gds.gz')
+    #       VNB also in R, which has no capacitances to the substrate, which make a port of it otherwise.
+    #       A marker that ties the nwell, with its pin, gave R the pin on the ideal copy of the nwell, which crashed
+    gds_path = PDKTestConfig(PDKName.SKY130A).gds_path(directory, f'{cell}.gds.gz')
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
-                                            '--lvsdb', lvsdb_fixture_path('sky130A', gds_path),
+                                            '--lvsdb', lvsdb_fixture_path('sky130A', gds_path), '--layout', gds_path,
+                                            *markers,
                                             '--schematic', gds_path.replace('.gds.gz', '.spice'), '--check', 'y',
                                             '--out-dir', str(tmp_path)])
     assert code == 0, output
-    netlist_path = tmp_path / 'sky130_fd_sc_hd__fill_1__sky130_fd_sc_hd__fill_1' / \
-        'sky130_fd_sc_hd__fill_1_k25d_pex_netlist.spice'
-    subckt_line, = [line for line in netlist_path.read_text(encoding='utf-8').splitlines()
-                    if line.startswith('.SUBCKT ')]
-    assert sorted(subckt_line.split()[2:]) == ['VGND', 'VNB', 'VPB', 'VPWR'], subckt_line
+    assert spice_netlist_ports(str(tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == ports
 
 
 @allure.parent_suite("Unit Tests")
