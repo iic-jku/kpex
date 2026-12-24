@@ -1,0 +1,3 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --cache-lvs n --out-dir /tmp/pytest-of-runner/pytest-0/test_name_of_the_top_cell_has_0/out --2.5D --layout /tmp/pytest-of-runner/pytest-0/test_name_of_the_top_cell_has_0/chip.gds
+INFO     __kpex__:kpex_cli.py:1646 Layout input file passed, running in LVS mode
+ERROR    __kpex__:kpex_cli.py:1330 The name of the cell 'chip\xb5' in /tmp/pytest-of-runner/pytest-0/test_name_of_the_top_cell_has_0/chip.gds has to be UTF-8
