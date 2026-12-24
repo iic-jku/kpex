@@ -995,12 +995,15 @@ def test_substrate_label_of_name_of_lvs_script_in_subcell_is_port_in_r_without_l
     (PDKName.GF180MCUD, 'inv_1_in_subcell', True, False, ['I', 'ZN', 'VDD', 'VNW', 'vsub', 'VSS']),
     (PDKName.GF180MCUD, 'inv_1_in_subcell', False, False, ['I', 'SUB', 'VDD', 'VNW', 'VSS', 'ZN']),
     (PDKName.GF180MCUD, 'inv_1_in_subcell_substrate_label', True, False, ['I', 'ZN', 'VDD', 'VNW', 'VSS', 'VSUBS']),
+    (PDKName.GF180MCUD, 'inv_1_in_subcell_substrate_label_sub_unrelated_text', True, True,
+     ['I', 'ZN', 'VDD', 'VNW', 'vsub', 'VSS']),
 ], ids=['sky130A subcell label, schematic', 'sky130A subcell label',
         'sky130A top-level label beside subcell label, schematic',
         'sky130A subcell label sky130_gnd, schematic, layout',
         'sky130A subcell label sky130_gnd, text.drawing, schematic, layout',
         'gf180mcuD subcell label, schematic', 'gf180mcuD subcell label',
-        'gf180mcuD top-level label beside subcell label, schematic'])
+        'gf180mcuD top-level label beside subcell label, schematic',
+        'gf180mcuD subcell label SUB, unrelated text, schematic, layout'])
 def test_only_label_in_top_cell_names_substrate(pdk: PDKName, cell: str, schematic: bool, layout: bool,
                                                 ports: List[str], mode: str, tmp_path):
     # NOTE: the label of the standard cell inv_1 on the substrate (VNB on the p-well pin of sky130_fd_sc_hd__inv_1,
@@ -1010,7 +1013,8 @@ def test_only_label_in_top_cell_names_substrate(pdk: PDKName, cell: str, schemat
     #       on the substrate (VSUBS) names both, before the schematic (#1108). Nor does the label renamed
     #       to sky130_gnd, the name the substrate has either way, which only the original layout tells apart
     #       from one in the top cell, also beside a text sky130_gnd at the same point in the top cell,
-    #       on text.drawing (83/44). The other ports are named after their labels in the subcell (#417)
+    #       on text.drawing (83/44), nor the label VPW renamed to SUB beside a text SUB on 999/0 in the top cell.
+    #       The other ports are named after their labels in the subcell (#417)
     gds_path = PDKTestConfig(pdk).gds_path('test_patterns', f'{cell}.gds.gz')
     args = ['kpex', 'extract', '--pdk', pdk, '--2.5D', '--mode', mode,
             '--lvsdb', lvsdb_fixture_path(pdk, gds_path), '--check', 'y', '--out-dir', str(tmp_path / 'out')]
@@ -1105,6 +1109,30 @@ def test_substrate_label_in_top_cell_makes_port_without_devices(cell: str, label
     assert code == 0, output
     assert spice_netlist_ports(str(tmp_path / 'out' / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == \
         ['A', 'B', label]
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Substrate")
+def test_lvpwell_in_isolated_substrate_is_no_part_of_global_substrate(tmp_path):
+    # NOTE: an LVPWELL outside a deep nwell is the substrate (#1102), but within an isolated substrate (isosub, 23/5)
+    #       the isolated one, as the p-taps there are (see substrate_connections.lvs), rather than the global one
+    #       (SUB). So its p-tap ISO stays a net apart from the p-tap VSS outside, coupled by a capacitance, rather than
+    #       shorted to it, which the ports, the same either way, don't show. In CC, as R can't model isosub yet (#1143)
+    cell = 'ptap_pair_lvpwell_in_isosub'
+    gds_path = PDKTestConfig(PDKName.GF180MCUD).gds_path('test_patterns', f'{cell}.gds.gz')
+    lvsdb_path = lvsdb_fixture_path('gf180mcuD', gds_path)
+    lvsdb = kdb.LayoutVsSchematic()
+    lvsdb.read(lvsdb_path)
+    assert sorted(net.name for net in lvsdb.netlist().top_circuit().each_net() if net.name) == ['ISO', 'VSS']
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'gf180mcuD', '--2.5D', '--mode', 'CC',
+                                            '--lvsdb', lvsdb_path, '--layout', gds_path,
+                                            '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    netlist_path = tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice'
+    elements = SpiceReader().read(str(netlist_path)).subcircuits[0].elements
+    assert [element.name for element in elements if element.kind == 'R'] == []
+    capacitor_nodes = [sorted(element.nodes) for element in elements if element.kind == 'C']
+    assert capacitor_nodes and all(nodes == ['ISO', 'VSS'] for nodes in capacitor_nodes), capacitor_nodes
 
 
 def schematic_problems(schematic_path: str, port_names: Sequence[str]) -> List[str]:

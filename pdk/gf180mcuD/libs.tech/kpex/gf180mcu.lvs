@@ -401,11 +401,13 @@ contact_res_con = contact.and(nplus_cont.or(pplus_cont).or(pplus_dw_cont))
 lvpwell_dw_con = lvpwell_con.and(dnwell)
 
 # [PEX] the labels of the wells, e.g. VNW and VPW of the standard cells, also where no device is on the well,
-#       and the LVPWELL outside the deep nwell, which is the substrate, whose net its label names
+#       and the LVPWELL outside the deep nwell, which is the substrate, whose net its label names:
+#       the global one (SUB), or within an isolated substrate (isosub), that one, as for the p-taps
+#       (see substrate_connections.lvs)
 #       (NOTE: a regular LVS would not do this, we need it for PEX)
-nwell_label     = labels(21, 10)
-lvpwell_label   = labels(204, 10)
-lvpwell_sub_con = lvpwell_con.not(dnwell)
+nwell_label   = labels(21, 10)
+lvpwell_label = labels(204, 10)
+(lvpwell_iso_con, lvpwell_sub_con) = lvpwell_con.not(dnwell).andnot(isosub)
 
 # [PEX] Explicitly splitting Metal4 into the bottom plates of the MIM caps (option B, 5LM: FuseTop over Metal4)
 #       and the rest, as the extraction leaves the bottom plates to the devices in black-box mode
@@ -435,6 +437,8 @@ connect(lvpwell_dw_con, lvpwell_con)
 connect(nwell_con, nwell_label)
 connect(lvpwell_con, lvpwell_label)
 connect(lvpwell_sub_con, lvpwell_con)
+connect(lvpwell_iso_con, lvpwell_con)
+connect(lvpwell_iso_con, isosub)
 connect_global(lvpwell_sub_con, 'SUB')
 
 # [PEX] Explicitly splitting Metal4 into the bottom plates of the MIM caps and the rest

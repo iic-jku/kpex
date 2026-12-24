@@ -539,7 +539,7 @@ def build_device_layers(tech: Technology):
 def build_substrate_info(si: SubstrateInfo):
     # NOTE: substrate_connections.lvs connects the substrate and the p-taps outside the isolated substrate
     #       (ptap_regular) to the global net SUB, and the PEX-LVS script the LVPWELL outside the deep nwell
-    #       (lvpwell_sub_con), which its label names (e.g. VPW of the standard cells)
+    #       and the isolated substrate (lvpwell_sub_con), which its label names (e.g. VPW of the standard cells)
     si.net_names.append("SUB")
     si.lvs_layer_names.extend(["ptap_regular", "lvpwell_sub_con"])
 
