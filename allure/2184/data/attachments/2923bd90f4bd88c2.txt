@@ -1,0 +1,5 @@
+SUBPROCESS __kpex__:kpex_cli.py:4580 kpex extract --pdk sky130A --magic --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_engine_output_link_cannot10' --magic-analyze y --magic-mode R --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\nfet_li1.gds.gz' --magicrc 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_engine_output_link_cannot10\magicrc'
+INFO     __kpex__:kpex_cli.py:1632 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1696 No explicit top cell specified, using top cell 'nfet_li1'
+ERROR    __kpex__:kpex_cli.py:1977 Unsafe output file C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_engine_output_link_cannot10\nfet_li1__nfet_li1\magic_R\nfet_li1.res.ext, expected an unlinked regular file
+INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_engine_output_link_cannot10\nfet_li1__nfet_li1\kpex_result.json
