@@ -199,10 +199,11 @@ def read_subcircuit_ports(path: str, subcircuit_name: str) -> Optional[List[str]
     Reads the netlist up to the end of the .SUBCKT statement of the subcircuit only, so also a large one
 
     :param subcircuit_name: regardless of case, as SPICE reads names
-    :return: its ports as written (see subcircuit_ports), None if the netlist has no such subcircuit
+    :return: its ports as written (see subcircuit_ports), with bytes that aren't UTF-8 as surrogates
+             (errors='surrogateescape'), None if the netlist has no such subcircuit
     """
     statement: List[str] = []  # NOTE: its physical lines
-    with open(path, encoding='utf-8', errors='replace') as f:
+    with open(path, encoding='utf-8', errors='surrogateescape') as f:
         for line in f:
             if not statement:
                 tokens = line.split()

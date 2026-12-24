@@ -29,12 +29,14 @@ e.g. cp1252 of a pipe on Windows (here set by PYTHONIOENCODING)
 
 from __future__ import annotations
 
+import itertools
 from typing import *
 
 import allure
 import pytest
 
 from kpex.pex25d.diagnostics import ExitCode
+from kpex.util.stdio import printable
 from tests.common.cli_runner import run_cli_process
 
 CP1252_PIPE = {'PYTHONIOENCODING': 'cp1252', 'COLUMNS': '300'}  # NOTE: no line breaks within the texts
@@ -60,3 +62,24 @@ def test_messages_in_utf8(tmp_path):
                              env=CP1252_PIPE)
     assert result.returncode == ExitCode.USAGE, result.stderr
     assert "must be an integer ≥ 1, got 'x'" in result.stderr
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
+def test_printable_shows_only_bytes_that_are_not_utf_8_differently():
+    assert printable('B\udcb5') == r'B\xb5'
+    # Names of the netlists are shown as they are: escaped by KLayout, UTF-8, an escape of a byte that is ASCII
+    for name in ('A', r'x\$1', r'\\', 'aµ', r'a\x41', 'xb5'):
+        assert printable(name) == name
+    assert printable(r'B\xb5') == r'B\\xb5'  # NOTE: only a name that looks like the first one
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
+def test_printable_shows_different_names_differently():
+    # All names of up to 6 characters that can be mistaken: of the characters of an escape and the byte itself
+    names = [''.join(name) for length in range(7) for name in itertools.product('\\xb5\udcb5', repeat=length)]
+    shown = {printable(name) for name in names}
+    assert len(shown) == len(names) > 19000
+    for text in shown:
+        text.encode('utf-8')  # NOTE: any file takes it

@@ -38,6 +38,7 @@ from typing import *
 
 from ..log import warning
 from ..util.disjoint_sets import DisjointSets
+from ..util.stdio import printable
 from .magic_ext_data_structures import ExtData
 from .magic_runner import MagicPEXMode
 
@@ -119,7 +120,7 @@ def _netlist_name(name: str) -> str:
 
 
 def _describe_ports(joined: JoinedNets) -> str:
-    return ', '.join(f"'{port}'" for port in sorted(port for ports in joined.ports for port in ports))
+    return ', '.join(f"'{printable(port)}'" for port in sorted(port for ports in joined.ports for port in ports))
 
 
 def _describe_labels(joined: JoinedNets) -> str:
@@ -129,10 +130,10 @@ def _describe_labels(joined: JoinedNets) -> str:
         instances_by_label.setdefault(label, []).append(instance)
     labels: List[str] = []
     for label, instances in instances_by_label.items():
-        where = f" of cell instance '{instances[0]}'" if instances[0] else ''
+        where = f" of cell instance '{printable(instances[0])}'" if instances[0] else ''
         if len(instances) > 1:  # NOTE: of an array, whose instances all have the label
             where += f" and {len(instances) - 1} more"
-        labels.append(f"label '{label}'{where}")
+        labels.append(f"label '{printable(label)}'{where}")
     return '; '.join(labels)
 
 
@@ -169,5 +170,6 @@ def check_ports(ext_data: ExtData, netlist_ports: Optional[List[str]], mode: Mag
         kept = sorted(port for port in net & ports if _netlist_name(port) in written)
         for port in sorted(net & ports):
             if kept and port not in kept:
-                warning(f"MAGIC leaves out port '{port}', which is on the same net as port '{kept[0]}'. "
+                warning(f"MAGIC leaves out port '{printable(port)}', which is on the same net as port "
+                        f"'{printable(kept[0])}'. "
                         "If they should be separate, check for a misplaced label")

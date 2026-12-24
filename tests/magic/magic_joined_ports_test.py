@@ -27,7 +27,6 @@ kpex extract --magic with ports of separate nets that MAGIC joins, as a label of
 """
 
 from pathlib import Path
-import sys
 from typing import *
 from unittest import mock
 
@@ -39,7 +38,7 @@ from kpex.kpex_cli import KpexCLI
 from kpex.netlist.spice_syntax import read_subcircuit_ports
 from kpex.pdk_config import PDK
 from tests.common.cli_runner import run_cli, run_result
-from tests.common.magic import skip_without_magic
+from tests.common.magic import replaced_magic, skip_without_magic
 
 pytestmark = [allure.parent_suite("Unit Tests"), allure.tag("CLI", "MAGIC", "Ports")]
 
@@ -76,43 +75,27 @@ def write_layout(path: Path, subcell_labels: Tuple[Optional[str], Optional[str]]
     return path
 
 
-def extract(layout: Path, mode: str) -> Tuple[int, str, Path]:
+def extract(layout: Path, mode: str, *options: str) -> Tuple[int, str, Path]:
     """
     :return: the exit code, the output and the run directory
     """
     out = layout.parent / 'out'
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--magic', '--magic-mode', mode,
                                             '--layout', str(layout), '--cell', 'chip', '--out-dir', str(out),
-                                            '--out-netlist', str(layout.parent / 'copy.spice')])
+                                            '--out-netlist', str(layout.parent / 'copy.spice'), *options])
     return code, output, out / f'{layout.stem}__chip'
 
 
-@pytest.fixture
-def magicrc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """An installation that passes the checks, for tests that replace MAGIC"""
-    path = tmp_path / 'pdks' / 'sky130A' / 'libs.tech' / 'magic' / 'sky130A.magicrc'
-    path.parent.mkdir(parents=True)
-    path.touch()
-    monkeypatch.setenv('PDK_ROOT', str(tmp_path / 'pdks'))
-    monkeypatch.setenv('KPEX_MAGIC_EXE', sys.executable)
-
-
-def extract_with(ext: str, netlist: str, tmp_path: Path) -> Tuple[int, str, Path]:
+def extract_with(ext: str, netlist: str, tmp_path: Path, *options: str) -> Tuple[int, str, Path]:
     """
     Runs the extraction with a replaced MAGIC, which writes the given files
     """
-    def write_outputs(script_path: str, **_: Any):
-        directory = Path(script_path).parent
-        (directory / 'chip.ext').write_text(ext, encoding='utf-8')
-        (directory / 'chip.pex.spice').write_text(netlist, encoding='utf-8')
-
     layout = write_layout(tmp_path / 'chip.gds', ('bl', 'bl'), ['VSS'])
-    with mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
-            mock.patch('kpex.kpex_cli.run_magic', side_effect=write_outputs):
-        return extract(layout, 'RC')
+    with replaced_magic(PDK.SKY130A, 'chip', ext, netlist, pdk_root=tmp_path / 'pdks'):
+        return extract(layout, 'RC', *options)
 
 
-def test_joined_ports_fail_without_a_netlist(tmp_path: Path, magicrc: None):
+def test_joined_ports_fail_without_a_netlist(tmp_path: Path):
     code, output, run_dir = extract_with(
         'port "BL" 4 1100 0 1800 200 m1\nport "VSS" 3 -600 0 100 200 m1\n'
         'node "BL" 5 595.85 800 0 m1 0 0\nequiv "BL" "conn_0.bl"\n'
@@ -125,7 +108,61 @@ def test_joined_ports_fail_without_a_netlist(tmp_path: Path, magicrc: None):
     assert [f['kind'] for f in run_result(run_dir)['files'] if 'netlist' in f['kind']] == []
 
 
-def test_ports_of_one_net_are_only_warned_about(tmp_path: Path, magicrc: None):
+# MAGIC 8.3.715 writes the bytes of the layout to the netlist and the extraction file, here Latin-1.
+# NOTE: as bytes, since the Allure report of the CI has the parameters and can't write surrogates
+@pytest.mark.parametrize('left_label,right_label,shorted_by', [
+    pytest.param(b'a\xb5b', b'a\xb5b', r"label 'a\xb5b' of cell instance 'conn_0'", id='same byte'),
+    pytest.param(b'a\xb5b', b'a\xb0b', None, id='other byte'),
+    pytest.param(b'a\xb5b', br'a\xb5b', None, id='characters of the escape'),
+])
+def test_only_equal_labels_that_are_not_utf_8_join_ports(tmp_path: Path, left_label: bytes, right_label: bytes,
+                                                         shorted_by: Optional[str]):
+    left, right = (label.decode('utf-8', errors='surrogateescape') for label in (left_label, right_label))
+    code, output, run_dir = extract_with(
+        'port "B\udcb5" 4 1100 0 1800 200 m1\nport "VSS" 3 -600 0 100 200 m1\n'
+        f'node "B\udcb5" 5 595.85 800 0 m1 0 0\nequiv "B\udcb5" "conn_0.{right}"\n'
+        f'substrate "VSS" 5 0 -600 0 m1 0 0\nequiv "VSS" "conn_0.{left}"\n',
+        '.subckt chip VSS B\udcb5\n.ends\n', tmp_path, '--magic-analyze', 'y')
+    result = run_result(run_dir)
+    if shorted_by is None:
+        assert code == 0 and result['warnings'] == [], output
+        assert (tmp_path / 'copy.spice').read_bytes() == b'.subckt chip VSS B\xb5\n.ends\n'
+        assert [f['ports'] for f in result['files'] if 'netlist' in f['kind']] == [['VSS', r'B\xb5']] * 2
+    else:
+        assert code == 1 and not (tmp_path / 'copy.spice').exists(), output
+        assert any(r"ports 'B\xb5', 'VSS', by " + shorted_by in e for e in result['errors']), output
+
+
+@pytest.mark.parametrize('shorted', [False, True])
+def test_ports_that_look_alike_are_told_apart(tmp_path: Path, shorted: bool):
+    # The left one has the characters of the escape by which the byte B5 of the right one is shown
+    left, right = r'B\xb5', 'B\udcb5'
+    code, output, run_dir = extract_with(
+        f'port "{right}" 4 1100 0 1800 200 m1\nport "{left}" 3 -600 0 100 200 m1\n'
+        f'node "{right}" 5 595.85 800 0 m1 0 0\nequiv "{right}" "conn_0.bl"\n'
+        f'substrate "{left}" 5 0 -600 0 m1 0 0\n' + (f'equiv "{left}" "conn_0.bl"\n' if shorted else ''),
+        f'.subckt chip {left} {right}\n.ends\n', tmp_path)
+    result = run_result(run_dir)
+    if shorted:
+        assert code == 1 and any(r"ports 'B\\xb5', 'B\xb5', by label 'bl'" in e for e in result['errors']), output
+    else:
+        assert code == 0 and result['warnings'] == [], output
+        assert [f['ports'] for f in result['files'] if 'netlist' in f['kind']] == [[r'B\\xb5', r'B\xb5']] * 2
+
+
+def test_joined_ports_are_reported_also_if_the_report_fails(tmp_path: Path):
+    with mock.patch('kpex.kpex_cli.MagicLogAnalyzer.analyze', side_effect=RuntimeError('report fault')):
+        code, output, run_dir = extract_with(
+            'port "BL" 4 1100 0 1800 200 m1\nport "VSS" 3 -600 0 100 200 m1\n'
+            'node "BL" 5 595.85 800 0 m1 0 0\nequiv "BL" "conn_0.bl"\n'
+            'substrate "VSS" 5 0 -600 0 m1 0 0\nequiv "VSS" "conn_0.bl"\n',
+            '.subckt chip BL\n.ends\n', tmp_path, '--magic-analyze', 'y')
+    assert code == 1 and not (tmp_path / 'copy.spice').exists(), output
+    errors = run_result(run_dir)['errors']
+    assert len(errors) == 2 and 'report fault' in errors[0] and "ports 'BL', 'VSS'" in errors[1], output
+
+
+def test_ports_of_one_net_are_only_warned_about(tmp_path: Path):
     code, output, run_dir = extract_with(
         'port "BL" 6 1100 0 1800 200 m1\nport "VNB" 5 -600 0 100 200 m1\nport "VSS" 4 -600 0 100 200 m1\n'
         'node "BL" 5 595.85 800 0 m1 0 0\n'
@@ -175,3 +212,17 @@ def test_magic_joins_nets_by_label(tmp_path: Path, subcell_labels: Tuple[Optiona
         assert set(read_subcircuit_ports(str(netlist), 'chip')) == ports
         warnings = [w for w in run_result(run_dir)['warnings'] if 'leaves out port' in w]
         assert [f"'{left_out}'" in w for w in warnings] == ([] if left_out is None else [True]), output
+
+
+@pytest.mark.parametrize('right_label,joined', [(b'a\xb5b', True), (br'a\xb5b', False)])
+def test_magic_keeps_the_bytes_of_labels(tmp_path: Path, right_label: bytes, joined: bool):
+    skip_without_magic(PDK.SKY130A)
+    layout = write_layout(tmp_path / 'chip.gds', ('firstZ', 'second'), ['VSS'])
+    content = layout.read_bytes()
+    for placeholder, label in ((b'firstZ', b'a\xb5b'), (b'second', right_label)):
+        assert content.count(placeholder) == 1
+        content = content.replace(placeholder, label.ljust(6, b'\0'))  # NOTE: the records keep their length
+    layout.write_bytes(content)
+    code, output, _ = extract(layout, 'RC')
+    assert code == (1 if joined else 0), output
+    assert (tmp_path / 'copy.spice').exists() == (not joined)

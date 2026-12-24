@@ -54,6 +54,7 @@ from .log import (
 from .netlist.netlist_format import NetlistFormat
 from .pex25d.diagnostics import ExitCode
 from .util.peak_memory import peak_memory
+from .util.stdio import printable
 from .version import __version__
 
 FORMAT_VERSION = 2
@@ -107,7 +108,8 @@ class WrittenFile:
         written = {'kind': self.kind.value, 'path': self.path,
                    'engine': self.engine.value if self.engine is not None else None}
         if self.kind in NETLIST_KINDS:
-            written.update({'format': self.netlist_format.value, 'reduced': self.reduced, 'ports': self.ports})
+            ports = [printable(port) for port in self.ports] if self.ports is not None else None
+            written.update({'format': self.netlist_format.value, 'reduced': self.reduced, 'ports': ports})
         return written
 
 
