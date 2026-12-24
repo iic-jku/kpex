@@ -34,7 +34,8 @@ import pytest
 
 from kpex.klayout import _square_counting
 from kpex.klayout._square_counting import (
-    _GRID, _POINT, _VIA_AREA, _contact_network, _without_grid_nodes, rectangles, shared_edges
+    _GRID, _POINT, _VIA_AREA, _PolygonPorts, _contact_network, _polygon_network, _without_grid_nodes,
+    _without_negligible_resistors, rectangles, shared_edges
 )
 from tests.rcx25.rcx25_test_helpers import effective_resistance
 
@@ -264,3 +265,83 @@ def test_networks_without_a_grid_stay_as_they_are():
     elements = [((_POINT, 0), (_VIA_AREA, 0), 2.0), ((_VIA_AREA, 0), (_VIA_AREA, 1), 0.0)]
     assert _without_grid_nodes(elements) == elements
     assert _without_grid_nodes([]) == []
+
+
+def network_of_rail(groups: int) -> Elements:
+    """
+    The network of a 3.8 µm wide supply rail with groups of 6 × 4 contacts along one side and of 6 × 4 vias along the
+    other, whose pitches differ, so that their rows and columns are offset from each other
+    """
+    step = 3740
+    cuts = [kdb.Box(x + pitch * i, y + pitch * j, x + pitch * i + cut, y + pitch * j + cut)
+            for x in range(100, 100 + step * groups, step)
+            for y, cut, pitch in ((70, 160, 340), (2290, 190, 410)) for i in range(6) for j in range(4)]
+    rail = kdb.Polygon(kdb.Box(0, 0, max(cut.right for cut in cuts) + 100, max(cut.top for cut in cuts) + 100))
+    network = _polygon_network(_PolygonPorts(rail, [], [], [], list(enumerate(cuts))))
+    return [(network.nodes[a].port, network.nodes[b].port, squares) for a, b, squares in network.elements]
+
+
+def test_a_rail_with_offset_groups_of_contacts_keeps_no_negligible_resistors(monkeypatch: pytest.MonkeyPatch):
+    # Contacts also had resistors to far ones, of up to 1.5 · 10¹² squares here, and 10¹⁴ with larger groups (#1170)
+    networks = {groups: network_of_rail(groups) for groups in (2, 4, 8)}
+    largest = {groups: max(squares for *_, squares in network) for groups, network in networks.items()}
+    assert max(largest.values()) < 1e5, largest
+    # Each further group adds as many resistors, however long the rail is
+    counts = {groups: len(network) for groups, network in networks.items()}
+    assert counts[8] - counts[4] == pytest.approx(2 * (counts[4] - counts[2]), rel=0.01), counts
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_square_counting, '_NEGLIGIBLE_LOAD', 0.0)
+        whole = network_of_rail(2)
+    assert max(squares for *_, squares in whole) > 1e12 and counts[2] < 0.8 * len(whole)
+    # Contacts and vias beside each other, across the rail and at both ends of it
+    ports = [(_VIA_AREA, index) for index in (0, 1, 23, 24, 47, 48, 71, 95)]
+    rises = [left / of_all - 1.0 for left, of_all in
+             zip(resistances_between(networks[2], ports), resistances_between(whole, ports))]
+    assert -1e-9 <= min(rises) and max(rises) <= 1e-3 / (1.0 - 1e-3)
+
+
+@pytest.mark.parametrize('load', [1e-4, 1e-3, 1e-2, 1e-1])
+@pytest.mark.parametrize('seed', range(3))
+def test_all_resistors_left_out_change_resistances_within_the_limit(seed: int, load: float,
+                                                                    monkeypatch: pytest.MonkeyPatch):
+    # Resistors over eight decades between all 25 contacts, so that far more are negligible alone than together
+    monkeypatch.setattr(_square_counting, '_NEGLIGIBLE_LOAD', load)
+    rng = random.Random(seed)
+    ports = [(_VIA_AREA, index) for index in range(25)]
+    elements = [(a, b, 10 ** rng.uniform(0, 8)) for a, b in combinations(ports, 2)]
+    left = _without_negligible_resistors(elements)
+    assert len(left) < len(elements)
+    assert left == [element for element in elements if element in left]  # as they were, in their order
+    rises = [after / before - 1.0 for after, before in
+             zip(resistances_between(left, ports), resistances_between(elements, ports))]
+    assert min(rises) >= -1e-9 and max(rises) <= load / (1.0 - load) + 1e-9
+
+
+@pytest.mark.parametrize('share, count_left_out', [(0.9e-3, 1), (1.1e-3, 0), (0.45e-3, 2), (0.09e-3, 11)])
+def test_resistors_share_the_limit_of_a_path(share: float, count_left_out: int):
+    # Each of the 20 weak resistors joins contact a with another contact beside b, so that the resistor of one square
+    # between a and b takes over from all of them. A second such place, joined to the first, has a limit of its own.
+    def place(offset: int) -> Elements:
+        a, b, *others = ((_VIA_AREA, offset + index) for index in range(22))
+        return [(a, b, 1.0)] + [(b, other, 1e-9) for other in others] + [(a, other, 1.0 / share) for other in others]
+
+    elements = place(0) + [((_VIA_AREA, 1), (_VIA_AREA, 100), 1.0)] + place(100)
+    left = _without_negligible_resistors(elements)
+    assert len(elements) - len(left) == 2 * count_left_out
+    assert {squares for *_, squares in set(elements) - set(left)} <= {1.0 / share}
+
+
+@pytest.mark.parametrize('squares', [1e3, 1e9, 1e15])
+def test_a_resistor_that_alone_joins_two_parts_is_never_negligible(squares: float):
+    a, b, c, d, e, f = ((_VIA_AREA, index) for index in range(6))
+    elements = [(a, b, 1e-3), (b, c, 1e-3), (a, c, 1e-3), (c, d, squares), (d, e, 1e-3), (e, f, 1e-3), (d, f, 1e-3)]
+    assert _without_negligible_resistors(elements) == elements
+
+
+def test_contacts_that_touch_stay_joined():
+    # Zero squares between a and b take over from the resistor from a to c, but none can take over from them
+    a, b, c = ((_VIA_AREA, index) for index in range(3))
+    elements = [(a, b, 0.0), (b, c, 1.0), (c, a, 1e4), (a, b, 1e-3)]
+    assert _without_negligible_resistors(elements) == [(a, b, 0.0), (b, c, 1.0), (a, b, 1e-3)]
+    assert _without_negligible_resistors([]) == []
