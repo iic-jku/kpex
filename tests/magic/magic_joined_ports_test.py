@@ -133,6 +133,23 @@ def test_only_equal_labels_that_are_not_utf_8_join_ports(tmp_path: Path, left_la
         assert any(r"ports 'B\xb5', 'VSS', by " + shorted_by in e for e in result['errors']), output
 
 
+@pytest.mark.parametrize('shorted', [False, True])
+def test_ports_that_look_alike_are_told_apart(tmp_path: Path, shorted: bool):
+    # The left one has the characters of the escape by which the byte B5 of the right one is shown
+    left, right = r'B\xb5', 'B\udcb5'
+    code, output, run_dir = extract_with(
+        f'port "{right}" 4 1100 0 1800 200 m1\nport "{left}" 3 -600 0 100 200 m1\n'
+        f'node "{right}" 5 595.85 800 0 m1 0 0\nequiv "{right}" "conn_0.bl"\n'
+        f'substrate "{left}" 5 0 -600 0 m1 0 0\n' + (f'equiv "{left}" "conn_0.bl"\n' if shorted else ''),
+        f'.subckt chip {left} {right}\n.ends\n', tmp_path)
+    result = run_result(run_dir)
+    if shorted:
+        assert code == 1 and any(r"ports 'B\\xb5', 'B\xb5', by label 'bl'" in e for e in result['errors']), output
+    else:
+        assert code == 0 and result['warnings'] == [], output
+        assert [f['ports'] for f in result['files'] if 'netlist' in f['kind']] == [[r'B\\xb5', r'B\xb5']] * 2
+
+
 def test_joined_ports_are_reported_also_if_the_report_fails(tmp_path: Path):
     with mock.patch('kpex.kpex_cli.MagicLogAnalyzer.analyze', side_effect=RuntimeError('report fault')):
         code, output, run_dir = extract_with(

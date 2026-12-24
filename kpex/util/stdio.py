@@ -28,6 +28,7 @@ The standard streams of the command line tools, and what they can show
 
 import codecs
 import io
+import re
 import sys
 
 
@@ -48,6 +49,12 @@ def printable(text: str) -> str:
     r"""
     :param text: read with errors='surrogateescape', e.g. a name in a netlist, which can have any bytes.
                  No stream or file takes it as it is, if it has bytes that aren't UTF-8
-    :return: the text with these bytes as escapes, e.g. \xb5. Only to show it: different names can look the same
+    :return: the text with each such byte as escape, e.g. \xb5. Backslashes in front of it, or of characters that
+             look like such an escape, are doubled, so that different texts stay different. Others are left as they are
     """
-    return text.encode('utf-8', errors='surrogateescape').decode('utf-8', errors='backslashreplace')
+    def escape(match: re.Match) -> str:
+        backslashes, end = match.groups()
+        # NOTE: surrogateescape reads the byte B5 as U+DCB5
+        return 2 * backslashes + (end if end.startswith('x') else f'\\x{ord(end) - 0xDC00:02x}')
+
+    return re.sub(r'(\\*)([\udc80-\udcff]|x[89a-f][0-9a-f])', escape, text)

@@ -1040,8 +1040,9 @@ Keys (`format_version` 2, which goes up when a key is removed or changes its mea
 - `peak_memory`: `process_bytes` and `largest_subprocess_bytes` (`null` on Windows), as logged
 - `files`: the outputs, in the order written, each with `kind`, `path` and `engine` (`null` for those
   of the run, e.g. its log), the netlists also with `format` (`spice`, `vacask` or `dspf`), `reduced` and
-  `ports`, as the `.SUBCKT` line of the cell has them, with bytes that aren't UTF-8 as escapes, e.g. `\xb5`
-  (`null` for VACASK, which names them differently)
+  `ports`, as the `.SUBCKT` line of the cell has them (`null` for VACASK, which names them differently).
+  A byte that isn't UTF-8 is an escape, e.g. `\xb5`, and a port with these characters in its name has
+  the backslash doubled, `\\xb5`
   - kinds: `netlist`, `out_netlist` (`--out-netlist`), `netlist_csv`, `capacitance_matrix`, `report`
     (of the 2.5D engine only with `--report-resistances y` or `--report-caps y`), `lvsdb`, `log`,
     `pex25d_file`, `pex25d_scene`, `pex_input` (the prepared input), `pex_result` (the saved electrical
