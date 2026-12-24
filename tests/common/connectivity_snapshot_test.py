@@ -215,6 +215,11 @@ def instantiate(changed: ExtractionConnectivity, parent: int, child: int):
     (lambda s: s.schematic_port_names.extend(['A', '']), 'a port of the schematic has no name'),
     (lambda s: s.schematic_port_names.extend(['VDD', 'A', 'vdd']),
      "the schematic port name 'vdd' is not unique regardless of case"),
+    # NOTE: a schematic net corresponds to one net of the top circuit, whose port takes its place (#1157)
+    (lambda s: (setattr(top(s).nets[0], 'schematic_name', 'a'), setattr(top(s).nets[1], 'schematic_name', 'A')),
+     "the schematic name 'A' of net 2 of circuit 'TOP' is not unique regardless of case"),
+    (lambda s: setattr(s.circuits[1].nets[0], 'schematic_name', 'X'),
+     "net 1 of circuit 'SUB' has a schematic name, which only nets of the top circuit have"),
 ])
 def test_invalid_snapshot_is_rejected(tmp_path: Path, change: Callable[[ExtractionConnectivity], None], message: str):
     changed = snapshot()
@@ -261,12 +266,16 @@ def test_unset_or_later_schema_version_is_not_to_be_regenerated(tmp_path: Path, 
     lambda s: instantiate(s, 1, 2),
     # schematic ports in an order of their own, of another spelling, and ports the layout lacks
     lambda s: s.schematic_port_names.extend(['d', 'G', 'S', 'VDD']),
+    # schematic nets of other names than their nets, also of one another's, and nets without
+    lambda s: (setattr(top(s).nets[0], 'schematic_name', 'G'), setattr(top(s).nets[1], 'schematic_name', 's'),
+               setattr(top(s).nets[3], 'schematic_name', 'substrate')),
     # the largest IDs, and IDs of another numbering than KLayout's
     lambda s: (setattr(device(s), 'id', 2 ** 64 - 1), setattr(s.circuits[1], 'id', 2 ** 64 - 1),
                setattr(top(s).subcircuit_instances[0], 'circuit_id', 2 ** 64 - 1)),
     number_otherwise,
 ], ids=['terminal', 'port', 'subcircuit-port', 'added-terminal', 'new-substrate', 'case-in-other-circuit',
-        'labels', 'port-labels', 'instantiated-twice', 'schematic-ports', 'largest-ids', 'other-numbering'])
+        'labels', 'port-labels', 'instantiated-twice', 'schematic-ports', 'schematic-nets', 'largest-ids',
+        'other-numbering'])
 def test_valid_snapshot_is_accepted(tmp_path: Path, change: Callable[[ExtractionConnectivity], None]):
     changed = snapshot()
     change(changed)

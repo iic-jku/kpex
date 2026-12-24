@@ -34,7 +34,10 @@ import klayout.db as kdb
 from kpex.klayout.netlist_printer import NetlistHeader, NetlistPrinter
 from kpex.klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME
 from kpex.netlist.spice_reader import SpiceReader
-from kpex.schematic_names import SchematicNameError, match_schematic_names, use_schematic_device_names
+from kpex.schematic_names import (
+    SchematicNameError, match_schematic_names, schematic_port_order_warning, schematic_port_places,
+    use_schematic_device_names,
+)
 from tests.common.device_model_mappings import NMOS, RPPD, device_models
 
 
@@ -350,3 +353,111 @@ Xleft a g s s nmos w=1u l=0.5u
 Xright b g s s nmos w=1u l=0.5u
 .ends
 """), MODELS, 'TOP')
+
+
+@allure.parent_suite('Unit Tests')
+@allure.tag('Netlist', 'Schematic')
+class SchematicPortPlacesTest(unittest.TestCase):
+    # NOTE: an instance of the netlist connects its ports by position, so the correspondence of LVS decides a place
+    #       over the name of the port, and a place is either a port's or none (#1157)
+
+    def test_port_of_matched_net_takes_place_of_schematic_port_whatever_its_name(self):
+        # NOTE: e.g. a label sub! on the substrate, which LVS matched to the schematic port substrate,
+        #       regardless of case, as SPICE reads names
+        self.assertEqual([0, 1, 2], schematic_port_places(
+            ports=[('vss', 1), ('sub!', 2), ('vdd', 3)], schematic_port_names=['vss', 'substrate', 'vdd'],
+            schematic_net_names={1: 'vss', 2: 'SUBSTRATE', 3: 'vdd'}))
+
+    def test_swapped_labels_take_places_of_their_matched_schematic_ports(self):
+        # NOTE: every name is a schematic port, but of the other net
+        self.assertEqual([1, 0], schematic_port_places(
+            ports=[('A', 1), ('B', 2)], schematic_port_names=['A', 'B'], schematic_net_names={1: 'B', 2: 'A'}))
+
+    def test_ports_without_match_take_places_of_their_names_regardless_of_case(self):
+        # NOTE: e.g. where the correspondence is ambiguous, so that LVS matched no net
+        self.assertEqual([1, 0, None], schematic_port_places(
+            ports=[('VDD', 1), ('vss', 2), ('extra', 3)], schematic_port_names=['vss', 'vdd'],
+            schematic_net_names={}))
+
+    def test_port_of_net_matched_to_internal_schematic_net_has_no_place(self):
+        # NOTE: not even the place of its name, a schematic port that no net corresponds to
+        self.assertEqual([None], schematic_port_places(
+            ports=[('A', 1)], schematic_port_names=['A'], schematic_net_names={1: 'n5'}))
+
+    def test_port_named_after_schematic_port_of_another_net_has_no_place(self):
+        self.assertEqual([None, 0], schematic_port_places(
+            ports=[('A', 1), ('X', 2)], schematic_port_names=['A'], schematic_net_names={2: 'A'}))
+
+    def test_ports_of_net_of_several_take_places_of_their_names(self):
+        # NOTE: their net corresponds to one schematic net, A, but no other net to B, and none to Q
+        self.assertEqual([1, 0, None], schematic_port_places(
+            ports=[('A', 1), ('B', 1), ('Q', 1)], schematic_port_names=['B', 'A'], schematic_net_names={1: 'A'}))
+
+    def test_port_of_several_labels_takes_first_place_of_its_names(self):
+        # NOTE: e.g. a port A,B of a net of several labels, without a pin shape of each (#405)
+        self.assertEqual([0], schematic_port_places(
+            ports=[('A,B', 1)], schematic_port_names=['B', 'C', 'A'], schematic_net_names={}))
+
+    def test_port_of_no_lvs_net_takes_place_of_its_name_unless_matched_to_another(self):
+        # NOTE: e.g. ports of exclusion markers, which don't count as ports of the net of a label, A, either
+        self.assertEqual([0, None, 2], schematic_port_places(
+            ports=[('P', 0), ('Q', 0), ('A', 7)], schematic_port_names=['P', 'Q', 'B'],
+            schematic_net_names={7: 'B', 8: 'Q'}))
+
+    def test_ports_without_schematic_ports_have_no_places(self):
+        self.assertEqual([None, None], schematic_port_places(
+            ports=[('A', 1), ('B', 2)], schematic_port_names=[], schematic_net_names={1: 'A'}))
+
+
+@allure.parent_suite('Unit Tests')
+@allure.tag('Netlist', 'Schematic')
+class SchematicPortOrderWarningTest(unittest.TestCase):
+    # NOTE: an instance that connects the netlist by position, as one of the schematic, connects other nets from the
+    #       first place on that holds another port than the schematic's. Ports after those of the schematic shift
+    #       none, so the limit is a schematic pin without port before the last port of the netlist (#1157)
+
+    def test_port_without_place_after_schematic_pins_doesnt_warn(self):
+        # NOTE: e.g. a bulk or substrate port that the schematic leaves global or out
+        self.assertIsNone(schematic_port_order_warning(
+            ports=[('S', 0), ('G', 1), ('D', 2), ('VNB', None)], schematic_port_names=['S', 'G', 'D']))
+
+    def test_schematic_pin_without_port_shifts_ports_after_it(self):
+        # NOTE: e.g. the substrate, matched to no schematic pin, which keeps the name of the LVS script
+        self.assertEqual(
+            'The port order differs from the schematic from its pin substrate on, as these schematic pins have '
+            'no port, so that the ports after them shift: substrate. LVS matched these ports to no schematic pin, '
+            'so they follow the others: sub!',
+            schematic_port_order_warning(ports=[('vss', 0), ('vdd', 2), ('sub!', None)],
+                                         schematic_port_names=['vss', 'substrate', 'vdd']))
+
+    def test_schematic_pin_without_port_warns_also_if_every_port_has_place(self):
+        self.assertEqual(
+            'The port order differs from the schematic from its pin B on, as these schematic pins have no port, '
+            'so that the ports after them shift: B',
+            schematic_port_order_warning(ports=[('A', 0), ('C', 2)], schematic_port_names=['A', 'B', 'C']))
+
+    def test_last_schematic_pin_without_port_warns_only_with_port_in_its_place(self):
+        # NOTE: no port is in the place of C, or a port without place, which KPEX can't tell C's net
+        self.assertIsNone(schematic_port_order_warning(ports=[('A', 0), ('B', 1)],
+                                                       schematic_port_names=['A', 'B', 'C']))
+        self.assertEqual(
+            'The port order differs from the schematic from its pin C on, as these schematic pins have no port, '
+            'so that the ports after them shift: C. LVS matched these ports to no schematic pin, so they follow '
+            'the others: X',
+            schematic_port_order_warning(ports=[('A', 0), ('B', 1), ('X', None)],
+                                         schematic_port_names=['A', 'B', 'C']))
+
+    def test_port_of_net_of_several_without_place_warns_only_where_ports_shift(self):
+        # NOTE: the net corresponds to the schematic pin A, its other port B follows the others
+        for schematic_port_names, warns in ((['A'], False), (['A', 'C'], True)):
+            with self.subTest(schematic_port_names=schematic_port_names):
+                names = ['A', 'B']
+                places = schematic_port_places(ports=[(name, 1) for name in names],
+                                               schematic_port_names=schematic_port_names, schematic_net_names={1: 'A'})
+                self.assertEqual([0, None], places)
+                message = schematic_port_order_warning(ports=list(zip(names, places)),
+                                                       schematic_port_names=schematic_port_names)
+                self.assertEqual(warns, message is not None, message)
+
+    def test_ports_without_schematic_dont_warn(self):
+        self.assertIsNone(schematic_port_order_warning(ports=[('B', None), ('A', None)], schematic_port_names=[]))

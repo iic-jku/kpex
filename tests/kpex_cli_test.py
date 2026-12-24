@@ -880,6 +880,39 @@ def test_substrate_without_label_has_name_of_schematic(mode: str, tmp_path):
     assert bool(substrate_capacitors) == (mode != 'R'), lines
 
 
+SRAM_WL_DRIVER_CELL = 'SP6TWLDriver_N26L100WP26L200W'
+
+# NOTE: followed by the schematic pin from which on the ports shift (#1157)
+PORT_ORDER_WARNING = 'The port order differs from the schematic'
+
+
+def sram_wl_driver_inputs(layout_file_name: str = f'{SRAM_WL_DRIVER_CELL}.oas',
+                          schematic_path: Optional[str] = None) -> List[str]:
+    """
+    The arguments of kpex extract for the word line driver of an SRAM from #1108
+    (see test_ports_of_sram_word_line_driver_follow_its_schematic), or a variant of its layout
+
+    :param schematic_path: instead of its schematic
+    """
+    layout_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sram_wl_driver', layout_file_name)
+    if schematic_path is None:
+        schematic_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sram_wl_driver', f'{SRAM_WL_DRIVER_CELL}.spi')
+    return ['--lvsdb', lvsdb_fixture_path('ihp-sg13g2', layout_path), '--layout', layout_path,
+            '--schematic', schematic_path]
+
+
+def sram_wl_driver_extraction(out_dir: Path, mode: str, arguments: Sequence[str], check: str = 'y') \
+        -> Tuple[int, str, Optional[List[str]]]:
+    """
+    :param arguments: the inputs of kpex extract, e.g. sram_wl_driver_inputs()
+    :return: the exit code, the output, and the ports of the 2.5D SPICE netlist, None without one
+    """
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'ihp-sg13g2', '--2.5D', '--mode', mode,
+                                            *arguments, '--check', check, '--out-dir', str(out_dir)])
+    netlist_paths = list(out_dir.glob(f'*/{SRAM_WL_DRIVER_CELL}_k25d_pex_netlist.spice'))
+    return code, output, spice_netlist_ports(str(netlist_paths[0])) if netlist_paths else None
+
+
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic", "Substrate")
 @pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
@@ -890,35 +923,94 @@ def test_ports_of_sram_word_line_driver_follow_its_schematic(mode: str, tmp_path
     #       The ports follow the schematic's order, which an instance of the netlist connects by position:
     #       the substrate second and the nwell fourth. The nwell had no port (before #1113),
     #       and the substrate was sub! after the others (before #1127)
-    cell = 'SP6TWLDriver_N26L100WP26L200W'
-    layout_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sram_wl_driver', f'{cell}.oas')
-    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'ihp-sg13g2', '--2.5D', '--mode', mode,
-                                            '--lvsdb', lvsdb_fixture_path('ihp-sg13g2', layout_path),
-                                            '--layout', layout_path, '--schematic', layout_path.replace('.oas', '.spi'),
-                                            '--check', 'y', '--out-dir', str(tmp_path)])
+    code, output, ports = sram_wl_driver_extraction(tmp_path, mode, sram_wl_driver_inputs())
     assert code == 0, output
-    assert spice_netlist_ports(str(tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == \
-        ['vss', 'substrate', 'vdd', 'nwell', 'wl_n', 'wl_drive']
+    assert ports == ['vss', 'substrate', 'vdd', 'nwell', 'wl_n', 'wl_drive']
+    assert PORT_ORDER_WARNING not in output
 
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic", "Substrate")
-@pytest.mark.parametrize('replacements, mode, warning', [
-    ((('VSS sub! VDD', 'VSS VDD'), ('sub!', 'substrate'), ('.subckt', '.global substrate\n.subckt')), 'CC', None),
-    ((('VSS sub! VDD', 'VSS VDD'), ('sub!', '0')), 'CC', None),
-    *[((('sub!', 'substrate'), ('net1', 'sub!')), mode,
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+@pytest.mark.parametrize('layout_file_name, check, expected_ports', [
+    (f'{SRAM_WL_DRIVER_CELL}_sub_label.gds', 'y', ['vss', 'sub!', 'vdd', 'nwell', 'wl_n', 'wl_drive']),
+    (f'{SRAM_WL_DRIVER_CELL}_wl_in_label.gds', 'n', ['vss', 'substrate', 'vdd', 'nwell', 'wl_in', 'wl_drive']),
+], ids=['substrate-label', 'net-label'])
+def test_port_named_unlike_its_matched_schematic_pin_takes_its_place(
+        layout_file_name: str, check: str, expected_ports: Sequence[str], mode: str, tmp_path):
+    # NOTE: the layout of the word line driver of #1108 with a label in the top cell that names a net unlike the
+    #       schematic pin that LVS matched to it: sub! on Substrate.text (40/25) for the substrate, or wl_in for wl_n.
+    #       The port keeps the name of the label, but takes the place of the pin, as an instance of the netlist
+    #       connects by position, rather than following the others (#1157).
+    #       --check y compares the pins by name, so it reports wl_in, unlike the substrate, which a schematic may
+    #       leave global, hence --check n for wl_in
+    code, output, ports = sram_wl_driver_extraction(tmp_path, mode, sram_wl_driver_inputs(layout_file_name), check)
+    assert code == 0, output
+    assert ports == expected_ports
+    assert PORT_ORDER_WARNING not in output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Substrate")
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+def test_schematic_pin_without_port_warns_of_shifted_ports(mode: str, tmp_path):
+    # NOTE: this schematic of the word line driver of #1108 has vss as bulk of one NMOS transistor, so LVS can't
+    #       match it, and the substrate, matched to no schematic pin, keeps the name sub! of the LVS script.
+    #       It follows the other ports, which shift, as no port takes the place of the schematic pin substrate,
+    #       so an instance of the netlist that connects by position would connect the wrong nets (#1157)
+    original = Path(PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sram_wl_driver', f'{SRAM_WL_DRIVER_CELL}.spi'))
+    schematic_path = tmp_path / f'{SRAM_WL_DRIVER_CELL}.spi'
+    schematic_path.write_text(original.read_text(encoding='utf-8').replace('Xnmos1 vss wl_n wl_drive substrate',
+                                                                           'Xnmos1 vss wl_n wl_drive vss'),
+                              encoding='utf-8')
+    code, output, ports = sram_wl_driver_extraction(tmp_path / 'out', mode,
+                                                    sram_wl_driver_inputs(schematic_path=str(schematic_path)))
+    assert code == 0, output
+    assert ports == ['vss', 'vdd', 'nwell', 'wl_n', 'wl_drive', 'sub!']
+    assert f"{PORT_ORDER_WARNING} from its pin substrate on, as these schematic pins have no port, so that the ports " \
+           f"after them shift: substrate. LVS matched these ports to no schematic pin, so they follow the others: " \
+           f"sub!" in output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Substrate", "PEX input")
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+def test_port_of_saved_pex_input_takes_place_of_its_matched_schematic_pin(mode: str, tmp_path):
+    # NOTE: an extraction from a saved PEX input runs without LVS, so the input keeps the schematic pin that LVS
+    #       matched to the net that the label sub! names on the layout of the word line driver of #1108 (#1157)
+    pex_input_path = tmp_path / 'pex_input.pb'
+    code, output, ports = sram_wl_driver_extraction(
+        tmp_path / 'saved', mode,
+        [*sram_wl_driver_inputs(f'{SRAM_WL_DRIVER_CELL}_sub_label.gds'), '--out-pex-input', str(pex_input_path)])
+    assert code == 0, output
+    code, output, ports_again = sram_wl_driver_extraction(tmp_path / 'again', mode,
+                                                          ['--from-pex-input', str(pex_input_path)])
+    assert code == 0, output
+    assert ports_again == ports == ['vss', 'sub!', 'vdd', 'nwell', 'wl_n', 'wl_drive']
+    assert PORT_ORDER_WARNING not in output
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Substrate")
+@pytest.mark.parametrize('replacements, mode, ports, warning', [
+    ((('VSS sub! VDD', 'VSS VDD'), ('sub!', 'substrate'), ('.subckt', '.global substrate\n.subckt')), 'CC',
+     'VSS VDD nwell A1 A2 B1 X sub!', None),
+    ((('VSS sub! VDD', 'VSS VDD'), ('sub!', '0')), 'CC', 'VSS VDD nwell A1 A2 B1 X sub!', None),
+    *[((('sub!', 'substrate'), ('net1', 'sub!')), mode, 'VSS sub! VDD nwell A1 A2 B1 X',
        'Schematic net names retained from layout: names would collide: sub!') for mode in ('CC', 'R', 'RC')],
 ], ids=['global-CC', 'ground-CC', 'reused-CC', 'reused-R', 'reused-RC'])
 def test_substrate_keeps_name_of_lvs_script_without_unique_schematic_name(
-        replacements: Sequence[Tuple[str, str]], mode: str, warning: Optional[str], tmp_path):
+        replacements: Sequence[Tuple[str, str]], mode: str, ports: str, warning: Optional[str], tmp_path):
     # NOTE: a global or ground node of the schematic would connect the substrate outside the circuit, and the name
     #       the LVS script gives the substrate (sub!), by which the extraction finds it, is no other net's, as its
     #       capacitances and port went to that net (net1) otherwise. So the substrate keeps its name sub!,
-    #       which follows the schematic's ports (other collisions: see SchematicNetNamesTest,
-    #       a schematic that doesn't match names no net: see schematic_names_test)
+    #       which follows the schematic's ports, shifting none of them, but takes the place of the schematic's port
+    #       substrate, which LVS matched to it, where it is a port (#1157) (other collisions: see
+    #       SchematicNetNamesTest, a schematic that doesn't match names no net: see schematic_names_test)
     lines, output = a21o_without_taps_netlist(tmp_path, mode, a21o_without_taps_schematic(*replacements))
     subckt_line, = [line for line in lines if line.startswith('.SUBCKT ')]
-    assert subckt_line == '.SUBCKT a21o_without_taps_nwell_label VSS VDD nwell A1 A2 B1 X sub!', output
+    assert subckt_line == f'.SUBCKT a21o_without_taps_nwell_label {ports}', output
+    assert PORT_ORDER_WARNING not in output
     nmos_bulks = [line.split()[4] for line in lines if line.startswith('X') and 'sg13_lv_nmos' in line.split()]
     assert nmos_bulks == ['sub!'] * 4, lines
     substrate_capacitors = [line for line in lines if line.startswith('C') and 'sub!' in line.split()[1:3]]
@@ -1041,14 +1133,14 @@ def test_substrate_label_of_name_of_lvs_script_in_subcell_is_port_in_r_without_l
 @pytest.mark.parametrize('pdk, cell, schematic, layout, ports', [
     (PDKName.SKY130A, 'inv_1_in_subcell', True, False, ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
     (PDKName.SKY130A, 'inv_1_in_subcell', False, False, ['A', 'sky130_gnd', 'VGND', 'VPB', 'VPWR', 'Y']),
-    (PDKName.SKY130A, 'inv_1_in_subcell_substrate_label', True, False, ['A', 'VGND', 'VPB', 'VPWR', 'Y', 'VSUBS']),
+    (PDKName.SKY130A, 'inv_1_in_subcell_substrate_label', True, False, ['A', 'VGND', 'VSUBS', 'VPB', 'VPWR', 'Y']),
     (PDKName.SKY130A, 'inv_1_in_subcell_substrate_label_sky130_gnd', True, True,
      ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
     (PDKName.SKY130A, 'inv_1_in_subcell_substrate_label_sky130_gnd_text_drawing', True, True,
      ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
     (PDKName.GF180MCUD, 'inv_1_in_subcell', True, False, ['I', 'ZN', 'VDD', 'VNW', 'vsub', 'VSS']),
     (PDKName.GF180MCUD, 'inv_1_in_subcell', False, False, ['I', 'SUB', 'VDD', 'VNW', 'VSS', 'ZN']),
-    (PDKName.GF180MCUD, 'inv_1_in_subcell_substrate_label', True, False, ['I', 'ZN', 'VDD', 'VNW', 'VSS', 'VSUBS']),
+    (PDKName.GF180MCUD, 'inv_1_in_subcell_substrate_label', True, False, ['I', 'ZN', 'VDD', 'VNW', 'VSUBS', 'VSS']),
     (PDKName.GF180MCUD, 'inv_1_in_subcell_substrate_label_sub_unrelated_text', True, True,
      ['I', 'ZN', 'VDD', 'VNW', 'vsub', 'VSS']),
 ], ids=['sky130A subcell label, schematic', 'sky130A subcell label',
@@ -1064,7 +1156,8 @@ def test_only_label_in_top_cell_names_substrate(pdk: PDKName, cell: str, schemat
     #       VPW on the LVPWELL outside a deep nwell of gf180mcu_fd_sc_mcu7t5v0__inv_1, see test_well_labels_are_ports)
     #       is in a subcell, so it names neither the substrate, which the LVS script names sky130_gnd or SUB,
     #       nor a port, and it doesn't keep the schematic from naming them (vsub). A label in the top cell
-    #       on the substrate (VSUBS) names both, before the schematic (#1108). Nor does the label renamed
+    #       on the substrate (VSUBS) names both, before the schematic (#1108), and its port takes the place
+    #       of the schematic's port vsub, which LVS matched to it (#1157). Nor does the label renamed
     #       to sky130_gnd, the name the substrate has either way, which only the original layout tells apart
     #       from one in the top cell, also beside a text sky130_gnd at the same point in the top cell,
     #       on text.drawing (83/44), nor the label VPW renamed to SUB beside a text SUB on 999/0 in the top cell.

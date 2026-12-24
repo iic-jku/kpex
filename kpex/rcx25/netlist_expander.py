@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import re
+from types import MappingProxyType
 from typing import *
 
 import klayout.db as kdb
@@ -38,6 +39,7 @@ from ..types import NetName
 from ..device_models import DeviceModels
 from ..klayout.netlist_expander import remove_devices
 from ..klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME, PARASITIC_RESISTOR_CLASS_NAME
+from ..schematic_names import schematic_port_order_warning, schematic_port_places
 
 
 class RCX25NetlistExpander:
@@ -80,6 +82,7 @@ class RCX25NetlistExpander:
                white_boxed_device_ids: Collection[int] = (),
                nets_only_named_by_cut_cells: Collection[NetName] = (),
                schematic_port_names: Sequence[str] = (),
+               schematic_net_names: Mapping[int, str] = MappingProxyType({}),
                elements: Optional[ParasiticElements] = None) -> kdb.Netlist:
         """
         :param substrate_net_name: the net the capacitances to the substrate are on
@@ -90,9 +93,12 @@ class RCX25NetlistExpander:
                                        (see white_boxed_device_ids)
         :param nets_only_named_by_cut_cells: the nets whose labels are all labels of the cut cells
                                              (see Exclusions.is_only_named_by_cut_cells)
-        :param schematic_port_names: preferred top-level port order, matched regardless of case,
-                                     with unmatched ports sorted afterward (see SchematicNames.port_names),
+        :param schematic_port_names: the top-level port order (see SchematicNames.port_names): each port takes
+                                     the place of its schematic port (see schematic_port_places), the others
+                                     follow, sorted by name, with a warning where ports shift against those of
+                                     the schematic (see schematic_port_order_warning);
                                      without any, sort by name, ignoring case then comparing exact spelling
+        :param schematic_net_names: of the nets of the extracted netlist, by cluster ID (see SchematicNames.net_names)
         :param summary: of the extraction result, shared with other netlist outputs and checks
         :param elements: of the summary if the caller has them, as sorting them takes seconds for a large layout
         """
@@ -159,15 +165,23 @@ class RCX25NetlistExpander:
             add_net_if_needed(node_name)
             device.connect_terminal(key.terminal_id, name2net[node_name])
 
+        def cluster_id(net: Optional[kdb.Net]) -> int:
+            # NOTE: 0 for a net of no LVS net, e.g. a new substrate net
+            return net.cluster_id if net is not None else 0
+
+        # the port name, the net of the port, and the cluster ID of the LVS net it is a port of (see
+        # schematic_port_places), 0 for a port of an exclusion marker, which the schematic lacks
+        ports: List[Tuple[str, Optional[kdb.Net], int]]
+        exclusion_port_names = {name for names in summary.exclusion_ports.values() for name in names}
         # the pin of a net of several labels (e.g. A,B) becomes a port per label (#211 §11), in every mode (#1063)
         if summary.label_ports:
-            ports: List[Tuple[str, Optional[kdb.Net]]] = []
+            ports = []
             nets_with_pin: Set[str] = set()
             for pin in top_circuit.each_pin():
                 net = top_circuit.net_for_pin(pin.id())
                 port_names = summary.label_ports.get(net.expanded_name(), None) if net else None
                 if port_names is None:
-                    ports.append((pin.name(), net))
+                    ports.append((pin.name(), net, cluster_id(net)))
                     continue
                 nets_with_pin.add(net.expanded_name())
                 # NOTE: a net that only exclusion blocks give other ports stays a port, as what instantiates this
@@ -177,34 +191,45 @@ class RCX25NetlistExpander:
                         set(port_names) <= set(summary.exclusion_ports.get(net.expanded_name(), ())) and \
                         (net.expanded_name() == substrate_net_name
                          or net.expanded_name() not in nets_only_named_by_cut_cells):
-                    ports.append((pin.name(), net))
+                    ports.append((pin.name(), net, cluster_id(net)))
                 for port_name in port_names:
                     add_net_if_needed(port_name)
-                    ports.append((port_name, name2net[port_name]))
+                    ports.append((port_name, name2net[port_name],
+                                  0 if port_name in exclusion_port_names else cluster_id(net)))
             # NOTE: a net without a label has its ports at exclusion markers only
             for net_name, port_names in sorted(summary.exclusion_ports.items()):
                 if net_name not in nets_with_pin:
                     for port_name in summary.label_ports[net_name]:
                         add_net_if_needed(port_name)
-                        ports.append((port_name, name2net[port_name]))
+                        ports.append((port_name, name2net[port_name], 0))
         else:
-            ports = [(pin.name(), top_circuit.net_for_pin(pin.id())) for pin in top_circuit.each_pin()]
+            ports = []
+            for pin in top_circuit.each_pin():
+                net = top_circuit.net_for_pin(pin.id())
+                ports.append((pin.name(), net, cluster_id(net)))
 
-        preferred: Dict[str, int] = {}
-        for name in schematic_port_names:
-            preferred.setdefault(name.casefold(), len(preferred))
+        # NOTE: the SPICE writer emits net names, which may differ from KLayout pin names,
+        #       and several labels can remain a single exported port, e.g. one without a pin shape (P|Q, #405)
+        exported_names = [net.expanded_name() if net is not None else pin_name for pin_name, net, _ in ports]
+        places = schematic_port_places(ports=[(name, net_id) for name, (_, _, net_id) in zip(exported_names, ports)],
+                                       schematic_port_names=schematic_port_names,
+                                       schematic_net_names=schematic_net_names)
 
-        def port_key(port: Tuple[str, Optional[kdb.Net]]) -> Tuple[int, str, str, str]:
-            pin_name, net = port
-            # The SPICE writer emits net names, which may differ from KLayout pin names.
-            name = net.expanded_name() if net is not None else pin_name
-            # Several labels can remain a single exported port, e.g. one without a pin shape (P|Q, #405).
-            rank = min(preferred.get(alias.casefold(), len(preferred)) for alias in (name, *name.split(',')))
-            return rank, name.casefold(), name, pin_name
+        def port_key(index: int) -> Tuple[int, str, str, str]:
+            place = places[index]
+            name = exported_names[index]
+            return len(schematic_port_names) if place is None else place, name.casefold(), name, ports[index][0]
+
+        order = sorted(range(len(ports)), key=port_key)
+        order_warning = schematic_port_order_warning(ports=[(exported_names[index], places[index]) for index in order],
+                                                     schematic_port_names=schematic_port_names)
+        if order_warning is not None:
+            warning(order_warning)
 
         for pin in list(top_circuit.each_pin()):
             top_circuit.remove_pin(pin.id())
-        for port_name, net in sorted(ports, key=port_key):
+        for index in order:
+            port_name, net, _ = ports[index]
             pin = top_circuit.create_pin(port_name)
             if net is not None:
                 top_circuit.connect_pin(pin, net)

@@ -34,15 +34,18 @@ package kpex.connectivity;
 // unique within their circuit regardless of case, as SPICE reads them, as extraction results refer to nets
 // by name.
 message ExtractionConnectivity {
-    uint32 schema_version = 1; // Currently 2; other versions are rejected.
+    uint32 schema_version = 1; // Currently 3; other versions are rejected.
     string kpex_version = 2;   // of the producer
 
     repeated DeviceClass device_classes = 10;
     repeated Circuit circuits = 20;
     uint64 top_circuit_id = 30;
     // The ports of the schematic's circuit of the top circuit, in its order, unique regardless of case.
-    // The ports of the netlists follow them, matched by name regardless of case, and the others follow,
-    // sorted by name. Empty without a schematic, or where none of its circuits is unambiguously that of the top
+    // The ports of the netlists follow them: the port of a net with a schematic name (Circuit.Net.schematic_name)
+    // takes the place of that schematic port, if it is one, the other ports, also those of a net of several, the
+    // place of the one of their name, regardless of case, unless it is another net's schematic name. Ports without
+    // place follow, sorted by name. Empty without a schematic, or where none of its circuits is unambiguously that
+    // of the top
     repeated string schematic_port_names = 31;
 
     // The net that the capacitances to the substrate are on
@@ -100,6 +103,10 @@ message Circuit {
         // after, each a port of its own in every mode, each once, in code point order, among its labels (e.g. A and B
         // of the net A,B). Of the top circuit only, empty for a net of one port
         repeated string port_labels = 4;
+        // Of the schematic net that corresponds to it unambiguously, as LVS matched them, also where the net keeps
+        // another name (e.g. of a label), unique regardless of case, empty if none does. Of the top circuit only,
+        // empty in the others. It gives the port of the net its place (see schematic_port_names)
+        string schematic_name = 20;
     }
 
     message Port {

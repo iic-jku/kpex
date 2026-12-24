@@ -27,6 +27,7 @@
 Comparison uses temporary circuits of the flat LVS circuit, before the extraction takes its net names.
 Nets without a label take the names of their schematic nets in the output of every engine using the LVS
 database. The 2.5D netlist takes the device names: IDs, terminals, parameters and the port order stay intact.
+Its ports take the places of the schematic ports that correspond to their nets, whatever their names (#1157).
 Parallel MOS fingers are compared by their total width, then named in device-ID
 order. That order is repeatable for an LVS database, not a cross-version identity.
 """
@@ -36,7 +37,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 import math
-from typing import Dict, List, Mapping, Optional, Set, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 import klayout.db as kdb
 
@@ -69,7 +70,7 @@ class SchematicNames:
     and the order of the ports of the schematic
     """
 
-    # by the cluster ID of the LVS net, e.g. {3: 'net1'}
+    # by the cluster ID of the LVS net, e.g. {3: 'net1'}, also of the nets that keep their names (e.g. of labels)
     net_names: Dict[int, str] = field(default_factory=dict)
 
     # by the LVS device ID, without SPICE designator, e.g. {1: 'N0'} for XN0
@@ -93,6 +94,67 @@ def schematic_port_names(schematic: SpiceNetlist, top_cell_name: str) -> Optiona
     for name in top.ports:
         names.setdefault(name.casefold(), name)
     return list(names.values())
+
+
+def schematic_port_places(ports: Sequence[Tuple[str, int]],
+                          schematic_port_names: Sequence[str],
+                          schematic_net_names: Mapping[int, str]) -> List[Optional[int]]:
+    """
+    The place of each port among the ports of the schematic, as an instance of the netlist connects them by position
+    (#1157): that of the schematic port that corresponds to its net (see SchematicNames.net_names), whatever the port
+    is named. A port of a net without such schematic net takes the place of the schematic port of its name, regardless
+    of case, unless that schematic port corresponds to another net. So do the ports of a net of several (e.g. A and B
+    of the net A,B), as their net corresponds to one schematic net only.
+
+    :param ports: the name of each port, with the names of the labels of a port of several separated by commas
+                  (e.g. A,B), the first of them that is a schematic port counting, and the cluster ID of the net of
+                  the LVS circuit it is a port of, 0 for none (e.g. a port of an exclusion marker)
+    :param schematic_port_names: unique regardless of case (see SchematicNames.port_names)
+    :param schematic_net_names: by cluster ID (see SchematicNames.net_names), unique regardless of case
+    :return: the index of the place of each port in schematic_port_names, None for a port without place
+    """
+    places = {name.casefold(): index for index, name in enumerate(schematic_port_names)}
+    net_ids_by_place = {places[name.casefold()]: net_id for net_id, name in schematic_net_names.items()
+                        if name.casefold() in places}
+    port_counts = Counter(net_id for _, net_id in ports if net_id)
+    result: List[Optional[int]] = []
+    for name, net_id in ports:
+        if net_id and net_id in schematic_net_names and port_counts[net_id] == 1:
+            result.append(places.get(schematic_net_names[net_id].casefold()))
+            continue
+        own = [places[alias.casefold()] for alias in (name, *name.split(',')) if alias.casefold() in places]
+        free = [place for place in own if net_ids_by_place.get(place, net_id) == net_id]
+        result.append(min(free) if free else None)
+    return result
+
+
+def schematic_port_order_warning(ports: Sequence[Tuple[str, Optional[int]]],
+                                 schematic_port_names: Sequence[str]) -> Optional[str]:
+    """
+    Why an instance that connects the netlist by position, as one of the schematic, would connect other nets
+    to its ports than to those of the schematic (#1157): a schematic port that no port takes the place of shifts
+    the ports after it. Ports without place after those of the schematic shift none (e.g. a substrate port that
+    the schematic leaves global), nor does a missing last schematic port.
+
+    :param ports: the name and the place of each port (see schematic_port_places), in the order of the netlist
+    :param schematic_port_names: see SchematicNames.port_names
+    :return: the warning, None if every port up to the last of the schematic is in the place of its schematic port
+    """
+    first = next((position for position, (_, place) in enumerate(ports[:len(schematic_port_names)])
+                  if place != position), None)
+    if first is None:
+        return None
+    message = f"The port order differs from the schematic from its pin {schematic_port_names[first]} on"
+    taken = {place for _, place in ports}
+    without_port = [name for place, name in enumerate(schematic_port_names) if place not in taken]
+    if without_port:
+        message += f", as these schematic pins have no port, so that the ports after them shift: " \
+                   f"{', '.join(without_port)}"
+    without_place = [name for name, place in ports if place is None]
+    if without_place:
+        message += f". LVS matched these ports to no schematic pin, so they follow the others: " \
+                   f"{', '.join(without_place)}"
+    return message
 
 
 def check_schematic_names_are_utf8(schematic: SpiceNetlist, top_cell_name: str):
