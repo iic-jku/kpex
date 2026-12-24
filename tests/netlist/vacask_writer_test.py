@@ -29,6 +29,7 @@ from typing import *
 import unittest
 
 import allure
+import pytest
 
 from kpex.netlist.spice_netlist import (
     SpiceElement,
@@ -44,6 +45,8 @@ from kpex.netlist.vacask_writer import (
     vacask_identifier,
     vacask_number,
 )
+from tests.common.numeric_assertions import approx
+from tests.common.vacask import requires_vacask, vacask_port_admittance
 
 
 def cell(*elements: SpiceElement, ports: Sequence[str] = ('a', 'b')) -> SpiceNetlist:
@@ -408,3 +411,77 @@ class VacaskWriterTest(unittest.TestCase):
         self.assertEqual('7.8e-07', vacask_number(0.78 * 1e-6))  # NOTE: not 7.799999999999999e-07
         for value in (2.23458e-16, 6.02214076e23, -4.5e-12):
             self.assertEqual(value, float(vacask_number(value)))
+
+    def test_whole_numbers_beyond_32_bit_integers_are_written_as_reals(self):
+        # NOTE: VACASK reads a number without decimal point or exponent as a 32-bit integer, which wraps (#1171).
+        #       Smaller ones stay integers, as a parameter may need one. The rounding to 12 digits can reach
+        #       the limit, and from 10¹² on, it writes an exponent
+        for value, text in ((2 ** 31 - 1, '2147483647'), (2 ** 31, '2147483648.0'),
+                            (-(2 ** 31 - 1), '-2147483647'), (-2 ** 31, '-2147483648.0'),
+                            (-2 ** 31 - 1, '-2147483649.0'),
+                            (2 ** 31 - 0.5, '2147483647.5'), (2 ** 31 - 0.001, '2147483648.0'),
+                            (2 ** 32, '4294967296.0'),
+                            (1e12 - 1, '999999999999.0'), (1e12 - 0.1, '1e12'), (1e12, '1e12'), (-1e12, '-1e12'),
+                            (0, '0'), (4, '4')):
+            with self.subTest(value=value):
+                self.assertEqual(text, vacask_number(float(value)))
+
+    def test_whole_numbers_of_every_statement_are_written_as_reals(self):
+        netlist = SpiceReader().parse("""\
+.subckt cell a b w=3e9
+R1 a b 5G
+G1 a b a b -3G
+D1 a b dio area=6e9 m=7e9
+.ends
+X1 p 0 cell w=4e9
+V1 p 0 DC 3G AC 5G
+V2 q 0 SIN(0 1 5G)
+V3 r 0 PWL(0 0 1 3G)
+""")
+        self.assertEqual(['R1 (a b) resistor r=5000000000.0',
+                          'G1 (a b a b) vccs gain=-3000000000.0',
+                          'D1 (a b) dio area=6000000000.0 $mfactor=7000000000.0',
+                          'X1 (p 0) cell w=4000000000.0',
+                          'V1 (p 0) vsource dc=3000000000.0 mag=5000000000.0',
+                          'V2 (q 0) vsource type="sine" sinedc=0 ampl=1 freq=5000000000.0',
+                          'V3 (r 0) vsource type="pwl" wave=[0, 0, 1, 3000000000.0]'],
+                         instance_lines(netlist))
+        self.assertIn('  parameters w=3000000000.0\n', VacaskWriter().text(netlist))
+
+    def test_scale_option_is_written_as_real(self):
+        # NOTE: written exactly rather than as the other numbers. The reader makes it a float, but a netlist
+        #       built in memory can have an integer. The text is compared, as float() of it would hide that
+        with tempfile.TemporaryDirectory() as directory:
+            for netlist, text in ((SpiceReader().parse('.option scale=5G\n'), '5000000000.0'),
+                                  (SpiceReader().parse('.option scale=1e16\n'), '1e+16'),
+                                  (SpiceNetlist(scale=5_000_000_000), '5000000000.0'),
+                                  (SpiceNetlist(scale=1), '1.0')):
+                with self.subTest(scale=netlist.scale):
+                    _, options_path = VacaskWriter().write(netlist, Path(directory) / 'circuit.inc')
+                    self.assertEqual(f'options scale={text}',
+                                     Path(options_path).read_text(encoding='utf-8').splitlines()[-1])
+
+    def test_node_numbers_beyond_32_bit_integers_are_quoted(self):
+        # NOTE: VACASK wraps them too, so that 4294967297 would be the node 1 (#1171)
+        for name, identifier in (('2147483647', '2147483647'), ('2147483648', "'2147483648'"),
+                                 ('4294967297', "'4294967297'"), ('9' * 5000, f"'{'9' * 5000}'")):
+            with self.subTest(name=name[:12]):
+                self.assertEqual(identifier, vacask_identifier(name, is_node=True))
+
+
+# NOTE: written as integers, which VACASK wraps to 32 bits, 3 GΩ would be negative, which stops the simulation, but
+#       5 GΩ would be 705 MΩ and the node 4294967297 the node 1, shorting R2, without a message (#1171)
+@allure.parent_suite("Simulation Tests")
+@allure.tag("Netlist", "VACASK")
+@pytest.mark.slow
+@requires_vacask
+@pytest.mark.parametrize('elements, resistance', [
+    ('R1 a b 3G\n', 3e9),
+    ('R1 a b 5G\n', 5e9),
+    ('R1 a 1 1k\nR2 1 4294967297 1k\nR3 4294967297 b 1k\n', 3e3),
+], ids=['rejected integer', 'wrapped integer', 'node number'])
+def test_vacask_simulates_numbers_beyond_32_bit_integers(elements: str, resistance: float, tmp_path: Path):
+    netlist_path = tmp_path / 'cell.spice'
+    netlist_path.write_text(f'.subckt cell a b\n{elements}.ends\n', encoding='utf-8')
+    _, admittance = vacask_port_admittance(str(netlist_path), 'cell', ['a', 'b'], (0, 0), str(tmp_path))
+    assert admittance[0][0][0].real == approx(1 / resistance, rel=1e-6)
