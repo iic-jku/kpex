@@ -42,6 +42,10 @@ def build_layers(tech: Technology):
     add_layer(tech, DNWELL,  "DNWELL",  (12, 0),  None,     None,      "Deep N-well")
     add_layer(tech, NWELL,   "Nwell",   (21, 0),  (21, 0),  (21, 10),  "N-well region")
     add_layer(tech, PWELL,   "LVPWELL", (204, 0), (204, 0), (204, 10), "LV P-well region (isolated within DNWELL)")
+    # NOTE: a substrate region apart from the global one, which the p-taps within it join (#1143):
+    #       ISOSUB 23/5 in the KLayout layer properties of the PDK (libs.tech/klayout/tech/gf180mcu.lyp),
+    #       isosubstrate in its MAGIC tech, which leaves it out of the global substrate (gf180mcuD-extract.tech)
+    add_layer(tech, PWELL,   "ISOSUB",  (23, 5),  None,     None,      "Isolated substrate")
     add_layer(tech, DIFF,    "COMP",    (22, 0),  None,     (22, 10),  "Diffusion for device and interconnect")
     # add_layer(tech, N_P_TAP, "tap",   (65, 44), None,     None,      "Active (diffusion) area (type equal to the well/substrate underneath) (i.e., N+ and P+)")
     add_layer(tech, PIMP,    "Pplus",   (31, 0),  None,     None,      "P+ source/drain implant")
@@ -68,6 +72,10 @@ def build_lvs_computed_layers(tech: Technology):
     add_computed_layer(tech, DNWELL,  KREG, "dnwell",      (12, 0),     "DNWELL",    None,               "Deep NWell")
     add_computed_layer(tech, NWELL,   KREG, "nwell_con",   (21, 0),     "Nwell",     None,               "NWell")
     add_computed_layer(tech, PWELL,   KREG, "lvpwell_dw_con", (204, 0), "LVPWELL",   None,               "Isolated p-well (LVPWELL within DNWELL)")
+    # NOTE: the isolated substrate, on the net of its p-taps (ptap_iso) and of the LVPWELL within it (lvpwell_iso_con)
+    #       (see substrate_connections.lvs). As for LVPWELL, the tech info has no sheet resistance for it,
+    #       so R leaves it out with a warning, and the terminals on it stay on its net
+    add_computed_layer(tech, PWELL,   KREG, "isosub",      (23, 5),     "ISOSUB",    None,               "Isolated substrate")
     add_computed_layer(tech, NIMP,    KREG, "nsd",         (32, 0),     "Nplus",     "Nplus",            "N+ source/drain")
     add_computed_layer(tech, PIMP,    KREG, "psd",         (31, 0),     "Pplus",     "Pplus",            "P+ source/drain")
     add_computed_layer(tech, NIMP,    KREG, "nd_ldmos",    (32, 0),     "Nplus",     "Nplus",            "N+ drain of the LDNMOS, the same n+ diffusion as nsd")
@@ -544,8 +552,9 @@ def build_substrate_info(si: SubstrateInfo):
     si.lvs_layer_names.extend(["ptap_regular", "lvpwell_sub_con"])
 
     # NOTE: the isolated p-wells (lvpwell_dw_con) and the deep nwell around them (dnwell, at the surface
-    #       where its n-taps are) are nets of their own; the deep nwell is below the others, so it comes last
-    si.well_lvs_layer_names.extend(["nwell_con", "lvpwell_dw_con", "dnwell"])
+    #       where its n-taps are) are nets of their own; the deep nwell is below the others, so it comes after them,
+    #       and the isolated substrate (isosub, the net of its p-taps) is below all the wells within it, so it comes last
+    si.well_lvs_layer_names.extend(["nwell_con", "lvpwell_dw_con", "dnwell", "isosub"])
 
     # NOTE: not contact_ntap_con, which lands on the nwell, a conductor of the resistance network
     add_tap_connection(si, "contact_ptap_con", "metal1_con")
