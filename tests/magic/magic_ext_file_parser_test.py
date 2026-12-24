@@ -27,7 +27,7 @@ from pathlib import Path
 import allure
 import pytest
 
-from kpex.magic.magic_ext_data_structures import Device, DeviceType, Node, Port, ResNode, Resistor
+from kpex.magic.magic_ext_data_structures import Alias, Device, DeviceType, Node, Port, ResNode, Resistor
 from kpex.magic.magic_ext_file_parser import (
     parse_magic_ext_file, parse_magic_pex_run, parse_magic_res_ext_file,
 )
@@ -59,10 +59,13 @@ class TestMagicExtFileParser:
         path = tmp_path / 'chip.ext'
         path.write_text(
             f'port "{name}" 5 0 0 28 28 m1\n'
-            f'node "{name}" 357 1.21995e+06 79972 0 m1 0 0\n', encoding='utf-8')
+            f'node "{name}" 357 1.21995e+06 79972 0 m1 0 0\n'
+            f'equiv "{name}" "other"\n'
+            f'equiv "other" "{name}"\n', encoding='utf-8')
         data = parse_magic_ext_file(path)
         assert data.ports == [Port(name, 0, 0, 28, 28, 'm1')]
         assert data.nodes == [Node(name, 357, 1.21995e+06, 79972, 0, 'm1')]
+        assert data.aliases == [Alias(name, 'other'), Alias('other', name)]
 
         path = tmp_path / 'chip.res.ext'
         path.write_text(
@@ -134,5 +137,5 @@ class TestMagicExtFileParser:
         path.touch()
         ext = parse_magic_ext_file(path)
         res_ext = parse_magic_res_ext_file(path)
-        assert (ext.ports, ext.nodes, ext.devices) == ([], [], [])
+        assert (ext.ports, ext.nodes, ext.devices, ext.aliases) == ([], [], [], [])
         assert (res_ext.rnodes, res_ext.resistors) == ([], [])

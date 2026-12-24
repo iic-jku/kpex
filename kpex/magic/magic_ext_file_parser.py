@@ -28,6 +28,7 @@ import re
 
 from ..types import CellName
 from .magic_ext_data_structures import (
+    Alias,
     MagicPEXRun,
     CellExtData,
     ExtData,
@@ -83,6 +84,7 @@ def parse_magic_ext_file(path: Path) -> ExtData:
     ports: List[Port] = []
     nodes: List[Node] = []
     devices: List[Device] = []
+    aliases: List[Alias] = []
 
     with open(path, 'r', encoding='utf-8') as f:
         for line in f.readlines():
@@ -125,7 +127,12 @@ def parse_magic_ext_file(path: Path) -> ExtData:
                                       y_bot=int(m.group('y_bot')),
                                       x_top=int(m.group('x_top')),
                                       y_top=int(m.group('y_top'))))
-    return ExtData(path=path, ports=ports, nodes=nodes, devices=devices)
+
+            # equiv "VDD" "cell_0.VDD"
+            m = re.match(r'^equiv "(?P<net>[^"]+)" "(?P<name>[^"]+)"$', line.strip())
+            if m:
+                aliases.append(Alias(net=m.group('net'), name=m.group('name')))
+    return ExtData(path=path, ports=ports, nodes=nodes, devices=devices, aliases=aliases)
 
 
 def parse_magic_res_ext_file(path: Path) -> ResExtData:
