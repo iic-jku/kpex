@@ -86,7 +86,7 @@ def parse_magic_ext_file(path: Path) -> ExtData:
     devices: List[Device] = []
     aliases: List[Alias] = []
 
-    with open(path, 'r', encoding='utf-8') as f:
+    with open(path, 'r', encoding='utf-8', errors='backslashreplace') as f:  # NOTE: labels can have any bytes
         for line in f.readlines():
             # port "VDD" 2 -600 800 500 1000 m1
             # port "VSS" 3 -600 500 500 700 m1
@@ -138,7 +138,7 @@ def parse_magic_res_ext_file(path: Path) -> ResExtData:
     rnodes = []
     resistors = []
 
-    with open(path, 'r', encoding='utf-8') as f:
+    with open(path, 'r', encoding='utf-8', errors='backslashreplace') as f:  # NOTE: labels can have any bytes
         for line in f.readlines():
             # rnode "bl[0].n1" 0 968.643 -100 200 0
             m = re.match(

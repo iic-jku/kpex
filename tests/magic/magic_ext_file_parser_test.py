@@ -77,6 +77,20 @@ class TestMagicExtFileParser:
         assert data.rnodes == [ResNode(name, 0, 10993.5, 0, 0), ResNode(f'{name}.n1', 0, -1.0993e+06, 79972, 0)]
         assert data.resistors == [Resistor(name, f'{name}.n1', 357.018), Resistor(f'{name}.n1', name, 1.5e+06)]
 
+    def test_labels_that_are_not_utf_8_stay_apart(self, tmp_path: Path):
+        # MAGIC writes the bytes of the layout, here µ and ° in Latin-1: as the same replacement character, the
+        # labels of two nets would look like one label that shorts them
+        path = tmp_path / 'chip.ext'
+        path.write_bytes(b'port "A\xb5" 1 0 0 10 10 m1\nequiv "A\xb5" "conn_0.\xb5"\nequiv "B" "conn_0.\xb0"\n')
+        data = parse_magic_ext_file(path)
+        assert [port.net for port in data.ports] == [data.aliases[0].net]
+        assert len({alias.name for alias in data.aliases}) == 2
+
+        path = tmp_path / 'chip.res.ext'
+        path.write_bytes(b'rnode "A\xb5" 0 1 2 3 0\nresist "A\xb5" "A\xb0" 1.5\n')
+        data = parse_magic_res_ext_file(path)
+        assert data.rnodes[0].name == data.resistors[0].node1 != data.resistors[0].node2
+
     # The classes that MAGIC 8.3.715 writes after "device", and one that a later version may add
     @pytest.mark.parametrize('device_type', [
         'mosfet', 'asymmetric', 'bjt', 'devres', 'devcap', 'devcaprev', 'vsource', 'diode', 'pdiode', 'ndiode',
