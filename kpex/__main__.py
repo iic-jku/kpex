@@ -21,11 +21,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # --------------------------------------------------------------------------------
 #
+import gc
 import sys
+from typing import Final
 
 from .util.stdio import use_utf8_stdio
 
+# NOTE: of new objects before Python looks for garbage. By default (700 or 2000, depending on the version), it does so
+#       thousands of times while the results grow, and finds next to nothing. A higher one than this takes more memory
+_GARBAGE_COLLECTION_THRESHOLD: Final[int] = 100_000
+
 def main():
+    # NOTE: here, as the garbage collection of a program that imports KPEX is up to that program
+    gc.set_threshold(_GARBAGE_COLLECTION_THRESHOLD, *gc.get_threshold()[1:])
+
     # NOTE: not in the processes that share the extraction, each of which imports this module
     from .kpex_cli import KpexCLI
 
