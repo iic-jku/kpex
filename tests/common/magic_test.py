@@ -28,6 +28,7 @@ Tests that need MAGIC are skipped without it, or fail where it is required
 """
 
 from pathlib import Path
+import re
 from typing import *
 from unittest import mock
 
@@ -44,17 +45,26 @@ pytestmark = [allure.parent_suite('Unit Tests'), allure.tag('MAGIC')]
 SUPPORTED = '99.0.0'
 
 
-def run_with(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, version: Optional[str], required: Optional[str]):
+def outcome_with(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, version: Optional[str],
+                 required: Optional[str]) -> Tuple[Optional[Type[BaseException]], str]:
     """
+    NOTE: not with pytest.raises for one kind of outcome: an unexpected skip would pass through it and skip the
+          test here, too, instead of failing it
+
     :param version: the version of the installed MAGIC, None without one
     :param required: the value of KPEX_TESTS_REQUIRE_MAGIC, None if it isn't set
+    :return: what ends the test that needs MAGIC, with its message, None if the test runs
     """
     monkeypatch.setenv('PDK_ROOT', str(pdk_root))
     monkeypatch.delenv('KPEX_TESTS_REQUIRE_MAGIC', raising=False)
     if required is not None:
         monkeypatch.setenv('KPEX_TESTS_REQUIRE_MAGIC', required)
     with mock.patch.object(Tool, 'detect_version', return_value=None if version is None else Version(version)):
-        skip_without_magic(PDK.SKY130A)
+        try:
+            skip_without_magic(PDK.SKY130A)
+        except (pytest.skip.Exception, pytest.fail.Exception, ValueError) as exc:
+            return type(exc), str(exc)
+    return None, ''
 
 
 @pytest.fixture
@@ -77,16 +87,18 @@ def pdk_root(tmp_path: Path) -> Path:
 ])
 def test_missing_magic(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, version: Optional[str], has_pdk: bool,
                        reason: str, required: Optional[str], outcome: Type[BaseException]):
-    with pytest.raises(outcome, match=reason):
-        run_with(monkeypatch, pdk_root if has_pdk else pdk_root / 'other', version, required)
+    obtained, message = outcome_with(monkeypatch, pdk_root if has_pdk else pdk_root / 'other', version, required)
+    assert obtained is outcome
+    assert re.search(reason, message)
 
 
 @pytest.mark.parametrize('required', [None, 'false', 'true'])
 def test_installed_magic(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, required: Optional[str]):
-    run_with(monkeypatch, pdk_root, SUPPORTED, required)
+    assert outcome_with(monkeypatch, pdk_root, SUPPORTED, required) == (None, '')
 
 
 @pytest.mark.parametrize('required', ['', '1', 'True'])
 def test_unknown_value_is_no_silent_skip(monkeypatch: pytest.MonkeyPatch, pdk_root: Path, required: str):
-    with pytest.raises(ValueError, match="instead of 'true' or 'false'"):
-        run_with(monkeypatch, pdk_root, None, required)
+    obtained, message = outcome_with(monkeypatch, pdk_root, None, required)
+    assert obtained is ValueError
+    assert "instead of 'true' or 'false'" in message
