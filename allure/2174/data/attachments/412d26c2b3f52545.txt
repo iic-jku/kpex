@@ -1,0 +1,18 @@
+SUBPROCESS __kpex__:kpex_cli.py:4565 kpex extract --2.5D --pdk ihp-sg13cmos5l --cell cap_cmomi_w8u9_l3u36_m2_m4_m45 --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13cmos5l/test_patterns/cap_cmomi_w8u9_l3u36_m2_m4_m45.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/ihp-sg13cmos5l/test_patterns/cap_cmomi_w8u9_l3u36_m2_m4_m45.gds.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa62 --mode CC
+INFO     __kpex__:kpex_cli.py:1640 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1691 Found cell cap_cmomi_w8u9_l3u36_m2_m4_m45 in layout /home/runner/work/kpex/kpex/testdata/designs/ihp-sg13cmos5l/test_patterns/cap_cmomi_w8u9_l3u36_m2_m4_m45.gds.gz (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa62/cap_cmomi_w8u9_l3u36_m2_m4_m45__cap_cmomi_w8u9_l3u36_m2_m4_m45/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4857 Peak memory (resident set size) after preparing the LVSDB: 403.3 MiB, largest subprocess 713.6 MiB
+INFO     __kpex__:kpex_cli.py:4876 (29, 0) -> (via2_drw)
+INFO     __kpex__:kpex_cli.py:4876 (49, 0) -> (via3_drw)
+INFO     __kpex__:kpex_cli.py:4876 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4876 (30, 0) -> (metal3_mom)
+INFO     __kpex__:kpex_cli.py:4876 (10, 0) -> (metal2_mom)
+INFO     __kpex__:kpex_cli.py:4876 (50, 0) -> (metal4_mom)
+INFO     __kpex__:kpex_cli.py:4876 (50, 2) -> (metal4_pin_con)
+INFO     __kpex__:kpex_cli.py:2989 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa62/cap_cmomi_w8u9_l3u36_m2_m4_m45__cap_cmomi_w8u9_l3u36_m2_m4_m45/cap_cmomi_w8u9_l3u36_m2_m4_m45_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3019 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa62/cap_cmomi_w8u9_l3u36_m2_m4_m45__cap_cmomi_w8u9_l3u36_m2_m4_m45/cap_cmomi_w8u9_l3u36_m2_m4_m45_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2738 Sidewall halo: 8 µm (tech info of ihp-sg13cmos5l)
+INFO     __kpex__:kpex_cli.py:4682 Peak memory (resident set size) after the run: 403.3 MiB, largest subprocess 713.6 MiB
