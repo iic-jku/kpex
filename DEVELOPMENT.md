@@ -1256,7 +1256,9 @@ It has, independent of KLayout's objects:
   (e.g. the interchangeable source and drain of a MOSFET), whatever an LVS rule deck names them
 - the circuits: their nets, ports in order, devices with the net of each terminal and the value of each
   parameter, and subcircuit instances with the net of each port
-- the schematic names of the devices of the top circuit that correspond unambiguously
+- the schematic names of the nets and devices of the top circuit that correspond unambiguously,
+  also of nets that keep another name (e.g. of a label), which give their ports their places
+  (see [Top-level port order](#top-level-port-order))
 - the texts of the labels on each net of the top circuit, also of subcells (e.g. P and Q on a net P,Q),
   which tell the exclusions the nets that only labels of cut cells name
 - the port labels of each net of the top circuit with several: the labels on pin shapes of the top cell
@@ -1668,22 +1670,39 @@ including the geometry of each contribution. The inputs are random layouts and t
 
 ### Top-level port order
 
-The `KPEX/2.5D` interface follows a defined order:
+The `KPEX/2.5D` interface follows a defined order, as an instance connects it by position.
+With `--schematic`, the ports follow the selected schematic's `.SUBCKT` declaration:
 
-- With `--schematic`, existing ports follow the selected schematic's `.SUBCKT` declaration
-- Extracted ports absent from that declaration follow afterward, sorted by name
+- A port takes the place of the schematic port that corresponds unambiguously to its net, whatever
+  the port is named (e.g. a label `sub!` in the top cell on the net of the schematic port `substrate`).
+  A net that corresponds to a schematic net that is no port gives its port no place
+- A port of a net without such correspondence, and each port of a net of several (e.g. `A` and `B` of
+  the net `A,B`), takes the place of the schematic port of its name, unless that schematic port
+  corresponds to another net
+- Ports without place follow afterward, sorted by name
 - Without a readable, unambiguous schematic, all extracted ports are sorted by name
+
+The correspondence is that of the comparison of the LVS netlist with the schematic, which also gives
+nets without a label their schematic names. It anchors the layout pins at the schematic ports of their
+names, so labels swapped between two nets fail it, and the ports take the places of their names.
+
+KPEX warns where the order differs from the declaration before its last port. A schematic port that
+no port takes the place of shifts the ports after it, and so does a port without place in its position.
+The warning names that schematic port, the schematic ports without port and the ports without place.
+Ports that the declaration lacks, after its ports, shift none and get no warning (e.g. a substrate
+that the schematic leaves global).
 
 Schematic selection uses the circuit named by the layout cell, ignoring case, or the sole
 subcircuit that no element calls. Ambiguous selection emits a warning and the existing
 schematic checks still report the problem. Names match ignoring case. Sorting compares
 case-insensitive names first, then exact spelling as a tie-breaker. The connectivity snapshot
-records the ports of the selected declaration, so `--from-result` and `--from-pex-input` keep
-the order without reading the schematic.
+records the ports of the selected declaration and, as `Circuit.Net.schematic_name`, the schematic
+net of each net of the top circuit, so `--from-result` and `--from-pex-input` keep the order
+without reading the schematic or comparing it again.
 
 Ordering preserves port membership, spelling and electrical connections. A port of several
-labels (e.g. `P|Q` of a pin label and a label without pin shape) occupies the earliest matching
-schematic position. Missing schematic pins remain
+labels (e.g. `P|Q` of a pin label and a label without pin shape) without correspondence occupies
+the earliest schematic position of its names. Missing schematic pins remain
 check problems rather than becoming disconnected ports. Added substrate and exclusion ports
 participate in the same ordering rule.
 
