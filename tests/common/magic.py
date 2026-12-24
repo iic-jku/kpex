@@ -23,7 +23,8 @@
 #
 
 """
-MAGIC in tests, which are skipped where no version that KPEX supports is installed, or no MAGIC files of the PDK
+MAGIC in tests, which are skipped where no version that KPEX supports is installed, or no MAGIC files of the PDK,
+or fail there in CI's unit tests on Linux
 """
 
 from __future__ import annotations
@@ -42,18 +43,35 @@ from kpex.pdk_config import PDK
 from kpex.tool_version_constraints import Severity, Tool, effective_version_range
 
 
-def skip_without_magic(pdk: PDK):
+def missing_magic(pdk: PDK) -> Optional[str]:
     """
-    Skips the test unless kpex extract --magic can run for the PDK
+    :return: why kpex extract --magic can't run for the PDK, None if it can
     """
     env = Env.from_os_environ()
     magicrc_path = env.magicrc_path(pdk)
     if magicrc_path is None or not os.path.isfile(magicrc_path):
-        pytest.skip(f"PDK_ROOT has no MAGIC files of {pdk}")
+        return f"PDK_ROOT has no MAGIC files of {pdk}"
     version = Tool.MAGIC.detect_version(env[EnvVar.MAGIC_EXE])
     supported = effective_version_range(Tool.MAGIC, pdk, Severity.ERROR)
     if version is None or version not in supported:
-        pytest.skip(f"MAGIC {supported} is not installed (found {version})")
+        return f"MAGIC {supported} is not installed (found {version})"
+    return None
+
+
+def skip_without_magic(pdk: PDK):
+    """
+    Skips the test unless kpex extract --magic can run for the PDK.
+
+    With KPEX_TESTS_REQUIRE_MAGIC=true, the test fails instead: CI installs MAGIC on Linux, and skipped tests
+    would hide that this broke
+    """
+    reason = missing_magic(pdk)
+    if reason is None:
+        return
+    match os.environ.get('KPEX_TESTS_REQUIRE_MAGIC', 'false'):
+        case 'true': pytest.fail(reason)
+        case 'false': pytest.skip(reason)
+        case value: raise ValueError(f"KPEX_TESTS_REQUIRE_MAGIC is {value!r} instead of 'true' or 'false'")
 
 
 @contextlib.contextmanager
