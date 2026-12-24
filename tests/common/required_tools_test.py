@@ -65,27 +65,40 @@ def test_unknown_value_is_no_silent_skip(monkeypatch: pytest.MonkeyPatch, value:
         ValueError, f"KPEX_TESTS_REQUIRE_MAGIC is {value!r} instead of 'true' or 'false'")
 
 
-def outcome_of_setup(marker: str, exe_path: Optional[str]) -> Tuple[Optional[Type[BaseException]], str]:
+def outcome_of_setup(marker: str, *, klayout: Optional[str] = None,
+                     vacask: Optional[str] = None) -> Tuple[Optional[Type[BaseException]], str]:
     """
     What pytest does before a test with the marker
 
-    :param exe_path: the KLayout executable, None without one
+    :param klayout: the KLayout executable, None without one
+    :param vacask: the VACASK executable, None without one
     """
     item = mock.Mock(spec=pytest.Item)
     item.get_closest_marker.side_effect = {marker: getattr(pytest.mark, marker).mark}.get
-    with mock.patch('tests.common.lvsdb_fixtures.klayout_exe_path', return_value=exe_path):
+    with mock.patch('tests.common.lvsdb_fixtures.klayout_exe_path', return_value=klayout), \
+            mock.patch('tests.common.vacask.VACASK_EXE', vacask):
         return outcome_of(lambda: pytest_runtest_setup(item))
 
 
+# NOTE: the other tool is installed, but doesn't stand in for the missing one
 @pytest.mark.parametrize('value, outcome', OUTCOMES)
-def test_missing_klayout_executable(monkeypatch: pytest.MonkeyPatch, value: Optional[str],
-                                    outcome: Type[BaseException]):
-    require(monkeypatch, 'KLAYOUT', value)
-    assert outcome_of_setup('klayout_exe', None) == (outcome, 'needs the KLayout executable (KPEX_KLAYOUT_EXE)')
+@pytest.mark.parametrize('marker, tool, installed, reason', [
+    ('klayout_exe', 'KLAYOUT', {'vacask': 'vacask'}, 'needs the KLayout executable (KPEX_KLAYOUT_EXE)'),
+    ('vacask', 'VACASK', {'klayout': 'klayout'}, 'vacask is not on PATH'),
+])
+def test_missing_tool_of_marker(monkeypatch: pytest.MonkeyPatch, marker: str, tool: str, installed: Dict[str, str],
+                                reason: str, value: Optional[str], outcome: Type[BaseException]):
+    require(monkeypatch, tool, value)
+    assert outcome_of_setup(marker, **installed) == (outcome, reason)
 
 
-@pytest.mark.parametrize('marker, exe_path', [('klayout_exe', 'klayout'), ('slow', None)])
-def test_runs_with_klayout_executable_or_without_the_marker(monkeypatch: pytest.MonkeyPatch, marker: str,
-                                                            exe_path: Optional[str]):
+@pytest.mark.parametrize('marker, installed', [
+    ('klayout_exe', {'klayout': 'klayout'}),
+    ('vacask', {'vacask': 'vacask'}),
+    ('slow', {}),
+])
+def test_runs_with_the_tool_or_without_the_marker(monkeypatch: pytest.MonkeyPatch, marker: str,
+                                                  installed: Dict[str, str]):
     require(monkeypatch, 'KLAYOUT', 'true')
-    assert outcome_of_setup(marker, exe_path) == (None, '')
+    require(monkeypatch, 'VACASK', 'true')
+    assert outcome_of_setup(marker, **installed) == (None, '')
