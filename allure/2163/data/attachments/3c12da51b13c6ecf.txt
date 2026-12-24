@@ -1,0 +1,18 @@
+SUBPROCESS __kpex__:kpex_cli.py:4553 kpex extract --2.5D --pdk sky130A --cell fill_1_substrate_label_sky130_gnd --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/fill_1_substrate_label_sky130_gnd.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/fill_1_substrate_label_sky130_gnd.gds.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa258 --mode CC
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1690 Found cell fill_1_substrate_label_sky130_gnd in layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/fill_1_substrate_label_sky130_gnd.gds.gz (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa258/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4845 Peak memory (resident set size) after preparing the LVSDB: 580.5 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4864 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4864 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4864 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4864 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4864 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:4864 (64, 16) -> (nwell_pin_con)
+INFO     __kpex__:kpex_cli.py:4864 (122, 16) -> (pwell_pin_con)
+INFO     __kpex__:kpex_cli.py:2977 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa258/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/fill_1_substrate_label_sky130_gnd_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3007 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa258/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/fill_1_substrate_label_sky130_gnd_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2726 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:kpex_cli.py:4670 Peak memory (resident set size) after the run: 580.5 MiB, largest subprocess 713.5 MiB
