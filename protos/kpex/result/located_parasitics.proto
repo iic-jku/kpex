@@ -1,0 +1,228 @@
+// --------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+// Johannes Kepler University, Institute for Integrated Circuits.
+//
+// This file is part of KPEX
+// (see https://github.com/iic-jku/kpex).
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// --------------------------------------------------------------------------------
+syntax = "proto3";
+
+package kpex.result;
+
+import "kpex/geometry/planar_shapes.proto";
+import "kpex/r/r_network.proto";
+import "kpex/result/artifact.proto";
+
+// DRAFT for review (#1120): no writer or reader yet.
+//
+// The parasitics of an extraction by the 2.5D engine where they are in the layout, for a viewer: the nodes and
+// resistors of the resistor networks, and each capacitance contribution with its shapes. An indexed file
+// (.pbi, see kpex.result.IndexedFileTypes), from which a viewer takes those of some nets or of an area without
+// reading the others. Its types:
+//   header       LocatedParasitics
+//   record       LocatedParasiticsRecord
+//   index entry  LocatedParasiticsIndexEntry
+//
+// A record has parasitics of one kind in one area of the layout, about 64 KiB of them, as the chunks of the
+// extraction geometry. It has them in columns: lists with one value for each node, resistor or contribution,
+// e.g. the x coordinates of all its nodes in one list. Protobuf packs a list of numbers into one field,
+// which takes less space than a message for each node, and which both runtimes of protobuf for Python,
+// upb and pure Python, decode about twice as fast.
+//
+// Units: coordinates in grid units of database_unit_um, as in the extraction geometry; resistances in ohm;
+// capacitances in F. Nets and layers are indexes into those of the header.
+//
+// What a viewer asks, and the records it reads (see LocatedParasiticsIndexEntry):
+//   everything of a net             the records whose nets have it
+//   the capacitances between nets   the records of capacitances whose nets have both
+//   what is in the visible window   the records whose bounds touch the window
+//   the N largest values            the records in the order of their largest value, from the largest,
+//                                   until the next record has none above the N-th largest value found
+
+// The header: what the file was asked to have, and what the records refer to by index
+message LocatedParasitics {
+    enum Quantity {
+        QUANTITY_UNSPECIFIED = 0;
+        RESISTANCES = 1;  // the resistor networks
+        CAPACITANCES = 2; // the contributions to the capacitances: overlap, sidewall and fringe
+    }
+
+    message Net {
+        string name = 1;
+        // Of the top circuit of the connectivity snapshot, as in the extraction geometry,
+        // whose shapes of the net a viewer shows with its parasitics. Absent for the substrate net
+        // that the netlist creates where the layout has none
+        optional uint64 snapshot_net_id = 2;
+    }
+
+    message Layer {
+        enum Kind {
+            KIND_UNSPECIFIED = 0;
+            // A layer of the technology that the nets are drawn on, e.g. met1
+            CONDUCTOR = 1;
+            // A well, a layer of the technology into which the engine splits the substrate, e.g. nwell:
+            // of the nodes of the resistor network of a well. Capacitances down to it are on the substrate
+            WELL = 2;
+            // The substrate, below all layers: the lower layer of overlap and fringe capacitances down to it,
+            // whose net is that of the well there, or the substrate net elsewhere. Not a layer of the technology
+            SUBSTRATE = 3;
+        }
+
+        // The canonical name, as layer_name of kpex.r.RNode; for the substrate, that of the engine, e.g. VSUBS
+        string name = 1;
+        Kind kind = 2;
+        // The layers of the extraction geometry with its shapes, by their IDs: none for the substrate
+        repeated uint64 geometry_layer_ids = 3;
+    }
+
+    uint32 schema_version = 1; // Currently 1; other versions are rejected.
+    string kpex_version = 2;   // of the producer
+    string cell_name = 3;
+    // The quantities that the file was asked to have, at least one, each once, in ascending order. If one of them
+    // has no records, the extraction found none of it. Of the others the file has none, whether they exist or not
+    repeated Quantity requested_quantities = 4;
+
+    double database_unit_um = 10;           // the size of a grid unit in µm: positive and finite
+    kpex.geometry.Box2D layout_bounds = 11;
+
+    // Each layer once, the substrate among them, if a capacitance goes to it
+    repeated Layer layers = 20;
+    // Each net once, the substrate net among them
+    repeated Net nets = 30;
+    // The net of the substrate outside the wells, if a capacitance goes to it
+    optional uint32 substrate_net = 31;
+
+    // The connectivity snapshot of the extraction, by its digest, and its extraction geometry, which has
+    // the shapes of the conductors that this file leaves out, relative to the directory of this file
+    string connectivity_snapshot_sha256 = 40;
+    ArtifactReference extraction_geometry = 41;
+}
+
+// Polygons: polygon i has ring_counts[i] rings, the outer ring first, then its holes, and ring j has
+// point_counts[j] points, closed implicitly, as kpex.geometry.Polygon2D. Each point is its offset (dx, dy)
+// from the point before it in its ring, the first one from (0, 0), as small numbers take fewer bytes
+message PolygonColumns {
+    repeated uint32 ring_counts = 1;
+    repeated uint32 point_counts = 2;
+    repeated sint64 dx = 3;
+    repeated sint64 dy = 4;
+}
+
+// Segments: segment i goes from (x[i], y[i]) to (x[i] + dx[i], y[i] + dy[i])
+message SegmentColumns {
+    repeated sint64 x = 1;
+    repeated sint64 y = 2;
+    repeated sint64 dx = 3;
+    repeated sint64 dy = 4;
+}
+
+// Nodes of resistor networks in an area of the layout, and the resistors from them: of one large net,
+// or of several small ones
+message ResistorNetworks {
+    // Nodes, each with its values at the same index of each list, as in the saved result (see kpex.r.RNode),
+    // whose IDs are unique within the network of a net.
+    // The first owned_node_count nodes are those of this record, each in no other record. The others are nodes of
+    // other records, which resistors of this record go to, for a viewer to draw them without reading those records
+    uint32 owned_node_count = 10;
+    repeated uint32 node_nets = 11;
+    repeated uint64 node_ids = 12;
+    repeated kpex.r.RNode.Kind node_kinds = 13;
+    repeated uint32 node_layers = 14;
+    repeated string node_names = 15;
+    // The box of the location of each node, by its lower left corner and its size:
+    // a point has width and height 0
+    repeated sint64 node_x = 16;
+    repeated sint64 node_y = 17;
+    repeated uint64 node_widths = 18;
+    repeated uint64 node_heights = 19;
+
+    // Resistors, each in the record of its first node, as in the saved result (see kpex.r.RElement):
+    // between nodes of the same net
+    repeated uint64 resistor_ids = 20;
+    repeated uint32 resistor_first_nodes = 21;  // the index of the node in this record
+    repeated uint32 resistor_second_nodes = 22; // the index of the node in this record
+    repeated double resistances = 23;
+}
+
+// Overlap capacitances: between a polygon and one of another net below it, where nothing between shields them
+message OverlapCapacitances {
+    repeated double capacitances = 1;
+    repeated uint32 top_nets = 2;
+    repeated uint32 top_layers = 3;
+    repeated uint32 bottom_nets = 4;
+    repeated uint32 bottom_layers = 5;
+    // Where the polygons overlap: of contribution i, area_polygon_counts[i] polygons, one after another
+    repeated uint32 area_polygon_counts = 6;
+    PolygonColumns area_polygons = 7;
+}
+
+// Sidewall capacitances: between facing edges of two nets on a layer. Their length and distance follow from
+// the edges
+message SidewallCapacitances {
+    repeated double capacitances = 1;
+    repeated uint32 layers = 2;
+    repeated uint32 inside_nets = 3;
+    repeated uint32 outside_nets = 4;
+    SegmentColumns inside_edges = 5;  // the part of the edge of the inside net that faces the outside net
+    SegmentColumns outside_edges = 6; // of the polygon of the outside net, nearest to the inside edge
+}
+
+// Fringe capacitances: from an edge of a net to a polygon of another net on a layer above or below
+message FringeCapacitances {
+    repeated double capacitances = 1;
+    repeated uint32 inside_nets = 2;
+    repeated uint32 inside_layers = 3;
+    repeated uint32 outside_nets = 4;
+    repeated uint32 outside_layers = 5;
+    SegmentColumns inside_edges = 6;     // the part of the edge that the fringe goes from
+    PolygonColumns outside_polygons = 7; // the part of the polygon that the fringe goes to, one each
+    // A polygon on the inside layer between the edge and the outside polygon, which takes part of the fringe:
+    // of contribution i, lateral_shield_counts[i] polygons, 0 or 1
+    repeated uint32 lateral_shield_counts = 8;
+    PolygonColumns lateral_shields = 9;
+}
+
+message LocatedParasiticsRecord {
+    oneof parasitics {
+        ResistorNetworks resistor_networks = 10;
+        OverlapCapacitances overlap_capacitances = 20;
+        SidewallCapacitances sidewall_capacitances = 30;
+        FringeCapacitances fringe_capacitances = 40;
+    }
+}
+
+// What a record has, by which a viewer selects it without reading it
+message LocatedParasiticsIndexEntry {
+    enum Kind {
+        KIND_UNSPECIFIED = 0;
+        RESISTOR_NETWORKS = 1;
+        OVERLAP_CAPACITANCES = 2;
+        SIDEWALL_CAPACITANCES = 3;
+        FRINGE_CAPACITANCES = 4;
+    }
+
+    Kind kind = 1;
+    // Of all its points: the locations of its nodes, or the shapes of its contributions
+    kpex.geometry.Box2D bounds = 2;
+    // Each once, in ascending order: of its nodes, or both nets of each contribution
+    repeated uint32 nets = 3;
+    // Each once, in ascending order: of its nodes, or both layers of each contribution
+    repeated uint32 layers = 4;
+    // Of its resistors or contributions: how many, and the largest value
+    uint32 value_count = 5;
+    double largest_value = 6;
+}
