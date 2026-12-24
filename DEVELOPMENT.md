@@ -1986,6 +1986,22 @@ On rectilinear wires, square counting locates and separates contacts by five rul
   in a network can raise a resistance by about the sum of these products, which is limited to 10⁻⁶. A
   resistor that alone joins two parts always stays. The changes measured are up to 2 · 10⁻¹² in the test
   designs and 10⁻¹⁰ in `ota_top`
+- **No negligible resistors:** on wide metal with groups of contacts and vias, whose rows are offset from
+  each other, resistors of up to 10¹⁴ squares were left between contacts far apart (#1170). A looser limit
+  above doesn't help: it is used up by the first nodes, when the final conductances aren't known yet. So a
+  second pass over the finished network leaves out the least important resistors first:
+  - A path of other resistors takes over for each one left out, along a tree of the paths with the lowest
+    resistance. The conductance of the resistor times the resistance of the path is a load on each
+    resistor of the path
+  - No resistor takes more than 10⁻³ in total. No resistance then rises by more than about 0.1 % of it.
+    Measured are up to 0.06 % in the test designs and 0.08 % in `counter_top` of `ihp-sg13g2`. In the test
+    designs, the resistances between contacts are off by 9 % on average against fine grids, with and without
+    these resistors
+  - The tree always stays, and with it each connection
+  - One total for the whole network, as above, would limit the changes as well, but keep more and larger
+    resistors, the longer a rail is: up to 10⁸ rather than 4 · 10⁵ squares with 8 groups of 320 contacts
+    and vias
+  - A limit of 10⁻² leaves only 5 % fewer resistors in the test designs, for changes of up to 0.8 %
 - **Square counting elsewhere:** outside the zones, a rectangle stays a chain of cross-sections,
   through each point and polygon contact, each edge of a via, a plate or a gate line and each join. A
   cross-section next to a zone joins each node of the zone's nearest line. Between contacts on no

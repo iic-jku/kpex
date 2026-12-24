@@ -47,8 +47,9 @@ Each group of such contacts and joins therefore counts its squares on a finite-v
 their coordinates, between the cross-sections of square counting, and each via contacts the rectangle
 across its area, as a plate of a MIM capacitor does, and a given line of contact does along its length
 (see _contact_network). The other nodes of the grids are then replaced by equivalent resistances between
-the contacts and joins (see _without_grid_nodes). A rectangle with one join, such as at the end of a wire,
-counts across it if its contacts face the join.
+the contacts and joins (see _without_grid_nodes), of which the negligible ones are left out (see
+_without_negligible_resistors). A rectangle with one join, such as at the end of a wire, counts across it if its
+contacts face the join.
 
 A bend of equal widths thus counts half its corner square. In two-dimensional current flow, the
 corner square of such a bend counts 1 − (2/π) ln 2 ≈ 0.559 squares (L. N. Trefethen, Analysis and
@@ -63,7 +64,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
-from itertools import count
+from itertools import chain, count
 from typing import (
     Callable, Dict, Final, Iterable, Iterator, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 )
@@ -506,6 +507,9 @@ _ACROSS_AREA = (_LINE_ALONG_X, _LINE_ALONG_Y, _TERMINAL_AREA, _VIA_AREA)
 # a network by no more than the second (see _without_grid_nodes)
 _NEGLIGIBLE_CHANGE = 1e-12
 _NEGLIGIBLE_TOTAL_CHANGE = 1e-6
+# The resistors left out of the network without grid nodes raise no resistance by more than about this fraction of it
+# (see _without_negligible_resistors), far less than square counting itself is off
+_NEGLIGIBLE_LOAD = 1e-3
 
 
 def _gap(first: Tuple[int, int], second: Tuple[int, int]) -> int:
@@ -1297,6 +1301,74 @@ def _without_grid_nodes(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[
     return result
 
 
+def _without_negligible_resistors(elements: Sequence[Tuple[_Port, _Port, float]]) -> List[Tuple[_Port, _Port, float]]:
+    """
+    The network without the resistors that carry practically no current, as a path of others joins their nodes
+
+    On wide metal, replacing the nodes of a grid also leaves resistors between contacts far apart, of up to 10¹⁴
+    squares and more (#1170). _without_grid_nodes can't leave them out, as it only knows a part of each conductance
+    until the last node is gone.
+
+    At any voltages, a resistor with the conductance g takes at most g·R of the power that a path with the resistance R
+    between its nodes takes (Cauchy-Schwarz inequality). So each resistor of the path is charged with this g·R. If
+    none is charged with more than the load L in total, all resistors left out take at most L of the power of the
+    network, and no resistance rises by more than L / (1 − L) of it.
+
+    The paths follow a tree of the paths with the lowest resistance from one node of each connected part. A resistor
+    of the tree is its own path, with g·R = 1, so the tree always stays, and with it each connection. As each resistor
+    has a load of its own, what is left out along a rail doesn't depend on the length of the rail, unlike with one limit
+    for the whole network.
+
+    :param elements: in squares, zero between contacts that touch
+    :return: those that stay, unchanged and in their order
+    """
+    conductances: Dict[Tuple[_Port, _Port], float] = defaultdict(float)
+    for a, b, squares in elements:
+        conductances[min(a, b), max(a, b)] += 1.0 / squares if squares else math.inf
+    neighbors: Dict[_Port, List[Tuple[_Port, float]]] = defaultdict(list)
+    for (a, b), conductance in conductances.items():
+        neighbors[a].append((b, 1.0 / conductance))
+        neighbors[b].append((a, 1.0 / conductance))
+
+    # The tree, with its nodes numbered as it reaches them, so each one after its parent
+    numbers: Dict[_Port, int] = {}
+    parents: List[int] = []
+    squares_to_parents: List[float] = []
+    for start in sorted(neighbors):
+        paths = [(0.0, start, -1, 0.0)]
+        while paths:
+            distance, port, parent, squares = heapq.heappop(paths)
+            if port not in numbers:
+                number = numbers[port] = len(numbers)
+                parents.append(parent)
+                squares_to_parents.append(squares)
+                for other, squares in neighbors[port]:
+                    if other not in numbers:
+                        heapq.heappush(paths, (distance + squares, other, number, squares))
+
+    candidates: List[Tuple[float, List[int], Tuple[_Port, _Port]]] = []
+    for (a, b), conductance in conductances.items():
+        node, other = numbers[a], numbers[b]
+        load, path = 0.0, []  # NOTE: a path has the nodes whose resistor to their parent is on it
+        while node != other and load <= _NEGLIGIBLE_LOAD:
+            node, other = max(node, other), min(node, other)
+            load += conductance * squares_to_parents[node]  # NOTE: not a number without squares, which ends the path
+            path.append(node)
+            node = parents[node]
+        if load <= _NEGLIGIBLE_LOAD:
+            candidates.append((load, path, (a, b)))
+
+    # The least important ones first
+    loads = [0.0] * len(numbers)
+    left_out: Set[Tuple[_Port, _Port]] = set()
+    for load, path, ports in sorted(candidates):
+        if all(loads[node] + load <= _NEGLIGIBLE_LOAD for node in path):
+            left_out.add(ports)
+            for node in path:
+                loads[node] += load
+    return [element for element in elements if (min(element[:2]), max(element[:2])) not in left_out]
+
+
 @dataclass(frozen=True)
 class _LocalNode:
     port: _Port
@@ -1391,6 +1463,7 @@ def _polygon_network(ports_of_polygon: _PolygonPorts) -> _PolygonNetwork:
 
     sections = _CrossSections(polygon)
     links = []
+    links_of_grids = []
     grid_indexes = count()
     for box, ports in zip(boxes, ports_of_box):
         located = [(port, locations[port]) for port in ports]
@@ -1399,7 +1472,7 @@ def _polygon_network(ports_of_polygon: _PolygonPorts) -> _PolygonNetwork:
         if counted is None:
             links.extend(_chain(box, along_y, located))
         else:
-            links.extend(counted[0])
+            links_of_grids.extend(counted[0])
             locations.update(counted[1])
 
     # Join each internal node to the ports it shorts, like RNetwork::simplify, but keeping the locations
@@ -1410,7 +1483,7 @@ def _polygon_network(ports_of_polygon: _PolygonPorts) -> _PolygonNetwork:
             port = parent[port]
         return port
 
-    for a, b, squares in links:
+    for a, b, squares in chain(links, links_of_grids):
         if squares == 0 and (a[0] in (_INTERNAL, _GRID) or b[0] in (_INTERNAL, _GRID)):
             ra, rb = root(a), root(b)
             if ra != rb:
@@ -1428,7 +1501,9 @@ def _polygon_network(ports_of_polygon: _PolygonPorts) -> _PolygonNetwork:
             if internal and port != survivor:
                 locations[survivor] = locations[survivor] + locations[port]
 
-    elements = _without_grid_nodes([(alias[a], alias[b], squares) for a, b, squares in links if alias[a] != alias[b]])
+    elements, elements_of_grids = ([(alias[a], alias[b], squares) for a, b, squares in linked if alias[a] != alias[b]]
+                                   for linked in (links, links_of_grids))
+    elements.extend(_without_negligible_resistors(_without_grid_nodes(elements_of_grids)))
     # A contact has a node once it touches the polygon. A join whose nodes on a grid all belong to contacts has
     # none of its own.
     used = {port for port in alias.values() if port[0] not in (_INTERNAL, _GRID)}
