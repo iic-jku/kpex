@@ -75,14 +75,20 @@ runs:
         tar --extract --zstd --file sky130.tar.zst --directory "$RUNNER_TEMP/magic-pdks" sky130A/libs.tech/magic
         tar --extract --file ihp-sg13g2.tar --directory "$RUNNER_TEMP/magic-pdks"
 
+        # NOTE: MAGIC links against it, but the AppImage doesn't include it. The job has run apt-get update before
+        sudo apt-get install --yes --no-upgrade libglu1-mesa
+
         # NOTE: unpacked, as an AppImage needs FUSE to run
         chmod +x magic.AppImage
         cd "$RUNNER_TEMP/magic"
         "$RUNNER_TEMP/magic-downloads/magic.AppImage" --appimage-extract > /dev/null
+        # NOTE: 1024 is what AppRun sets for the Tcl 8 of the AppImage. Unless it is given, AppRun looks up Tcl's
+        #       version with wish, which writes errors into MAGIC's output without a display
         cat >> "$GITHUB_ENV" <<EOF
         PDK_ROOT=$RUNNER_TEMP/magic-pdks
         KPEX_MAGIC_EXE=$RUNNER_TEMP/magic/squashfs-root/AppRun
         MAGIC_VERBOSE=0
+        MAGIC_ULIMIT_NOFILE=1024
         EOF
 
     - name: "Save cached MAGIC downloads"
