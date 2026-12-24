@@ -1,0 +1,50 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --pdk ihp-sg13g2 --2.5D --mode CC --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\plates_m1_over_digisub.lvsdb.gz' --layout 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\plates_m1_over_digisub.gds.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_capacitances_above_digisu0'
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1712 No explicit top cell specified, using top cell 'plates_m1_over_digisub'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_capacitances_above_digisu0\plates_m1_over_digisub__plates_m1_over_digisub\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 361.0 MiB
+INFO     __kpex__:kpex_cli.py:4932 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:4932 (32, 0) -> (nbulay_drw)
+INFO     __kpex__:kpex_cli.py:4932 (46, 0) -> (iso_pwell pwell pwell_sub pwell_digisub)
+INFO     __kpex__:kpex_cli.py:4932 (65, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:4932 (65, 244) -> (ptap)
+INFO     __kpex__:kpex_cli.py:4932 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4932 (6, 4404) -> (cont_ntap_con)
+INFO     __kpex__:kpex_cli.py:4932 (6, 4405) -> (cont_ptap_con)
+INFO     __kpex__:kpex_cli.py:4932 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_capacitances_above_digisu0\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_capacitances_above_digisu0\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 361.2 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_capacitances_above_digisu0\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 C1;A;C;0.036;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C2;A;DS;2.69;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C3;A;NW;0.025;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C4;A;VSS;0.061;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C5;B;D;0.025;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C6;B;DS;1.333;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C7;B;ISO;0.021;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C8;B;NR;0.038;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C9;B;VSS;1.395;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C10;C;DS;0.194;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C11;C;ISO;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C12;C;NR;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C13;C;NW;2.559;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C14;D;DS;0.062;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C15;D;ISO;2.617;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C16;D;NR;0.108;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C17;DS;ISO;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C18;DS;NR;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C19;DS;NW;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C20;DS;VSS;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C21;ISO;NR;0.018;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C22;ISO;VSS;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C23;NR;NW;0.0;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C24;NW;VSS;0.001;
+SUBPROCESS __kpex__:kpex_cli.py:4182 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_capacitances_above_digisu0\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_capacitances_above_digisu0\plates_m1_over_digisub__plates_m1_over_digisub\plates_m1_over_digisub_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 361.2 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 361.2 MiB

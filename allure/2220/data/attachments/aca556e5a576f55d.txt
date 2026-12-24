@@ -1,0 +1,13 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --pdk ihp-sg13g2 --magic --magic-mode CC --layout /tmp/pytest-of-runner/pytest-0/test_any_device_type_reaches_n0/chip.gds --cell chip --out-dir /tmp/pytest-of-runner/pytest-0/test_any_device_type_reaches_n0/out --out-netlist /tmp/pytest-of-runner/pytest-0/test_any_device_type_reaches_n0/copy.spice --magic-analyze y
+INFO     __kpex__:kpex_cli.py:1647 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1706 Found cell chip in layout /tmp/pytest-of-runner/pytest-0/test_any_device_type_reaches_n0/chip.gds (only top cell)
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_any_device_type_reaches_n0/out/chip__chip/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2485 Copied expanded SPICE netlist to: /tmp/pytest-of-runner/pytest-0/test_any_device_type_reaches_n0/copy.spice
+SUBPROCESS __kpex__:kpex_cli.py:2447 Report DB saved at: /tmp/pytest-of-runner/pytest-0/test_any_device_type_reaches_n0/out/chip__chip/magic_CC/chip_MAGIC_report.rdb.gz
+SUBPROCESS __kpex__:kpex_cli.py:2448 SPICE netlist saved at: /tmp/pytest-of-runner/pytest-0/test_any_device_type_reaches_n0/out/chip__chip/magic_CC/chip.pex.spice
+SUBPROCESS __kpex__:kpex_cli.py:2453 .subckt chip G1
+N0 G1 well sg13_hv_svaricap w=3.915u l=0.3u
+.ends
+
+INFO     __kpex__:kpex_cli.py:4881 Peak memory (resident set size) after MAGIC: 539.1 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 539.1 MiB
