@@ -23,7 +23,7 @@
 #
 
 """
-The standard streams of the command line tools
+The standard streams of the command line tools, and what they can show
 """
 
 import codecs
@@ -42,3 +42,12 @@ def use_utf8_stdio():
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper) and codecs.lookup(stream.encoding).name != 'utf-8':
             stream.reconfigure(encoding='utf-8', errors=stream.errors)
+
+
+def printable(text: str) -> str:
+    r"""
+    :param text: read with errors='surrogateescape', e.g. a name in a netlist, which can have any bytes.
+                 No stream or file takes it as it is, if it has bytes that aren't UTF-8
+    :return: the text with these bytes as escapes, e.g. \xb5. Only to show it: different names can look the same
+    """
+    return text.encode('utf-8', errors='surrogateescape').decode('utf-8', errors='backslashreplace')

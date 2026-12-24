@@ -78,18 +78,22 @@ class TestMagicExtFileParser:
         assert data.resistors == [Resistor(name, f'{name}.n1', 357.018), Resistor(f'{name}.n1', name, 1.5e+06)]
 
     def test_labels_that_are_not_utf_8_stay_apart(self, tmp_path: Path):
-        # MAGIC writes the bytes of the layout, here µ and ° in Latin-1: as the same replacement character, the
-        # labels of two nets would look like one label that shorts them
+        # MAGIC writes the bytes of the layout. Names that look alike would short separate nets: µ and ° in Latin-1,
+        # a label with the characters of an escape, and µ in UTF-8
+        labels = [b'\xb5', b'\xb0', br'\xb5', br'\udcb5', b'\xc2\xb5']
         path = tmp_path / 'chip.ext'
-        path.write_bytes(b'port "A\xb5" 1 0 0 10 10 m1\nequiv "A\xb5" "conn_0.\xb5"\nequiv "B" "conn_0.\xb0"\n')
+        path.write_bytes(b''.join(b'port "%s" 1 0 0 10 10 m1\nnode "%s" 5 595.85 800 0 m1 0 0\n'
+                                  b'equiv "%s" "conn_0.%s"\n' % (label, label, label, label) for label in labels))
         data = parse_magic_ext_file(path)
-        assert [port.net for port in data.ports] == [data.aliases[0].net]
-        assert len({alias.name for alias in data.aliases}) == 2
+        names = [port.net for port in data.ports]
+        assert len(set(names)) == len(labels) and names[-1] == 'µ'
+        assert [node.net for node in data.nodes] == names
+        assert [(alias.net, alias.name) for alias in data.aliases] == [(name, f'conn_0.{name}') for name in names]
 
         path = tmp_path / 'chip.res.ext'
-        path.write_bytes(b'rnode "A\xb5" 0 1 2 3 0\nresist "A\xb5" "A\xb0" 1.5\n')
+        path.write_bytes(b''.join(b'rnode "%s" 0 1 2 3 0\nresist "%s" "B" 1.5\n' % (label, label) for label in labels))
         data = parse_magic_res_ext_file(path)
-        assert data.rnodes[0].name == data.resistors[0].node1 != data.resistors[0].node2
+        assert [node.name for node in data.rnodes] == [resistor.node1 for resistor in data.resistors] == names
 
     # The classes that MAGIC 8.3.715 writes after "device", and one that a later version may add
     @pytest.mark.parametrize('device_type', [

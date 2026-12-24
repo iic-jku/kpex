@@ -40,7 +40,7 @@ from kpex.log import debug
 from kpex.magic.magic_ext_file_parser import parse_magic_pex_run
 from kpex.magic.magic_ext_data_structures import MagicPEXRun, CellExtData
 from kpex.util.argparse_helpers import add_argument_with_former_name, warn_deprecated_options
-from kpex.util.stdio import use_utf8_stdio
+from kpex.util.stdio import printable, use_utf8_stdio
 
 PROGRAM_NAME = "magic_log_analyzer"
 
@@ -117,7 +117,7 @@ class MagicLogAnalyzer:
                     min(max(scaled(y), cell_box.bottom), cell_box.top))
 
         for p in cell_data.ext_data.ports:
-            port_cat = self.report.create_category(parent=ports_cat, name=f"{p.net} ({p.layer})")
+            port_cat = self.report.create_category(parent=ports_cat, name=f"{printable(p.net)} ({p.layer})")
             shapes = kdb.Shapes()
             shapes.insert(kdb.Box(scaled(p.x_bot), scaled(p.y_bot),
                                   scaled(p.x_top), scaled(p.y_top)))
@@ -128,7 +128,7 @@ class MagicLogAnalyzer:
             point = clamped(n.x_bot, n.y_bot)
             if point is None:
                 continue
-            node_cat = self.report.create_category(parent=nodes_cat, name=f"{n.net} ({n.layer})")
+            node_cat = self.report.create_category(parent=nodes_cat, name=f"{printable(n.net)} ({n.layer})")
             shapes = kdb.Shapes()
             shapes.insert(box_for_point_dbu(*point))
             self.report.create_items(cell_id=rdb_cell.rdb_id(), category_id=node_cat.rdb_id(),
@@ -136,7 +136,7 @@ class MagicLogAnalyzer:
 
         for d in cell_data.ext_data.devices:
             device_cat = self.report.create_category(parent=devices_cat,
-                                                     name=f"Type={d.device_type} Model={d.model}")
+                                                     name=f"Type={d.device_type} Model={printable(d.model)}")
             shapes = kdb.Shapes()
             shapes.insert(kdb.Box(scaled(d.x_bot), scaled(d.y_bot),
                                   scaled(d.x_top), scaled(d.y_top)))
@@ -149,7 +149,7 @@ class MagicLogAnalyzer:
                 if point is None:
                     continue
                 rnode_cat = self.report.create_category(parent=rnodes_cat,
-                                                        name=n.name)
+                                                        name=printable(n.name))
                 shapes = kdb.Shapes()
                 shapes.insert(box_for_point_dbu(*point))
                 self.report.create_items(cell_id=rdb_cell.rdb_id(), category_id=rnode_cat.rdb_id(),
@@ -165,7 +165,8 @@ class MagicLogAnalyzer:
                 if shapes.is_empty():
                     continue
                 res_cat = self.report.create_category(parent=resistors_cat,
-                                                      name=f"#{idx} {r.node1}↔︎{r.node2} = {r.value_ohm} Ω")
+                                                      name=f"#{idx} {printable(r.node1)}↔︎{printable(r.node2)} "
+                                                           f"= {r.value_ohm} Ω")
                 self.report.create_items(cell_id=rdb_cell.rdb_id(), category_id=res_cat.rdb_id(),
                                          trans=kdb.CplxTrans(mag=self.dbu), shapes=shapes)
 

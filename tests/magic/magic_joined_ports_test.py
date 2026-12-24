@@ -74,24 +74,24 @@ def write_layout(path: Path, subcell_labels: Tuple[Optional[str], Optional[str]]
     return path
 
 
-def extract(layout: Path, mode: str) -> Tuple[int, str, Path]:
+def extract(layout: Path, mode: str, *options: str) -> Tuple[int, str, Path]:
     """
     :return: the exit code, the output and the run directory
     """
     out = layout.parent / 'out'
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--magic', '--magic-mode', mode,
                                             '--layout', str(layout), '--cell', 'chip', '--out-dir', str(out),
-                                            '--out-netlist', str(layout.parent / 'copy.spice')])
+                                            '--out-netlist', str(layout.parent / 'copy.spice'), *options])
     return code, output, out / f'{layout.stem}__chip'
 
 
-def extract_with(ext: str, netlist: str, tmp_path: Path) -> Tuple[int, str, Path]:
+def extract_with(ext: str, netlist: str, tmp_path: Path, *options: str) -> Tuple[int, str, Path]:
     """
     Runs the extraction with a replaced MAGIC, which writes the given files
     """
     layout = write_layout(tmp_path / 'chip.gds', ('bl', 'bl'), ['VSS'])
     with replaced_magic(PDK.SKY130A, 'chip', ext, netlist, pdk_root=tmp_path / 'pdks'):
-        return extract(layout, 'RC')
+        return extract(layout, 'RC', *options)
 
 
 def test_joined_ports_fail_without_a_netlist(tmp_path: Path):
@@ -105,6 +105,30 @@ def test_joined_ports_fail_without_a_netlist(tmp_path: Path):
     assert not (tmp_path / 'copy.spice').exists()
     assert list(run_dir.rglob('*.pex.spice')) == []
     assert [f['kind'] for f in run_result(run_dir)['files'] if 'netlist' in f['kind']] == []
+
+
+# In the netlist and the extraction file as MAGIC 8.3.715 writes them: the bytes of the layout, here Latin-1 (\udcb5
+# is the byte B5)
+@pytest.mark.parametrize('left_label,right_label,shorted_by', [
+    pytest.param('a\udcb5b', 'a\udcb5b', r"label 'a\xb5b' of cell instance 'conn_0'", id='same byte'),
+    pytest.param('a\udcb5b', 'a\udcb0b', None, id='other byte'),
+    pytest.param('a\udcb5b', r'a\xb5b', None, id='characters of the escape'),
+])
+def test_only_equal_labels_that_are_not_utf_8_join_ports(tmp_path: Path, left_label: str, right_label: str,
+                                                         shorted_by: Optional[str]):
+    code, output, run_dir = extract_with(
+        'port "B\udcb5" 4 1100 0 1800 200 m1\nport "VSS" 3 -600 0 100 200 m1\n'
+        f'node "B\udcb5" 5 595.85 800 0 m1 0 0\nequiv "B\udcb5" "conn_0.{right_label}"\n'
+        f'substrate "VSS" 5 0 -600 0 m1 0 0\nequiv "VSS" "conn_0.{left_label}"\n',
+        '.subckt chip VSS B\udcb5\n.ends\n', tmp_path, '--magic-analyze', 'y')
+    result = run_result(run_dir)
+    if shorted_by is None:
+        assert code == 0 and result['warnings'] == [], output
+        assert (tmp_path / 'copy.spice').read_bytes() == b'.subckt chip VSS B\xb5\n.ends\n'
+        assert [f['ports'] for f in result['files'] if 'netlist' in f['kind']] == [['VSS', r'B\xb5']] * 2
+    else:
+        assert code == 1 and not (tmp_path / 'copy.spice').exists(), output
+        assert any(r"ports 'B\xb5', 'VSS', by " + shorted_by in e for e in result['errors']), output
 
 
 def test_ports_of_one_net_are_only_warned_about(tmp_path: Path):
@@ -157,3 +181,17 @@ def test_magic_joins_nets_by_label(tmp_path: Path, subcell_labels: Tuple[Optiona
         assert set(read_subcircuit_ports(str(netlist), 'chip')) == ports
         warnings = [w for w in run_result(run_dir)['warnings'] if 'leaves out port' in w]
         assert [f"'{left_out}'" in w for w in warnings] == ([] if left_out is None else [True]), output
+
+
+@pytest.mark.parametrize('right_label,joined', [(b'a\xb5b', True), (br'a\xb5b', False)])
+def test_magic_keeps_the_bytes_of_labels(tmp_path: Path, right_label: bytes, joined: bool):
+    skip_without_magic(PDK.SKY130A)
+    layout = write_layout(tmp_path / 'chip.gds', ('firstZ', 'second'), ['VSS'])
+    content = layout.read_bytes()
+    for placeholder, label in ((b'firstZ', b'a\xb5b'), (b'second', right_label)):
+        assert content.count(placeholder) == 1
+        content = content.replace(placeholder, label.ljust(6, b'\0'))  # NOTE: the records keep their length
+    layout.write_bytes(content)
+    code, output, _ = extract(layout, 'RC')
+    assert code == (1 if joined else 0), output
+    assert (tmp_path / 'copy.spice').exists() == (not joined)

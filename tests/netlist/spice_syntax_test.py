@@ -205,3 +205,11 @@ def test_ports_of_a_subcircuit_are_read_from_its_subckt_statement(text: str, por
     path = tmp_path / 'netlist.spice'
     path.write_text(text, encoding='utf-8')
     assert read_subcircuit_ports(str(path), 'inv') == ports
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_ports_that_are_not_utf_8_stay_apart(tmp_path):
+    path = tmp_path / 'netlist.spice'
+    path.write_bytes(b'.SUBCKT inv A\xb5 A\xb0\n.ENDS inv\n')
+    assert read_subcircuit_ports(str(path), 'inv') == ['A\udcb5', 'A\udcb0']

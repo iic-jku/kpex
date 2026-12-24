@@ -58,11 +58,11 @@ def skip_without_magic(pdk: PDK):
 
 @contextlib.contextmanager
 def replaced_magic(pdk: PDK, cell: str, ext: str, netlist: str, pdk_root: Path) -> Iterator[None]:
-    """
+    r"""
     kpex extract --magic runs without MAGIC, with these files as its results
 
     :param cell: the extracted cell
-    :param ext: the extraction file
+    :param ext: the extraction file, with a byte that isn't UTF-8 as surrogate, e.g. \udcb5 for the byte B5
     :param netlist: what ext2spice makes of it
     :param pdk_root: a new directory, for an installation of the PDK that passes the checks
     """
@@ -72,8 +72,8 @@ def replaced_magic(pdk: PDK, cell: str, ext: str, netlist: str, pdk_root: Path) 
 
     def write_results(script_path: str, **_: Any):
         directory = Path(script_path).parent
-        (directory / f'{cell}.ext').write_text(ext, encoding='utf-8')
-        (directory / f'{cell}.pex.spice').write_text(netlist, encoding='utf-8')
+        for name, text in ((f'{cell}.ext', ext), (f'{cell}.pex.spice', netlist)):
+            (directory / name).write_text(text, encoding='utf-8', errors='surrogateescape')
 
     with mock.patch.dict(os.environ, PDK_ROOT=str(pdk_root), KPEX_MAGIC_EXE=sys.executable), \
             mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
