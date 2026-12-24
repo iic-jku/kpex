@@ -102,13 +102,11 @@ def write_varactor_layout(kind: str, placement: str, path: Path) -> List[str]:
 
 
 @pytest.mark.slow
+@pytest.mark.klayout_exe
 @pytest.mark.parametrize('kind', ['hvt', 'lvt'])
 @pytest.mark.parametrize('placement,prefix', [('flat', 'C'), ('child', 'X'), ('two_children', 'X')])
 def test_varactor_model_reader_preserves_similarly_named_user_circuits(
         kind: str, placement: str, prefix: str, tmp_path: Path):
-    exe_path = klayout_exe_path()
-    if exe_path is None:
-        pytest.skip('needs the KLayout executable (KPEX_KLAYOUT_EXE)')
     gds_path = tmp_path / 'layout.gds'
     ports = write_varactor_layout(kind, placement, gds_path)
     cell_name = f'sky130_cap_var_{kind}'
@@ -125,7 +123,7 @@ def test_varactor_model_reader_preserves_similarly_named_user_circuits(
     schematic_path.write_text('\n'.join(schematic) + '\n', encoding='utf-8')
     database_path = tmp_path / 'layout.lvsdb.gz'
     LVSRunner.run_klayout_lvs(
-        exe_path=exe_path, lvs_script=PDK.SKY130A.config.pex_lvs_script_path,
+        exe_path=klayout_exe_path(), lvs_script=PDK.SKY130A.config.pex_lvs_script_path,
         gds_path=str(gds_path), schematic_path=str(schematic_path),
         log_path=str(tmp_path / 'lvs.log'), lvsdb_path=str(database_path),
         netlist_path=str(tmp_path / 'layout.spice'), verbose=False)

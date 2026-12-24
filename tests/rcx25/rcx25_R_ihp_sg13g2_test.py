@@ -44,7 +44,7 @@ from kpex.rcx25.pex_mode import PEXMode
 from kpex.tech_info import TechInfo
 from kpex.util.disjoint_sets import DisjointSets
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
-from tests.common.lvsdb_fixtures import DESIGNS_DIR, klayout_exe_path, lvsdb_fixture_path
+from tests.common.lvsdb_fixtures import DESIGNS_DIR, lvsdb_fixture_path
 from tests.common.pdk_test_config import PDKName, PDKTestConfig
 from tests.rcx25.rcx25_test_helpers import RCX25Extraction, effective_resistance
 
@@ -569,6 +569,7 @@ def test_devices_are_extracted_close_to_others_and_in_a_guard_ring(gds_name: str
 
 @allure.parent_suite(parent_suite)
 @allure.tag("PEX", "2.5D")
+@pytest.mark.klayout_exe
 @pytest.mark.parametrize('gds_name, message', [
     # NOTE: it was written with wfeed=0, which its model can't take
     ('cap_rfcmim_w7u_l7u_two_feeds.gds.gz', 'rfcmim has no single feed width'),
@@ -580,8 +581,6 @@ def test_devices_are_extracted_close_to_others_and_in_a_guard_ring(gds_name: str
     ('cap_svaricap_nwell_guard_ring_digisub.gds.gz', "Sub terminal for sg13_hv_svaricap device doesn't exist"),
 ])
 def test_device_the_deck_cannot_extract_stops_the_lvs(tmp_path: Path, gds_name: str, message: str):
-    if klayout_exe_path() is None:
-        pytest.skip("needs the KLayout executable (KPEX_KLAYOUT_EXE)")
     gds_path = pex_blackboxed.pdk.gds_path('test_patterns', gds_name)
     with mock.patch('kpex.kpex_cli.error') as error_mock, pytest.raises(SystemExit) as exit_info:
         KpexCLI().main(['main', 'extract', '--pdk', pex_blackboxed.pdk.name, '--mode', 'R', '--blackbox', 'y',

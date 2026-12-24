@@ -198,6 +198,7 @@ markers = [
     "serial",
     "wip: mark tests as work-in-progress (delect with '-m \"not wip\"')",
     "fastercap: mark tests running FasterCap (deselect with '-m \"not fastercap\"')",
+    "klayout_exe: tests that need the KLayout executable, skipped without it (select with '-m klayout_exe')",
     "smoke: tests of the installed wheel, see tests/smoke/conftest.py (select with '-m smoke')",
 ]
 # NOTE: text I/O names its encoding, as the locale's is cp1252 on Windows: Python warns where it doesn't,

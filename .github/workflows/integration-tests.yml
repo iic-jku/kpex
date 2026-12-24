@@ -35,6 +35,7 @@ on:
 env:
   KLAYOUT_DEB: "klayout_0.30.14-1_amd64.deb"
   KLAYOUT_URL: "https://www.klayout.org/downloads/Ubuntu-24/klayout_0.30.14-1_amd64.deb"
+  KLAYOUT_SHA256: "7a9ce3a5001894dc6a4bd61057b7cf8f95e76152e0e754d2c4cf7fa8bcc4ddf0"
   FASTERCAP_URL: "https://github.com/iic-jku/FasterCap/releases/download/v6.4.0/FasterCap_6.4.0_amd64_ubuntu-24.04.deb"
   FASTERCAP_DEB: "FasterCap_6.4.0_amd64_ubuntu-24.04.deb"
   FASTERCAP_SHA256: "ae1b821036fc1c2a32db192f148cad6f69e34612c96eec631c8f4778d8e391a0"
@@ -103,12 +104,16 @@ jobs:
         wget "$FASTERCAP_URL"
         popd
 
-    - name: Verify FasterCap package checksum
-      id: verify-fastercap-package
-      run: echo "$FASTERCAP_SHA256  deb-downloads/$FASTERCAP_DEB" | sha256sum --check --strict
+    - name: Verify checksums of deb packages
+      id: verify-deb-packages
+      run: |
+        sha256sum --check --strict <<EOF
+        $KLAYOUT_SHA256  deb-downloads/$KLAYOUT_DEB
+        $FASTERCAP_SHA256  deb-downloads/$FASTERCAP_DEB
+        EOF
 
     - name: "Save cached deb 📦 downloads"
-      if: steps.verify-fastercap-package.outcome == 'success'
+      if: steps.verify-deb-packages.outcome == 'success'
       uses: actions/cache/save@v6
       with:
         path: deb-downloads
@@ -142,11 +147,12 @@ jobs:
     - name: "[🐍] Run Unit tests"
       env:
         PYTHONWARNDEFAULTENCODING: "1"  # NOTE: see filterwarnings in pyproject.toml
+        KPEX_TESTS_REQUIRE_KLAYOUT: "true"  # NOTE: fails the tests with the KLayout executable if it's missing
         GH_TOKEN: ${{ github.token }}   # NOTE: reads the jobs of this run
       # NOTE: stopped once a job of ci-cd.yml's unit-tests failed, whose results the reports still publish
       run: >
         bash .github/scripts/run_until_jobs_fail.sh "Unit Tests"
-        poetry run coverage run --data-file=${{ env.COVERAGE_DATA_PATH }} -m pytest -m "slow"
+        poetry run coverage run --data-file=${{ env.COVERAGE_DATA_PATH }} -m pytest -m "slow or klayout_exe"
         --alluredir ${{ env.ALLURE_RESULTS_PATH }}
         --color no 
       shell: bash    # NOTE: required for windows poetry calls
