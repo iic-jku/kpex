@@ -47,7 +47,25 @@ from .number_range import (
     RELATIVE_PERMITTIVITY,
     NumberRange,
 )
+from .stdio import is_utf8, printable
 from .unit_formatter import parse_spice_number
+
+
+class UTF8ArgumentParser(argparse.ArgumentParser):
+    """
+    Takes only arguments in UTF-8, also those of its subcommands, whose parsers have the same class.
+
+    On Linux, an argument can have any bytes, e.g. the path of a file with a Latin-1 name. Python reads those that
+    aren't UTF-8 as surrogates, which no protobuf message, JSON file or stream takes.
+    """
+
+    def _get_values(self, action: argparse.Action, arg_strings: List[str]) -> Any:
+        # NOTE: before the option converts them. Those of a subcommand are checked by its own parser, for their options
+        if action.nargs != argparse.PARSER:
+            for text in arg_strings:
+                if not is_utf8(text):
+                    raise argparse.ArgumentError(action, f"'{printable(text)}' isn't UTF-8")
+        return super()._get_values(action, arg_strings)
 
 
 def _group_name(name: str) -> str:

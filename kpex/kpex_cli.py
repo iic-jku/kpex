@@ -233,6 +233,7 @@ from .util.stdio import is_utf8, printable
 from .util.argparse_helpers import (
     HelpMarkdown,
     SectionedHelpFormatter,
+    UTF8ArgumentParser,
     add_argument_with_former_name,
     add_deprecated_argument,
     add_help_subcommand,
@@ -967,12 +968,12 @@ class KpexCLI:
             rich.text.Text('Environmental variables:', style='argparse.groups'),
             HelpMarkdown(epilog)
         )
-        main_parser = argparse.ArgumentParser(prog=PROGRAM_NAME,
-                                              description=f"{PROGRAM_NAME}: "
-                                                          f"KLayout-integrated Parasitic Extraction Tool",
-                                              epilog=epilog_md,
-                                              add_help=False,
-                                              formatter_class=SectionedHelpFormatter)
+        main_parser = UTF8ArgumentParser(prog=PROGRAM_NAME,
+                                         description=f"{PROGRAM_NAME}: "
+                                                     f"KLayout-integrated Parasitic Extraction Tool",
+                                         epilog=epilog_md,
+                                         add_help=False,
+                                         formatter_class=SectionedHelpFormatter)
 
         group_special = main_parser.add_argument_group("Special Options")
         group_special.add_argument("--help", "-h", action='help',
@@ -1690,7 +1691,6 @@ class KpexCLI:
 
             if args.cell_name:  # explicit user-specified cell name
                 args.effective_cell_name = args.cell_name
-                KpexCLI.check_cell_name_is_utf8(args.effective_cell_name, args.layout_path)
 
                 found_cell: Optional[kdb.Cell] = None
                 for cell in args.layout.cells('*'):
