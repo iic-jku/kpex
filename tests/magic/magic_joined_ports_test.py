@@ -27,6 +27,7 @@ kpex extract --magic with ports of separate nets that MAGIC joins, as a label of
 """
 
 from pathlib import Path
+import shutil
 from typing import *
 from unittest import mock
 
@@ -39,6 +40,7 @@ from kpex.netlist.spice_syntax import read_subcircuit_ports
 from kpex.pdk_config import PDK
 from tests.common.cli_runner import run_cli, run_result
 from tests.common.magic import replaced_magic, skip_without_magic
+from tests.common.pdk_test_config import PDKName, PDKTestConfig
 
 pytestmark = [allure.parent_suite("Unit Tests"), allure.tag("CLI", "MAGIC", "Ports")]
 
@@ -75,15 +77,16 @@ def write_layout(path: Path, subcell_labels: Tuple[Optional[str], Optional[str]]
     return path
 
 
-def extract(layout: Path, mode: str, *options: str) -> Tuple[int, str, Path]:
+def extract(layout: Path, mode: str, *options: str, pdk: PDK = PDK.SKY130A,
+            cell: str = 'chip') -> Tuple[int, str, Path]:
     """
     :return: the exit code, the output and the run directory
     """
     out = layout.parent / 'out'
-    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--magic', '--magic-mode', mode,
-                                            '--layout', str(layout), '--cell', 'chip', '--out-dir', str(out),
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', str(pdk), '--magic', '--magic-mode', mode,
+                                            '--layout', str(layout), '--cell', cell, '--out-dir', str(out),
                                             '--out-netlist', str(layout.parent / 'copy.spice'), *options])
-    return code, output, out / f'{layout.stem}__chip'
+    return code, output, out / f'{layout.stem}__{cell}'
 
 
 def extract_with(ext: str, netlist: str, tmp_path: Path, *options: str) -> Tuple[int, str, Path]:
@@ -226,3 +229,28 @@ def test_magic_keeps_the_bytes_of_labels(tmp_path: Path, right_label: bytes, joi
     code, output, _ = extract(layout, 'RC')
     assert code == (1 if joined else 0), output
     assert (tmp_path / 'copy.spice').exists() == (not joined)
+
+
+@pytest.mark.parametrize('mode', ['RC', 'CC'])
+def test_magic_shorts_no_ports_of_sram_array_unnoticed(tmp_path: Path, mode: str):
+    # NOTE: the layout of #1115, whose netlist lacked bl[0] to bl[15]. The cell that ties the bulk to vss has
+    #       the label bl also on vss. There are 32 of it, five levels below the array
+    skip_without_magic(PDK.IHP_SG13G2)
+    cell = 'SP6TArray_4X16BC_conn'
+    design = Path(PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sp6t_array_4x16'))
+    schematic = design / f'{cell}.spi'
+    code, _, run_dir = extract(Path(shutil.copy(design / f'{cell}.oas', tmp_path)), mode,
+                               '--schematic', str(schematic), pdk=PDK.IHP_SG13G2, cell=cell)
+    netlist = tmp_path / 'copy.spice'
+    netlist_ports = read_subcircuit_ports(str(netlist), cell) if netlist.exists() else None
+    ports = read_subcircuit_ports(str(schematic), cell)
+    errors = run_result(run_dir)['errors']  # NOTE: the output has all of MAGIC's, which is too long for a message
+    assert len(ports) == 38
+    if mode == 'CC':
+        assert code == 0 and netlist_ports is not None, errors
+        assert sorted(netlist_ports) == sorted(ports)
+    else:
+        shorted = ', '.join(f"'{port}'" for port in sorted(p for p in ports if p.startswith('bl[') or p == 'vss'))
+        assert netlist_ports is None and list(run_dir.rglob('*.pex.spice')) == []
+        assert code == 1 and len(errors) == 1, errors
+        assert f"ports {shorted}, by label 'bl' of cell instance" in errors[0], errors
