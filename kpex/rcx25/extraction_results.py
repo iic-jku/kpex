@@ -30,8 +30,8 @@ from typing import *
 
 from ._summary import (
     DeviceTerminalKey, ExtractionSummary, LABEL_TIE_RESISTANCE, MIN_NODE_CAPACITANCE, NetCoupleKey, NetworkNodeNames,
-    add_capacitance, add_resistance, merged_small_capacitances, node_names_by_network,
-    parallel_resistance, renumbered_device_terminals, summarize_networks,
+    add_resistance, merged_small_capacitances, node_names_by_network, parallel_resistance,
+    renumbered_device_terminals, summarize_networks,
 )
 from .capacitance_distributor import CapacitanceDistributor, NodePair
 from .c.capacitance_integrals import EdgeCapacitanceProfile, _clipped_overlap_capacitance
@@ -637,9 +637,20 @@ class CellExtractionResults:
         NOTE: a conductor that nothing connects to the netlist has no nodes, its side goes to the substrate,
               on the node of the substrate net (see net_of_capacitance), not on the nodes of its resistor network
         """
-        for (node_a, node_b), fraction in fractions.items():
-            add_capacitance(capacitance_table, self.net_of_capacitance(node_a), self.net_of_capacitance(node_b),
-                            cap_value * fraction)
+        for node_pair, fraction in fractions.items():
+            key = self._capacitance_key(node_pair)
+            if key is not None:
+                capacitance_table[key] += cap_value * fraction
+
+    def _capacitance_key(self, node_pair: NodePair) -> Optional[NetCoupleKey]:
+        """
+        :return: the key of the capacitances of the pair, those with the same key are in parallel,
+                 None for those on a single node, which are shorted: e.g. between parts of a net with ports
+                 at exclusion markers, at a cut, or from the substrate net to the substrate
+                 (see has_capacitances_within_net)
+        """
+        node_a, node_b = (self.net_of_capacitance(node) for node in node_pair)
+        return None if node_a == node_b else NetCoupleKey(node_a, node_b).normed()
 
     def distributed_capacitances(self) -> Dict[NetCoupleKey, float]:
         """
@@ -651,8 +662,10 @@ class CellExtractionResults:
         # NOTE: the parts went onto the nodes by the names that the netlist gives them, as the distribution
         #       has the nets of all capacitances (see net_names and _capacitance_distribution)
         distribution = self._distribution
+        keys: List[Optional[NetCoupleKey]] = []  # NOTE: of the pairs of nodes, each of which has many parts
         if distribution is not None:
             self._check_distribution(distribution)
+            keys = [self._capacitance_key(node_pair) for node_pair in distribution.node_pairs]
 
         def distributed(table: Dict[Any, CapacitanceContributions],
                         plates: Callable[[Any], NodePair]) -> Dict[NetCoupleKey, float]:
@@ -665,9 +678,9 @@ class CellExtractionResults:
                     self.add_distributed_capacitance(capacitances, contributions.total(), {plates(key): 1.0})
                     continue
                 for index, value in zip(contributions.node_pair_indexes, contributions.node_pair_values):
-                    node_a, node_b = distribution.node_pairs[index]
-                    add_capacitance(capacitances, self.net_of_capacitance(node_a), self.net_of_capacitance(node_b),
-                                    value)
+                    node_key = keys[index]
+                    if node_key is not None:
+                        capacitances[node_key] += value
             return capacitances
 
         # NOTE: each kind summed up on its own first, as the sum of floating-point numbers depends on their order

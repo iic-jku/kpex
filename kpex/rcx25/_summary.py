@@ -33,7 +33,9 @@ from __future__ import annotations
 from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from typing import Collection, Dict, Final, Iterable, List, Mapping, Optional, Sequence, Set, TypeVar
+from typing import (
+    Collection, Dict, Final, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple, TypeVar,
+)
 
 from ..log import debug
 from ..netlist._names import unique_name
@@ -43,24 +45,36 @@ from ..util.disjoint_sets import DisjointSets
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 
 
-@dataclass(frozen=True)
-class NetCoupleKey:
+class NetCoupleKey(NamedTuple):
+    """
+    A pair of nets or of nodes of the netlist, in the order of the names regardless of their case
+
+    NOTE: a tuple, whose hash and equality need no Python code, as a large layout has millions of pairs in tables
+    """
     net1: NetName
     net2: NetName
 
     def __repr__(self) -> str:
         return f"{self.net1}-{self.net2}"
 
-    def __lt__(self, other: object) -> bool:
-        if not isinstance(other, NetCoupleKey):
-            raise NotImplemented
-        return (self.net1.casefold(), self.net2.casefold()) < (other.net1.casefold(), other.net2.casefold())
+    def name_order(self) -> Tuple[str, str]:
+        """
+        :return: what the order compares, for sorting many (see sorted_by_name)
+        """
+        return self.net1.casefold(), self.net2.casefold()
 
-    def __post_init__(self):
-        if self.net1 is None:
-            raise ValueError("net1 cannot be None")
-        if self.net2 is None:
-            raise ValueError("net2 cannot be None")
+    # NOTE: all four, as the tuple has each of them, by the case of the names too
+    def __lt__(self, other: NetCoupleKey) -> bool:
+        return self.name_order() < other.name_order()
+
+    def __le__(self, other: NetCoupleKey) -> bool:
+        return self.name_order() <= other.name_order()
+
+    def __gt__(self, other: NetCoupleKey) -> bool:
+        return self.name_order() > other.name_order()
+
+    def __ge__(self, other: NetCoupleKey) -> bool:
+        return self.name_order() >= other.name_order()
 
     # NOTE: we norm net names alphabetically
     def normed(self) -> NetCoupleKey:
@@ -68,6 +82,13 @@ class NetCoupleKey:
             return self
         else:
             return NetCoupleKey(self.net2, self.net1)
+
+
+def sorted_by_name(table: Mapping[NetCoupleKey, float]) -> List[Tuple[NetCoupleKey, float]]:
+    """
+    :return: the items of the table in the order of their keys, which are folded once each, not per comparison
+    """
+    return sorted(table.items(), key=lambda item: item[0].name_order())
 
 
 def parallel_resistance(r1: float, r2: float) -> float:
@@ -85,17 +106,6 @@ def add_resistance(resistance_table: Dict[NetCoupleKey, float],
         resistance_table[key] = parallel_resistance(resistance_table[key], resistance)
     else:
         resistance_table[key] = resistance
-
-
-def add_capacitance(capacitance_table: Dict[NetCoupleKey, float],
-                    node_a: NetName,
-                    node_b: NetName,
-                    cap_value: float):
-    # NOTE: capacitances between the same pair of nodes are in parallel, and one on a single node is shorted:
-    #       e.g. between parts of a net with ports at exclusion markers, at a cut,
-    #       or from the substrate net to the substrate (see CellExtractionResults.has_capacitances_within_net)
-    if node_a != node_b:
-        capacitance_table[NetCoupleKey(node_a, node_b).normed()] += cap_value
 
 
 # NOTE: a capacitance between nodes of resistor networks below this goes to a larger one between the same parts
@@ -162,10 +172,11 @@ def merged_small_capacitances(capacitances: Dict[NetCoupleKey, float],
     :param part_by_node: a node that stands for the part of each node of the resistor networks,
                          which the other nets are a part of their own
     """
-    keys_by_nets: Dict[NetCoupleKey, List[NetCoupleKey]] = defaultdict(list)
-    for key in sorted(capacitances):
-        parts = NetCoupleKey(part_by_node.get(key.net1, key.net1), part_by_node.get(key.net2, key.net2)).normed()
-        keys_by_nets[parts].append(key)
+    keys_by_nets: Dict[Tuple[NetName, NetName], List[NetCoupleKey]] = defaultdict(list)
+    for key, _ in sorted_by_name(capacitances):
+        net1, net2 = key
+        part1, part2 = part_by_node.get(net1, net1), part_by_node.get(net2, net2)
+        keys_by_nets[(part1, part2) if part1 < part2 else (part2, part1)].append(key)
 
     merged: Dict[NetCoupleKey, float] = {}
     for keys in keys_by_nets.values():
@@ -528,7 +539,8 @@ def network_parts(net_by_node: Dict[NetName, NetName],
 def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
                        capacitances: Dict[NetCoupleKey, float],
                        circuit_net_names: Collection[NetName],
-                       port_labels_by_net: Mapping[NetName, Sequence[Label]]) -> ExtractionSummary:
+                       port_labels_by_net: Mapping[NetName, Sequence[Label]],
+                       node_names_by_net: Optional[Mapping[NetName, NetworkNodeNames]] = None) -> ExtractionSummary:
     """
     The netlist of the resistor networks and the capacitances on their nodes, which needs no geometry:
     the resistances between the nodes, the ties of the labels and the ports, and the small capacitances
@@ -540,9 +552,12 @@ def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
     :param capacitances: on the nodes of the netlist (in fF), one per pair of nodes (see distributed_capacitances)
     :param port_labels_by_net: the labels of the ports of the nets of several, of the connectivity snapshot
                                (see snapshot_port_labels_by_net_name), which the resistor networks have as pins too
+    :param node_names_by_net: node_names_by_network of the same arguments if the caller has it,
+                              as it takes seconds for a large layout
     """
     port_names_by_net = label_port_names(networks, circuit_net_names, port_labels_by_net)
-    node_names_by_net = node_names_by_network(networks, circuit_net_names, port_labels_by_net)
+    if node_names_by_net is None:
+        node_names_by_net = node_names_by_network(networks, circuit_net_names, port_labels_by_net)
 
     normalized_resistance_table: Dict[NetCoupleKey, float] = {}
     device_terminal_nodes: Dict[DeviceTerminalKey, NetName] = {}
