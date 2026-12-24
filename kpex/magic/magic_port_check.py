@@ -61,12 +61,18 @@ def _names_of_nets(ext_data: ExtData) -> List[Set[str]]:
     :return: the names of each net: of its node and its labels. Nets with a port in common are one net here:
              so many separate shapes labelled with the same port, e.g. supply rails, are connected outside the cell
     """
-    names_by_node: Dict[str, Set[str]] = {}
-    for node in ext_data.nodes:
-        names_by_node.setdefault(node.net, {node.net})
+    aliases_by_node: Dict[str, Set[str]] = {}
     for alias in ext_data.aliases:
-        names_by_node.setdefault(alias.net, {alias.net}).add(alias.name)
-    return _joined_by(list(names_by_node.values()), {port.net for port in ext_data.ports})
+        aliases_by_node.setdefault(alias.net, set()).add(alias.name)
+    # NOTE: nodes can have the same name, then the file doesn't tell which of them has the aliases
+    nets = [{node.net} | aliases_by_node.pop(node.net, set()) for node in ext_data.nodes]
+    nets += [{node} | names for node, names in aliases_by_node.items()]
+
+    # A port can also have the name that a label of a subcell gets by flattening. Without a port on each of the nets,
+    # it's that label that they have in common
+    shapes = collections.Counter(port.net for port in ext_data.ports)
+    occurrences = collections.Counter(name for net in nets for name in net)
+    return _joined_by(nets, {port for port, count in shapes.items() if '.' not in port or count >= occurrences[port]})
 
 
 def _joined_by(nets: List[Set[str]], names: Set[str]) -> List[Set[str]]:
@@ -90,7 +96,10 @@ def nets_joined_with_ports(ext_data: ExtData) -> List[JoinedNets]:
     """
     ports = {port.net for port in ext_data.ports}
     nets = _names_of_nets(ext_data)
-    net_of_port = {name: i for i, net in enumerate(nets) for name in net & ports}  # NOTE: a port is on one net only
+    net_of_port: Dict[str, int] = {}
+    for i, net in sorted(enumerate(nets), key=lambda item: len(item[1] & ports)):
+        for port in net & ports:  # NOTE: on several nets if a label has the same name, then on the one without others
+            net_of_port.setdefault(port, i)
     shared = {name for name, count in collections.Counter(name for net in nets for name in net).items() if count > 1}
     result: List[JoinedNets] = []
     for joined in _joined_by(nets, shared):
@@ -135,6 +144,7 @@ def check_ports(ext_data: ExtData, netlist_ports: Optional[List[str]], mode: Mag
     A label of the top cell on the wrong net, with the name of another port, is not an error: in the extraction file,
     it looks the same as a port with several shapes, one of which has a second port, e.g. of a supply and its well.
     Of these two ports, the netlist leaves out one, which gives the warning.
+    The same goes for a port with several shapes and the name that a label of a subcell gets by flattening.
 
     :param netlist_ports: None if they are not known, then without the warning of ports left out
     """

@@ -147,6 +147,10 @@ def test_ports_of_one_net_are_only_warned_about(tmp_path: Path, magicrc: None):
     pytest.param(('BL', 'BL'), ['VSS'], 'RC', None, None, id='label like a port on both nets, RC'),
     pytest.param(('BL', 'BL'), ['VSS'], 'CC', {'VSS', 'BL'}, None, id='label like a port on both nets, CC'),
     pytest.param(('BL', None), ['VSS'], 'RC', {'VSS', 'BL'}, None, id='label like a port on the wrong net only'),
+    # The other way round: the port has the name that the label gets by flattening
+    pytest.param(('bl', 'bl'), ['conn_0.bl'], 'RC', None, None, id='port like a flattened label on both nets'),
+    pytest.param((None, 'bl'), ['conn_0.bl'], 'RC', None, None, id='port like a flattened label on the other net'),
+    pytest.param((None, 'bl'), ['conn_0.bl'], 'CC', {'BL', 'conn_0.bl'}, None, id='port like a flattened label, CC'),
     # In the top cell, it is a port of both nets: only the warning tells that something is wrong
     pytest.param((None, None), ['VSS', 'BL'], 'RC', {'BL'}, 'VSS', id='port of the other net in the top cell'),
     pytest.param((None, 'bl'), ['VSS', 'VNB'], 'RC', {'VSS', 'BL'}, 'VNB', id='two ports on one net'),
@@ -162,7 +166,9 @@ def test_magic_joins_nets_by_label(tmp_path: Path, subcell_labels: Tuple[Optiona
     code, output, run_dir = extract(write_layout(tmp_path / 'chip.gds', subcell_labels, left_ports), mode)
     netlist = tmp_path / 'copy.spice'
     if ports is None:
-        assert code == 1 and "'BL', 'VSS'" in output, output
+        assert code == 1, output
+        joined = ', '.join(f"'{port}'" for port in ['BL', *left_ports])
+        assert any(f"ports {joined}, by label" in e for e in run_result(run_dir)['errors']), output
         assert not netlist.exists()
     else:
         assert code == 0, output

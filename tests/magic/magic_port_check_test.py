@@ -74,10 +74,21 @@ def write_ext(path: Path, ports: Sequence[str], nodes: Sequence[Sequence[str]]) 
                  [JoinedNets([['BL'], ['VSS']], ['conn_0.BL'])], id='label like a port in a subcell on both nets'),
     pytest.param(['VSS', 'BL'], [['VSS', 'conn_0.BL'], ['BL']],
                  [], id='label like a port in a subcell on the wrong net only'),
+    # A port with the name that a label of a subcell gets by flattening: there are fewer such ports than nets
+    pytest.param(['BL', 'conn_0.bl'], [['BL', 'conn_0.bl'], ['conn_0.bl']],
+                 [JoinedNets([['BL'], ['conn_0.bl']], ['conn_0.bl'])], id='port like a flattened label'),
+    pytest.param(['BL', 'VSS', 'conn_0.bl'], [['BL', 'conn_0.bl'], ['VSS', 'conn_0.bl']],
+                 [JoinedNets([['BL', 'conn_0.bl'], ['VSS']], ['conn_0.bl'])], id='port like a flattened label, others'),
+    pytest.param(['conn_0.bl'], [['conn_0.bl'], ['conn_0.bl']],
+                 [JoinedNets([['conn_0.bl']], ['conn_0.bl'])], id='port like a flattened label, net without a port'),
+    pytest.param(['VSS', 'conn_0.bl', 'conn_0.bl'], [['VSS', 'conn_0.bl'], ['conn_0.bl']],
+                 [], id='port like a flattened label on two shapes'),
     pytest.param(['VSS', 'VNB'], [['VNB', 'VSS', 'conn_0.bl']], [], id='two ports on one net'),
     # Labels of the top cell with the name of a port are one port on purpose, e.g. of unconnected supply rails
     pytest.param(['VSS', 'VSS', 'BL'], [['VSS'], ['VSS', 'conn_0.a'], ['BL']], [], id='a port on two nets'),
     pytest.param(['VSS', 'VSS', 'BL'], [['VSS'], ['BL', 'VSS']], [], id='a port on the net of another one, too'),
+    # MAGIC has no port for a label of the top cell without a pin shape, which is joined on purpose nevertheless
+    pytest.param(['VGND', 'VNB'], [['VGND'], ['VNB', 'VGND']], [], id='a port and a label without a pin'),
     pytest.param([], [['a', 'x'], ['b', 'x']], [], id='no ports'),
     pytest.param([], [], [], id='empty'),
 ])
