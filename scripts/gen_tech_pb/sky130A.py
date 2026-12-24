@@ -142,6 +142,9 @@ def build_lvs_computed_layers(tech: Technology):
     add_computed_layer(tech, METAL,   KPIN, "met3_pin_con", (70, 16), "met3.pin",   None,             "met3 pin")
     add_computed_layer(tech, METAL,   KPIN, "met4_pin_con", (71, 16), "met4.pin",   None,             "met4 pin")
     add_computed_layer(tech, METAL,   KPIN, "met5_pin_con", (72, 16), "met5.pin",   None,             "met5 pin")
+    add_computed_layer(tech, NWELL,   KPIN, "nwell_pin_con", (64, 16), "nwell.pin", None,             "N-well pin")
+    # NOTE: on the substrate, which its label names (see build_substrate_info)
+    add_computed_layer(tech, PWELL,   KPIN, "pwell_pin_con", (122, 16), "pwell.pin", None,            "P-well pin")
 
     add_computed_layer(tech, METAL,   KLBL, "poly_label",   (66, 5),  "poly.label", None,             "Poly label")
     add_computed_layer(tech, METAL,   KLBL, "li_label",     (67, 5),  "li1.label",  None,             "li1 label")
@@ -712,9 +715,9 @@ def build_substrate_info(si: SubstrateInfo):
     #       sub has the shapes of the bulk terminals of the transistors only, so the p-taps (ptap_conn)
     #       are no part of it, but nets of their own (e.g. VGND).
     #       The PEX-LVS script also connects the substrate under the VPP caps (vpp_sub), which a label may name
-    #       (e.g. SUB)
+    #       (e.g. SUB), and the pins of the p-wells (pwell_pin_con), which their labels name (e.g. VNB)
     si.net_names.append("sky130_gnd")
-    si.lvs_layer_names.extend(["sub", "vpp_sub"])
+    si.lvs_layer_names.extend(["sub", "vpp_sub", "pwell_pin_con"])
 
     # NOTE: the deck has no nets of the isolated p-wells (the dnwell without the nwell), their transistors' bulk
     #       is the substrate (sub), so they are the substrate here too

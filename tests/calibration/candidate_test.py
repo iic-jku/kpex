@@ -35,6 +35,7 @@ import pytest
 
 from kpex.calibration.candidate import review_base_catalog_sha256
 from kpex.calibration.fit_evidence import micrometers, read_verified_qualification
+from kpex.calibration.prepared_input import fitted_technology
 from kpex.calibration.fringe_report import fit_qualified_fringe
 from kpex.calibration.sidewall_report import fit_qualified_sidewall
 from kpex.calibration.production_comparison import compare_production
@@ -63,7 +64,7 @@ from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import ElectrostaticBounda
 from kpex_protobuf.kpex.tech.process_parasitics_pb2 import CapacitanceInfo
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyCatalog
 from kpex_protobuf.kpex.tech.tech_diff_pb2 import TechnologyChange
-from kpex_protobuf.kpex.tech.tech_pb2 import Technology
+from kpex_protobuf.kpex.tech.tech_pb2 import ComputedLayerInfo, Technology
 from scripts.gen_tech_pb.corner_data import write_bundled_corner_catalog
 from tests.common.calibration_fringe import nominal_fringe_evidence, reference_weights
 from tests.common.calibration_candidate import (
@@ -460,6 +461,24 @@ def _layer_mapping(tech: Technology):
             info.drw_gds_pair.datatype = 99
 
 
+def _plate_layer_mapping(tech: Technology):
+    # met2_con on a GDS pair of its own, without a layer of the process stack: like the pin layers of the PDKs,
+    # but a plate, which the fitted technology keeps (#1074)
+    plate = next(layer for layer in tech.lvs_computed_layers if layer.layer_info.name == 'met2_con')
+    plate.layer_info.drw_gds_pair.datatype = 99
+    plate.process_layer_name = ''
+
+
+def _mapped_pin_layer(tech: Technology):
+    # a pin layer with a layer of the process stack, which the coefficient bindings read, unlike the pin layers
+    # of the PDKs (#1074)
+    pin = deepcopy(next(layer for layer in tech.lvs_computed_layers if layer.kind == ComputedLayerInfo.Kind.KIND_PIN))
+    pin.layer_info.name = 'met1_mapped_pin'
+    pin.layer_info.drw_gds_pair.CopyFrom(next(layer for layer in tech.layers if layer.name == 'met1').drw_gds_pair)
+    pin.process_layer_name = 'met1'
+    tech.lvs_computed_layers.append(pin)
+
+
 def _side_halo(tech: Technology):
     tech.process_parasitics.side_halo += 1
 
@@ -472,6 +491,15 @@ def _device_model(tech: Technology):
 
 def _resistance(tech: Technology):
     tech.process_parasitics.resistance.layers[0].resistance += 1
+
+
+def _substrate_pin_layer(tech: Technology):
+    # a pin layer among the substrate's LVS layers, as a deck has that makes ports of the pins of the p-wells (#1074)
+    pin = deepcopy(next(layer for layer in tech.lvs_computed_layers if layer.kind == ComputedLayerInfo.Kind.KIND_PIN))
+    pin.layer_info.name = 'substrate_pin_con'
+    pin.layer_info.drw_gds_pair.layer = 1000  # NOTE: no layer of the PDK has it
+    tech.lvs_computed_layers.append(pin)
+    tech.substrate.lvs_layer_names.append(pin.layer_info.name)
 
 
 def _without_physical_stack(catalog_path: Path):
@@ -495,13 +523,35 @@ def _export_from_changed_base(evidence: RectangleEvidence, change: Callable[[Tec
 
 
 @pytest.mark.parametrize('change', [_fitted_overlap_coefficient, _metal_thickness, _permittivity, _layer_mapping,
-                                    _side_halo],
-                         ids=['fitted coefficient', 'thickness', 'permittivity', 'layer mapping', 'side halo'])
+                                    _plate_layer_mapping, _side_halo],
+                         ids=['fitted coefficient', 'thickness', 'permittivity', 'layer mapping', 'plate layer mapping',
+                              'side halo'])
 def test_export_rejects_a_base_of_other_data_than_the_fit(overlap_evidence: RectangleEvidence, tmp_path: Path,
                                                           change: Callable[[Technology], None]):
     code, output, _, destination = _export_from_changed_base(overlap_evidence, change, tmp_path)
     assert code != 0 and 'does not match the base nominal technology' in output
     assert not destination.exists()
+
+
+def test_fitted_technology_leaves_out_only_pin_and_label_layers_without_a_process_layer():
+    # NOTE: the coefficient bindings read every LVS computed layer with a layer of the process stack, so a pin layer
+    #       with one stays, as does a regular layer without one (#1074)
+    tech = load_technology_catalog(Path(PDK.SKY130A.config.tech_catalog_path)).tech
+    _mapped_pin_layer(tech)
+    _substrate_pin_layer(tech)
+    fitted = fitted_technology(tech)
+    kept = {layer.layer_info.name for layer in fitted.lvs_computed_layers}
+    left_out = {layer.layer_info.name: (layer.kind, bool(layer.process_layer_name))
+                for layer in tech.lvs_computed_layers if layer.layer_info.name not in kept}
+    assert set(left_out.values()) == {(ComputedLayerInfo.Kind.KIND_PIN, False),
+                                      (ComputedLayerInfo.Kind.KIND_LABEL, False)}
+    assert 'met1_mapped_pin' in kept
+    assert any(layer.kind == ComputedLayerInfo.Kind.KIND_REGULAR and not layer.process_layer_name
+               for layer in fitted.lvs_computed_layers)
+    assert 'substrate_pin_con' in left_out
+    assert list(fitted.substrate.lvs_layer_names) == [name for name in tech.substrate.lvs_layer_names
+                                                      if name not in left_out]
+    assert fitted.substrate.lvs_layer_names
 
 
 def test_export_rejects_a_base_without_matching_physical_stack(overlap_evidence: RectangleEvidence, tmp_path: Path):
@@ -561,11 +611,12 @@ def test_bundled_catalog_is_a_base_on_every_platform(pdk: PDK, tmp_path: Path, m
     assert review_base_catalog_sha256(read_catalog(catalog)) == sha256_file(catalog)
 
 
-@pytest.mark.parametrize('change', [_device_model, _resistance], ids=['device model', 'resistance'])
+@pytest.mark.parametrize('change', [_device_model, _resistance, _substrate_pin_layer],
+                         ids=['device model', 'resistance', 'substrate pin layer'])
 def test_export_accepts_a_base_changed_in_data_no_fit_depends_on(overlap_evidence: RectangleEvidence, tmp_path: Path,
                                                                  change: Callable[[Technology], None]):
-    # NOTE: the fits recorded another technology selection, but no calibration pattern has devices or resistances.
-    #       The review is one of this base, whose identity also its displacement comparison keeps (#1069).
+    # NOTE: the fits recorded another technology selection, but no calibration pattern has devices, resistances
+    #       or pins. The review is one of this base, whose identity also its displacement comparison keeps (#1069).
     code, output, catalog, destination = _export_from_changed_base(overlap_evidence, change, tmp_path)
     assert code == 0, output
     report, base, _ = review_technologies(destination / 'review')

@@ -89,9 +89,9 @@ def test_nfet_keeps_ports_and_device_terminals_dc_and_capacitances_between_nets(
     options = ReductionOptions()
     spice_path, reduced_path, original, reduced = extract_and_reduce('nfet_li1.gds.gz', str(tmp_path), options)
 
-    # NOTE: the ports D, G, S, the substrate sky130_gnd, and the device terminals
+    # NOTE: the ports D, G, S, the substrate VNB, and the device terminals
     ports = protected_names(original)
-    assert ports == ['D', 'D.P0.nsdm', 'G', 'G.P0.poly', 'S', 'S.P0.nsdm', 'sky130_gnd']
+    assert ports == ['D', 'D.P0.nsdm', 'G', 'G.P0.poly', 'S', 'S.P0.nsdm', 'VNB']
     assert protected_names(reduced) == ports
     assert reduced.connected_node_count() < original.connected_node_count()
     assert reduced.resistor_count() < original.resistor_count()

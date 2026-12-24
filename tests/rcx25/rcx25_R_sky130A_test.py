@@ -295,6 +295,25 @@ R3;S;S.P0.psdm;;585.0"""
 
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
+def test_pin_on_nwell_is_a_port_tied_to_its_net():
+    # Like r_nwell_pfet_ntap_li1, with a pin VPB on the nwell, between the bulk of the PMOS and the ntap,
+    # e.g. of a standard cell with a tap (#1074). The pin is no contact, so the nwell has the resistances it has
+    # without it, rather than a node at the pin that splits them. The pin is a port, as each label of a net is,
+    # which is tied to the node of the net, the bulk
+    pex_whiteboxed.assert_expected_matches_obtained(
+        'test_patterns', 'r_nwell_pfet_ntap_pin_li1.gds.gz',
+        expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+R1;D;D.P0.psdm;;585.0
+R2;G;G.P0.poly;;374.675
+R3;S;S.P0.psdm;;585.0
+R4;VPB;VPB,VPWR;;0.001
+R5;VPB,VPWR;VPB,VPWR.$1.nwell;;5193.5
+R6;VPB,VPWR.$1.nwell;VPWR;;185.0"""
+    )
+
+
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
 def test_no_resistor_between_pins_with_the_same_label():
     # Output Y has two labels, which are one node in the netlist, so the resistance between them is shorted.
     # It used to be a resistor from Y to Y, with a warning "Invalid attempt to create resistor ... between same net"

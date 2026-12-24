@@ -53,15 +53,29 @@ class PreparedInput:
 def fitted_technology(tech: Technology) -> Technology:
     """
     The technology data that calibration measurements and the fits of their coefficients depend on: all but
-    the device models and the resistances, which no calibration pattern has or uses, so that a change of them
-    (e.g. the schematic models of a device class) keeps the evidence of the technology valid (#1069)
+    the device models, the resistances, and the pin and label layers without a layer of the process stack
+    (also among the substrate's LVS layers), which make ports of the labels of a layout. No calibration pattern
+    has or uses them, so a change of them (e.g. the schematic models of a device class #1069, or the pins of
+    the wells #1074) keeps the evidence of the technology valid. The coefficient bindings read every LVS layer
+    with a layer of the process stack, so those remain
     """
-    from kpex_protobuf.kpex.tech.tech_pb2 import Technology
+    from kpex_protobuf.kpex.tech.tech_pb2 import ComputedLayerInfo, Technology
 
     fitted = Technology()
     fitted.CopyFrom(tech)
     fitted.ClearField('device_models')
     fitted.process_parasitics.ClearField('resistance')
+    port_kinds = (ComputedLayerInfo.Kind.KIND_PIN, ComputedLayerInfo.Kind.KIND_LABEL)
+    port_layer_names = {layer.layer_info.name for layer in tech.lvs_computed_layers
+                        if layer.kind in port_kinds and not layer.process_layer_name}
+    if port_layer_names:
+        fitted.ClearField('lvs_computed_layers')
+        fitted.lvs_computed_layers.extend(layer for layer in tech.lvs_computed_layers
+                                          if layer.layer_info.name not in port_layer_names)
+        if port_layer_names.intersection(tech.substrate.lvs_layer_names):
+            fitted.substrate.ClearField('lvs_layer_names')
+            fitted.substrate.lvs_layer_names.extend(name for name in tech.substrate.lvs_layer_names
+                                                    if name not in port_layer_names)
     return fitted
 
 

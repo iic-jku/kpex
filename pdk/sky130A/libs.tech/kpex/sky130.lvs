@@ -1352,6 +1352,10 @@ met2_pin_con = met2_pin & met2_con
 met3_pin_con = met3_pin & met3_con
 met4_pin_con = met4_pin & met4_con
 met5_pin_con = met5_pin & met5_con
+# NOTE: the pins of the wells, e.g. VPB and VNB of the standard cells, also where no device is on the well,
+#       which then has no port of KLayout. The p-well is the substrate (sub): the deck has no isolated p-wells
+nwell_pin_con = nwell_pin & nwell
+pwell_pin_con = pwell_pin.not(nwell)
 
 #==================================
 # ------ MOSFET DERIVATIONS -------
@@ -2115,11 +2119,15 @@ connect(met2_con    ,      met2_pin_con)
 connect(met3_ncap   ,      met3_pin_con)
 connect(met4_ncap   ,      met4_pin_con)
 connect(met5_con    ,      met5_pin_con)
+connect(nwell       ,      nwell_pin_con)
+# NOTE: the label of a p-well pin names the substrate, like a label on the substrate under a VPP cap
+connect(pwell_pin_con,     pwell_label)
 
 logger.info("Starting SKY130 LVS connectivity setup (Global connections)")
 
 # Global
 connect_global(sub  , substrate_name)
+connect_global(pwell_pin_con, substrate_name)
 
 logger.info("Starting SKY130 LVS connectivity setup (Multifinger Devices)")
 

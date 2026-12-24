@@ -1069,7 +1069,9 @@ the resistor network's nodes. The netlist writer chooses the format and the fina
 A resistor network (`kpex.r.RNetwork`) is that of one net. Its parts are the sets of nodes that its resistors
 connect, at any resistance, so they don't depend on resistance values, e.g. of a process corner. A network can
 have several parts, e.g. of metal that LVS joins only through a tap, a well, a label or the model of an
-exclusion block. Only these join parts, without resistance:
+exclusion block. A pin is no contact: one on a well, or on what the network has no conductor of (e.g. the
+substrate), is a part of its own, a node without resistors, which the well or the substrate joins.
+Only these join parts, without resistance:
 - the ports of one name: the pins of one label, and the exclusion ports of one name, are one netlist node
 - the nodes of one device terminal, which are one netlist node
 - the substrate joins: of each part with such nodes, one of them goes on the node of the net. No resistance

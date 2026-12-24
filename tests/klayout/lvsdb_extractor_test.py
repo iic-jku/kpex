@@ -42,6 +42,7 @@ from kpex.klayout.lvsdb_extractor import (
     LVSDBError,
     device_terminal_regions,
     is_mim_capacitor_plate,
+    labels_of_texts,
     net_polygons,
     subcell_label_name
 )
@@ -368,7 +369,7 @@ class SubcellLabelNameTest(unittest.TestCase):
         lvsdb = pattern_lvsdb(PDKName.IHP_SG13G2, 'cut_abutting_std_cells')
         KLayoutExtractionContext.make_net_names_unique(lvsdb.netlist())
         klayout_net_names = KLayoutExtractionContext.name_nets_after_subcell_labels(
-            lvsdb, KLayoutExtractionContext.labels_of_nets(lvsdb))
+            lvsdb, labels_of_texts(KLayoutExtractionContext.label_texts_of_nets(lvsdb)))
         self.assertEqual({'VDD': '$I1'}, klayout_net_names)
         circuit = lvsdb.netlist().top_circuit()
         self.assertEqual(['VDD'], [circuit.pin_by_id(ref.pin_id()).name()
@@ -434,24 +435,42 @@ class SchematicNetNamesTest(unittest.TestCase):
     def test_only_nets_named_by_klayout_and_the_substrate_without_label_get_schematic_names(self):
         # NOTE: a decision table of what names a net: a label (also a text that is no pin), a pin,
         #       the LVS script (e.g. a global net), or nothing, so that KLayout names it. The substrate net is named
-        #       by a label, else by the schematic, else by the LVS script (sub!, also of a label sub!),
-        #       with or without its pin (e.g. of the bulks only)
-        for nets, pin_net_names, labels_by_net_name, new_names, pin_names in (
+        #       by a label that KLayout named it after, else by the schematic, else by the LVS script
+        #       (sub!, also of a label sub!), with or without its pin (e.g. of the bulks only). A label in a subcell
+        #       (e.g. VNB of a standard cell) names it neither, nor collides with the schematic's name, also its own
+        for nets, pin_net_names, labels_by_net_name, schematic_names, new_names, pin_names in (
                 (['$4', '$5', '$6', 'sub!', 'A,B', 'vdd!'], {'$5', 'sub!', 'A,B', 'vdd!'},
-                 {'$6': {'note'}, 'A,B': {'A', 'B'}},
+                 {'$6': {'note'}, 'A,B': {'A', 'B'}}, ['net1', 'net2', 'net3', 'sub', 'x', 'vdd'],
                  ['net1', '$5', '$6', 'sub', 'A,B', 'vdd!'], ['$5', 'sub', 'A,B', 'vdd!']),
-                (['$4', 'sub!'], set(), {}, ['net1', 'net2'], []),
-                (['$4', 'sub!'], {'sub!'}, {'sub!': {'sub!'}}, ['net1', 'sub!'], ['sub!']),
-                (['$4', 'VSS'], {'VSS'}, {'VSS': {'VSS'}}, ['net1', 'VSS'], ['VSS'])):
-            with self.subTest(nets=nets, pin_net_names=pin_net_names, labels_by_net_name=labels_by_net_name):
+                (['$4', 'sub!'], set(), {}, ['net1', 'net2'], ['net1', 'net2'], []),
+                (['$4', 'sub!'], {'sub!'}, {'sub!': {'sub!'}}, ['net1', 'net2'], ['net1', 'sub!'], ['sub!']),
+                (['$4', 'VSS'], {'VSS'}, {'VSS': {'VSS'}}, ['net1', 'net2'], ['net1', 'VSS'], ['VSS']),
+                (['$4', 'sub!'], {'sub!'}, {'sub!': {'VNB'}}, ['net1', 'vsub'], ['net1', 'vsub'], ['vsub']),
+                (['$4', 'sub!'], {'sub!'}, {'sub!': {'VNB'}}, ['net1', 'VNB'], ['net1', 'VNB'], ['VNB'])):
+            with self.subTest(nets=nets, labels_by_net_name=labels_by_net_name, schematic_names=schematic_names):
                 netlist = self.netlist(nets, pin_net_names)
                 circuit = netlist.circuit_by_name('TOP')
-                schematic_net_names = dict(enumerate(['net1', 'net2', 'net3', 'sub', 'x', 'vdd'][:len(nets)], start=1))
+                schematic_net_names = dict(enumerate(schematic_names, start=1))
                 warnings = KLayoutExtractionContext.name_nets_after_schematic(
                     circuit, schematic_net_names, labels_by_net_name, substrate_net_names=['sub!'])
                 self.assertEqual([], warnings)
                 self.assertEqual(new_names, [net.name for net in circuit.each_net()])
                 self.assertEqual(pin_names, [pin.name() for pin in circuit.each_pin()])
+
+    def test_only_label_of_name_of_lvs_script_in_top_cell_keeps_substrate_from_schematic_name(self):
+        # NOTE: the substrate has the name of the LVS script (sub!) also with a label sub! in a subcell, which only
+        #       the labels of the top cell of the original layout tell apart from one in the top cell. Without that
+        #       layout (None), the LVS database has flattened the labels, so any label sub! names the substrate
+        for top_cell_labels_by_net_name, new_name in (({}, 'vsub'), ({'sub!': {'sub!'}}, 'sub!'), (None, 'sub!')):
+            with self.subTest(top_cell_labels_by_net_name=top_cell_labels_by_net_name):
+                netlist = self.netlist(['$4', 'sub!'], {'sub!'})
+                circuit = netlist.circuit_by_name('TOP')
+                warnings = KLayoutExtractionContext.name_nets_after_schematic(
+                    circuit, {1: 'net1', 2: 'vsub'}, {'sub!': {'sub!'}}, substrate_net_names=['sub!'],
+                    top_cell_labels_by_net_name=top_cell_labels_by_net_name)
+                self.assertEqual([], warnings)
+                self.assertEqual(['net1', new_name], [net.name for net in circuit.each_net()])
+                self.assertEqual([new_name], [pin.name() for pin in circuit.each_pin()])
 
     def test_a_collision_regardless_of_case_keeps_all_layout_names(self):
         # NOTE: with another net, with a label of another net, which is a port of its own (e.g. A of A,B),

@@ -146,6 +146,17 @@ class TerminalWithinMarker:
     box: kdb.Box
 
 
+@dataclass
+class IdealPin:
+    """
+    A pin that is no terminal of the resistance problem, see take_ideal_pins
+    """
+    position: kdb.Point
+    layer_name: LayerName
+    label: Label
+    net_name: NetName
+
+
 class ConnectedShapesWithin:
     """
     Which shapes of a net within the blocks are joined there, by metal or vias, regardless of the rest of the net,
@@ -1008,10 +1019,12 @@ class RExtractor:
                         polygon_ports[l2r.layer.id].append(kdb.Polygon(shapes_converter.klayout_shape(sh)))
                         polygon_port_device_terminals[l2r.layer.id].append(t)
 
+            pin_layer_names: Dict[int, LayerName] = {}
             for pin in itertools.chain(net_extraction_request.pins, net_extraction_request.subcell_pins):
                 p = shapes_converter.klayout_point(pin.label_point)
                 vertex_ports[pin.layer.id].append(p)
                 vertex_port_pins[pin.layer.id].append((pin.label, pin.net_name))
+                pin_layer_names[pin.layer.id] = pin.layer.canonical_layer_name
 
             for l2r in net_extraction_request.region_by_layer:
                 regions[l2r.layer.id] = shapes_converter.klayout_region(l2r.region)
@@ -1035,6 +1048,8 @@ class RExtractor:
             keep_pins_of_top_circuit(net_extraction_request.lvs_name or net_extraction_request.net_name,
                                      vertex_ports, vertex_port_pins,
                                      {pin_label_key(pin) for pin in net_extraction_request.pins})
+            ideal_pins = self.take_ideal_pins(vertex_ports, vertex_port_pins, layer_names, well_layer_ids,
+                                              pin_layer_names)
 
             problem = ResistanceProblem(
                 net_name=net_extraction_request.net_name,
@@ -1213,6 +1228,7 @@ class RExtractor:
             if self.exclusions is not None:
                 self.find_net_pieces(result_network, pieces, node_ids, nodes_within, split, regions, layer_names,
                                      wire_layer_ids, well_layer_ids, circuit_net_names)
+            ideal_pin_node_ids = {self.add_pin_node(result_network, pin).node_id for pin in ideal_pins}
 
             retained = [piece for piece in pieces if piece[0].node_id not in isolated_well_node_ids]
             if len(retained) > 1:
@@ -1226,10 +1242,11 @@ class RExtractor:
             joined_within = set() if connected_shapes is None else \
                 self.substrate_joined_node_ids_within(connected_shapes, node_ids_by_set, regions, layer_names,
                                                       well_layer_ids, rex_request.tap_connections)
-            if len(retained) > 1 or joined_within:
+            # NOTE: and each ideal pin is a part of its own, which its well or the substrate joins to the net
+            if len(retained) + len(ideal_pin_node_ids) > 1 or joined_within:
                 node_ids = self.substrate_joined_node_ids(result_network, regions, layer_names, well_layer_ids,
                                                           rex_request.tap_connections)
-                result_network.substrate_joined_node_ids.extend(sorted(node_ids | joined_within))
+                result_network.substrate_joined_node_ids.extend(sorted(node_ids | joined_within | ideal_pin_node_ids))
 
             for _, node_ids in sorted(node_ids_by_set.items()):
                 if len(node_ids) > 1:
@@ -1263,6 +1280,47 @@ class RExtractor:
         """
         node = network.nodes.add()
         node.node_id = len(network.nodes)
+        return node
+
+    @staticmethod
+    def take_ideal_pins(vertex_ports: Dict[int, List[kdb.Point]],
+                        vertex_port_pins: Dict[int, List[Tuple[Label, NetName]]],
+                        layer_names: Dict[int, LayerName],
+                        well_layer_ids: Set[int],
+                        pin_layer_names: Dict[int, LayerName]) -> List[IdealPin]:
+        """
+        Takes the pins that are no terminals of the resistance problem off the ports: those on a well, as a pin
+        is no contact, and those on what the network has no conductor of (e.g. the substrate, a tap).
+        LVS joins them to their nets through the well or the substrate, which are ideal (see
+        substrate_joined_node_ids), so a well keeps no resistance up to the pin, e.g. VPB of a standard cell (#1074)
+
+        :param layer_names: the canonical names of the conductors and vias, by layer ID
+        :param pin_layer_names: the canonical names of the layers of the pins, by layer ID
+        :return: in the order of their layers and positions
+        """
+        ideal_pins: List[IdealPin] = []
+        for layer_id in sorted(vertex_ports):
+            if layer_id in well_layer_ids or layer_id not in layer_names:
+                # NOTE: the layer of a pin within an exclusion marker is its ideal copy, which has no pin layer name
+                layer_name = layer_names[layer_id] if layer_id in layer_names else pin_layer_names[layer_id]
+                for point, (label, net_name) in zip(vertex_ports.pop(layer_id), vertex_port_pins.pop(layer_id)):
+                    ideal_pins.append(IdealPin(point, layer_name, label, net_name))
+        return ideal_pins
+
+    @classmethod
+    def add_pin_node(cls, network: r_network_pb2.RNetwork, pin: IdealPin) -> r_network_pb2.RNode:
+        """
+        Adds the node of a pin that is a part of the network on its own, which no element joins (see take_ideal_pins)
+        """
+        node = cls.add_node(network)
+        node.node_kind = r_network_pb2.RNode.Kind.KIND_PIN
+        node.node_name = pin.label
+        node.net_name = pin.net_name
+        node.layer_name = pin.layer_name
+        node.location.kind = location_pb2.Location.Kind.LOCATION_KIND_POINT
+        node.location.point.x = pin.position.x
+        node.location.point.y = pin.position.y
+        node.location.point.net = pin.net_name
         return node
 
     @staticmethod

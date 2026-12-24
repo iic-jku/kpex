@@ -741,7 +741,7 @@ class Exclusions:
         self.labels_of_cut_cells: Set[Tuple[str, kdb.Point]] = {(label.text, label.position)
                                                                 for block in blocks for label in block.labels}
         self.labels_of_rest: Set[Tuple[str, kdb.Point]] = set()
-        # the labels on each net, of the whole hierarchy, by its name (see KLayoutExtractionContext.labels_of_nets)
+        # the labels on each net, of the whole hierarchy, by its name (see KLayoutExtractionContext.labels_by_net_name)
         self.labels_by_net_name: Mapping[NetName, Collection[str]] = {}
 
         # the parts of the nets the field solvers have as conductors, by the names of the conductors

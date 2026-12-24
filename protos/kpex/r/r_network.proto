@@ -82,6 +82,8 @@ message RElement {
 // The resistor network of a net. Its parts are the sets of nodes that its resistors connect, at any resistance,
 // so that they don't depend on the resistance values, e.g. of a process corner. A network can have several parts,
 // e.g. of metal that LVS joins only through a tap, a well, a label or the model of an exclusion block.
+// A pin on a well or on what the network has no conductor of (e.g. the substrate) is a part of its own,
+// a node without elements, as a pin is no contact, which its well or the substrate joins (substrate_joined_node_ids).
 // Only these join parts, without resistance:
 //   - the ports of one name (see RNode.node_name)
 //   - the nodes of one device terminal, which are one netlist node
