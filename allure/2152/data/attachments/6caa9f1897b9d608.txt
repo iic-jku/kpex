@@ -1,0 +1,4 @@
+DEBUG    __kpex__:lvsdb_extractor.py:922 The LVS layer contact (Contact) is covered by contact_nsd_con, contact_psd_con, contact_poly_con, contact_ntap_con, contact_ptap_con, contact_ntap_dw_con, contact_ptap_dw_con, contact_res_con, contact_sc_diode_con
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 0pins
+WARNING  __kpex__:r_extraction_request.py:55 The resistance network leaves out these wells, as the tech info has no sheet resistance for them, so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets:
+  - LVPWELL (LVS lvpwell_dw_con)
