@@ -1,0 +1,27 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --2.5D --pdk ihp-sg13g2 --cell SP6TWLDriver_N26L100WP26L200W --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/ihp-sg13g2/sram_wl_driver/SP6TWLDriver_N26L100WP26L200W.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/sram_wl_driver/SP6TWLDriver_N26L100WP26L200W.oas --out-dir /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa87 --mode CC
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1706 Found cell SP6TWLDriver_N26L100WP26L200W in layout /home/runner/work/kpex/kpex/testdata/designs/ihp-sg13g2/sram_wl_driver/SP6TWLDriver_N26L100WP26L200W.oas (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa87/SP6TWLDriver_N26L100WP26L200W__SP6TWLDriver_N26L100WP26L200W/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 406.4 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4932 (19, 0) -> (via1_drw)
+INFO     __kpex__:kpex_cli.py:4932 (29, 0) -> (via2_drw)
+INFO     __kpex__:kpex_cli.py:4932 (31, 0) -> (nwell_drw)
+INFO     __kpex__:kpex_cli.py:4932 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4932 (5, 0) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (14, 0) -> (psd_fet)
+INFO     __kpex__:kpex_cli.py:4932 (7, 0) -> (nsd_fet)
+INFO     __kpex__:kpex_cli.py:4932 (8, 0) -> (metal1_n_mom)
+INFO     __kpex__:kpex_cli.py:4932 (10, 0) -> (metal2_n_mom)
+INFO     __kpex__:kpex_cli.py:4932 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:4932 (6, 4403) -> (cont_poly_con)
+INFO     __kpex__:kpex_cli.py:4932 (6, 4401) -> (cont_nsd_con)
+INFO     __kpex__:kpex_cli.py:4932 (6, 4402) -> (cont_psd_con)
+INFO     __kpex__:kpex_cli.py:4932 (8, 2) -> (metal1_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (10, 2) -> (metal2_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (30, 2) -> (metal3_pin_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa87/SP6TWLDriver_N26L100WP26L200W__SP6TWLDriver_N26L100WP26L200W/SP6TWLDriver_N26L100WP26L200W_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa87/SP6TWLDriver_N26L100WP26L200W__SP6TWLDriver_N26L100WP26L200W/SP6TWLDriver_N26L100WP26L200W_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 406.4 MiB, largest subprocess 713.5 MiB

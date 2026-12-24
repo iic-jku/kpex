@@ -1,0 +1,8 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --pdk sky130A --cache-lvs n --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_all_labels_that_are_not_u0\out' --2.5D --mode CC --layout 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_all_labels_that_are_not_u0\chip.gds' --lvsdb 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_all_labels_that_are_not_u0\chip.lvsdb.gz'
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1712 No explicit top cell specified, using top cell 'nfet_li1_in_subcell'
+INFO     __kpex__:run_result.py:249 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_all_labels_that_are_not_u0\out\chip__nfet_li1_in_subcell\kpex_result.json
+ERROR    __kpex__:kpex_cli.py:4731 Labels on nets have to be UTF-8, but these aren't:
+  - 'D\xb5' on layer 67/5 at 0.8,1.145 µm in the cell SUB\xfc
+  - 'S\xe4\\xb5' on layer 67/5 at 0.38,-0.175 µm in the cell SUB\xfc
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 378.8 MiB
