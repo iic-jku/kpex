@@ -35,7 +35,7 @@ from pathlib import Path
 import pickle
 import signal
 import traceback
-from typing import Any, Callable, Dict, Final, Iterable, Iterator, Optional, Tuple, TypeVar
+from typing import Any, Callable, Dict, Final, Iterable, Iterator, List, Optional, Tuple, TypeVar
 
 Task = TypeVar('Task')
 Result = TypeVar('Result')
@@ -135,7 +135,8 @@ def results_of_processes(prepare: Callable[..., Callable[[Task], Result]],
     :param tasks: each goes to the next process that is free, and is only made shortly before that, so that they never
                   take memory all at once
     :return: the results in the order of the tasks, whichever processes have them. Where the function raises an
-             exception for a task, so does this in its turn, as if there were no other process
+             exception for a task, so does this in its turn, as if there were no other process. No further task is
+             made then
     :raise ProcessError: if a process doesn't start or ends early, e.g. as the system stops it for lack of memory
     """
     # NOTE: new processes rather than forks, which can block if this one has threads, and alike on all platforms
@@ -191,12 +192,24 @@ def results_of_processes(prepare: Callable[..., Callable[[Task], Result]],
         waiting: Dict[int, Result] = {}  # for those of the tasks before them
         result_index = 0
         while task_index_by_connection:
-            for receiver in wait(list(task_index_by_connection)):
+            # NOTE: first all results that have arrived, in the order of the tasks. A further task could hide the
+            #       failure of one of them, as making it can raise an error, and it can end its process
+            free_connections: List[Connection] = []
+            for receiver in sorted(wait(list(task_index_by_connection)), key=task_index_by_connection.__getitem__):
                 try:
                     result = receiver.recv()
                 except (EOFError, OSError) as exc:  # NOTE: OSError if it ends in the middle of a message
                     raise _error_of_ended_process(process_by_connection[receiver], process_count) from exc
-                waiting[task_index_by_connection.pop(receiver)] = result
+                task_index = task_index_by_connection.pop(receiver)
+                waiting[task_index] = result
+                if isinstance(result, _Failure):  # NOTE: only the tasks before it matter now
+                    next_task = None
+                    task_index_by_connection = {connection: index
+                                                for connection, index in task_index_by_connection.items()
+                                                if index < task_index}
+                    break
+                free_connections.append(receiver)
+            for receiver in free_connections:
                 send_next_task(receiver)
             while result_index in waiting:
                 result = waiting.pop(result_index)
