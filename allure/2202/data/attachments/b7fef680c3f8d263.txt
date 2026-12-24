@@ -1,0 +1,25 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk gf180mcuD --2.5D --mode CC --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\fill_1_substrate_label_sub.lvsdb.gz' --layout 'D:\a\kpex\kpex\testdata\designs\gf180mcuD\test_patterns\fill_1_substrate_label_sub.gds.gz' --schematic 'D:\a\kpex\kpex\testdata\designs\gf180mcuD\test_patterns\fill_1_substrate_label_sub.spice' --check y --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_gf13'
+WARNING  __kpex__:kpex_cli.py:1627 --schematic supplies matched names of nets without a label, and device names and port order for 2.5D output. --check checks device classes, totals and top pins. Use regular LVS for full verification
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1712 No explicit top cell specified, using top cell 'fill_1_substrate_label_sub'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_gf13\fill_1_substrate_label_sub__fill_1_substrate_label_sub\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4912 Peak memory (resident set size) after preparing the LVSDB: 362.7 MiB
+INFO     __kpex__:kpex_cli.py:4931 (21, 0) -> (nwell_con)
+INFO     __kpex__:kpex_cli.py:4931 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_gf13\fill_1_substrate_label_sub__fill_1_substrate_label_sub\fill_1_substrate_label_sub_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_gf13\fill_1_substrate_label_sub__fill_1_substrate_label_sub\fill_1_substrate_label_sub_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 8 µm (tech info of gf180mcuD)
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 362.7 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_gf13\fill_1_substrate_label_sub__fill_1_substrate_label_sub\fill_1_substrate_label_sub_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 C1;SUB;VDD;0.065;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C2;SUB;VSS;0.092;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C3;VDD;VNW;0.033;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C4;VDD;VSS;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C5;VNW;VSS;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:4182 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_gf13\fill_1_substrate_label_sub__fill_1_substrate_label_sub\fill_1_substrate_label_sub_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4210 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_gf13\fill_1_substrate_label_sub__fill_1_substrate_label_sub\fill_1_substrate_label_sub_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4248 Peak memory (resident set size) after the netlist: 362.7 MiB
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 362.7 MiB

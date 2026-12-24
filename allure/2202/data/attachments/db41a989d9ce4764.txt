@@ -1,0 +1,71 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --2.5D --mode R --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/inv_1_in_subcell.lvsdb.gz --check y --out-dir /tmp/pytest-of-runner/pytest-0/test_only_label_in_top_cell_na3/out
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_only_label_in_top_cell_na3/out/inv_1_in_subcell__inv_1_in_subcell/kpex_result.json
+WARNING  __kpex__:lvsdb_extractor.py:687 Ports named after labels in subcells: A, VGND, VPB, VPWR, Y (label them in the top cell to name ports explicitly)
+INFO     __kpex__:kpex_cli.py:4912 Peak memory (resident set size) after preparing the LVSDB: 480.0 MiB
+INFO     __kpex__:kpex_cli.py:4931 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4931 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4931 (94, 20) -> (psd)
+INFO     __kpex__:kpex_cli.py:4931 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4931 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4931 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4931 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4931 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (64, 16) -> (nwell_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (122, 16) -> (pwell_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (66, 4403) -> (licon_poly_con)
+INFO     __kpex__:kpex_cli.py:4931 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:4931 (66, 4402) -> (licon_psd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_only_label_in_top_cell_na3/out/inv_1_in_subcell__inv_1_in_subcell/inv_1_in_subcell_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_only_label_in_top_cell_na3/out/inv_1_in_subcell__inv_1_in_subcell/inv_1_in_subcell_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 6pins
+WARNING  __kpex__:extractor.py:615 Only the substrate, a well or a tap joins pieces of the metal of these nets, which the resistance network has no resistance for, so the pieces are ideally on their nets: VPB
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 480.0 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_only_label_in_top_cell_na3/out/inv_1_in_subcell__inv_1_in_subcell/inv_1_in_subcell_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;A;A.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;A.$1.poly;A.P0.poly;;221.047
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;A.$1.poly;A.P1.poly;;148.747
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;VGND;VGND.$0.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;VGND;VGND.$7.met1;;0.076
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;VGND.$0.li1;VGND.$1.li1;;9.035
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;VGND.$1.li1;VGND.$2.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;VGND.$1.li1;VGND.$4.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;VGND.$2.li1;VGND.$3.li1;;9.461
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;VGND.$2.li1;VGND.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R11;VGND.$3.li1;VGND.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R12;VGND.$4.li1;VGND.$5.li1;;21.835
+SUBPROCESS __kpex__:kpex_cli.py:4106 R13;VGND.$4.li1;VGND.$7.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:4106 R14;VGND.$5.li1;VGND.$8.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:4106 R15;VGND.$7.met1;VGND.$8.met1;;0.076
+SUBPROCESS __kpex__:kpex_cli.py:4106 R16;VPWR;VPWR.$0.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:4106 R17;VPWR;VPWR.$8.met1;;0.076
+SUBPROCESS __kpex__:kpex_cli.py:4106 R18;VPWR.$0.li1;VPWR.$1.li1;;9.788
+SUBPROCESS __kpex__:kpex_cli.py:4106 R19;VPWR.$1.li1;VPWR.$4.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:4106 R20;VPWR.$1.li1;VPWR.$5.li1;;12.047
+SUBPROCESS __kpex__:kpex_cli.py:4106 R21;VPWR.$2.li1;VPWR.$3.li1;;10.362
+SUBPROCESS __kpex__:kpex_cli.py:4106 R22;VPWR.$2.li1;VPWR.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R23;VPWR.$3.li1;VPWR.$4.li1;;10.362
+SUBPROCESS __kpex__:kpex_cli.py:4106 R24;VPWR.$3.li1;VPWR.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R25;VPWR.$4.li1;VPWR.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R26;VPWR.$5.li1;VPWR.$6.li1;;21.835
+SUBPROCESS __kpex__:kpex_cli.py:4106 R27;VPWR.$5.li1;VPWR.$8.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:4106 R28;VPWR.$6.li1;VPWR.$9.met1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:4106 R29;VPWR.$8.met1;VPWR.$9.met1;;0.076
+SUBPROCESS __kpex__:kpex_cli.py:4106 R30;Y;Y.$1.li1;;19.301
+SUBPROCESS __kpex__:kpex_cli.py:4106 R31;Y;Y.$2.li1;;1.745
+SUBPROCESS __kpex__:kpex_cli.py:4106 R32;Y.$0.li1;Y.$1.li1;;6.594
+SUBPROCESS __kpex__:kpex_cli.py:4106 R33;Y.$0.li1;Y.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R34;Y.$1.li1;Y.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R35;Y.$2.li1;Y.$3.li1;;6.594
+SUBPROCESS __kpex__:kpex_cli.py:4106 R36;Y.$2.li1;Y.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R37;Y.$3.li1;Y.$4.li1;;6.594
+SUBPROCESS __kpex__:kpex_cli.py:4106 R38;Y.$3.li1;Y.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R39;Y.$4.li1;Y.P0.psdm;;585.0
+SUBPROCESS __kpex__:kpex_cli.py:4182 /tmp/pytest-of-runner/pytest-0/test_only_label_in_top_cell_na3/out/inv_1_in_subcell__inv_1_in_subcell/inv_1_in_subcell_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4210 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_only_label_in_top_cell_na3/out/inv_1_in_subcell__inv_1_in_subcell/inv_1_in_subcell_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4248 Peak memory (resident set size) after the netlist: 480.0 MiB
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 480.0 MiB
