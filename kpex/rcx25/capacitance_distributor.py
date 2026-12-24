@@ -155,7 +155,7 @@ class NodeSites:
         xs, ys, node_names = self._xs, self._ys, self._node_names
         if len(positions) > 1:  # NOTE: most lookups find one site
             positions = sorted(positions, key=self._ranks.__getitem__)
-        # NOTE: integers on the grid, as their squares are exact, however far the site is (see edge_parts)
+        # NOTE: integers on the grid, as their squares are exact, however far the site is
         return [NodeSite(int(x) if (x := xs[position]).is_integer() else x,
                          int(y) if (y := ys[position]).is_integer() else y,
                          node_names[position]) for position in positions]
@@ -222,6 +222,16 @@ class NodeSites:
                     candidates.append(position)
         return self._sites_at(candidates)
 
+    def edge_parts(self, edge: GridSegment) -> List[Tuple[float, float, NetName]]:
+        """
+        :return: the parts of the edge by the site nearest to them (see edge_parts)
+        """
+        x1, y1, x2, y2 = edge
+        left, bottom, right, top = min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)
+        # NOTE: the center of the box rounded down to the grid
+        return edge_parts((x1, y1), (x2, y2),
+                          self.candidates((left, bottom, right, top), ((left + right) // 2, (bottom + top) // 2)))
+
 
 def others_nearest_first(sites: Sequence[NodeSite],
                          positions: Sequence[float],
@@ -253,20 +263,24 @@ def others_nearest_first(sites: Sequence[NodeSite],
         heappush(seen, ((sites[i].x - site.x) ** 2 + (sites[i].y - site.y) ** 2, i))
 
 
-def edge_parts(p: Point, q: Point, sites: Sequence[NodeSite]) -> List[Tuple[float, float, NetName]]:
+def edge_parts(p: Tuple[int, int], q: Tuple[int, int],
+               sites: Sequence[NodeSite]) -> List[Tuple[float, float, NetName]]:
     """
     The parts of the segment from p to q, by the site nearest to them
 
+    :param sites: on the grid or halfway between its points (see NodeSite.from_node)
     :return: (t0, t1, node name) for the points p + t·(q - p), t0 ≤ t ≤ t1, from t = 0 to t = 1
     """
-    dx, dy = q[0] - p[0], q[1] - p[1]
-
     # NOTE: the squared distance of p + t·(q - p) to a site is |q - p|²·t² + a·t + b,
-    #       so the nearest site is the one of the lowest line a·t + b
-    lines = sorted(((2.0 * (dx * (p[0] - s.x) + dy * (p[1] - s.y)),
-                     (p[0] - s.x) ** 2 + (p[1] - s.y) ** 2,
-                     s.node_name) for s in sites),
-                   key=lambda line: (line[1], line[0]))
+    #       so the nearest site is the one of the lowest line a·t + b.
+    #       In units of half the grid, a and b are integers, so their differences are exact, however far the site is
+    x, y = 2 * p[0], 2 * p[1]
+    dx, dy = 2 * q[0] - x, 2 * q[1] - y
+    lines: List[Tuple[int, int, NetName]] = []
+    for site_x, site_y, node_name in sites:
+        to_x, to_y = x - int(2 * site_x), y - int(2 * site_y)
+        lines.append((2 * (dx * to_x + dy * to_y), to_x * to_x + to_y * to_y, node_name))
+    lines.sort(key=lambda line: (line[1], line[0]))
 
     parts: List[Tuple[float, float, NetName]] = []
     t = 0.0
@@ -289,6 +303,65 @@ def edge_parts(p: Point, q: Point, sites: Sequence[NodeSite]) -> List[Tuple[floa
             return parts
         t = next_t
         a, b, node_name = next_line
+
+
+# NOTE: in DBU. Most intervals of edges are much shorter, and a longer stretch has more nodes to compare
+STRETCH_LENGTH: Final[int] = 1000
+
+# NOTE: 7 MB in each process. A part of a layout has some thousands
+MAX_STRETCHES: Final[int] = 16384
+
+
+class NodesAlongLines:
+    """
+    Finds the node nearest to all of an edge from the nodes along a longer stretch of its line, which it keeps.
+    A large layout has 40 capacitances per edge, whose intervals are on a few lines along it and beside it (#1112)
+    """
+
+    def __init__(self):
+        # NOTE: the parts of each stretch, by its sites, whether it is along x, its line and its position along that
+        self._parts_by_stretch: Dict[Tuple[NodeSites, bool, int, int], List[Tuple[float, float, NetName]]] = {}
+
+    def __len__(self) -> int:
+        return len(self._parts_by_stretch)
+
+    def only_node(self, sites: NodeSites, edge: GridSegment) -> Optional[NetName]:
+        """
+        :return: the node that sites.edge_parts has for all of the edge, None if there are several, or if this
+                 can't tell: for an edge that isn't parallel to an axis, or on more than one stretch
+        """
+        x1, y1, x2, y2 = edge
+        along_x = y1 == y2
+        if along_x == (x1 == x2):
+            return None
+        line, start, stop = (y1, x1, x2) if along_x else (x1, y1, y2)
+        if start > stop:
+            start, stop = stop, start
+        position = start // STRETCH_LENGTH
+        key = sites, along_x, line, position
+        parts = self._parts_by_stretch.get(key)
+        if parts is None:
+            if len(self._parts_by_stretch) >= MAX_STRETCHES:
+                self._parts_by_stretch.clear()
+            parts = self._parts_by_stretch[key] = self._parts(sites, along_x, line, position * STRETCH_LENGTH)
+        for part_start, part_stop, node_name in parts:
+            if stop <= part_stop:
+                return node_name if start >= part_start else None
+        return None
+
+    @staticmethod
+    def _parts(sites: NodeSites, along_x: bool, line: int, start: int) -> List[Tuple[float, float, NetName]]:
+        """
+        :return: where each part of the stretch starts and stops along the line, and its node
+        """
+        stop = start + STRETCH_LENGTH
+        parts = sites.edge_parts(GridSegment(start, line, stop, line) if along_x else
+                                 GridSegment(line, start, line, stop))
+        # NOTE: without the borders between the parts, which are rounded, by far less than this. Within a part, no
+        #       other node is as near to an edge, so that the edge by itself would have only this part as well
+        margin = 0.01
+        return [(start + t0 * STRETCH_LENGTH + (margin if t0 > 0.0 else 0.0),
+                 start + t1 * STRETCH_LENGTH - (margin if t1 < 1.0 else 0.0), node_name) for t0, t1, node_name in parts]
 
 
 def clip(contour: Contour, nx: float, ny: float, c: float) -> Contour:
@@ -426,6 +499,7 @@ class CapacitanceDistributor:
         self.sites_by_net = sites_by_net
         self.substrate_layer_name = substrate_layer_name
         self.piece_names = piece_names
+        self.nodes_along_lines = NodesAlongLines()
 
     @classmethod
     def from_networks(cls,
@@ -557,11 +631,8 @@ class CapacitanceDistributor:
         sites = self.sites(net_name, layer_name)
         if sites is None:
             return [(0.0, 1.0, net_name)]
-        left, bottom = min(edge.x1, edge.x2), min(edge.y1, edge.y2)
-        right, top = max(edge.x1, edge.x2), max(edge.y1, edge.y2)
-        # NOTE: the center of the box rounded down to the grid
-        return edge_parts((edge.x1, edge.y1), (edge.x2, edge.y2),
-                          sites.candidates((left, bottom, right, top), ((left + right) // 2, (bottom + top) // 2)))
+        node_name = self.nodes_along_lines.only_node(sites, edge)
+        return sites.edge_parts(edge) if node_name is None else [(0.0, 1.0, node_name)]
 
     def _normalized(self, fractions: Dict[NodePair, float], net_a: NetName, net_b: NetName) -> Dict[NodePair, float]:
         total = sum(fractions.values())

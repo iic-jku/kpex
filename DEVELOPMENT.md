@@ -1553,6 +1553,9 @@ The parts run in several processes, `--jobs` at most, with at least 2048 edges f
 
 - A process that is free gets the next part, and sends back the contributions of its edges, in `RC`
   mode with their split onto the resistor nodes. For that, each process has all resistor nodes
+- To split the intervals of an edge onto the nodes, a process searches the nodes along a stretch of 1000 database
+  units once, and keeps them for the other intervals on the same line. Only an interval with a border between two
+  nodes, or on more than one stretch, needs a search of its own
 - For `gcd` of `sky130A`, with a million edges, a process needs 130 MB in `CC` mode and 500 MB in
   `RC` mode. For `counter_top` of `ihp-sg13g2`, with 59,000 edges, it needs 50 MB and 70 MB
 - `kpex` adds the parts in their order. A single process takes the same parts in the same order, so

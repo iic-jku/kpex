@@ -39,6 +39,7 @@ from kpex.rcx25.capacitance_distributor import (
     Area,
     NodeSite,
     NodeSites,
+    STRETCH_LENGTH,
     edge_parts,
     clip,
     others_nearest_first,
@@ -201,6 +202,87 @@ class Test(unittest.TestCase):
         sites = [NodeSite(0, 0, 'A'), NodeSite(50, 0, 'A'), NodeSite(100, 0, 'B')]
         self.assertEqual([(0.0, 0.75, 'A'), (0.75, 1.0, 'B')], edge_parts((0, 0), (100, 0), sites))
 
+    @staticmethod
+    def fractions_of_all_sites(sites: NodeSites, edge: GridSegment) -> Dict[Tuple[str, str], float]:
+        """
+        :return: the fractions of a capacitance along the edge to the net V without nodes, comparing all sites
+        """
+        lengths: Dict[str, float] = {}
+        for t0, t1, node_name in edge_parts((edge.x1, edge.y1), (edge.x2, edge.y2), list(sites)):
+            lengths[node_name] = lengths.get(node_name, 0.0) + (t1 - t0)
+        total = sum(lengths.values())
+        return {(node_name, 'V'): length / total for node_name, length in lengths.items()}
+
+    def test_edges_on_a_line_are_split_by_the_nodes_nearest_to_each(self):
+        # NOTE: the nodes come from a longer stretch of the line. The edges end on, just before and just behind the
+        #       borders between the nodes, where two are equally near, and between the stretches. Half of them run
+        #       backwards, and some are longer than a stretch, slanted, or on both sides of the origin
+        rng = random.Random(1112)
+        for case, step, count in (('nodes nearer than the edges are long', 7, 400), ('some nodes per stretch', 150, 60),
+                                  ('stretches without a border', 4000, 5)):
+            points = {(rng.randrange(-count, count) * step / 2, rng.choice((0, 0, 0, 40, 90.5))) for _ in range(count)}
+            distributor_ = distributor({('W', 'M1'): [(x, y, f"N{i // 2}") for i, (x, y) in enumerate(sorted(points))],
+                                        ('W', 'M2'): [(y, x, f"N{i // 2}") for i, (x, y) in enumerate(sorted(points))]})
+            xs = sorted(x for x, _ in points)
+            borders = [*((x1 + x2) / 2 for x1, x2 in zip(xs, xs[1:])), -STRETCH_LENGTH, 0, STRETCH_LENGTH]
+            for _ in range(250):
+                start = math.floor(rng.choice(borders)) + rng.choice((-1, 0, 0, 1))
+                stop = rng.choice((start + rng.choice((2, 9, 30, 200, 2 * STRETCH_LENGTH)),
+                                   math.floor(rng.choice(borders))))
+                if start == stop:
+                    continue
+                if rng.random() < 0.5:
+                    start, stop = stop, start
+                line = rng.choice((0, 0, 30, 45, -20))
+                other_line = line + rng.choice((0, 0, 0, 0, 5))
+                for layer, edge in (('M1', GridSegment(start, line, stop, other_line)),
+                                    ('M2', GridSegment(line, start, other_line, stop))):
+                    with self.subTest(case, layer=layer, edge=edge):
+                        self.assertEqual(self.fractions_of_all_sites(distributor_.sites('W', layer), edge),
+                                         distributor_.edge_fractions('W', layer, edge, 'V', 'M1', edge))
+
+    def test_edge_between_equally_near_nodes_goes_to_the_one_it_runs_along(self):
+        # NOTE: the border between the nodes is at 50, where both are equally near
+        distributor_ = distributor({('W', 'M1'): [(0, 0, 'A'), (100, 0, 'B')]})
+        for start, stop, expected in ((40, 50, {'A': 1.0}), (50, 60, {'B': 1.0}), (49, 51, {'A': 0.5, 'B': 0.5}),
+                                      (50, 40, {'A': 1.0}), (60, 50, {'B': 1.0}), (51, 49, {'A': 0.5, 'B': 0.5})):
+            edge = GridSegment(start, 7, stop, 7)
+            with self.subTest(edge=edge):
+                self.assertEqual({(node_name, 'V'): fraction for node_name, fraction in expected.items()},
+                                 distributor_.edge_fractions('W', 'M1', edge, 'V', 'M1', edge))
+
+    def test_nodes_along_a_line_are_those_of_its_net_layer_and_direction(self):
+        # NOTE: all edges have the same place along their line, and their lines the same coordinate
+        distributor_ = distributor({('W', 'M1'): [(0, 0, 'A'), (100, 0, 'RIGHT'), (0, 100, 'TOP')],
+                                    ('W', 'M2'): [(0, 0, 'M2')], ('X', 'M1'): [(0, 0, 'X')]})
+        along_x, along_y = GridSegment(10, 80, 20, 80), GridSegment(80, 10, 80, 20)
+        for net, layer, edge, expected in (('W', 'M1', along_x, 'TOP'), ('W', 'M1', along_y, 'RIGHT'),
+                                           ('W', 'M2', along_x, 'M2'), ('X', 'M1', along_x, 'X')):
+            with self.subTest(net=net, layer=layer, edge=edge):
+                self.assertEqual({(expected, 'V'): 1.0},
+                                 distributor_.edge_fractions(net, layer, edge, 'V', 'M1', edge))
+
+    def test_edges_on_a_line_need_few_searches(self):
+        # NOTE: the edges of a large layout have 19 intervals each, and each one searched for its nodes (#1112)
+        distributor_ = distributor({('W', 'M1'): [(x, 0, f"N{x}") for x in range(-5000, 5001, 1000)]})
+        with mock.patch.object(NodeSites, 'candidates', autospec=True, side_effect=NodeSites.candidates) as searches:
+            for start in range(-2000, 2000, 10):
+                edge, other_edge = GridSegment(start, 0, start + 10, 0), GridSegment(start, 200, start + 10, 200)
+                nearest = f"N{1000 * math.floor((start + 505) / 1000)}"
+                self.assertEqual({(nearest, 'V'): 1.0},
+                                 distributor_.edge_fractions('W', 'M1', edge, 'V', 'M1', other_edge))
+        # NOTE: one per stretch, and one per edge that ends at a border between two nodes
+        self.assertLessEqual(searches.call_count, 4 + 8)
+
+    def test_stretches_of_lines_take_limited_memory(self):
+        # NOTE: one process has the edges of the whole layout
+        distributor_ = distributor({('W', 'M1'): [(0, 0, 'A'), (100, 0, 'B')]})
+        with mock.patch('kpex.rcx25.capacitance_distributor.MAX_STRETCHES', 4):
+            for line in (*range(10), *range(10)):
+                edge = GridSegment(10, line, 20, line)
+                self.assertEqual({('A', 'V'): 1.0}, distributor_.edge_fractions('W', 'M1', edge, 'V', 'M1', edge))
+                self.assertLessEqual(len(distributor_.nodes_along_lines), 4)
+
     def test_candidates_are_the_sites_that_can_be_nearest(self):
         sites = NodeSites(NodeSite(x, 0, f"N{x}") for x in range(0, 100001, 10000))
         candidates = sites.candidates((42000, -500, 48000, 500), (45000, 0))
@@ -286,6 +368,26 @@ class Test(unittest.TestCase):
                 with self.subTest(are_pins=are_pins, height=height):
                     area = box_area(0, height, 1, height + 1)
                     self.assertEqual(halves, distributor_.area_fractions('W', 'M1', 'V', 'M2', area))
+
+    def test_edges_far_from_half_grid_nodes_are_split_at_their_bisector(self):
+        # NOTE: the squared distances need more than the 53 bits of a double, up to the largest coordinate of a layout.
+        #       Rounded, their differences moved the border between the nodes by several units, or lost it, first for
+        #       the stretch of the line, which starts farther from the border than the edge
+        for x_a, x_b in ((0.5, 19.5), (0.5, 1.5)):
+            border = int((x_a + x_b) / 2)
+            distributor_ = distributor({('W', 'M1'): [(x_a, 0, 'A'), (x_b, 0, 'B')],
+                                        ('W', 'M2'): [(0, x_a, 'A'), (0, x_b, 'B')]})
+            for distance in (200_000_000, 1_200_000_000, 2_147_483_647):
+                for start, stop, share_of_a in ((border - 3, border - 2, 1.0), (border - 1, border, 1.0),
+                                                (border, border + 1, 0.0), (border - 1, border + 1, 0.5)):
+                    expected = {(node, 'V'): share for node, share in (('A', share_of_a), ('B', 1.0 - share_of_a))
+                                if share > 0.0}
+                    for t0, t1 in ((start, stop), (stop, start)):
+                        for layer, edge in (('M1', GridSegment(t0, distance, t1, distance)),
+                                            ('M2', GridSegment(distance, t0, distance, t1))):
+                            with self.subTest(border=border, layer=layer, edge=edge):
+                                self.assertEqual(expected,
+                                                 distributor_.edge_fractions('W', layer, edge, 'V', 'M1', edge))
 
     def test_centers_of_boxes_are_half_a_unit_off_the_grid(self):
         expected = [NodeSite(-1.5, 2, 'A'), NodeSite(3, 1.5, 'B')]
