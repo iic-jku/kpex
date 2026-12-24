@@ -57,6 +57,7 @@ from kpex.netlist.spice_reader import SpiceReader
 from kpex.pdk_config import PDK
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.pex25d.reader import read_pex25d_text
+from kpex.rcx25._summary import ParasiticElements
 from kpex.rcx25.extraction_result import rcx25_result_summary
 from kpex.rcx25.extraction_results import ExtractionSummary, NetworkNodeNames
 from kpex.rcx25.extractor import RCX25Extractor
@@ -188,12 +189,14 @@ def test_extraction_summary_is_computed_once_for_all_netlist_outputs(mode: str, 
         return summary
 
     cli = KpexCLI()
-    with mock.patch('kpex.kpex_cli.rcx25_result_summary', side_effect=record_summary) as summarize_mock:
+    with mock.patch('kpex.kpex_cli.rcx25_result_summary', side_effect=record_summary) as summarize_mock, \
+            mock.patch.object(ParasiticElements, 'of_summary', side_effect=ParasiticElements.of_summary) as sort_mock:
         code, output = run_cli(cli.main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
                                          '--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH),
                                          '--out-dir', str(tmp_path)])
     assert code == 0, output
     assert summarize_mock.call_count == 1
+    assert sort_mock.call_count == 1
     # NOTE: CSV writing, expansion and checks leave the shared summary's values unchanged, bit for bit,
     #       which is that of the result as saved
     saved = read_pex_result(tmp_path / 'nfet_li1__nfet_li1' / 'nfet_li1_k25d_pex_result.pb')

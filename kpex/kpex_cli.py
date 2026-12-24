@@ -174,7 +174,7 @@ from .rcx25.exclusion import (
     selected_marker_layers,
 )
 from .rcx25._capacitance_inputs import prepare_extraction
-from .rcx25._summary import NetworkNodeNames, node_names_by_network, sorted_by_name
+from .rcx25._summary import NetworkNodeNames, ParasiticElements, node_names_by_network
 from .rcx25.dspf_netlist import DSPFNetlistError, NodeLocations, dspf_netlist
 from .rcx25.extraction_reporter import ReportRequest
 from .rcx25.extractor import (
@@ -4109,6 +4109,8 @@ class KpexCLI:
                     'not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance '
                     'checks still describe the coupled extraction')
 
+        elements = ParasiticElements.of_summary(summary)
+
         # Log rotation and newly created input directories can expose links that were absent
         # during argument validation. Check all destinations together before the first netlist.
         self.require_safe_outputs(self.unsafe_2_5d_outputs(args))
@@ -4117,9 +4119,9 @@ class KpexCLI:
 
             with open(netlist_csv_path, 'w', encoding='utf-8') as f:
                 f.write('Device;Net1;Net2;Capacitance [fF];Resistance [Ω]\n')
-                for idx, (key, cap_value) in enumerate(sorted_by_name(summary.capacitances)):
+                for idx, (key, cap_value) in enumerate(elements.capacitances):
                     f.write(f"C{idx + 1};{key.net1};{key.net2};{round(cap_value, 3)};\n")
-                for idx, (key, res_value) in enumerate(sorted_by_name(summary.resistances)):
+                for idx, (key, res_value) in enumerate(elements.resistances):
                     f.write(f"R{idx + 1};{key.net1};{key.net2};;{round(res_value, 3)}\n")
             self.run_result.add_file(FileKind.NETLIST_CSV, netlist_csv_path, engine=ExtractionEngine.K25D)
 
@@ -4141,8 +4143,10 @@ class KpexCLI:
                 removed_device_ids=removed_device_ids,
                 white_boxed_device_ids=white_boxed_device_ids,
                 nets_only_named_by_cut_cells=outcome.nets_only_named_by_cut_cells,
-                schematic_port_names=connectivity.schematic_names.port_names
+                schematic_port_names=connectivity.schematic_names.port_names,
+                elements=elements
             )
+            del elements  # NOTE: 400 MB for a large layout, which the check of the netlist needs for its tables
 
             for message in use_schematic_device_names(lvs_netlist=connectivity.netlist,
                                                       rc_netlist=expanded_netlist,

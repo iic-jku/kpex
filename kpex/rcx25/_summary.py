@@ -285,6 +285,18 @@ class ExtractionSummary:
         return replace(self, device_terminal_nodes=renumbered_device_terminals(self.device_terminal_nodes, device_ids))
 
 
+class ParasiticElements(NamedTuple):
+    """
+    The capacitances and the resistances of a summary in the order that every netlist has them in, that of their names
+    """
+    capacitances: List[Tuple[NetCoupleKey, float]]
+    resistances: List[Tuple[NetCoupleKey, float]]
+
+    @classmethod
+    def of_summary(cls, summary: ExtractionSummary) -> ParasiticElements:
+        return cls(sorted_by_name(summary.capacitances), sorted_by_name(summary.resistances))
+
+
 @dataclass
 class NetworkNodeNames:
     """
