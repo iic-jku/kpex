@@ -657,7 +657,9 @@ class CellExtractionResults:
                  at exclusion markers, at a cut, or from the substrate net to the substrate
                  (see has_capacitances_within_net)
         """
-        node_a, node_b = (self.net_of_capacitance(node) for node in node_pair)
+        node_a, node_b = node_pair
+        if self.exclusions is not None:  # NOTE: once for the pair, of which a large layout has millions
+            node_a, node_b = self.net_of_capacitance(node_a), self.net_of_capacitance(node_b)
         return None if node_a == node_b else NetCoupleKey(node_a, node_b).normed()
 
     def distributed_capacitances(self) -> Dict[NetCoupleKey, float]:
@@ -692,12 +694,12 @@ class CellExtractionResults:
             return capacitances
 
         # NOTE: each kind summed up on its own first, as the sum of floating-point numbers depends on their order
-        return ExtractionSummary.merged([
-            ExtractionSummary(capacitances=table, resistances={})
-            for table in (distributed(self.overlap_table, lambda key: (key.net_bot, key.net_top)),
-                          distributed(self.sidewall_table, lambda key: (key.net1, key.net2)),
-                          distributed(self.sideoverlap_table, lambda key: (key.net_inside, key.net_outside)))
-        ]).capacitances
+        capacitances = distributed(self.overlap_table, lambda key: (key.net_bot, key.net_top))
+        for table, plates in ((self.sidewall_table, lambda key: (key.net1, key.net2)),
+                              (self.sideoverlap_table, lambda key: (key.net_inside, key.net_outside))):
+            for node_key, value in distributed(table, plates).items():
+                capacitances[node_key] += value
+        return capacitances
 
     def summarize(self) -> ExtractionSummary:
         return summarize_networks(self.r_extraction_result.networks, self.distributed_capacitances(),
