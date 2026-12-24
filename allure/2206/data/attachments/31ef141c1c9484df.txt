@@ -1,0 +1,55 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --cache-lvs n --out-dir /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_2/out --2.5D --mode RC --layout /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_2/chip.gds --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/cut_nfets_wired_in_top.lvsdb.gz --cut 'bl*k'
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1712 No explicit top cell specified, using top cell 'cut_nfets_wired_in_top'
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_2/out/cut_nfets_wired_in_top__cut_nfets_wired_in_top/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4912 Peak memory (resident set size) after preparing the LVSDB: 520.4 MiB
+INFO     __kpex__:kpex_cli.py:4931 (93, 44) -> (nsd)
+INFO     __kpex__:kpex_cli.py:4931 (66, 20) -> (poly_con)
+INFO     __kpex__:kpex_cli.py:4931 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4931 (66, 16) -> (poly_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (66, 4401) -> (licon_nsd_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_2/out/cut_nfets_wired_in_top__cut_nfets_wired_in_top/cut_nfets_wired_in_top_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_2/out/cut_nfets_wired_in_top__cut_nfets_wired_in_top/cut_nfets_wired_in_top_k25d_pex_geometry.pbi
+INFO     __kpex__:extractor.py:231 The netlist leaves out the 2 devices of the cut cells
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 6pins
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 520.5 MiB
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 520.5 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_2/out/cut_nfets_wired_in_top__cut_nfets_wired_in_top/cut_nfets_wired_in_top_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 C1;D1;bl_k_0__D;0.021;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C2;D1;bl_k_0__S_0;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C3;D1;G1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C4;D1;sky130_gnd;0.02;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C5;D1;VSS.$0.li1;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C6;D1;VSS.$1.li1;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C7;D2;bl_k_0__D$1;0.021;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C8;D2;bl_k_0__S_1;0.002;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C9;D2;G2;0.004;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C10;D2;sky130_gnd;0.025;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C11;D2;VSS.$2.li1;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C12;G1;VSS.$0.li1;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C13;G1;VSS.$1.li1;0.008;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C14;G2;VSS.$2.li1;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C15;VSS;sky130_gnd;0.113;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C16;VSS.$0.li1;bl_k_0__D;0.01;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C17;VSS.$0.li1;bl_k_0__S_0;0.034;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C18;VSS.$0.li1;sky130_gnd;0.053;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C19;VSS.$1.li1;bl_k_0__D;0.013;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C20;VSS.$1.li1;bl_k_0__S_0;0.009;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C21;VSS.$1.li1;sky130_gnd;2.557;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C22;VSS.$2.li1;bl_k_0__D$1;0.012;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C23;VSS.$2.li1;bl_k_0__S_1;0.041;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C24;VSS.$2.li1;sky130_gnd;2.544;
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;D1;bl_k_0__D;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;D2;bl_k_0__D$1;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;VSS;VSS.$1.li1;;87.273
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;VSS.$0.li1;bl_k_0__S_0;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;VSS.$0.li1;VSS.$1.li1;;60.703
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;VSS.$1.li1;VSS.$2.li1;;2606.623
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;VSS.$2.li1;bl_k_0__S_1;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4182 /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_2/out/cut_nfets_wired_in_top__cut_nfets_wired_in_top/cut_nfets_wired_in_top_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4210 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_2/out/cut_nfets_wired_in_top__cut_nfets_wired_in_top/cut_nfets_wired_in_top_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4248 Peak memory (resident set size) after the netlist: 520.7 MiB
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 520.7 MiB
