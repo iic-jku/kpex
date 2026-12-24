@@ -42,6 +42,7 @@ from kpex.klayout.lvsdb_extractor import (
     LVSDBError,
     device_terminal_regions,
     is_mim_capacitor_plate,
+    labels_of_texts,
     net_polygons,
     subcell_label_name
 )
@@ -368,7 +369,7 @@ class SubcellLabelNameTest(unittest.TestCase):
         lvsdb = pattern_lvsdb(PDKName.IHP_SG13G2, 'cut_abutting_std_cells')
         KLayoutExtractionContext.make_net_names_unique(lvsdb.netlist())
         klayout_net_names = KLayoutExtractionContext.name_nets_after_subcell_labels(
-            lvsdb, KLayoutExtractionContext.labels_of_nets(lvsdb))
+            lvsdb, labels_of_texts(KLayoutExtractionContext.label_texts_of_nets(lvsdb)))
         self.assertEqual({'VDD': '$I1'}, klayout_net_names)
         circuit = lvsdb.netlist().top_circuit()
         self.assertEqual(['VDD'], [circuit.pin_by_id(ref.pin_id()).name()
@@ -455,6 +456,21 @@ class SchematicNetNamesTest(unittest.TestCase):
                 self.assertEqual([], warnings)
                 self.assertEqual(new_names, [net.name for net in circuit.each_net()])
                 self.assertEqual(pin_names, [pin.name() for pin in circuit.each_pin()])
+
+    def test_only_label_of_name_of_lvs_script_in_top_cell_keeps_substrate_from_schematic_name(self):
+        # NOTE: the substrate has the name of the LVS script (sub!) also with a label sub! in a subcell, which only
+        #       the labels of the top cell of the original layout tell apart from one in the top cell. Without that
+        #       layout (None), the LVS database has flattened the labels, so any label sub! names the substrate
+        for top_cell_labels_by_net_name, new_name in (({}, 'vsub'), ({'sub!': {'sub!'}}, 'sub!'), (None, 'sub!')):
+            with self.subTest(top_cell_labels_by_net_name=top_cell_labels_by_net_name):
+                netlist = self.netlist(['$4', 'sub!'], {'sub!'})
+                circuit = netlist.circuit_by_name('TOP')
+                warnings = KLayoutExtractionContext.name_nets_after_schematic(
+                    circuit, {1: 'net1', 2: 'vsub'}, {'sub!': {'sub!'}}, substrate_net_names=['sub!'],
+                    top_cell_labels_by_net_name=top_cell_labels_by_net_name)
+                self.assertEqual([], warnings)
+                self.assertEqual(['net1', new_name], [net.name for net in circuit.each_net()])
+                self.assertEqual([new_name], [pin.name() for pin in circuit.each_pin()])
 
     def test_a_collision_regardless_of_case_keeps_all_layout_names(self):
         # NOTE: with another net, with a label of another net, which is a port of its own (e.g. A of A,B),

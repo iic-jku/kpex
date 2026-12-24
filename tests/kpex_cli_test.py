@@ -899,12 +899,16 @@ def test_pins_of_wells_without_devices_are_ports(directory: str, cell: str, mark
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Pins", "Substrate")
-@pytest.mark.parametrize('cell', ['fill_1_without_substrate_label', 'fill_1_in_subcell'], ids=['no label', 'subcell'])
+@pytest.mark.parametrize('cell', [
+    'fill_1_without_substrate_label', 'fill_1_in_subcell', 'fill_1_in_subcell_substrate_label_sky130_gnd',
+], ids=['no label', 'subcell', 'subcell sky130_gnd'])
 def test_substrate_pin_without_label_in_top_cell_is_no_port_in_r(cell: str, tmp_path):
     # NOTE: the p-well pin of sky130_fd_sc_hd__fill_1 is on the substrate, which the LVS script names sky130_gnd,
-    #       here without its label VNB, or with it in a subcell, which names no port of the substrate (#1108).
-    #       So R, without capacitances to the substrate, which make a port of it otherwise, has none, unlike with
-    #       a label in the top cell, also one of the name sky130_gnd (see test_pins_of_wells_without_devices_are_ports)
+    #       here without its label VNB, or with it in a subcell, which names no port of the substrate (#1108),
+    #       also renamed to sky130_gnd, the name the substrate has either way, which only the original layout
+    #       tells apart from a label in the top cell. So R, without capacitances to the substrate, which make a port
+    #       of it otherwise, has none, unlike with a label in the top cell, also one of the name sky130_gnd
+    #       (see test_pins_of_wells_without_devices_are_ports)
     gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', f'{cell}.gds.gz')
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'R',
                                             '--lvsdb', lvsdb_fixture_path('sky130A', gds_path), '--layout', gds_path,
@@ -915,21 +919,46 @@ def test_substrate_pin_without_label_in_top_cell_is_no_port_in_r(cell: str, tmp_
 
 
 @allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Pins", "Substrate")
+def test_substrate_label_of_name_of_lvs_script_in_subcell_is_port_in_r_without_layout(tmp_path):
+    # NOTE: the LVS database alone has flattened the labels, so it can't tell a label sky130_gnd in a subcell,
+    #       which names no port of the substrate with the original layout
+    #       (see test_substrate_pin_without_label_in_top_cell_is_no_port_in_r), from one in the top cell,
+    #       and retains it, as it retains the labels of the whole hierarchy as ports (see --port-labels)
+    cell = 'fill_1_in_subcell_substrate_label_sky130_gnd'
+    gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', f'{cell}.gds.gz')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'R',
+                                            '--lvsdb', lvsdb_fixture_path('sky130A', gds_path),
+                                            '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    assert spice_netlist_ports(str(tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == \
+        ['sky130_gnd', 'VGND', 'VPB', 'VPWR']
+
+
+@allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic", "Pins", "Substrate")
-@pytest.mark.parametrize('cell, schematic, ports', [
-    ('inv_1_in_subcell', True, ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
-    ('inv_1_in_subcell', False, ['A', 'sky130_gnd', 'VGND', 'VPB', 'VPWR', 'Y']),
-    ('inv_1_in_subcell_substrate_label', True, ['A', 'VGND', 'VPB', 'VPWR', 'Y', 'VSUBS']),
-], ids=['subcell label, schematic', 'subcell label', 'top-level label beside subcell label, schematic'])
-def test_only_label_in_top_cell_names_substrate(cell: str, schematic: bool, ports: List[str], tmp_path):
+@pytest.mark.parametrize('mode', ['CC', 'R'])
+@pytest.mark.parametrize('cell, schematic, layout, ports', [
+    ('inv_1_in_subcell', True, False, ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
+    ('inv_1_in_subcell', False, False, ['A', 'sky130_gnd', 'VGND', 'VPB', 'VPWR', 'Y']),
+    ('inv_1_in_subcell_substrate_label', True, False, ['A', 'VGND', 'VPB', 'VPWR', 'Y', 'VSUBS']),
+    ('inv_1_in_subcell_substrate_label_sky130_gnd', True, True, ['A', 'VGND', 'vsub', 'VPB', 'VPWR', 'Y']),
+], ids=['subcell label, schematic', 'subcell label', 'top-level label beside subcell label, schematic',
+        'subcell label sky130_gnd, schematic, layout'])
+def test_only_label_in_top_cell_names_substrate(cell: str, schematic: bool, layout: bool, ports: List[str],
+                                                mode: str, tmp_path):
     # NOTE: the label VNB of the standard cell sky130_fd_sc_hd__inv_1 is on its p-well pin, i.e. on the substrate
     #       (see test_pins_of_wells_without_devices_are_ports), but in a subcell, so it names neither the substrate,
     #       which the LVS script names sky130_gnd, nor a port, and it doesn't keep the schematic from naming them
     #       (vsub). A label in the top cell on a p-well pin (VSUBS) names both, before the schematic (#1108).
-    #       The other ports are named after their labels in the subcell (#417)
+    #       Nor does the label renamed to sky130_gnd, the name the substrate has either way, which only the original
+    #       layout tells apart from one in the top cell. The other ports are named after their labels in the subcell
+    #       (#417)
     gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', f'{cell}.gds.gz')
-    args = ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'CC',
+    args = ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
             '--lvsdb', lvsdb_fixture_path('sky130A', gds_path), '--check', 'y', '--out-dir', str(tmp_path / 'out')]
+    if layout:
+        args += ['--layout', gds_path]
     if schematic:
         # NOTE: the schematic of inv_1_in_subcell, of the same cell of the other layout
         text = Path(PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', 'inv_1_in_subcell.spice')) \

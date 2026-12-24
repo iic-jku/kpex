@@ -92,6 +92,7 @@ The substrate is the exception: only a label in the top cell names it, not those
 
 The default is `auto`. Supply `--layout` alongside `--lvsdb` to identify top-level labels: the LVS database has
 flattened them. With `--lvsdb` alone, `auto` retains hierarchical labels, and `top` reports an error.
+A label in a child cell with the PDK's name of the substrate (e.g. `sky130_gnd`) then names the substrate too.
 
 ## Devices without simulation mappings
 

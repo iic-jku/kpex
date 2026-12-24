@@ -60,6 +60,7 @@ import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
 LayerIndexMap = Dict[int, int]  # maps layer indexes of LVSDB to annotated_layout
 LVSDBRegions = Dict[int, kdb.Region]  # maps layer index of annotated_layout to LVSDB region
 PortLabelKey = Tuple[int, int, int, Label]  # annotated layer ID, x, y, label, in extraction DBU
+LabelText = Tuple[int, int, Label]  # x, y, label of a text, in extraction DBU
 
 
 def pin_label_key(pin: pin_pb2.Pin) -> PortLabelKey:
@@ -89,14 +90,60 @@ def label_names_net(label: Label, net_name: NetName) -> bool:
     return False
 
 
+def labels_of_texts(texts_by_net_name: Mapping[NetName, Set[LabelText]],
+                    selection: Optional[Set[LabelText]] = None) -> Dict[NetName, Set[Label]]:
+    """
+    :param texts_by_net_name: the texts on each net (see KLayoutExtractionContext.label_texts_of_nets)
+    :param selection: only these texts, if given (e.g. those of the top cell, see top_cell_texts)
+    :return: the labels on each net with any
+    """
+    labels_by_net_name: Dict[NetName, Set[Label]] = {}
+    for net_name, texts in texts_by_net_name.items():
+        labels = {label for x, y, label in texts if selection is None or (x, y, label) in selection}
+        if labels:
+            labels_by_net_name[net_name] = labels
+    return labels_by_net_name
+
+
+def top_cell_texts(source_top_cell: kdb.Cell, dbu: float) -> Set[LabelText]:
+    """
+    The texts of the top cell itself of the original layout, on any layer, in the DBU of the extraction,
+    which the LVS database has flattened with those of its subcells (see label_texts_of_nets)
+    """
+    scale = kdb.ICplxTrans(source_top_cell.layout().dbu / dbu)
+    texts: Set[LabelText] = set()
+    for layer_index in source_top_cell.layout().layer_indexes():
+        for shape in source_top_cell.shapes(layer_index).each(kdb.Shapes.STexts):
+            point = scale * shape.text.position()
+            texts.add((point.x, point.y, shape.text_string))
+    return texts
+
+
 def net_named_by_label(net_name: NetName, labels_by_net_name: Mapping[NetName, Set[Label]]) -> bool:
     """
-    :param labels_by_net_name: the labels on each net (see KLayoutExtractionContext.labels_of_nets)
+    :param labels_by_net_name: the labels on each net (see labels_of_texts), for the substrate those that can name it
+                               (see substrate_labels_by_net_name)
     :return: whether KLayout named the net after a label on it (see label_names_net), i.e. one in the top cell for
-             the substrate, rather than one in a subcell (e.g. VNB of each standard cell), whatever its name,
-             also one the LVS script gives it too (e.g. sky130_gnd)
+             the substrate, rather than one in a subcell (e.g. VNB of each standard cell), whatever its name.
+             The substrate has the name of the LVS script (e.g. sky130_gnd) either way, so for a label of that name,
+             only the given labels tell them apart
     """
     return any(label_names_net(label, net_name) for label in labels_by_net_name.get(net_name, ()))
+
+
+def substrate_labels_by_net_name(labels_by_net_name: Mapping[NetName, Set[Label]],
+                                 top_cell_labels_by_net_name: Optional[Mapping[NetName, Set[Label]]]) \
+        -> Mapping[NetName, Set[Label]]:
+    """
+    The labels that can name the substrate net (see net_named_by_label): those in the top cell of the original layout,
+    else those of the whole hierarchy, as the LVS database has flattened them, as for the ports (see
+    KLayoutExtractionContext.select_port_labels), so also one in a subcell with the name of the LVS script
+    (e.g. sky130_gnd)
+
+    :param labels_by_net_name: the labels on each net, of the whole hierarchy (see labels_of_texts)
+    :param top_cell_labels_by_net_name: those in the top cell, None without the original layout (see top_cell_texts)
+    """
+    return labels_by_net_name if top_cell_labels_by_net_name is None else top_cell_labels_by_net_name
 
 
 def subcell_label_name(net_name: NetName, labels: Collection[Label]) -> Optional[NetName]:
@@ -376,8 +423,11 @@ class KLayoutExtractionContext:
     # the names KLayout gave the nets named after labels in subcells, by their names
     # (see name_nets_after_subcell_labels)
     klayout_net_names: Dict[NetName, NetName] = field(default_factory=dict)
-    # the labels on each net of the top circuit, of the whole hierarchy, by its name (see labels_of_nets)
+    # the labels on each net of the top circuit, of the whole hierarchy, by its name (see label_texts_of_nets)
     labels_by_net_name: Dict[NetName, Set[Label]] = field(default_factory=dict)
+    # those of texts in the top cell of the original layout (see top_cell_texts), which name the substrate,
+    # None without that layout (see substrate_labels_by_net_name)
+    top_cell_labels_by_net_name: Optional[Dict[NetName, Set[Label]]] = None
     # None allows labels of the whole hierarchy, otherwise only these top-level labels can be ports
     port_label_keys: Optional[Set[PortLabelKey]] = None
     # the schematic names of the nets and devices of the top circuit (see match_schematic_names),
@@ -460,10 +510,18 @@ class KLayoutExtractionContext:
                     f"{', '.join(extra_top_cells)}")
 
         cls.make_net_names_unique(lvsdb.netlist())
-        labels_by_net_name = cls.labels_of_nets(lvsdb)
+        texts_by_net_name = cls.label_texts_of_nets(lvsdb)
+        labels_by_net_name = labels_of_texts(texts_by_net_name)
+        top_cell_labels_by_net_name = None
+        if source_top_cell is not None:
+            top_cell_labels_by_net_name = labels_of_texts(texts_by_net_name,
+                                                          top_cell_texts(source_top_cell, lvsdb.internal_layout().dbu))
         klayout_net_names = cls.name_nets_after_subcell_labels(lvsdb, labels_by_net_name)
         new_net_names = {klayout_name: name for name, klayout_name in klayout_net_names.items()}
         labels_by_net_name = {new_net_names.get(name, name): labels for name, labels in labels_by_net_name.items()}
+        if top_cell_labels_by_net_name is not None:
+            top_cell_labels_by_net_name = {new_net_names.get(name, name): labels
+                                           for name, labels in top_cell_labels_by_net_name.items()}
         # NOTE: after naming the nets after labels in subcells, as the comparison is anchored at the pins of the ports
         schematic_names = SchematicNames()
         if schematic is not None:
@@ -479,7 +537,8 @@ class KLayoutExtractionContext:
                     warning(message)
             for message in cls.name_nets_after_schematic(lvsdb.netlist().circuit_by_name(top_cell),
                                                          schematic_names.net_names, labels_by_net_name,
-                                                         tech.tech.substrate.net_names):
+                                                         tech.tech.substrate.net_names,
+                                                         top_cell_labels_by_net_name):
                 warning(message)
             port_names = schematic_port_names(schematic, top_cell)
             if port_names is None:
@@ -550,6 +609,7 @@ class KLayoutExtractionContext:
             blackbox_devices=blackbox_devices,
             klayout_net_names=klayout_net_names,
             labels_by_net_name=labels_by_net_name,
+            top_cell_labels_by_net_name=top_cell_labels_by_net_name,
             schematic_names=schematic_names
         )
         context.select_port_labels(source_top_cell, port_labels)
@@ -659,9 +719,10 @@ class KLayoutExtractionContext:
                     net.name = name
 
     @staticmethod
-    def labels_of_nets(lvsdb: kdb.LayoutToNetlist) -> Dict[NetName, Set[Label]]:
+    def label_texts_of_nets(lvsdb: kdb.LayoutToNetlist) -> Dict[NetName, Set[LabelText]]:
         """
-        The labels on each net of the top circuit, by its name, of the texts on its shapes
+        The texts on the shapes of each net of the top circuit, by its name, flattened, so also those of subcells,
+        with their labels at their positions in the top cell (see labels_of_texts)
 
         NOTE: in one pass over the LVS layers with texts, rather than one for each net,
               as a large design has many nets (e.g. those without a name), and only these layers,
@@ -688,14 +749,15 @@ class KLayoutExtractionContext:
                              circuit_cell_name_prefix=None,
                              net_cell_name_prefix=None,
                              device_cell_name_prefix=None)
-        labels_by_net_name: Dict[NetName, Set[Label]] = defaultdict(set)
+        texts_by_net_name: Dict[NetName, Set[LabelText]] = defaultdict(set)
         for layer_index in text_layers:
             texts = top_cell.begin_shapes_rec(layer_index)
             texts.shape_flags = kdb.Shapes.STexts
             while not texts.at_end():
-                labels_by_net_name[texts.shape().property('net')].add(texts.shape().text_string)
+                point = texts.trans() * texts.shape().text.position()
+                texts_by_net_name[texts.shape().property('net')].add((point.x, point.y, texts.shape().text_string))
                 texts.next()
-        return labels_by_net_name
+        return texts_by_net_name
 
     @staticmethod
     def name_nets_after_subcell_labels(lvsdb: kdb.LayoutToNetlist,
@@ -714,7 +776,7 @@ class KLayoutExtractionContext:
         NOTE: before the extraction takes the names (e.g. the annotated layout, see build_all_nets),
               so of the nets without a port too, as a pin label makes one later
 
-        :param labels_by_net_name: the labels on each net (see labels_of_nets)
+        :param labels_by_net_name: the labels on each net (see labels_of_texts)
         :return: the names KLayout gave the renamed nets, by their new names
         """
         circuit = lvsdb.netlist().top_circuit()
@@ -743,7 +805,9 @@ class KLayoutExtractionContext:
     def name_nets_after_schematic(circuit: kdb.Circuit,
                                   schematic_net_names: Mapping[int, NetName],
                                   labels_by_net_name: Mapping[NetName, Set[Label]],
-                                  substrate_net_names: Collection[NetName]) -> List[str]:
+                                  substrate_net_names: Collection[NetName],
+                                  top_cell_labels_by_net_name: Optional[Mapping[NetName, Set[Label]]] = None) \
+            -> List[str]:
         """
         Names each net that KLayout named (e.g. $4), as it has no label, and that has no pin, after its schematic net
         (#704), so that the output of every engine has it, and the nodes of its RC network (e.g. net1.P0.nSD)
@@ -751,7 +815,9 @@ class KLayoutExtractionContext:
         The substrate net is named by a label, else by its schematic net, else by the LVS script (e.g. sub!), so the
         one without a label gets the name of its schematic net, and so does its port (e.g. substrate, #1108).
         Only a label that KLayout named it after counts, i.e. one in the top cell, not one in a subcell
-        (e.g. VNB of each standard cell), which names no port either (see label_names_net)
+        (e.g. VNB of each standard cell), which names no port either (see label_names_net),
+        also one with the name of the LVS script (e.g. sky130_gnd), with the original layout
+        (see substrate_labels_by_net_name)
 
         NOTE: before the extraction takes the names (e.g. the annotated layout, see build_all_nets).
               The labeled nets, the ports and the other nets the LVS script names keep their names,
@@ -759,8 +825,10 @@ class KLayoutExtractionContext:
 
         :param circuit: the top circuit, with unique names (see make_net_names_unique)
         :param schematic_net_names: by cluster ID (see match_schematic_names)
-        :param labels_by_net_name: the labels on each net (see labels_of_nets)
+        :param labels_by_net_name: the labels on each net (see labels_of_texts)
         :param substrate_net_names: the names the LVS script gives the substrate net (see TechInfo substrate.net_names)
+        :param top_cell_labels_by_net_name: those of labels_by_net_name in the top cell, None without the original
+                                            layout (see KLayoutExtractionContext.top_cell_labels_by_net_name)
         :return: why the nets keep their layout names: a name that collides, regardless of case, as SPICE reads names,
                  with another net, a label, or a name of the substrate net of the LVS script, which identifies it
                  (see substrate_net_name), rejects the whole assignment
@@ -769,7 +837,8 @@ class KLayoutExtractionContext:
                      if net.cluster_id in schematic_net_names
                      and ((net.name.startswith('$') and net.pin_count() == 0 and not labels_by_net_name.get(net.name))
                           or (net.name in substrate_net_names
-                              and not net_named_by_label(net.name, labels_by_net_name)))]
+                              and not net_named_by_label(net.name, substrate_labels_by_net_name(
+                                  labels_by_net_name, top_cell_labels_by_net_name))))]
         renamed = {net.cluster_id for net, _ in new_names}
         # NOTE: the labels of a renamed net named neither it nor a port (e.g. VNB in a subcell on the substrate)
         renamed_names = {net.name for net, _ in new_names}
@@ -1111,12 +1180,14 @@ class KLayoutExtractionContext:
         Whether a label names the substrate net, by the rule of its schematic name (see name_nets_after_schematic):
         KLayout named it after a label on it, i.e. one in the top cell, whatever its name and layer
         (e.g. VNB on the p-well pin of a standard cell, sky130_gnd, the name of the LVS script, or a label on the
-        substrate's text layer), see net_named_by_label
+        substrate's text layer), see net_named_by_label and substrate_labels_by_net_name
         """
         # NOTE: not the name of the tech info, of a layout without a substrate net (e.g. isolated plates)
         name = self.layout_substrate_net_name
         net = self.top_circuit.net_by_name(name) if name is not None else None
-        return net is not None and bool(net.name) and net_named_by_label(net.name, self.labels_by_net_name)
+        return net is not None and bool(net.name) and \
+            net_named_by_label(net.name, substrate_labels_by_net_name(self.labels_by_net_name,
+                                                                      self.top_cell_labels_by_net_name))
 
     @cached_property
     def terminal_refs(self) -> Dict[Tuple[int, int], List[kdb.NetTerminalRef]]:
