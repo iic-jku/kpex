@@ -1,0 +1,27 @@
+SUBPROCESS __kpex__:kpex_cli.py:4585 main extract --pdk ihp-sg13g2 --mode CC --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\sg13g2_pr__cmim\cmim.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_ihp-sg13g2' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1641 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4877 Peak memory (resident set size) after preparing the LVSDB: 405.0 MiB
+INFO     __kpex__:kpex_cli.py:4896 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4896 (126, 0) -> (topmetal1_con)
+INFO     __kpex__:kpex_cli.py:4896 (36, 0) -> (cmim_top)
+INFO     __kpex__:kpex_cli.py:4896 (125, 10) -> (mim_via)
+INFO     __kpex__:kpex_cli.py:4896 (67, 0) -> (metal5_cap metal5_n_cap)
+INFO     __kpex__:kpex_cli.py:4896 (126, 2) -> (topmetal1_pin_con)
+INFO     __kpex__:kpex_cli.py:4896 (67, 2) -> (metal5_pin_con)
+INFO     __kpex__:kpex_cli.py:3009 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3039 Wrote extraction geometry to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2758 Sidewall halo: 10000 µm (--halo)
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 405.0 MiB
+INFO     __kpex__:kpex_cli.py:3964 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4081 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4081 C1;$2;$3;74.786;
+SUBPROCESS __kpex__:kpex_cli.py:4081 C2;$2;sub!;1.389;
+SUBPROCESS __kpex__:kpex_cli.py:4081 C3;$3;sub!;0.894;
+SUBPROCESS __kpex__:kpex_cli.py:4151 D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:103 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:4177 Wrote expanded netlist to: D:\a\kpex\kpex\output_ihp-sg13g2\cmim__cmim\cmim_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4215 Peak memory (resident set size) after the netlist: 405.0 MiB
+INFO     __kpex__:kpex_cli.py:4702 Peak memory (resident set size) after the run: 405.0 MiB

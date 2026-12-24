@@ -1,0 +1,18 @@
+SUBPROCESS __kpex__:kpex_cli.py:4585 kpex extract --2.5D --pdk gf180mcuD --cell r_nwell_pfet_ntap_m1 --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/gf180mcuD/test_patterns/r_nwell_pfet_ntap_m1.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/gf180mcuD/test_patterns/r_nwell_pfet_ntap_m1.gds.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa30 --mode CC
+INFO     __kpex__:kpex_cli.py:1641 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1692 Found cell r_nwell_pfet_ntap_m1 in layout /home/runner/work/kpex/kpex/testdata/designs/gf180mcuD/test_patterns/r_nwell_pfet_ntap_m1.gds.gz (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa30/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4877 Peak memory (resident set size) after preparing the LVSDB: 402.3 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4896 (31, 0) -> (psd)
+INFO     __kpex__:kpex_cli.py:4896 (22, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:4896 (21, 0) -> (nwell_con)
+INFO     __kpex__:kpex_cli.py:4896 (30, 0) -> (poly2_con)
+INFO     __kpex__:kpex_cli.py:4896 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:4896 (33, 4404) -> (contact_ntap_con)
+INFO     __kpex__:kpex_cli.py:4896 (33, 4402) -> (contact_psd_con)
+INFO     __kpex__:kpex_cli.py:3009 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa30/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/r_nwell_pfet_ntap_m1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3039 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa30/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/r_nwell_pfet_ntap_m1_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2758 Sidewall halo: 8 µm (tech info of gf180mcuD)
+INFO     __kpex__:kpex_cli.py:4702 Peak memory (resident set size) after the run: 402.3 MiB, largest subprocess 713.5 MiB

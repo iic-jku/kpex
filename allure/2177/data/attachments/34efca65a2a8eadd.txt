@@ -1,0 +1,2 @@
+SUBPROCESS __kpex__:kpex_cli.py:4585 kpex technology diff /tmp/pytest-of-runner/pytest-0/test_cli_rejects_options_befor1/missing.pb.json /tmp/pytest-of-runner/pytest-0/test_cli_rejects_options_befor1/missing.pb.json --candidate-scenario nominal
+ERROR    __kpex__:technology_cli.py:70 --base-scenario and --candidate-scenario must be given together
