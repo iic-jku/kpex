@@ -34,13 +34,9 @@ import glob
 import os
 from pathlib import Path
 import re
-from types import MappingProxyType
 from typing import *
 
 import pytest
-
-# By which files of a PDK the simulators load compiled models, in its libs.tech/<simulator>
-MODEL_LOADING_FILES: Mapping[str, str] = MappingProxyType({'ngspice': '.spiceinit', 'vacask': 'models/*.lib'})
 
 
 class PDKName(StrEnum):
@@ -96,12 +92,23 @@ class PDKTestConfig:
         :return: their files, e.g. ngspice/osdi/psp103.osdi
         """
         libs_tech = Path(os.environ['PDK_ROOT']) / self.name / 'libs.tech'
-        loaded: Set[str] = set()
-        for path in (libs_tech / simulator).glob(MODEL_LOADING_FILES[simulator]):
-            loaded.update(re.findall(r'^\s*(?:osdi|load)\s+["\'](?:.*/)?(\w+)\.osdi["\']',
-                                     path.read_text(encoding='utf-8', errors='replace'), re.MULTILINE))
-        sources = {path.stem for path in libs_tech.glob('verilog-a/*/*.va')}  # NOTE: VACASK has more models, its own
-        files = [f'{simulator}/osdi/{model}.osdi' for model in sorted(loaded & sources)]
+
+        def loaded(files: str, statement: str) -> Set[str]:
+            return {model for path in libs_tech.glob(files) for model in
+                    re.findall(statement, path.read_text(encoding='utf-8', errors='replace'), re.MULTILINE)}
+
+        models = loaded('ngspice/.spiceinit',
+                        r'^\s*osdi\s+["\']?\$PDK_ROOT/\$PDK/libs\.tech/ngspice/osdi/(\w+)\.osdi\b')
+        match simulator:
+            case 'ngspice':
+                pass
+            case 'vacask':
+                # NOTE: by name only, also models that come with VACASK, of which the PDK has neither source nor path
+                models |= {path.stem for path in libs_tech.glob('verilog-a/*/*.va')}
+                models &= loaded('vacask/models/*.lib', r'^\s*load\s+"(\w+)\.osdi"')
+            case _:
+                raise NotImplementedError(f"compiled models of simulator {simulator!r}")
+        files = [f'{simulator}/osdi/{model}.osdi' for model in sorted(models)]
         return [file for file in files if not (libs_tech / file).is_file()]
 
     def requires_simulator_models(self, *simulators: str) -> pytest.MarkDecorator:

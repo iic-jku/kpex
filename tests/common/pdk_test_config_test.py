@@ -28,6 +28,7 @@ Verilog-A models aren't compiled, or as an installation
 """
 
 from pathlib import Path
+import shutil
 from typing import *
 
 import allure
@@ -89,6 +90,18 @@ def test_simulations_need_the_compiled_models(libs_tech: Path, simulator: str):
 @pytest.mark.parametrize('simulator', ['ngspice', 'vacask'])
 def test_simulations_run_with_the_compiled_models(libs_tech: Path, simulator: str):
     compile_models(libs_tech, simulator, *MODELS)
+    assert skip_reason(simulator) is None
+
+
+@pytest.mark.parametrize('simulator', ['ngspice', 'vacask'])
+def test_simulations_need_the_compiled_models_without_their_sources(libs_tech: Path, simulator: str):
+    # An installation can leave out the sources. By its .spiceinit, the PDK still has the models itself
+    shutil.rmtree(libs_tech / 'verilog-a')
+    compile_models(libs_tech, simulator, 'psp103')
+    reason = skip_reason(simulator)
+    assert reason is not None and f'{simulator}/osdi/cap_cmomf.osdi' in reason
+    assert 'psp103' not in reason and 'vbic' not in reason
+    (libs_tech / simulator / 'osdi' / 'cap_cmomf.osdi').touch()
     assert skip_reason(simulator) is None
 
 
