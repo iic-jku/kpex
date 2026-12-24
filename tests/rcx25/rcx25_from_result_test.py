@@ -51,6 +51,7 @@ import klayout.db as kdb
 import klayout.pex as klp
 import pytest
 
+from kpex.common import pex_result
 from kpex.common.artifacts import ProtobufEncoding, serialize_message, sha256_file
 from kpex.common.connectivity_snapshot import (
     read_connectivity_snapshot, snapshot_device_name, snapshot_subcircuit_instance_name, snapshot_top_circuit,
@@ -220,6 +221,15 @@ def test_replay_rechecks_the_supplied_database_before_writing_the_netlists(tmp_p
     assert run.code == ExitCode.DIAGNOSTIC_ERRORS, run.output
     assert relocated.name in run.output and 'changed' in run.output, run.output
     assert not run.written()
+
+
+def test_capacitances_of_the_saved_result_are_validated_once(tmp_path: Path, nfet_result: Path):
+    # NOTE: it takes 20 s for the 7 million of a large layout
+    validate = pex_result._validate_analytical_capacitances
+    with mock.patch.object(pex_result, '_validate_analytical_capacitances', side_effect=validate) as validate_mock:
+        run = extract_again(tmp_path / 'again', NFET, nfet_result, '--mode', 'RC')
+    assert run.code == 0, run.output
+    assert validate_mock.call_count == 1
 
 
 def changed_transistor_length(snapshot: ExtractionConnectivity) -> ExtractionConnectivity:
