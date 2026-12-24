@@ -1,0 +1,28 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --2.5D --mode R --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\sky130_fd_sc_hd__fill_1\sky130_fd_sc_hd__fill_1.lvsdb.gz' --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\sky130_fd_sc_hd__fill_1\sky130_fd_sc_hd__fill_1.gds.gz' --exclusion-markers tie --exclusion-marker-layer 64/20 --schematic 'D:\a\kpex\kpex\testdata\designs\sky130A\sky130_fd_sc_hd__fill_1\sky130_fd_sc_hd__fill_1.spice' --check y --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_sky7'
+WARNING  __kpex__:kpex_cli.py:1627 --schematic supplies matched names of nets without a label, and device names and port order for 2.5D output. --check checks device classes, totals and top pins. Use regular LVS for full verification
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1712 No explicit top cell specified, using top cell 'sky130_fd_sc_hd__fill_1'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_sky7\sky130_fd_sc_hd__fill_1__sky130_fd_sc_hd__fill_1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4912 Peak memory (resident set size) after preparing the LVSDB: 345.0 MiB
+INFO     __kpex__:kpex_cli.py:4931 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4931 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4931 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4931 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4931 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (64, 16) -> (nwell_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (122, 16) -> (pwell_pin_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_sky7\sky130_fd_sc_hd__fill_1__sky130_fd_sc_hd__fill_1\sky130_fd_sc_hd__fill_1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_sky7\sky130_fd_sc_hd__fill_1__sky130_fd_sc_hd__fill_1\sky130_fd_sc_hd__fill_1_k25d_pex_geometry.pbi
+WARNING  __kpex__:extractor.py:290 These nets are partly within exclusion markers, so the extraction leaves out their parasitics there, for the model of what the markers stand for (a wire across a marker loses them too):
+  - VPWR: li1, met1
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 4pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 345.0 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_sky7\sky130_fd_sc_hd__fill_1__sky130_fd_sc_hd__fill_1\sky130_fd_sc_hd__fill_1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;VGND;VGND.$0.li1;;9.3
+SUBPROCESS __kpex__:kpex_cli.py:4182 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_sky7\sky130_fd_sc_hd__fill_1__sky130_fd_sc_hd__fill_1\sky130_fd_sc_hd__fill_1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4210 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_well_labels_are_ports_sky7\sky130_fd_sc_hd__fill_1__sky130_fd_sc_hd__fill_1\sky130_fd_sc_hd__fill_1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4248 Peak memory (resident set size) after the netlist: 345.0 MiB
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 345.0 MiB

@@ -1,0 +1,8 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --magic --magic-mode RC --layout 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_ports_that_look_alike_are1\chip.gds' --cell chip --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_ports_that_look_alike_are1\out' --out-netlist 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_ports_that_look_alike_are1\copy.spice'
+INFO     __kpex__:kpex_cli.py:1647 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1706 Found cell chip in layout C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_ports_that_look_alike_are1\chip.gds (only top cell)
+INFO     __kpex__:run_result.py:249 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_ports_that_look_alike_are1\out\chip__chip\kpex_result.json
+ERROR    __kpex__:kpex_cli.py:4730 MAGIC's netlist is wrong, as it shorts separate nets that have a label in common:
+  - ports 'B\\xb5', 'B\xb5', by label 'bl' of cell instance 'conn_0'
+Remove or rename the label on the wrong net. If you need no resistances, --magic-mode CC also keeps the nets apart
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 348.0 MiB
