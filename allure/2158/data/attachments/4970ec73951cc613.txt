@@ -1,0 +1,26 @@
+SUBPROCESS __kpex__:kpex_cli.py:4553 main extract --pdk sky130A --mode R --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\sky130A\cap_vpp_04p4x04p6_l1m1m2_noshield\cap_vpp_04p4x04p6_l1m1m2_noshield.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_sky130A' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_sky130A\cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4845 Peak memory (resident set size) after preparing the LVSDB: 446.1 MiB
+INFO     __kpex__:kpex_cli.py:4864 (67, 20) -> (li_con li_vpp)
+INFO     __kpex__:kpex_cli.py:4864 (67, 44) -> (mcon_con mcon_vpp)
+INFO     __kpex__:kpex_cli.py:4864 (68, 44) -> (via1_con via1_vpp)
+INFO     __kpex__:kpex_cli.py:4864 (68, 20) -> (met1_con met1_vpp)
+INFO     __kpex__:kpex_cli.py:4864 (69, 20) -> (met2_con met2_vpp)
+INFO     __kpex__:kpex_cli.py:4864 (69, 16) -> (met2_pin_con)
+INFO     __kpex__:kpex_cli.py:4864 (64, 44) -> (vpp_sub)
+INFO     __kpex__:kpex_cli.py:2977 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_sky130A\cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield\cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3007 Wrote extraction geometry to: D:\a\kpex\kpex\output_sky130A\cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield\cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 3pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 446.1 MiB
+INFO     __kpex__:kpex_cli.py:3932 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_sky130A\cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield\cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4051 Not shown, as it has more than 100 lines: 0 capacitors and 306 resistors, in D:\a\kpex\kpex\output_sky130A\cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield\cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4119 D:\a\kpex\kpex\output_sky130A\cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield\cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_netlist.csv
+INFO     __kpex__:netlist_expander.py:103 Removing whiteboxed device $1
+SUBPROCESS __kpex__:kpex_cli.py:4145 Wrote expanded netlist to: D:\a\kpex\kpex\output_sky130A\cap_vpp_04p4x04p6_l1m1m2_noshield__cap_vpp_04p4x04p6_l1m1m2_noshield\cap_vpp_04p4x04p6_l1m1m2_noshield_k25d_pex_netlist.spice
+WARNING  __kpex__:kpex_cli.py:4181 The extracted netlist is inconsistent with the LVS netlist:
+  - port SUB touches nothing
+INFO     __kpex__:kpex_cli.py:4183 Peak memory (resident set size) after the netlist: 446.1 MiB
+INFO     __kpex__:kpex_cli.py:4670 Peak memory (resident set size) after the run: 446.1 MiB
