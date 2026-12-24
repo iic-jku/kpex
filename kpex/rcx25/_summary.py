@@ -172,32 +172,34 @@ def merged_small_capacitances(capacitances: Dict[NetCoupleKey, float],
     :param part_by_node: a node that stands for the part of each node of the resistor networks,
                          which the other nets are a part of their own
     """
-    keys_by_nets: Dict[Tuple[NetName, NetName], List[NetCoupleKey]] = defaultdict(list)
-    for key, _ in sorted_by_name(capacitances):
-        net1, net2 = key
+    items_by_nets: Dict[Tuple[NetName, NetName], List[Tuple[NetCoupleKey, float]]] = defaultdict(list)
+    for item in sorted_by_name(capacitances):
+        net1, net2 = item[0]
         part1, part2 = part_by_node.get(net1, net1), part_by_node.get(net2, net2)
-        keys_by_nets[(part1, part2) if part1 < part2 else (part2, part1)].append(key)
+        items_by_nets[(part1, part2) if part1 < part2 else (part2, part1)].append(item)
 
+    limit = lowest_up_to_rounding(min_capacitance)
     merged: Dict[NetCoupleKey, float] = {}
-    for keys in keys_by_nets.values():
-        large = [k for k in keys if capacitances[k] >= lowest_up_to_rounding(min_capacitance)]
+    for items in items_by_nets.values():
+        large = [item for item in items if item[1] >= limit]
         if not large:
             # NOTE: the largest one stays, if all are small
-            large = [keys[first_index_of_largest([_RisingCapacitances(capacitances[k] for k in keys)])]]
-        for key in large:
-            merged[key] = capacitances[key]
+            large = [items[first_index_of_largest([_RisingCapacitances(value for _, value in items)])]]
+        merged.update(large)
+        if len(large) == len(items):
+            continue
         # NOTE: by node, so that a small one finds the largest one on its nodes without comparing all large ones,
         #       which is quadratic in the size of the parts (e.g. the many nodes of a power net to the substrate)
-        rising = _RisingCapacitances(capacitances[k] for k in large)
+        rising = _RisingCapacitances(value for _, value in large)
         rising_by_node: Dict[NetName, _RisingCapacitances] = defaultdict(_RisingCapacitances)
-        for index, key in enumerate(large):
-            for node in (key.net1, key.net2):
-                rising_by_node[node].add(index, capacitances[key])
-        for key in keys:
+        for index, (key, value) in enumerate(large):
+            for node in key:
+                rising_by_node[node].add(index, value)
+        for key, value in items:
             if key in merged:
                 continue
-            neighbors = [rising_by_node[node] for node in (key.net1, key.net2) if node in rising_by_node]
-            merged[large[first_index_of_largest(neighbors or [rising])]] += capacitances[key]
+            neighbors = [rising_by_node[node] for node in key if node in rising_by_node]
+            merged[large[first_index_of_largest(neighbors or [rising])][0]] += value
     return merged
 
 
@@ -549,7 +551,8 @@ def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
     A net without resistor network (e.g. of --mode C and CC, or left out with --exclude-net) is one node,
     the net, to which the port of each label of a net of several is tied (#1063), as a resistor network has them
 
-    :param capacitances: on the nodes of the netlist (in fF), one per pair of nodes (see distributed_capacitances)
+    :param capacitances: on the nodes of the netlist (in fF), one per pair of nodes, by its normed key
+                         (see distributed_capacitances)
     :param port_labels_by_net: the labels of the ports of the nets of several, of the connectivity snapshot
                                (see snapshot_port_labels_by_net_name), which the resistor networks have as pins too
     :param node_names_by_net: node_names_by_network of the same arguments if the caller has it,
@@ -610,18 +613,13 @@ def summarize_networks(networks: Sequence[r_network_pb2.RNetwork],
             tied_net_by_node[port_name] = net_name
         tied_net_by_node[net_name] = net_name
 
-    resistance_summary = ExtractionSummary(capacitances={},
-                                           resistances=normalized_resistance_table,
-                                           device_terminal_nodes=device_terminal_nodes,
-                                           label_ports={net_name: [port_names[label] for label in sorted(port_names)]
-                                                        for net_name, port_names in port_names_by_net.items()},
-                                           exclusion_ports=exclusion_ports,
-                                           model_joins=model_joins)
-
-    summary = ExtractionSummary.merged([
-        ExtractionSummary(capacitances=capacitances, resistances={}),
-        resistance_summary
-    ])
+    summary = ExtractionSummary(capacitances=capacitances,
+                                resistances=normalized_resistance_table,
+                                device_terminal_nodes=device_terminal_nodes,
+                                label_ports={net_name: [port_names[label] for label in sorted(port_names)]
+                                             for net_name, port_names in port_names_by_net.items()},
+                                exclusion_ports=exclusion_ports,
+                                model_joins=model_joins)
 
     if node_names_by_net:
         net_by_node = {node_name: net_name
