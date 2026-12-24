@@ -115,6 +115,17 @@ class Test(unittest.TestCase):
         report = self.analyze(HEADER + NODE)
         assert self.categories_with_items(report).get('/MAGIC Extraction/Nodes/B (li)') == 1
 
+    def test_ports_and_nodes_of_buses_and_nets_named_by_magic_are_reported(self):
+        # https://github.com/iic-jku/kpex/issues/1134
+        report = self.analyze('port "d[0]" 5 0 0 28 28 m1\n'
+                              'node "d[0]" 357 21994.7 0 0 m1 0 0\n'
+                              'substrate "w_0_0#" 1543860 0 0 0 pw 0 0\n')
+        assert self.categories_with_items(report) == {
+            '/MAGIC Extraction/Ports/d[0] (m1)': 1,
+            '/MAGIC Extraction/Nodes/d[0] (m1)': 1,
+            '/MAGIC Extraction/Nodes/w_0_0# (pw)': 1,
+        }
+
     def test_substrate_node_at_magic_infinity_is_clamped_into_the_cell(self):
         # The marker position describes no geometry and cannot become a box of
         # its own, but the node is still worth reporting — at the closest point

@@ -53,6 +53,27 @@ class TestMagicExtFileParser:
                               Node('VSUBS', 0, 56, -20, -30, 'pwell')]
         assert data.devices == []
 
+    # A bus, a label in a subcell, a net that MAGIC named, and characters that end a word elsewhere
+    @pytest.mark.parametrize('name', ['bl[0]', 'row_1.conn_0.bl', 'w_n600_0#', 'gnd!', 'a/b', 'x<1>', 'o p', '1'])
+    def test_records_of_any_name_are_read(self, tmp_path: Path, name: str):
+        path = tmp_path / 'chip.ext'
+        path.write_text(
+            f'port "{name}" 5 0 0 28 28 m1\n'
+            f'node "{name}" 357 1.21995e+06 79972 0 m1 0 0\n', encoding='utf-8')
+        data = parse_magic_ext_file(path)
+        assert data.ports == [Port(name, 0, 0, 28, 28, 'm1')]
+        assert data.nodes == [Node(name, 357, 1.21995e+06, 79972, 0, 'm1')]
+
+        path = tmp_path / 'chip.res.ext'
+        path.write_text(
+            f'rnode "{name}" 0 10993.5 0 0 0\n'
+            f'rnode "{name}.n1" 0 -1.0993e+06 79972 0 0\n'
+            f'resist "{name}" "{name}.n1" 357.018\n'
+            f'resist "{name}.n1" "{name}" 1.5e+06\n', encoding='utf-8')
+        data = parse_magic_res_ext_file(path)
+        assert data.rnodes == [ResNode(name, 0, 10993.5, 0, 0), ResNode(f'{name}.n1', 0, -1.0993e+06, 79972, 0)]
+        assert data.resistors == [Resistor(name, f'{name}.n1', 357.018), Resistor(f'{name}.n1', name, 1.5e+06)]
+
     @pytest.mark.parametrize('device_type', [DeviceType.MOSFET, DeviceType.BJT, DeviceType.DEVRES])
     def test_device_records_preserve_type_model_and_bounds(self, tmp_path: Path, device_type: DeviceType):
         path = tmp_path / 'device.ext'

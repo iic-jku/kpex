@@ -88,8 +88,9 @@ def parse_magic_ext_file(path: Path) -> ExtData:
         for line in f.readlines():
             # port "VDD" 2 -600 800 500 1000 m1
             # port "VSS" 3 -600 500 500 700 m1
+            # NOTE: names can have any character, e.g. of a bus "bl[0]" or of a label in a subcell "cell_0.bl"
             m = re.match(
-                r'^port "(?P<net>\w+)" (?P<nr>\d+) (?P<x_bot>-?\d+) (?P<y_bot>-?\d+) (?P<x_top>-?\d+) (?P<y_top>-?\d+) (?P<layer>\w+)$',
+                r'^port "(?P<net>[^"]+)" (?P<nr>\d+) (?P<x_bot>-?\d+) (?P<y_bot>-?\d+) (?P<x_top>-?\d+) (?P<y_top>-?\d+) (?P<layer>\w+)$',
                 line.strip())
             if m:
                 ports.append(Port(net=m.group('net'),
@@ -100,9 +101,9 @@ def parse_magic_ext_file(path: Path) -> ExtData:
                                   layer=m.group('layer')))
 
             # NOTE: the node's resistance and capacitance are not integers,
-            #       MAGIC writes e.g. 'node "B" 939 968.643 1970 -15 li …'
+            #       MAGIC writes e.g. 'node "B" 939 968.643 1970 -15 li …', and large ones as 1.23457e+06
             m = re.match(
-                r'^(node|substrate) "(?P<net>\w+)" (?P<int_r>-?[\d.]+) (?P<fin_c>-?[\d.]+) (?P<x_bot>-?\d+) (?P<y_bot>-?\d+) (?P<layer>\w+) .*$',
+                r'^(node|substrate) "(?P<net>[^"]+)" (?P<int_r>\S+) (?P<fin_c>\S+) (?P<x_bot>-?\d+) (?P<y_bot>-?\d+) (?P<layer>\w+) .*$',
                 line.strip())
             if m:
                 nodes.append(Node(net=m.group('net'),
@@ -133,18 +134,19 @@ def parse_magic_res_ext_file(path: Path) -> ResExtData:
 
     with open(path, 'r', encoding='utf-8') as f:
         for line in f.readlines():
+            # rnode "bl[0].n1" 0 968.643 -100 200 0
             m = re.match(
-                r'^rnode "(?P<name>[\w\\.]+)" (?P<int_r>-?\d+) (?P<fin_c>-?\d+) (?P<x_bot>-?\d+) (?P<y_bot>-?\d+) 0$',
+                r'^rnode "(?P<name>[^"]+)" (?P<int_r>-?\d+) (?P<fin_c>\S+) (?P<x_bot>-?\d+) (?P<y_bot>-?\d+) 0$',
                 line.strip())
             if m:
                 rnodes.append(ResNode(name=m.group('name'),
                                       int_r=int(m.group('int_r')),  # NOTE: R is always 0!
-                                      fin_c=int(m.group('fin_c')),
+                                      fin_c=float(m.group('fin_c')),
                                       x_bot=int(m.group('x_bot')),
                                       y_bot=int(m.group('y_bot'))))
 
             m = re.match(
-                r'^resist "(?P<node1>[\w\\.]+)" "(?P<node2>[\w\\.]+)" (?P<value>-?[\d\\.]+)$',
+                r'^resist "(?P<node1>[^"]+)" "(?P<node2>[^"]+)" (?P<value>\S+)$',
                 line.strip())
             if m:
                 resistors.append(Resistor(node1=m.group('node1'),
