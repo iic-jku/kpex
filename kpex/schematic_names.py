@@ -46,6 +46,7 @@ from .klayout.parasitic_device_classes import PARASITIC_CAPACITOR_CLASS_NAME, PA
 from .netlist.spice_hierarchy import SpiceEvaluationError, SpiceHierarchy
 from .netlist.spice_netlist import SpiceNetlist
 from .schematic_devices import schematic_devices
+from .util.stdio import is_utf8, printable
 
 
 _COUNT = '__kpex_naming_count'
@@ -55,6 +56,10 @@ _DEVICE_NAMES_RETAINED = 'Schematic device names retained from layout'
 
 class SchematicNameError(Exception):
     """A failure or an ambiguity of the comparison, so that all nets and devices keep their layout names."""
+
+
+class SchematicEncodingError(Exception):
+    """Names of the schematic that aren't UTF-8, which no net, device or port can have."""
 
 
 @dataclass
@@ -88,6 +93,32 @@ def schematic_port_names(schematic: SpiceNetlist, top_cell_name: str) -> Optiona
     for name in top.ports:
         names.setdefault(name.casefold(), name)
     return list(names.values())
+
+
+def check_schematic_names_are_utf8(schematic: SpiceNetlist, top_cell_name: str):
+    """
+    Checks the names that ports, nets and devices can get of the schematic (see schematic_port_names and
+    match_schematic_names), so not those of circuits that the top cell doesn't call, nor the comments
+
+    :raises SchematicEncodingError: with each name that isn't UTF-8, as neither KLayout's Python strings nor
+                                    protobuf messages take it
+    """
+    hierarchy = SpiceHierarchy(schematic)
+    top = hierarchy.top_subcircuit(top_cell_name)
+    if top is None:
+        return
+    kinds: Dict[str, str] = {name: 'port' for name in top.ports}
+    if hierarchy.subcircuit(top_cell_name) is not None:
+        try:
+            for device in hierarchy.flat_elements(top, parameter_names=lambda _: (), resolve_nodes=True):
+                for name, kind in (*((node, 'net') for node in device.element.nodes), (device.path, 'device')):
+                    kinds.setdefault(name, kind)
+        except SpiceEvaluationError:
+            pass  # NOTE: match_schematic_names tells why nets and devices keep their layout names
+    names = [f"  - {kind} '{printable(name)}'" for name, kind in kinds.items() if not is_utf8(name)]
+    if names:
+        raise SchematicEncodingError(f"Names in the schematic have to be UTF-8, but these of the subcircuit "
+                                     f"{printable(top.name)} aren't:\n" + '\n'.join(names))
 
 
 @dataclass

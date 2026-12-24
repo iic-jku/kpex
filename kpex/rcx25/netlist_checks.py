@@ -51,6 +51,7 @@ from .exclusion import listed_names
 from .extraction_results import ExtractionSummary
 from ..types import NetName
 from ..util.disjoint_sets import DisjointSets
+from ..util.stdio import printable
 from ..klayout.parasitic_device_classes import (
     PARASITIC_CAPACITOR_CLASS_NAME,
     PARASITIC_RESISTOR_CLASS_NAME,
@@ -84,9 +85,9 @@ UNDRIVEN_NETS_LISTED = 20
 
 def first_names(names: List[str]) -> str:
     """
-    :return: the first three names, e.g. 'a, b, c and 2 more'
+    :return: the first three names, printable, e.g. 'a, b, c and 2 more'
     """
-    return f"{', '.join(names[:3])}{'' if len(names) <= 3 else f' and {len(names) - 3} more'}"
+    return f"{printable(', '.join(names[:3]))}{'' if len(names) <= 3 else f' and {len(names) - 3} more'}"
 
 
 @contextmanager

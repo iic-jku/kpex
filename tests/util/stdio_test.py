@@ -36,7 +36,7 @@ import allure
 import pytest
 
 from kpex.pex25d.diagnostics import ExitCode
-from kpex.util.stdio import printable
+from kpex.util.stdio import is_utf8, printable
 from tests.common.cli_runner import run_cli_process
 
 CP1252_PIPE = {'PYTHONIOENCODING': 'cp1252', 'COLUMNS': '300'}  # NOTE: no line breaks within the texts
@@ -83,3 +83,13 @@ def test_printable_shows_different_names_differently():
     assert len(shown) == len(names) > 19000
     for text in shown:
         text.encode('utf-8')  # NOTE: any file takes it
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI")
+def test_is_utf8_finds_every_other_byte():
+    # NOTE: those of the first characters of 2, 3 and 4 bytes are UTF-8 too
+    for name in ('', 'A', r'B\xb5', 'aµ', '\u0800', '\U00010000'):
+        assert is_utf8(name)
+    for byte in range(0x80, 0x100):
+        assert not is_utf8(bytes([0x41, byte]).decode('utf-8', errors='surrogateescape'))

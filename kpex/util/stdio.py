@@ -45,6 +45,14 @@ def use_utf8_stdio():
             stream.reconfigure(encoding='utf-8', errors=stream.errors)
 
 
+def is_utf8(text: str) -> bool:
+    """
+    :param text: read with errors='surrogateescape' (see printable)
+    :return: whether all its bytes are UTF-8
+    """
+    return re.search(r'[\udc80-\udcff]', text) is None
+
+
 def printable(text: str) -> str:
     r"""
     :param text: read with errors='surrogateescape', e.g. a name in a netlist, which can have any bytes.
