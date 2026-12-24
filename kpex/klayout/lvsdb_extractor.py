@@ -89,6 +89,16 @@ def label_names_net(label: Label, net_name: NetName) -> bool:
     return False
 
 
+def net_named_by_label(net_name: NetName, labels_by_net_name: Mapping[NetName, Set[Label]]) -> bool:
+    """
+    :param labels_by_net_name: the labels on each net (see KLayoutExtractionContext.labels_of_nets)
+    :return: whether KLayout named the net after a label on it (see label_names_net), i.e. one in the top cell for
+             the substrate, rather than one in a subcell (e.g. VNB of each standard cell), whatever its name,
+             also one the LVS script gives it too (e.g. sky130_gnd)
+    """
+    return any(label_names_net(label, net_name) for label in labels_by_net_name.get(net_name, ()))
+
+
 def subcell_label_name(net_name: NetName, labels: Collection[Label]) -> Optional[NetName]:
     """
     The name of the labels in subcells on a net of their parent, which KLayout named the net after,
@@ -613,14 +623,14 @@ class KLayoutExtractionContext:
         """
         Gives each net of the top circuit with a label on a pin shape a pin, if it has none,
         as KLayout's make_top_level_pins makes none for a net without devices (e.g. a wire between two pins).
-        So also the substrate net, if a label names it that is on its pin shapes (of a pin layer among the substrate's
-        LVS layers), e.g. VNB on the p-well pin of a standard cell without devices (#1074), as a port without
-        capacitances to the substrate too (e.g. of --mode R), which make a port of it otherwise
+        So also the substrate net, if a label names it (see substrate_named_by_label), e.g. VNB on the p-well pin
+        of a standard cell without devices (#1074), as a port without capacitances to the substrate too
+        (e.g. of --mode R), which make a port of it otherwise
         """
         circuit = self.top_circuit
         net_names = {pin.net_name for pins in self.pins_pb2_by_layer.values() for pin in pins
                      if pin.net_name and self.pin_can_be_port(pin)}
-        if self.substrate_has_pin_label():
+        if self.substrate_named_by_label():
             net_names.add(self.substrate_net_name)
         for name in sorted(net_names):
             net = circuit.net_by_name(name)
@@ -755,13 +765,11 @@ class KLayoutExtractionContext:
                  with another net, a label, or a name of the substrate net of the LVS script, which identifies it
                  (see substrate_net_name), rejects the whole assignment
         """
-        def named_by_label(net: kdb.Net) -> bool:
-            return any(label_names_net(label, net.name) for label in labels_by_net_name.get(net.name, ()))
-
         new_names = [(net, schematic_net_names[net.cluster_id]) for net in circuit.each_net()
                      if net.cluster_id in schematic_net_names
                      and ((net.name.startswith('$') and net.pin_count() == 0 and not labels_by_net_name.get(net.name))
-                          or (net.name in substrate_net_names and not named_by_label(net)))]
+                          or (net.name in substrate_net_names
+                              and not net_named_by_label(net.name, labels_by_net_name)))]
         renamed = {net.cluster_id for net, _ in new_names}
         # NOTE: the labels of a renamed net named neither it nor a port (e.g. VNB in a subcell on the substrate)
         renamed_names = {net.name for net, _ in new_names}
@@ -1052,10 +1060,25 @@ class KLayoutExtractionContext:
     @cached_property
     def substrate_net_name(self) -> str:
         """
-        The net the capacitances to the substrate go to: the substrate net of the LVS netlist,
-        by a name of the tech info (e.g. sky130_gnd), or by a shape on its LVS layers,
-        when a label or the schematic names it otherwise (e.g. VSS, through the taps), else the first name,
+        The net the capacitances to the substrate go to: the substrate net of the LVS netlist
+        (see layout_substrate_net_name), else the first name of the tech info,
         for a port of its own (e.g. a metal test pattern without taps or transistors)
+        """
+        name = self.layout_substrate_net_name
+        if name is not None:
+            return name
+        substrate = self.tech.tech.substrate
+        if not substrate.net_names:
+            raise LVSDBError("The tech info names no substrate net (substrate.net_names), "
+                             "which the capacitances to the substrate need, as the layout has none")
+        return substrate.net_names[0]
+
+    @cached_property
+    def layout_substrate_net_name(self) -> Optional[NetName]:
+        """
+        The substrate net of the LVS netlist, by a name of the tech info (e.g. sky130_gnd), or by a shape on its
+        LVS layers, when a label or the schematic names it otherwise (e.g. VSS, through the taps),
+        or None, if the layout has none
         """
         substrate = self.tech.tech.substrate
         for name in substrate.net_names:
@@ -1081,28 +1104,19 @@ class KLayoutExtractionContext:
                 net = subcircuit.net_for_pin(pins[0].pin_id()) if pins else None
             if net is not None:
                 return net.expanded_name()
+        return None
 
-        if not substrate.net_names:
-            raise LVSDBError("The tech info names no substrate net (substrate.net_names), "
-                             "which the capacitances to the substrate need, as the layout has none")
-        return substrate.net_names[0]
-
-    def substrate_has_pin_label(self) -> bool:
+    def substrate_named_by_label(self) -> bool:
         """
-        Whether a label on the pin shapes of the substrate names its net (see make_pins_of_pin_labels):
-        the layout has shapes on a pin layer among the substrate's LVS layers, and the substrate net has a name
-        other than those of the tech info, of a label (e.g. VNB rather than sky130_gnd)
+        Whether a label names the substrate net, by the rule of its schematic name (see name_nets_after_schematic):
+        KLayout named it after a label on it, i.e. one in the top cell, whatever its name and layer
+        (e.g. VNB on the p-well pin of a standard cell, sky130_gnd, the name of the LVS script, or a label on the
+        substrate's text layer), see net_named_by_label
         """
-        substrate = self.tech.tech.substrate
-        lvs_layer_names = set(self.lvsdb.layer_names())
-        for lvs_layer_name in substrate.lvs_layer_names:
-            info = self.tech.computed_layer_info_by_name.get(lvs_layer_name, None)
-            if info is not None and info.kind == tech_pb2.ComputedLayerInfo.Kind.KIND_PIN and \
-                    lvs_layer_name in lvs_layer_names and not self.lvsdb.layer_by_name(lvs_layer_name).is_empty():
-                # NOTE: only then, as a layout without a substrate net needs one of the tech info
-                net = self.top_circuit.net_by_name(self.substrate_net_name)
-                return net is not None and bool(net.name) and net.name not in substrate.net_names
-        return False
+        # NOTE: not the name of the tech info, of a layout without a substrate net (e.g. isolated plates)
+        name = self.layout_substrate_net_name
+        net = self.top_circuit.net_by_name(name) if name is not None else None
+        return net is not None and bool(net.name) and net_named_by_label(net.name, self.labels_by_net_name)
 
     @cached_property
     def terminal_refs(self) -> Dict[Tuple[int, int], List[kdb.NetTerminalRef]]:

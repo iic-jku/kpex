@@ -1,0 +1,4 @@
+* Schematic of the test pattern fill_1_substrate_label_sky130_gnd: sky130_fd_sc_hd__fill_1 with its label
+* VNB on the p-well pin, i.e. on the substrate, renamed to sky130_gnd, the name of the LVS script
+.subckt fill_1_substrate_label_sky130_gnd VGND sky130_gnd VPB VPWR
+.ends

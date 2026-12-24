@@ -875,15 +875,17 @@ def test_text_of_a_layer_without_label_layer_keeps_no_port(tmp_path):
 @pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
 @pytest.mark.parametrize('directory, cell, markers, ports', [
     ('sky130_fd_sc_hd__fill_1', 'sky130_fd_sc_hd__fill_1', [], ['VGND', 'VNB', 'VPB', 'VPWR']),
+    ('test_patterns', 'fill_1_substrate_label_sky130_gnd', [], ['VGND', 'sky130_gnd', 'VPB', 'VPWR']),
     ('sky130_fd_sc_hd__fill_1', 'sky130_fd_sc_hd__fill_1', ['--exclusion-markers', 'tie',
                                                             '--exclusion-marker-layer', '64/20'],
      ['VGND', 'VNB', 'VPB', 'VPWR']),
-], ids=['VNB', 'nwell in tie marker'])
+], ids=['VNB', 'sky130_gnd', 'nwell in tie marker'])
 def test_pins_of_wells_without_devices_are_ports(directory: str, cell: str, markers: List[str], ports: List[str],
                                                  mode: str, tmp_path):
     # NOTE: the well pins VPB (on the nwell) and VNB (on the p-well, i.e. the substrate) of a standard cell
     #       without devices, which then gave KLayout no reason to make ports of them (#1074).
-    #       VNB also in R, which has no capacitances to the substrate, which make a port of it otherwise.
+    #       VNB also in R, which has no capacitances to the substrate, which make a port of it otherwise,
+    #       also where its label has the name of the LVS script (sky130_gnd), as it names the net all the same.
     #       A marker that ties the nwell, with its pin, gave R the pin on the ideal copy of the nwell, which crashed
     gds_path = PDKTestConfig(PDKName.SKY130A).gds_path(directory, f'{cell}.gds.gz')
     code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode,
@@ -893,6 +895,23 @@ def test_pins_of_wells_without_devices_are_ports(directory: str, cell: str, mark
                                             '--out-dir', str(tmp_path)])
     assert code == 0, output
     assert spice_netlist_ports(str(tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == ports
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Pins", "Substrate")
+@pytest.mark.parametrize('cell', ['fill_1_without_substrate_label', 'fill_1_in_subcell'], ids=['no label', 'subcell'])
+def test_substrate_pin_without_label_in_top_cell_is_no_port_in_r(cell: str, tmp_path):
+    # NOTE: the p-well pin of sky130_fd_sc_hd__fill_1 is on the substrate, which the LVS script names sky130_gnd,
+    #       here without its label VNB, or with it in a subcell, which names no port of the substrate (#1108).
+    #       So R, without capacitances to the substrate, which make a port of it otherwise, has none, unlike with
+    #       a label in the top cell, also one of the name sky130_gnd (see test_pins_of_wells_without_devices_are_ports)
+    gds_path = PDKTestConfig(PDKName.SKY130A).gds_path('test_patterns', f'{cell}.gds.gz')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', 'R',
+                                            '--lvsdb', lvsdb_fixture_path('sky130A', gds_path), '--layout', gds_path,
+                                            '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    assert spice_netlist_ports(str(tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == \
+        ['VGND', 'VPB', 'VPWR']
 
 
 @allure.parent_suite("Unit Tests")
