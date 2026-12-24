@@ -882,6 +882,27 @@ def test_substrate_without_label_has_name_of_schematic(mode: str, tmp_path):
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic", "Substrate")
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+def test_ports_of_sram_word_line_driver_follow_its_schematic(mode: str, tmp_path):
+    # NOTE: the word line driver of an SRAM from #1108, its layout and schematic as the reporter shared them,
+    #       committed with their permission (https://github.com/iic-jku/kpex/issues/1108#issuecomment-8025999707).
+    #       Its substrate and nwell are floating, joined only by the bulks of its transistors, and have no label.
+    #       The ports follow the schematic's order, which an instance of the netlist connects by position:
+    #       the substrate second and the nwell fourth. The nwell had no port (before #1113),
+    #       and the substrate was sub! after the others (before #1127)
+    cell = 'SP6TWLDriver_N26L100WP26L200W'
+    layout_path = PDKTestConfig(PDKName.IHP_SG13G2).gds_path('sram_wl_driver', f'{cell}.oas')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'ihp-sg13g2', '--2.5D', '--mode', mode,
+                                            '--lvsdb', lvsdb_fixture_path('ihp-sg13g2', layout_path),
+                                            '--layout', layout_path, '--schematic', layout_path.replace('.oas', '.spi'),
+                                            '--check', 'y', '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    assert spice_netlist_ports(str(tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice')) == \
+        ['vss', 'substrate', 'vdd', 'nwell', 'wl_n', 'wl_drive']
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Schematic", "Substrate")
 @pytest.mark.parametrize('replacements, mode, warning', [
     ((('VSS sub! VDD', 'VSS VDD'), ('sub!', 'substrate'), ('.subckt', '.global substrate\n.subckt')), 'CC', None),
     ((('VSS sub! VDD', 'VSS VDD'), ('sub!', '0')), 'CC', None),

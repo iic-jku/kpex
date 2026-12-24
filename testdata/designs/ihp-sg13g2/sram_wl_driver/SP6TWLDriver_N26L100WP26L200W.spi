@@ -1,0 +1,8 @@
+* SP6TWLDriver_N26L100WP26L200W
+.subckt SP6TWLDriver_N26L100WP26L200W vss substrate vdd nwell wl_n wl_drive
+Xnmos1 vss wl_n wl_drive substrate sg13_lv_nmos l=1.3e-07 w=5e-07
+Xnmos2 wl_drive wl_n vss substrate sg13_lv_nmos l=1.3e-07 w=5e-07
+Xpmos1 vdd wl_n wl_drive nwell sg13_lv_pmos l=1.3e-07 w=1e-06
+Xpmos2 wl_drive wl_n vdd nwell sg13_lv_pmos l=1.3e-07 w=1e-06
+.ends SP6TWLDriver_N26L100WP26L200W
+
