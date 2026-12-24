@@ -29,7 +29,7 @@ with the IDs that saved results refer to
 from datetime import datetime
 from pathlib import Path
 import re
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import allure
 import klayout.db as kdb
@@ -94,6 +94,7 @@ def test_prepared_netlist_round_trips(tmp_path: Path, pdk: PDKName, design: Tupl
     if schematic:
         assert context.schematic_names.device_names, 'the design tests the schematic names'
         assert context.schematic_names.port_names, 'the design tests the schematic port order'
+        assert context.schematic_names.net_names, 'the design tests the schematic nets of the port order'
 
     for encoding in ProtobufEncoding:
         reference = write_connectivity_snapshot(tmp_path / f'connectivity{encoding.suffix}', tmp_path, snapshot)
@@ -106,6 +107,9 @@ def test_prepared_netlist_round_trips(tmp_path: Path, pdk: PDKName, design: Tupl
     assert rebuilt.substrate_net_name == context.substrate_net_name
     assert rebuilt.schematic_names.device_names == context.schematic_names.device_names
     assert rebuilt.schematic_names.port_names == context.schematic_names.port_names
+    # NOTE: by the cluster IDs of the LVS nets, which are the IDs of the snapshot in the rebuilt netlist
+    assert schematic_net_names(rebuilt.netlist, top_cell_name, rebuilt.schematic_names.net_names) == \
+        schematic_net_names(context.lvsdb.netlist(), top_cell_name, context.schematic_names.net_names)
     # NOTE: exclusions tell nets named only by labels of cut cells by these (#417)
     net_names = {net.name for net in original.circuit_by_name(top_cell_name).each_net()}
     assert snapshot_labels_by_net_name(snapshot) == {name: set(labels) for name, labels
@@ -118,6 +122,15 @@ def test_prepared_netlist_round_trips(tmp_path: Path, pdk: PDKName, design: Tupl
     assert 0 not in cluster_ids and len(set(cluster_ids)) == len(cluster_ids)
     assert written(tmp_path / 'rebuilt.spice', rebuilt.netlist, tech) == \
         written(tmp_path / 'original.spice', original, tech)
+
+
+def schematic_net_names(netlist: kdb.Netlist, top_cell_name: str, names: Mapping[int, str]) -> Dict[str, str]:
+    """
+    :param names: by cluster ID (see SchematicNames.net_names)
+    :return: by the names of the nets of the top circuit
+    """
+    return {net.name: names[net.cluster_id] for net in netlist.circuit_by_name(top_cell_name).each_net()
+            if net.cluster_id in names}
 
 
 def devices(circuit: kdb.Circuit) -> List[tuple]:

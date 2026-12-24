@@ -44,7 +44,8 @@ if TYPE_CHECKING:
 
 # NOTE: 2 added the schematic port order, without which the netlists of a snapshot of 1 would have the layout's,
 #       3 the port labels of the nets, without which the netlists of --mode C and CC of a snapshot of 2 would have
-#       one port for a net of several pin labels
+#       one port for a net of several pin labels, and the schematic nets of the nets, without which a port named
+#       otherwise than its schematic port would follow the others (#1157)
 CONNECTIVITY_SNAPSHOT_SCHEMA_VERSION: Final[int] = 3
 
 
@@ -195,6 +196,9 @@ def validate_connectivity_snapshot(snapshot: ExtractionConnectivity):
                 if net.labels or net.port_labels:
                     raise ValueError(f"net {net.id} of circuit '{circuit.name}' has labels, "
                                      f"which only nets of the top circuit have")
+                if net.schematic_name:
+                    raise ValueError(f"net {net.id} of circuit '{circuit.name}' has a schematic name, "
+                                     f"which only nets of the top circuit have")
     top_net_names = net_names_by_circuit[snapshot.top_circuit_id]
     if snapshot.HasField('substrate_net_id'):
         if snapshot.substrate_net_id not in top_net_names:
@@ -268,6 +272,7 @@ def _validated_circuit(circuit: Circuit,
     where = f"circuit '{circuit.name}'"
     net_names: Dict[int, str] = {}
     folded_names: Set[str] = set()
+    folded_schematic_names: Set[str] = set()
     for net in circuit.nets:
         _check_id(net.id, f'a net of {where}', net_names)
         if not net.name:
@@ -284,6 +289,11 @@ def _validated_circuit(circuit: Circuit,
         if missing:
             raise ValueError(f"the port labels {', '.join(missing)} of net {net.id} of {where} "
                              f"are no labels of the net")
+        if net.schematic_name:
+            if net.schematic_name.casefold() in folded_schematic_names:
+                raise ValueError(f"the schematic name '{net.schematic_name}' of net {net.id} of {where} "
+                                 f"is not unique regardless of case")
+            folded_schematic_names.add(net.schematic_name.casefold())
         net_names[net.id] = net.name
         folded_names.add(net.name.casefold())
 

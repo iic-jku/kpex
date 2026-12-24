@@ -4194,6 +4194,7 @@ class KpexCLI:
                 white_boxed_device_ids=white_boxed_device_ids,
                 nets_only_named_by_cut_cells=outcome.nets_only_named_by_cut_cells,
                 schematic_port_names=connectivity.schematic_names.port_names,
+                schematic_net_names=connectivity.schematic_names.net_names,
                 elements=elements
             )
             del elements  # NOTE: 400 MB for a large layout, which the check of the netlist needs for its tables

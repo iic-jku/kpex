@@ -69,8 +69,8 @@ class ConnectivityNetlist:
     netlist: kdb.Netlist
     top_cell_name: str
     substrate_net_name: NetName
-    # the schematic names of the devices of the top circuit, by KLayout's IDs (its nets have their schematic names
-    # already), and the schematic's port order
+    # the schematic names of the nets of the top circuit, by their IDs, which are their cluster IDs, also of those
+    # that keep another name (e.g. of a label), of its devices, by KLayout's IDs, and the schematic's port order
     schematic_names: SchematicNames
     # the KLayout IDs of the devices of the top circuit, by their IDs in the snapshot
     device_ids: Mapping[int, int]
@@ -119,7 +119,8 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
     :param labels_by_net_name: of the nets of the top circuit (see KLayoutExtractionContext.labels_by_net_name)
     :param port_labels_by_net_name: of the nets of the top circuit of several ports
                                     (see KLayoutExtractionContext.port_labels_by_net_name)
-    :param schematic_names: of the devices of the top circuit, by device ID, and the schematic's port order
+    :param schematic_names: of the nets of the top circuit, by cluster ID, of its devices, by device ID,
+                            and the schematic's port order
     :return: of the circuits, with the IDs of their devices and subcircuit instances,
              to which extraction results refer
     """
@@ -154,7 +155,9 @@ def export_connectivity_snapshot(netlist: kdb.Netlist,
         for net in circuit.each_net():
             labels = sorted(set(labels_by_net_name.get(net.expanded_name(), ()))) if is_top else []
             port_labels = sorted(set(port_labels_by_net_name.get(net.expanded_name(), ()))) if is_top else []
-            message.nets.add(id=len(net_ids) + 1, name=net.expanded_name(), labels=labels, port_labels=port_labels)
+            schematic_name = schematic_names.net_names.get(net.cluster_id, '') if is_top else ''
+            message.nets.add(id=len(net_ids) + 1, name=net.expanded_name(), labels=labels, port_labels=port_labels,
+                             schematic_name=schematic_name)
             net_ids[net.expanded_name()] = len(net_ids) + 1
 
         def net_id(net: Optional[kdb.Net]) -> int:
@@ -258,7 +261,8 @@ def connectivity_netlist(snapshot: ExtractionConnectivity) -> ConnectivityNetlis
                 if net_id:
                     subcircuit.connect_pin(pin, nets[net_id])
 
-    schematic_names = SchematicNames(device_names={device_ids[device.id]: device.schematic_name
+    schematic_names = SchematicNames(net_names={net.id: net.schematic_name for net in top.nets if net.schematic_name},
+                                     device_names={device_ids[device.id]: device.schematic_name
                                                    for device in top.devices if device.schematic_name},
                                      port_names=list(snapshot.schematic_port_names))
     return ConnectivityNetlist(netlist=netlist, top_cell_name=top.name,
