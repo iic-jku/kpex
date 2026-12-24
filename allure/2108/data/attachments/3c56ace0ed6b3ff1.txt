@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4497 kpex extract --pdk sky130A --2.5D --mode RC --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/nfet_li1.gds.gz --cache-lvs n --out-dir /tmp/pytest-of-runner/pytest-0/test_result_cannot_take_lvs_ca1/out --tool-version-checks off --cache-lvs y --cache-dir /tmp/pytest-of-runner/pytest-0/test_result_cannot_take_lvs_ca1/cache --out-result /tmp/pytest-of-runner/pytest-0/test_result_cannot_take_lvs_ca1/cache
-INFO     __kpex__:kpex_cli.py:1599 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1663 No explicit top cell specified, using top cell 'nfet_li1'
-ERROR    __kpex__:kpex_cli.py:1944 --out-result /tmp/pytest-of-runner/pytest-0/test_result_cannot_take_lvs_ca1/cache would overwrite the directory /tmp/pytest-of-runner/pytest-0/test_result_cannot_take_lvs_ca1/cache
-ERROR    __kpex__:kpex_cli.py:4582 --out-result /tmp/pytest-of-runner/pytest-0/test_result_cannot_take_lvs_ca1/cache was not updated. An existing file may still hold an earlier result.
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_result_cannot_take_lvs_ca1/out/nfet_li1__nfet_li1/kpex_result.json
