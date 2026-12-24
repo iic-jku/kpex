@@ -251,6 +251,7 @@ def test_magic_shorts_no_ports_of_sram_array_unnoticed(tmp_path: Path, mode: str
         assert sorted(netlist_ports) == sorted(ports)
     else:
         shorted = ', '.join(f"'{port}'" for port in sorted(p for p in ports if p.startswith('bl[') or p == 'vss'))
-        assert netlist_ports is None and list(run_dir.rglob('*.pex.spice')) == []
+        assert not netlist.exists(), netlist_ports
+        assert list(run_dir.rglob('*.pex.spice')) == []
         assert code == 1 and len(errors) == 1, errors
         assert f"ports {shorted}, by label 'bl' of cell instance" in errors[0], errors
