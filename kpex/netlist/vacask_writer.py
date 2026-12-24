@@ -34,7 +34,9 @@ What differs from SPICE:
     - case: VACASK is case-sensitive, the names are written as they are, the parameter names in lowercase
       (VACASK lowercases the parameters of its devices, and so does its ng2vc, which converts PDK models)
     - numbers: plain floats (VACASK reads the SI prefix M as mega, SPICE as milli);
-      the writer writes no parameters (.param) and expressions, though VACASK has them
+      the writer writes no parameters (.param) and expressions, though VACASK has them.
+      VACASK reads a number without decimal point or exponent, also as node name, as a 32-bit integer,
+      which wraps without a message, so large whole numbers get a decimal point, large node numbers quotes
     - R, C, L: VACASK's own resistor, capacitor and inductor devices, and its builtin sources
     - m: the $mfactor of a device, but a VACASK subcircuit takes m only if it declares it,
       a call with m = N of another subcircuit is written as N calls;
@@ -89,8 +91,21 @@ RESERVED_WORDS = frozenset({
     'parameters', 'control', 'endc', 'analysis', 'sweep', 'embed', 'save',
 })
 
+# NOTE: VACASK wraps integers from here on, e.g. 5000000000 to 705032704 and 2147483648 to -2147483648 (#1171)
+_INTEGER_LIMIT: Final[int] = 2 ** 31
+
 _IDENTIFIER = re.compile(r'[A-Za-z_$][A-Za-z0-9_$]*')
 _NODE_NUMBER = re.compile(r'0|[1-9][0-9]*')  # NOTE: not 007, VACASK might read it as 7
+
+
+def _is_large_integer(text: str) -> bool:
+    """
+    :param text: of a number
+    :return: whether VACASK would read it as an integer and wrap it
+    """
+    digits = text.removeprefix('-')
+    # NOTE: the length first, as Python converts no text of thousands of digits, which a node name can be
+    return digits.isdecimal() and (len(digits) > len(str(_INTEGER_LIMIT)) or int(digits) >= _INTEGER_LIMIT)
 
 
 def vacask_identifier_value(name: str) -> str:
@@ -104,22 +119,25 @@ def vacask_identifier_value(name: str) -> str:
 
 def vacask_identifier(name: str, is_node: bool = False) -> str:
     """
-    The name as VACASK identifier: itself, if it is a plain identifier (or a node number),
-    else quoted (a quote doubled)
+    The name as VACASK identifier: itself, if it is a plain identifier (or a node number that VACASK
+    reads as it is), else quoted (a quote doubled)
     """
     value = vacask_identifier_value(name)
     if _IDENTIFIER.fullmatch(value) and value not in RESERVED_WORDS:
         return value
-    if is_node and _NODE_NUMBER.fullmatch(value):
+    if is_node and _NODE_NUMBER.fullmatch(value) and not _is_large_integer(value):
         return value
     return "'" + value.replace("'", "''") + "'"
 
 
 def vacask_number(value: float) -> str:
     """
-    The number with 12 significant digits (as the SPICE netlist printer writes them), without SI prefix
+    The number with 12 significant digits (as the SPICE netlist printer writes them), without SI prefix.
+    A whole number is written as integer, which a parameter may need (e.g. a number of fingers),
+    unless VACASK would wrap it
     """
-    return f"{value:.12g}".replace('e+', 'e')
+    text = f"{value:.12g}".replace('e+', 'e')
+    return f"{text}.0" if _is_large_integer(text) else text
 
 
 def vacask_value(value: ParameterValue) -> str:
