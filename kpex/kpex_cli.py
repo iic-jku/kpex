@@ -126,6 +126,7 @@ from .log import (
     error,
     rule
 )
+from .magic.magic_ext_data_structures import MagicPEXRun
 from .magic.magic_ext_file_parser import parse_magic_pex_run
 from .magic.magic_port_check import MagicJoinedPortsError, check_ports
 from .magic.magic_runner import (
@@ -2412,25 +2413,17 @@ class KpexCLI:
             extracted.append(Path(paths.resistance))
         magic_pex_run = parse_magic_pex_run(Path(magic_run_dir), ext_files=extracted)
 
-        if paths.report is not None:
-            report = rdb.ReportDatabase('')
-            magic_log_analyzer = MagicLogAnalyzer(magic_pex_run=magic_pex_run,
-                                                  report=report,
-                                                  dbu=layout.dbu)
-            magic_log_analyzer.analyze()
-            write_output_file(report.save, paths.report)
-            self.run_result.add_file(FileKind.REPORT, paths.report, engine=ExtractionEngine.MAGIC)
-
-        netlist_ports: Optional[List[str]] = None
-        if os.path.exists(output_netlist_path):
-            netlist_ports = read_subcircuit_ports(output_netlist_path, args.effective_cell_name)
         try:
-            for cell_data in magic_pex_run.cells.values():  # NOTE: only the flattened cell
-                check_ports(cell_data.ext_data, netlist_ports, args.magic_pex_mode)
-        except MagicJoinedPortsError:
-            if os.path.exists(output_netlist_path):
-                os.remove(output_netlist_path)  # NOTE: so that nobody takes it for a result
-            raise
+            self.take_magic_netlist(args, magic_pex_run, output_netlist_path)
+        finally:  # NOTE: a failure of the report must not keep back the netlist, and it shows where joined ports are
+            if paths.report is not None:
+                report = rdb.ReportDatabase('')
+                magic_log_analyzer = MagicLogAnalyzer(magic_pex_run=magic_pex_run,
+                                                      report=report,
+                                                      dbu=layout.dbu)
+                magic_log_analyzer.analyze()
+                write_output_file(report.save, paths.report)
+                self.run_result.add_file(FileKind.REPORT, paths.report, engine=ExtractionEngine.MAGIC)
 
         rule("Paths")
         if paths.report is not None:
@@ -2438,17 +2431,37 @@ class KpexCLI:
         subproc(f"SPICE netlist saved at: {output_netlist_path}")
 
         if os.path.exists(output_netlist_path):
-            self.add_netlist(FileKind.NETLIST, output_netlist_path, ExtractionEngine.MAGIC, args.effective_cell_name)
-            if args.output_netlist_path and os.path.exists(output_netlist_path):
-                shutil.copy(output_netlist_path, args.output_netlist_path)
-                info(f"Copied expanded SPICE netlist to: {args.output_netlist_path}")
-                self.add_netlist(FileKind.OUT_NETLIST, args.output_netlist_path, ExtractionEngine.MAGIC,
-                                 args.effective_cell_name)
-
             rule("MAGIC PEX SPICE netlist")
             with open(output_netlist_path, 'r', encoding='utf-8', errors='replace') as f:
                 subproc(f.read())
             rule()
+
+    def take_magic_netlist(self,
+                           args: argparse.Namespace,
+                           magic_pex_run: MagicPEXRun,
+                           netlist_path: str):
+        """
+        Checks the netlist of MAGIC, if it wrote any, and copies it to --out-netlist
+
+        :raises MagicJoinedPortsError: if it shorts ports, then the netlist is removed
+        """
+        written = os.path.exists(netlist_path)
+        ports = read_subcircuit_ports(netlist_path, args.effective_cell_name) if written else None
+        try:
+            for cell_data in magic_pex_run.cells.values():  # NOTE: only the flattened cell
+                check_ports(cell_data.ext_data, ports, args.magic_pex_mode)
+        except MagicJoinedPortsError:
+            if written:
+                os.remove(netlist_path)  # NOTE: so that nobody takes it for a result
+            raise
+
+        if written:
+            self.add_netlist(FileKind.NETLIST, netlist_path, ExtractionEngine.MAGIC, args.effective_cell_name)
+            if args.output_netlist_path:
+                shutil.copy(netlist_path, args.output_netlist_path)
+                info(f"Copied expanded SPICE netlist to: {args.output_netlist_path}")
+                self.add_netlist(FileKind.OUT_NETLIST, args.output_netlist_path, ExtractionEngine.MAGIC,
+                                 args.effective_cell_name)
 
     def run_fastcap_extraction(self,
                                args: argparse.Namespace,

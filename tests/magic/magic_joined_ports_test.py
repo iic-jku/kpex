@@ -27,9 +27,7 @@ kpex extract --magic with ports of separate nets that MAGIC joins, as a label of
 """
 
 from pathlib import Path
-import sys
 from typing import *
-from unittest import mock
 
 import allure
 import klayout.db as kdb
@@ -39,7 +37,7 @@ from kpex.kpex_cli import KpexCLI
 from kpex.netlist.spice_syntax import read_subcircuit_ports
 from kpex.pdk_config import PDK
 from tests.common.cli_runner import run_cli, run_result
-from tests.common.magic import skip_without_magic
+from tests.common.magic import replaced_magic, skip_without_magic
 
 pytestmark = [allure.parent_suite("Unit Tests"), allure.tag("CLI", "MAGIC", "Ports")]
 
@@ -87,32 +85,16 @@ def extract(layout: Path, mode: str) -> Tuple[int, str, Path]:
     return code, output, out / f'{layout.stem}__chip'
 
 
-@pytest.fixture
-def magicrc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """An installation that passes the checks, for tests that replace MAGIC"""
-    path = tmp_path / 'pdks' / 'sky130A' / 'libs.tech' / 'magic' / 'sky130A.magicrc'
-    path.parent.mkdir(parents=True)
-    path.touch()
-    monkeypatch.setenv('PDK_ROOT', str(tmp_path / 'pdks'))
-    monkeypatch.setenv('KPEX_MAGIC_EXE', sys.executable)
-
-
 def extract_with(ext: str, netlist: str, tmp_path: Path) -> Tuple[int, str, Path]:
     """
     Runs the extraction with a replaced MAGIC, which writes the given files
     """
-    def write_outputs(script_path: str, **_: Any):
-        directory = Path(script_path).parent
-        (directory / 'chip.ext').write_text(ext, encoding='utf-8')
-        (directory / 'chip.pex.spice').write_text(netlist, encoding='utf-8')
-
     layout = write_layout(tmp_path / 'chip.gds', ('bl', 'bl'), ['VSS'])
-    with mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
-            mock.patch('kpex.kpex_cli.run_magic', side_effect=write_outputs):
+    with replaced_magic(PDK.SKY130A, 'chip', ext, netlist, pdk_root=tmp_path / 'pdks'):
         return extract(layout, 'RC')
 
 
-def test_joined_ports_fail_without_a_netlist(tmp_path: Path, magicrc: None):
+def test_joined_ports_fail_without_a_netlist(tmp_path: Path):
     code, output, run_dir = extract_with(
         'port "BL" 4 1100 0 1800 200 m1\nport "VSS" 3 -600 0 100 200 m1\n'
         'node "BL" 5 595.85 800 0 m1 0 0\nequiv "BL" "conn_0.bl"\n'
@@ -125,7 +107,7 @@ def test_joined_ports_fail_without_a_netlist(tmp_path: Path, magicrc: None):
     assert [f['kind'] for f in run_result(run_dir)['files'] if 'netlist' in f['kind']] == []
 
 
-def test_ports_of_one_net_are_only_warned_about(tmp_path: Path, magicrc: None):
+def test_ports_of_one_net_are_only_warned_about(tmp_path: Path):
     code, output, run_dir = extract_with(
         'port "BL" 6 1100 0 1800 200 m1\nport "VNB" 5 -600 0 100 200 m1\nport "VSS" 4 -600 0 100 200 m1\n'
         'node "BL" 5 595.85 800 0 m1 0 0\n'

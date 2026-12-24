@@ -28,7 +28,12 @@ MAGIC in tests, which are skipped where no version that KPEX supports is install
 
 from __future__ import annotations
 
+import contextlib
 import os
+from pathlib import Path
+import sys
+from typing import *
+from unittest import mock
 
 import pytest
 
@@ -49,3 +54,28 @@ def skip_without_magic(pdk: PDK):
     supported = effective_version_range(Tool.MAGIC, pdk, Severity.ERROR)
     if version is None or version not in supported:
         pytest.skip(f"MAGIC {supported} is not installed (found {version})")
+
+
+@contextlib.contextmanager
+def replaced_magic(pdk: PDK, cell: str, ext: str, netlist: str, pdk_root: Path) -> Iterator[None]:
+    """
+    kpex extract --magic runs without MAGIC, with these files as its results
+
+    :param cell: the extracted cell
+    :param ext: the extraction file
+    :param netlist: what ext2spice makes of it
+    :param pdk_root: a new directory, for an installation of the PDK that passes the checks
+    """
+    magicrc = pdk_root / pdk / 'libs.tech' / 'magic' / f'{pdk}.magicrc'
+    magicrc.parent.mkdir(parents=True)
+    magicrc.touch()
+
+    def write_results(script_path: str, **_: Any):
+        directory = Path(script_path).parent
+        (directory / f'{cell}.ext').write_text(ext, encoding='utf-8')
+        (directory / f'{cell}.pex.spice').write_text(netlist, encoding='utf-8')
+
+    with mock.patch.dict(os.environ, PDK_ROOT=str(pdk_root), KPEX_MAGIC_EXE=sys.executable), \
+            mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \
+            mock.patch('kpex.kpex_cli.run_magic', side_effect=write_results):
+        yield
