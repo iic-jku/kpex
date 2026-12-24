@@ -144,9 +144,15 @@ jobs:
         systemd-run --user --scope --quiet --collect --property MemoryMax=64M --property MemorySwapMax=0 \
           bash -c 'grep -H "" "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"/memory.{max,swap.max}'
 
+    - name: Set up MAGIC
+      timeout-minutes: 5
+      if: runner.os == 'Linux'
+      uses: ./.github/actions/setup-magic
+
     - name: "[🐍] Run Unit tests"
       env:
         PYTHONWARNDEFAULTENCODING: "1"  # NOTE: see filterwarnings in pyproject.toml
+        KPEX_TESTS_REQUIRE_MAGIC: ${{ runner.os == 'Linux' }}  # NOTE: fails the tests with MAGIC if it's missing
       run: >
         poetry run coverage run --data-file=${{ env.COVERAGE_DATA_PATH }} -m pytest -m "not slow and not smoke"
         --alluredir ${{ env.ALLURE_RESULTS_PATH }}

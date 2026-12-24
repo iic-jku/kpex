@@ -1,0 +1,93 @@
+#
+# --------------------------------------------------------------------------------
+# SPDX-FileCopyrightText: 2024-2026 Martin Jan Köhler and Harald Pretl
+# Johannes Kepler University, Institute for Integrated Circuits.
+#
+# This file is part of KPEX
+# (see https://github.com/iic-jku/kpex).
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# --------------------------------------------------------------------------------
+#
+
+name: Set up MAGIC
+description: Install MAGIC and its files of the PDKs on Linux, for the tests that run it
+runs:
+  using: composite
+  steps:
+    - name: "Restore cached MAGIC downloads"
+      id: cache-magic-downloads
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/magic-downloads
+        key: ${{ runner.os }}-magic-downloads-${{ hashFiles('.github/actions/setup-magic/action.yml') }}
+
+    # NOTE: the versions of IIC-OSIC-TOOLS: magic --version, /foss/pdks/sky130A/SOURCES and
+    #       /foss/pdks/ihp-sg13g2/COMMIT
+    - name: "Install MAGIC and its files of the PDKs"
+      shell: bash
+      env:
+        MAGIC_URL: "https://github.com/RTimothyEdwards/magic/releases/download/8.3.715/Magic-8.3.715.20261211.2d29aa6a-x86_64-EL8.AppImage"
+        MAGIC_SHA256: "46d511ce565fc227c4993642dbe24cb013324e5dcff06117f2e555138b99d569"
+        SKY130_URL: "https://github.com/fossi-foundation/ciel-releases/releases/download/sky130-18519922fbe66f4bb44388c662ab9bb1daa19f53/common.tar.zst"
+        SKY130_SHA256: "f2ee3acc6164c1d3957d65bae348e58549310d69be14cd893590ff9ad3ef3afc"
+        IHP_URL: "https://github.com/IHP-GmbH/IHP-Open-PDK.git"
+        IHP_COMMIT: "141fa84d3efdc1e6e65236e1896f7f1b0ed2bc02"
+        IHP_SHA256: "4a771ce56b2dbf02f0dd05eba7d5e723a74ca35c22a736ee7ff0391ec34494c8"
+        CACHE_HIT: ${{ steps.cache-magic-downloads.outputs.cache-hit }}
+      run: |
+        ihp_files=ihp-sg13g2/libs.tech/magic
+        mkdir -p "$RUNNER_TEMP/magic-downloads" "$RUNNER_TEMP/magic" "$RUNNER_TEMP/magic-pdks"
+        cd "$RUNNER_TEMP/magic-downloads"
+        if [ "$CACHE_HIT" != true ]; then
+          curl --fail --silent --show-error --location --retry 3 --output magic.AppImage "$MAGIC_URL"
+          curl --fail --silent --show-error --location --retry 3 --output sky130.tar.zst "$SKY130_URL"
+          # NOTE: only MAGIC's files of this commit, as the repository has 500 MB. The fixed time makes the
+          #       archive, and so its checksum, reproducible
+          ihp="$RUNNER_TEMP/ihp-open-pdk"
+          git init --quiet "$ihp"
+          git -C "$ihp" remote add origin "$IHP_URL"
+          git -C "$ihp" sparse-checkout set --no-cone "/$ihp_files/"
+          git -C "$ihp" fetch --quiet --depth 1 --filter=blob:none origin "$IHP_COMMIT"
+          git -C "$ihp" checkout --quiet "$IHP_COMMIT"
+          git -C "$ihp" archive --mtime=2000-01-01T00:00:00Z --prefix="$ihp_files/" \
+            "$IHP_COMMIT:$ihp_files" > ihp-sg13g2.tar
+        fi
+        sha256sum --check --strict <<EOF
+        $MAGIC_SHA256  magic.AppImage
+        $SKY130_SHA256  sky130.tar.zst
+        $IHP_SHA256  ihp-sg13g2.tar
+        EOF
+
+        # NOTE: only MAGIC's files, as others of the PDKs decide whether further tests run, e.g. simulations
+        tar --extract --zstd --file sky130.tar.zst --directory "$RUNNER_TEMP/magic-pdks" sky130A/libs.tech/magic
+        tar --extract --file ihp-sg13g2.tar --directory "$RUNNER_TEMP/magic-pdks"
+
+        # NOTE: unpacked, as an AppImage needs FUSE to run
+        chmod +x magic.AppImage
+        cd "$RUNNER_TEMP/magic"
+        "$RUNNER_TEMP/magic-downloads/magic.AppImage" --appimage-extract > /dev/null
+        cat >> "$GITHUB_ENV" <<EOF
+        PDK_ROOT=$RUNNER_TEMP/magic-pdks
+        KPEX_MAGIC_EXE=$RUNNER_TEMP/magic/squashfs-root/AppRun
+        MAGIC_VERBOSE=0
+        EOF
+
+    - name: "Save cached MAGIC downloads"
+      if: steps.cache-magic-downloads.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/magic-downloads
+        key: ${{ runner.os }}-magic-downloads-${{ hashFiles('.github/actions/setup-magic/action.yml') }}
