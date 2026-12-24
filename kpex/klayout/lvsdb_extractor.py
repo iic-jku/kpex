@@ -143,9 +143,10 @@ def check_labels_are_utf8(lvsdb: kdb.LayoutToNetlist, source_top_cell: Optional[
     Checks the labels that can name nets and ports, as neither KLayout's Python strings nor protobuf messages
     take names that aren't UTF-8
 
-    NOTE: the LVS database only has the labels on nets, so neither one on a layer that the LVS script doesn't read,
-          nor one beside the metal, which only LVS tells
-
+    :param lvsdb: as read from its file, which only has the labels on nets, so neither one on a layer that
+                  the LVS script doesn't read, nor one beside the metal, which only LVS tells.
+                  One extracted in memory still has the latter, so only one without labels can be passed
+                  (e.g. of KLayoutExtractionContext.from_isolated_plates)
     :param source_top_cell: of the original layout, if there is one, which has the cells of the labels,
                             as the LVS database has flattened them
     :raises LVSDBError: if there are any, with the layer, position and cell of each
@@ -160,20 +161,22 @@ def check_labels_are_utf8(lvsdb: kdb.LayoutToNetlist, source_top_cell: Optional[
         if not labels:
             continue
         layer = layout.get_info(layer_index)
-        sources: Dict[Tuple[Label, kdb.Point], Tuple[str, kdb.DPoint]] = {}
+        # NOTE: several, if cells have the same label at the same position in the top cell
+        sources: Dict[Tuple[Label, kdb.Point], Set[Tuple[str, kdb.DPoint]]] = defaultdict(set)
         source_layer_index = source_layout.find_layer(layer) if source_layout is not None else None
         if source_layer_index is not None:
             scale = kdb.ICplxTrans(source_layout.dbu / layout.dbu)
             for label, point, cell, position in labels_not_utf8(source_top_cell, source_layer_index):
-                sources[label, scale * point] = printable(cell_name(cell)), position.to_dtype(source_layout.dbu)
+                sources[label, scale * point].add((printable(cell_name(cell)), position.to_dtype(source_layout.dbu)))
+        layer_name = str(layer) or lvsdb.layer_name(layer_index)
         for label, point in labels:
-            cell, position = sources.get((label, point), (unknown_cell, point.to_dtype(layout.dbu)))
-            positions[printable(label), str(layer) or lvsdb.layer_name(layer_index), cell].add((position.x, position.y))
+            for cell, position in sources.get((label, point), {(unknown_cell, point.to_dtype(layout.dbu))}):
+                positions[printable(label), layer_name, cell].add((position.x, position.y))
     if positions:
         lines: List[str] = []
         for (label, layer, cell), points in sorted(positions.items()):
             x, y = min(points)
-            more = f" and {len(points) - 1} more positions" if len(points) > 1 else ""
+            more = {1: "", 2: " and 1 more position"}.get(len(points), f" and {len(points) - 1} more positions")
             lines.append(f"  - '{label}' on layer {layer} at {x:.12g},{y:.12g} µm{more} in the cell {cell}")
         raise LVSDBError("Labels on nets have to be UTF-8, but these aren't:\n" + '\n'.join(lines))
 

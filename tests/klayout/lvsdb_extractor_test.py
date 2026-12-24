@@ -945,8 +945,9 @@ def test_net_polygons_are_those_of_the_layout_in_its_order():
     assert [str(polygon) for _, polygon in found] == order
 
 
-def labeled_wires(path: Path, dbu: float) -> kdb.Layout:
+def labeled_wires(path: Path, dbu: float, labels_in_top_cell: Sequence[Tuple[float, float]] = ()) -> kdb.Layout:
     """
+    :param labels_in_top_cell: the positions of further ones in µm
     :return: a cell with a labeled wire, three times in the top cell, which joins them,
              with labels beside the wires and on another layer
     """
@@ -958,10 +959,27 @@ def labeled_wires(path: Path, dbu: float) -> kdb.Layout:
     wire.shapes(layout.layer(1, 0)).insert(kdb.DBox(0, 0, 3, 1))
     for layer, x in (((1, 1), 0.5), ((1, 1), 4.0), ((2, 1), 0.5)):
         wire.shapes(layout.layer(*layer)).insert(kdb.DText('LABEL', kdb.DTrans(x, 0.5)))
+    for x, y in labels_in_top_cell:
+        top.shapes(layout.layer(1, 1)).insert(kdb.DText('LABEL', kdb.DTrans(x, y)))
     write_gds_with_names(layout, path, {'LABEL': b'\xb5'})
     read = kdb.Layout()
     read.read(str(path))
     return read
+
+
+def lvsdb_of_wires(layout: kdb.Layout, path: Path) -> kdb.LayoutToNetlist:
+    """
+    :return: the nets of the metal and its labels, as read from the file, which has only the labels on nets
+    """
+    extraction = kdb.LayoutToNetlist(kdb.RecursiveShapeIterator(layout, layout.top_cell(), []))
+    metal = extraction.make_layer(layout.layer(1, 0), 'metal')
+    extraction.connect(metal)
+    extraction.connect(metal, extraction.make_text_layer(layout.layer(1, 1), 'metal_label'))
+    extraction.extract_netlist()
+    extraction.write(str(path))
+    lvsdb = kdb.LayoutToNetlist()
+    lvsdb.read(str(path))
+    return lvsdb
 
 
 @allure.parent_suite("Unit Tests")
@@ -974,18 +992,21 @@ def labeled_wires(path: Path, dbu: float) -> kdb.Layout:
 ])
 def test_label_that_is_not_utf8_is_named_once_for_all_instances(tmp_path: Path, source_dbu: Optional[float],
                                                                 place: str):
-    layout = labeled_wires(tmp_path / 'lvs.gds', dbu=0.001)
-    extraction = kdb.LayoutToNetlist(kdb.RecursiveShapeIterator(layout, layout.top_cell(), []))
-    metal = extraction.make_layer(layout.layer(1, 0), 'metal')
-    extraction.connect(metal)
-    extraction.connect(metal, extraction.make_text_layer(layout.layer(1, 1), 'metal_label'))
-    extraction.extract_netlist()
-    extraction.write(str(tmp_path / 'wires.l2n'))
-    lvsdb = kdb.LayoutToNetlist()
-    lvsdb.read(str(tmp_path / 'wires.l2n'))
-
+    lvsdb = lvsdb_of_wires(labeled_wires(tmp_path / 'lvs.gds', dbu=0.001), tmp_path / 'wires.l2n')
     source = labeled_wires(tmp_path / 'source.gds', source_dbu) if source_dbu is not None else None
     with pytest.raises(LVSDBError) as exc_info:
         check_labels_are_utf8(lvsdb, source.top_cell() if source is not None else None)
     assert str(exc_info.value) == rf"""Labels on nets have to be UTF-8, but these aren't:
   - '\xb5' on layer 1/1 at {place}"""
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("LVS", "LVSDB", "Encoding")
+def test_same_labels_that_are_not_utf8_at_the_same_position_are_named_with_each_cell(tmp_path: Path):
+    # NOTE: the top cell repeats the label of the second instance, and has another one on the wire that joins them
+    layout = labeled_wires(tmp_path / 'chip.gds', dbu=0.001, labels_in_top_cell=[(6.5, 2.5), (10, 1.75)])
+    with pytest.raises(LVSDBError) as exc_info:
+        check_labels_are_utf8(lvsdb_of_wires(layout, tmp_path / 'wires.l2n'), layout.top_cell())
+    assert str(exc_info.value) == r"""Labels on nets have to be UTF-8, but these aren't:
+  - '\xb5' on layer 1/1 at 6.5,2.5 µm and 1 more position in the cell TOP
+  - '\xb5' on layer 1/1 at 0.5,0.5 µm in the cell WIRE"""
