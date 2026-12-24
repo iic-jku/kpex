@@ -773,7 +773,7 @@ def test_schematic_is_no_input_of_the_pex_lvs(tmp_path, monkeypatch: pytest.Monk
 
 @allure.parent_suite("kpex/2.5D Extraction Tests [PEX-LVS]")
 @allure.tag("PEX", "2.5D", "LVS")
-@pytest.mark.slow
+@pytest.mark.klayout_exe
 def test_pex_lvs_flattens_the_cells_a_schematic_has_as_subcircuits(tmp_path):
     # NOTE: the alignment with a schematic kept the cells it has as subcircuits, and the RC netlist
     #       called SUBNFET without defining it, its nfet cut off from the nets (#330)
