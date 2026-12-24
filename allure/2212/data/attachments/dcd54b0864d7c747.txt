@@ -1,0 +1,40 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --2.5D --from-pex-input 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_may_split_the_reg1\changed.pb' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_may_split_the_reg1\out'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_may_split_the_reg1\out\changed__nfet_li1\kpex_result.json
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 10000 µm (--from-pex-input)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 622.1 MiB
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 622.1 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_may_split_the_reg1\out\changed__nfet_li1\nfet_li1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 C1;D;G;0.043;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C2;D;G.$1.poly;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C3;D;VNB;0.028;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C4;D.$0.li1;G.P0.poly;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C5;D.$0.li1;S.$0.li1;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C6;D.$0.li1;VNB;0.015;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C7;D.$1.li1;G.P0.poly;0.005;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C8;D.$1.li1;S.$1.li1;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C9;D.$1.li1;VNB;0.017;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C10;G;VNB;0.016;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C11;G.$1.poly;VNB;0.056;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C12;G.P0.poly;S.$0.li1;0.006;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C13;G.P0.poly;S.$1.li1;0.003;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C14;G.P0.poly;VNB;0.023;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C15;S;VNB;0.028;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C16;S.$0.li1;VNB;0.023;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C17;S.$1.li1;VNB;0.015;
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;D;D.$1.li1;;24.094
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;D.$0.li1;D.$1.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;D.$0.li1;D.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;D.$1.li1;D.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;G;G.$1.poly;;152.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R6;G.$1.poly;G.P0.poly;;191.193
+SUBPROCESS __kpex__:kpex_cli.py:4106 R7;S;S.$0.li1;;36.894
+SUBPROCESS __kpex__:kpex_cli.py:4106 R8;S.$0.li1;S.$1.li1;;12.8
+SUBPROCESS __kpex__:kpex_cli.py:4106 R9;S.$0.li1;S.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4106 R10;S.$1.li1;S.P0.nsdm;;185.0
+SUBPROCESS __kpex__:kpex_cli.py:4182 C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_may_split_the_reg1\out\changed__nfet_li1\nfet_li1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4210 Wrote expanded netlist to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_request_may_split_the_reg1\out\changed__nfet_li1\nfet_li1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4248 Peak memory (resident set size) after the netlist: 622.1 MiB
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 622.1 MiB
