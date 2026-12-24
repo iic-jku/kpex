@@ -1,0 +1,31 @@
+SUBPROCESS __kpex__:kpex_cli.py:4553 main extract --pdk gf180mcuD --mode R --blackbox n --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\gf180mcuD\test_patterns\res_diffusion_w1_l4.lvsdb.gz' --out-dir 'D:\a\kpex\kpex\output_gf180mcuD' --2.5D --halo 10000 --scale n
+INFO     __kpex__:kpex_cli.py:1639 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: D:\a\kpex\kpex\output_gf180mcuD\res_diffusion_w1_l4__res_diffusion_w1_l4\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4845 Peak memory (resident set size) after preparing the LVSDB: 416.0 MiB
+INFO     __kpex__:kpex_cli.py:4864 (12, 0) -> (dnwell)
+INFO     __kpex__:kpex_cli.py:4864 (22, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:4864 (22, 344) -> (ntap_dw)
+INFO     __kpex__:kpex_cli.py:4864 (21, 0) -> (nwell_con)
+INFO     __kpex__:kpex_cli.py:4864 (33, 4404) -> (contact_ntap_con)
+INFO     __kpex__:kpex_cli.py:4864 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:4864 (33, 4406) -> (contact_ntap_dw_con)
+INFO     __kpex__:kpex_cli.py:2977 Wrote connectivity snapshot to: D:\a\kpex\kpex\output_gf180mcuD\res_diffusion_w1_l4__res_diffusion_w1_l4\res_diffusion_w1_l4_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3007 Wrote extraction geometry to: D:\a\kpex\kpex\output_gf180mcuD\res_diffusion_w1_l4__res_diffusion_w1_l4\res_diffusion_w1_l4_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 11pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 416.0 MiB
+INFO     __kpex__:kpex_cli.py:3932 Wrote 2.5D extraction result to: D:\a\kpex\kpex\output_gf180mcuD\res_diffusion_w1_l4__res_diffusion_w1_l4\res_diffusion_w1_l4_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4049 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4049 R1;$6;$6.$1.Nwell;;1253.788
+SUBPROCESS __kpex__:kpex_cli.py:4049 R2;$6.$0.Metal1;$6.$1.Nwell;;6.3
+SUBPROCESS __kpex__:kpex_cli.py:4049 R3;$9;$9.$1.Nwell;;1222.222
+SUBPROCESS __kpex__:kpex_cli.py:4049 R4;$9.$0.Metal1;$9.$1.Nwell;;6.3
+SUBPROCESS __kpex__:kpex_cli.py:4049 R5;nplus_s_A;nplus_s_A.P0.Metal1;;0.008
+SUBPROCESS __kpex__:kpex_cli.py:4049 R6;nplus_s_B;nplus_s_B.P0.Metal1;;0.008
+SUBPROCESS __kpex__:kpex_cli.py:4049 R7;pplus_s_A;pplus_s_A.P0.Metal1;;0.008
+SUBPROCESS __kpex__:kpex_cli.py:4049 R8;pplus_s_B;pplus_s_B.P0.Metal1;;0.008
+SUBPROCESS __kpex__:kpex_cli.py:4119 D:\a\kpex\kpex\output_gf180mcuD\res_diffusion_w1_l4__res_diffusion_w1_l4\res_diffusion_w1_l4_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4145 Wrote expanded netlist to: D:\a\kpex\kpex\output_gf180mcuD\res_diffusion_w1_l4__res_diffusion_w1_l4\res_diffusion_w1_l4_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4183 Peak memory (resident set size) after the netlist: 416.0 MiB
+INFO     __kpex__:kpex_cli.py:4670 Peak memory (resident set size) after the run: 416.0 MiB

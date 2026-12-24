@@ -1,0 +1,7 @@
+DEBUG    __kpex__:lvsdb_extractor.py:908 The LVS layer cont_drw (Cont) is covered by cont_nsd_con, cont_psd_con, cont_poly_con, cont_ntap_con, cont_ptap_con, cont_bjt_con, schottcky_p, schottcky_n_con, diodevdd_4kv_te, diodevss_4kv_te
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 1pins
+WARNING  __kpex__:r_extraction_request.py:55 The resistance network leaves out these wells, as the tech info has no sheet resistance for them, so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets:
+  - NWell (LVS nwell_drw)
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 1pins
+WARNING  __kpex__:r_extraction_request.py:55 The resistance network leaves out these wells, as the tech info has no sheet resistance for them, so the device terminals on them (e.g. the PMOS bulks) are ideally on their nets:
+  - NWell (LVS nwell_drw)
