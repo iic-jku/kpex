@@ -125,29 +125,36 @@ C10;SUB;W;0.004;"""
 @allure.parent_suite(parent_suite)
 @allure.tag(*tags)
 def test_plates_over_isosub():
-    # The plates over the isolated substrate (isosub), A and part of B, couple to the global substrate (VSS), not to
-    # the net of isosub (ISO, of its p-tap), C and D to the wells within it, the nwell (NW) and the DNWELL (DNW) (#1143)
+    # The isolated substrate (isosub) is the net ISO of its p-tap, also below the LVPWELL within it: the plate A over
+    # it and B across its edge couple to it, and to the global substrate (VSS) beyond it, C and D to the wells within
+    # it, the nwell (NW) and the DNWELL (DNW), with the same totals.
+    # It was the global substrate: A had 2.459 fF to VSS, B 2.421 fF (#1143)
     pex_whiteboxed.assert_expected_matches_obtained(
         'test_patterns', 'plates_m1_over_isosub.gds.gz',
         expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
 C1;A;C;0.039;
-C2;A;NW;0.018;
-C3;A;VSS;2.459;
-C4;B;D;0.054;
-C5;B;DNW;0.038;
-C6;B;VSS;2.421;
-C7;C;D;0.039;
-C8;C;DNW;0.018;
-C9;C;NW;2.147;
-C10;C;VSS;0.263;
-C11;D;DNW;2.147;
-C12;D;NW;0.018;
-C13;D;VSS;0.244;
-C14;DNW;NW;0.004;
-C15;DNW;VSS;0.016;
-C16;ISO;NW;0.014;
-C17;ISO;VSS;0.058;
-C18;NW;VSS;0.011;"""
+C2;A;ISO;2.309;
+C3;A;NW;0.018;
+C4;A;VSS;0.149;
+C5;B;D;0.054;
+C6;B;DNW;0.038;
+C7;B;ISO;1.124;
+C8;B;VSS;1.297;
+C9;C;D;0.039;
+C10;C;DNW;0.018;
+C11;C;ISO;0.197;
+C12;C;NW;2.147;
+C13;C;VSS;0.066;
+C14;D;DNW;2.147;
+C15;D;ISO;0.179;
+C16;D;NW;0.018;
+C17;D;VSS;0.066;
+C18;DNW;ISO;0.008;
+C19;DNW;NW;0.004;
+C20;DNW;VSS;0.008;
+C21;ISO;NW;0.02;
+C22;ISO;VSS;0.01;
+C23;NW;VSS;0.005;"""
     )
 
 

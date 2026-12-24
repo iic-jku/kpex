@@ -552,8 +552,9 @@ def build_substrate_info(si: SubstrateInfo):
     si.lvs_layer_names.extend(["ptap_regular", "lvpwell_sub_con"])
 
     # NOTE: the isolated p-wells (lvpwell_dw_con) and the deep nwell around them (dnwell, at the surface
-    #       where its n-taps are) are nets of their own; the deep nwell is below the others, so it comes last
-    si.well_lvs_layer_names.extend(["nwell_con", "lvpwell_dw_con", "dnwell"])
+    #       where its n-taps are) are nets of their own; the deep nwell is below the others, so it comes after them,
+    #       and the isolated substrate (isosub, the net of its p-taps) is below all the wells within it, so it comes last
+    si.well_lvs_layer_names.extend(["nwell_con", "lvpwell_dw_con", "dnwell", "isosub"])
 
     # NOTE: not contact_ntap_con, which lands on the nwell, a conductor of the resistance network
     add_tap_connection(si, "contact_ptap_con", "metal1_con")
