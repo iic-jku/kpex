@@ -133,7 +133,8 @@ def test_reference_metal_limit_depends_on_stack(model: str):
 @pytest.mark.slow
 @requires_ngspice
 @pytest.mark.parametrize('model', ['cap_cmomf', 'cap_cmomi'])
-@pytest.mark.parametrize('pdk,parameters', [(pdk, parameters)
+@pytest.mark.parametrize('pdk,parameters', [
+    pytest.param(pdk, parameters, marks=PDKTestConfig(PDKName(pdk.value)).requires_simulator_models('ngspice'))
     for pdk in (PDK.IHP_SG13G2, PDK.IHP_SG13CMOS5L) for parameters in [
     dict(w=10, l=25, mmin=2, mmax=4, m=1, feed=0),
     dict(w=2.67, l=1.68, mmin=1, mmax=2, m=3, feed=1),
@@ -144,10 +145,7 @@ def test_reference_metal_limit_depends_on_stack(model: str):
 ]])
 def test_tech_reference_matches_model_mutual_ac_admittance(
         tmp_path: Path, pdk: PDK, model: str, parameters: Dict[str, float]):
-    config = PDKTestConfig(PDKName(pdk.value))
-    models = config.simulator_models_dir('ngspice')
-    if models is None or not (Path(models) / f'osdi/{model}.osdi').is_file():
-        pytest.skip(f'needs the compiled {model}.osdi model in the installed ngspice PDK')
+    models = PDKTestConfig(PDKName(pdk.value)).simulator_models_dir('ngspice')
     values = dict(parameters)
     if model == 'cap_cmomf':
         del values['feed']
