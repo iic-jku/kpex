@@ -1,0 +1,39 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/plain8 --mode CC --blackbox y
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/plain8/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4912 Peak memory (resident set size) after preparing the LVSDB: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:4931 (89, 44) -> (capm)
+INFO     __kpex__:kpex_cli.py:4931 (70, 16) -> (met3_pin_con)
+INFO     __kpex__:kpex_cli.py:4931 (70, 20) -> (met3_ncap met3_cap)
+INFO     __kpex__:kpex_cli.py:4931 (70, 144) -> (via3_ncap)
+INFO     __kpex__:kpex_cli.py:4931 (70, 244) -> (via3_cap)
+INFO     __kpex__:kpex_cli.py:4931 (71, 20) -> (met4_ncap)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/plain8/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/plain8/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/plain8/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 C1;mimcap_bot;mimcap_top;6.011;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C2;mimcap_bot;sky130_gnd;4.325;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C3;mimcap_top;sky130_gnd;2.764;
+SUBPROCESS __kpex__:kpex_cli.py:4182 /tmp/pytest-of-runner/pytest-0/plain8/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4210 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/plain8/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4248 Peak memory (resident set size) after the netlist: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 1.0 GiB
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_netlists_written_again_ar12/again --mode CC --blackbox y --from-result /tmp/pytest-of-runner/pytest-0/plain8/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_result.pb
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:kpex_cli.py:4008 Reading the connectivity snapshot of the saved result, without the LVS database: /tmp/pytest-of-runner/pytest-0/plain8/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_connectivity.pb
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_netlists_written_again_ar12/again/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/kpex_result.json
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 C1;mimcap_bot;mimcap_top;6.011;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C2;mimcap_bot;sky130_gnd;4.325;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C3;mimcap_top;sky130_gnd;2.764;
+SUBPROCESS __kpex__:kpex_cli.py:4182 /tmp/pytest-of-runner/pytest-0/test_netlists_written_again_ar12/again/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4210 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_netlists_written_again_ar12/again/cap_mim_m3_w18p9_l5p1__cap_mim_m3_w18p9_l5p1/cap_mim_m3_w18p9_l5p1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4248 Peak memory (resident set size) after the netlist: 1.0 GiB
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 1.0 GiB

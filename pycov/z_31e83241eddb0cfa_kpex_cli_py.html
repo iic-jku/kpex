@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">2734 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">2625<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">109<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">2626<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">108<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">29<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_31e83241eddb0cfa_layout_format_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-24 12:03 +0000
+            created at 2026-12-24 12:15 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1685,8 +1685,8 @@
     <p class="pln"><span class="n"><a id="t1603" href="#t1603">1603</a></span><span class="t">        <span class="com"># check if we find magicrc</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1604" href="#t1604">1604</a></span><span class="t">        <span class="key">if</span> <span class="nam">args</span><span class="op">.</span><span class="nam">run_magic</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1605" href="#t1605">1605</a></span><span class="t">            <span class="key">if</span> <span class="nam">args</span><span class="op">.</span><span class="nam">magicrc_path</span> <span class="key">is</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1606" href="#t1606">1606</a></span><span class="t">                <span class="nam">error</span><span class="op">(</span><span class="str">&quot;Set PDK_ROOT for the selected --pdk or pass --magicrc&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1607" href="#t1607">1607</a></span><span class="t">                <span class="nam">found_errors</span> <span class="op">=</span> <span class="key">True</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1606" href="#t1606">1606</a></span><span class="t">                <span class="nam">error</span><span class="op">(</span><span class="str">&quot;Set PDK_ROOT for the selected --pdk or pass --magicrc&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1607" href="#t1607">1607</a></span><span class="t">                <span class="nam">found_errors</span> <span class="op">=</span> <span class="key">True</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1608" href="#t1608">1608</a></span><span class="t">            <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1609" href="#t1609">1609</a></span><span class="t">                <span class="nam">result</span> <span class="op">=</span> <span class="nam">validate_files</span><span class="op">(</span><span class="op">[</span><span class="nam">args</span><span class="op">.</span><span class="nam">magicrc_path</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1610" href="#t1610">1610</a></span><span class="t">                <span class="key">for</span> <span class="nam">f</span> <span class="key">in</span> <span class="nam">result</span><span class="op">.</span><span class="nam">failures</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -2508,7 +2508,7 @@
     <p class="pln"><span class="n"><a id="t2426" href="#t2426">2426</a></span><span class="t">        <span class="com"># Do not parse unrelated files or directories left by other runs.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2427" href="#t2427">2427</a></span><span class="t">        <span class="nam">extracted</span> <span class="op">=</span> <span class="op">[</span><span class="nam">Path</span><span class="op">(</span><span class="nam">paths</span><span class="op">.</span><span class="nam">extraction</span><span class="op">)</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2428" href="#t2428">2428</a></span><span class="t">        <span class="key">if</span> <span class="nam">paths</span><span class="op">.</span><span class="nam">resistance</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">and</span> <span class="nam">os</span><span class="op">.</span><span class="nam">path</span><span class="op">.</span><span class="nam">isfile</span><span class="op">(</span><span class="nam">paths</span><span class="op">.</span><span class="nam">resistance</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t2429" href="#t2429">2429</a></span><span class="t">            <span class="nam">extracted</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">Path</span><span class="op">(</span><span class="nam">paths</span><span class="op">.</span><span class="nam">resistance</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t2429" href="#t2429">2429</a></span><span class="t">            <span class="nam">extracted</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">Path</span><span class="op">(</span><span class="nam">paths</span><span class="op">.</span><span class="nam">resistance</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2430" href="#t2430">2430</a></span><span class="t">        <span class="nam">magic_pex_run</span> <span class="op">=</span> <span class="nam">parse_magic_pex_run</span><span class="op">(</span><span class="nam">Path</span><span class="op">(</span><span class="nam">magic_run_dir</span><span class="op">)</span><span class="op">,</span> <span class="nam">ext_files</span><span class="op">=</span><span class="nam">extracted</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t2431" href="#t2431">2431</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t2432" href="#t2432">2432</a></span><span class="t">        <span class="com"># NOTE: the netlist first, so that a failure of the report doesn&#x27;t keep it back</span>&nbsp;</span><span class="r"></span></p>
@@ -5196,7 +5196,7 @@
             <a class="nav" href="z_31e83241eddb0cfa_layout_format_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-24 12:03 +0000
+            created at 2026-12-24 12:15 +0000
         </p>
     </div>
 </footer>
