@@ -76,6 +76,10 @@ def build_lvs_computed_layers(tech: Technology):
     #       (see substrate_connections.lvs). As for LVPWELL, the tech info has no sheet resistance for it,
     #       so R leaves it out with a warning, and the terminals on it stay on its net
     add_computed_layer(tech, PWELL,   KREG, "isosub",      (23, 5),     "ISOSUB",    None,               "Isolated substrate")
+    # NOTE: the LVPWELL within the isolated substrate, on its net, so that a label on it makes a port (#1151),
+    #       as the one within DNWELL (lvpwell_dw_con); the one within the global substrate (lvpwell_sub_con) is
+    #       part of the substrate (see build_substrate_info)
+    add_computed_layer(tech, PWELL,   KREG, "lvpwell_iso_con", (204, 0), "LVPWELL",   None,               "LVPWELL within the isolated substrate (isosub)")
     add_computed_layer(tech, NIMP,    KREG, "nsd",         (32, 0),     "Nplus",     "Nplus",            "N+ source/drain")
     add_computed_layer(tech, PIMP,    KREG, "psd",         (31, 0),     "Pplus",     "Pplus",            "P+ source/drain")
     add_computed_layer(tech, NIMP,    KREG, "nd_ldmos",    (32, 0),     "Nplus",     "Nplus",            "N+ drain of the LDNMOS, the same n+ diffusion as nsd")

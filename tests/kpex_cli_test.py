@@ -1218,6 +1218,24 @@ def test_lvpwell_in_isolated_substrate_is_no_part_of_global_substrate(mode: str,
         assert capacitor_nodes and all(nodes == ['ISO', 'VSS'] for nodes in capacitor_nodes), capacitor_nodes
 
 
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Pins", "Substrate")
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+@pytest.mark.parametrize('cell', ['plate_m1_over_lvpwell_in_isosub_label', 'plate_m1_over_lvpwell_in_isosub_label_ptap'],
+                         ids=['label', 'label and p-tap'])
+def test_label_on_lvpwell_in_isolated_substrate_makes_one_port(cell: str, mode: str, tmp_path):
+    # NOTE: the label ISO of an LVPWELL within an isolated substrate (isosub) names their net and makes its port,
+    #       as on an LVPWELL within a DNWELL, rather than leaving the net without port (#1151),
+    #       and one port with the label ISO of a p-tap within it
+    gds_path = PDKTestConfig(PDKName.GF180MCUD).gds_path('test_patterns', f'{cell}.gds.gz')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'gf180mcuD', '--2.5D', '--mode', mode,
+                                            '--lvsdb', lvsdb_fixture_path('gf180mcuD', gds_path), '--layout', gds_path,
+                                            '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    netlist_path = tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice'
+    assert spice_netlist_ports(str(netlist_path)) == ['A', 'ISO', 'VSS']
+
+
 def schematic_problems(schematic_path: str, port_names: Sequence[str]) -> List[str]:
     """
     :return: the problems of the schematic of the cell chip, against a netlist without devices with these ports
