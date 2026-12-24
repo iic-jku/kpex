@@ -122,6 +122,35 @@ C10;SUB;W;0.004;"""
     )
 
 
+@allure.parent_suite(parent_suite)
+@allure.tag(*tags)
+def test_plates_over_isosub():
+    # The plates over the isolated substrate (isosub), A and part of B, couple to the global substrate (VSS), not to
+    # the net of isosub (ISO, of its p-tap), C and D to the wells within it, the nwell (NW) and the DNWELL (DNW) (#1143)
+    pex_whiteboxed.assert_expected_matches_obtained(
+        'test_patterns', 'plates_m1_over_isosub.gds.gz',
+        expected_csv_content="""Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+C1;A;C;0.039;
+C2;A;NW;0.018;
+C3;A;VSS;2.459;
+C4;B;D;0.054;
+C5;B;DNW;0.038;
+C6;B;VSS;2.421;
+C7;C;D;0.039;
+C8;C;DNW;0.018;
+C9;C;NW;2.147;
+C10;C;VSS;0.263;
+C11;D;DNW;2.147;
+C12;D;NW;0.018;
+C13;D;VSS;0.244;
+C14;DNW;NW;0.004;
+C15;DNW;VSS;0.016;
+C16;ISO;NW;0.014;
+C17;ISO;VSS;0.058;
+C18;NW;VSS;0.011;"""
+    )
+
+
 def ldmos_pair_capacitances(device: str) -> Dict[Tuple[str, str], float]:
     rows = pex_blackboxed.written_netlist_rows('test_patterns', f"{device}_10v0_asym_pair_m1.gds.gz")
     return {(row['Net1'], row['Net2']): float(row['Capacitance [fF]']) for row in rows}

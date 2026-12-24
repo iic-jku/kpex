@@ -1146,26 +1146,32 @@ def test_substrate_label_in_top_cell_makes_port_without_devices(cell: str, label
 
 @allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Substrate")
-def test_lvpwell_in_isolated_substrate_is_no_part_of_global_substrate(tmp_path):
+@pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
+def test_lvpwell_in_isolated_substrate_is_no_part_of_global_substrate(mode: str, tmp_path):
     # NOTE: an LVPWELL outside a deep nwell is the substrate (#1102), but within an isolated substrate (isosub, 23/5)
     #       the isolated one, as the p-taps there are (see substrate_connections.lvs), rather than the global one
     #       (SUB). So its p-tap ISO stays a net apart from the p-tap VSS outside, coupled by a capacitance, rather than
-    #       shorted to it, which the ports, the same either way, don't show. In CC, as R can't model isosub yet (#1143)
+    #       shorted to it, which the ports, the same either way, don't show. R leaves isosub out, as it has no sheet
+    #       resistance, and says so, rather than failing for its layer, which the tech info didn't have (#1143)
     cell = 'ptap_pair_lvpwell_in_isosub'
     gds_path = PDKTestConfig(PDKName.GF180MCUD).gds_path('test_patterns', f'{cell}.gds.gz')
     lvsdb_path = lvsdb_fixture_path('gf180mcuD', gds_path)
     lvsdb = kdb.LayoutVsSchematic()
     lvsdb.read(lvsdb_path)
     assert sorted(net.name for net in lvsdb.netlist().top_circuit().each_net() if net.name) == ['ISO', 'VSS']
-    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'gf180mcuD', '--2.5D', '--mode', 'CC',
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', 'gf180mcuD', '--2.5D', '--mode', mode,
                                             '--lvsdb', lvsdb_path, '--layout', gds_path,
                                             '--out-dir', str(tmp_path)])
     assert code == 0, output
+    assert ('ISOSUB (LVS isosub)' in output) == (mode != 'CC'), output
     netlist_path = tmp_path / f'{cell}__{cell}' / f'{cell}_k25d_pex_netlist.spice'
     elements = SpiceReader().read(str(netlist_path)).subcircuits[0].elements
     assert [element.name for element in elements if element.kind == 'R'] == []
     capacitor_nodes = [sorted(element.nodes) for element in elements if element.kind == 'C']
-    assert capacitor_nodes and all(nodes == ['ISO', 'VSS'] for nodes in capacitor_nodes), capacitor_nodes
+    if mode == 'R':
+        assert capacitor_nodes == []
+    else:
+        assert capacitor_nodes and all(nodes == ['ISO', 'VSS'] for nodes in capacitor_nodes), capacitor_nodes
 
 
 def schematic_problems(schematic_path: str, port_names: Sequence[str]) -> List[str]:

@@ -55,6 +55,7 @@ COMP:   GDSPair = (22, 0)
 PPLUS:  GDSPair = (31, 0)
 NPLUS:  GDSPair = (32, 0)
 LVPWELL: GDSPair = (204, 0)
+ISOSUB: GDSPair = (23, 5)
 DUALGATE: GDSPair = (55, 0)
 MVPSD:  GDSPair = (11, 39)
 MVSD:   GDSPair = (210, 0)
@@ -380,6 +381,28 @@ def plates_m1_over_isolated_pwell_and_dnwell() -> Pattern:
     return p
 
 
+def plates_m1_over_isosub() -> Pattern:
+    """
+    Four Metal1 plates of 6 µm x 8 µm over an isolated substrate (isosub, 44 µm x 24 µm), tied by a p-tap to ISO:
+    A over an LVPWELL within it, without a p-tap of its own, C over an nwell (NW) and D over a DNWELL (DNW) within it,
+    each 10 µm x 20 µm, the wells tied by an n-tap, and B across its edge, 3 µm of its width over it and 3 µm beyond,
+    where a p-tap ties the substrate to VSS
+    """
+    p = pattern('plates_m1_over_isosub')
+    p.box(ISOSUB, 0, 0, 44000, 24000)
+    p.box(LVPWELL, 2000, 2000, 12000, 22000)
+    tap(p, PPLUS, 'ISO', 13500, 19000)
+    p.box(NWELL, 15000, 2000, 25000, 22000)
+    tap(p, NPLUS, 'NW', 20000, 19000)
+    p.box(DNWELL, 28000, 2000, 38000, 22000)
+    tap(p, NPLUS, 'DNW', 33000, 19000)
+    tap(p, PPLUS, 'VSS', -6000, 12000)
+    for net, x in (('A', 7000), ('C', 20000), ('D', 33000), ('B', 44000)):
+        p.box(METAL1, x - 3000, 6000, x + 3000, 14000)
+        p.label(METAL1, net, x, 10000)
+    return p
+
+
 def tap_pair_m1_m2(name: str, implant: GDSPair) -> Pattern:
     """
     Two taps 10 µm apart (see tap), each with a via from its Metal1 to a Metal2 wire of 4 µm,
@@ -607,6 +630,7 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'sideoverlap_complex_m1_m2': sideoverlap_complex_m1_m2,
     'cap_mim_m4m5': cap_mim_m4m5,
     'plates_m1_over_isolated_pwell_and_dnwell': plates_m1_over_isolated_pwell_and_dnwell,
+    'plates_m1_over_isosub': plates_m1_over_isosub,
 }
 
 
