@@ -175,7 +175,7 @@ from .rcx25.exclusion import (
     selected_marker_layers,
 )
 from .rcx25._capacitance_inputs import prepare_extraction
-from .rcx25._summary import sorted_by_name
+from .rcx25._summary import NetworkNodeNames, ParasiticElements, node_names_by_network
 from .rcx25.dspf_netlist import DSPFNetlistError, NodeLocations, dspf_netlist
 from .rcx25.extraction_reporter import ReportRequest
 from .rcx25.extractor import (
@@ -2673,12 +2673,13 @@ class KpexCLI:
         """
         # NOTE: the netlists are made of the result alone. Writing them takes the most memory of the run,
         #       so nothing here refers to the extraction, which is gigabytes for a large layout (#1112)
-        result, connectivity, device_capacitance_problems = self.extract_2_5d_result(
+        result, connectivity, node_names_by_net, device_capacitance_problems = self.extract_2_5d_result(
             args, pex_context, snapshot, geometry, saved_inputs, tech_info, report_path, exclusions)
         self.write_kpex_2_5d_netlists(args=args,
                                       connectivity=connectivity,
                                       tech_info=tech_info,
                                       result=result,
+                                      node_names_by_net=node_names_by_net,
                                       netlist_csv_path=netlist_csv_path,
                                       expanded_netlist_path=expanded_netlist_path,
                                       device_capacitance_problems=device_capacitance_problems)
@@ -2691,7 +2692,8 @@ class KpexCLI:
                             saved_inputs: Optional[ExtractionInputProvenance],
                             tech_info: TechInfo,
                             report_path: str,
-                            exclusions: Optional[Exclusions]) -> Tuple[PEXResult, ConnectivityNetlist, List[str]]:
+                            exclusions: Optional[Exclusions]
+                            ) -> Tuple[PEXResult, ConnectivityNetlist, Dict[NetName, NetworkNodeNames], List[str]]:
         """
         Extracts from a live layout or a validated PEX input, and saves the result and the report
 
@@ -2700,7 +2702,8 @@ class KpexCLI:
         :param geometry: of the snapshot, of the live layout as export_2_5d_inputs returns it
         :param saved_inputs: the snapshot and the geometry of the live layout that export_2_5d_inputs saved,
                              None for a PEX input or a JSON result
-        :return: the result as saved, the netlist of the snapshot, and the problems of the device capacitances
+        :return: the result as saved, the netlist of the snapshot, the names of the nodes of the resistor networks
+                 in the netlists (see write_kpex_2_5d_netlists), and the problems of the device capacitances
         """
         if pex_context is None:
             replay = args.pex_input_replay.message
@@ -2781,7 +2784,10 @@ class KpexCLI:
 
         result = self.save_kpex_2_5d_result(args, connectivity, geometry.header.database_unit_um,
                                              extraction_results, exclusions, settings, tech_info.device_models)
-        return result, connectivity, device_capacitance_problems
+        # NOTE: the same names, unless the extraction avoids others too, e.g. those of the pieces of nets at exclusion
+        #       markers. The extraction and the connectivity have the port labels of the same snapshot
+        cell_results, = extraction_results.cell_extraction_results.values()
+        return result, connectivity, cell_results.node_names(connectivity.net_names), device_capacitance_problems
 
     @staticmethod
     def repair_unloadable_report(report_path: str):
@@ -3926,8 +3932,7 @@ class KpexCLI:
             cell_name=connectivity.top_cell_name,
             r_result=cell_results.r_extraction_result,
             capacitances=cell_results.distributed_capacitances() if args.pex_mode.need_capacitance() else None,
-            circuit_net_names=cell_results.net_names(),
-            port_labels_by_net=cell_results.circuit_port_labels,
+            node_names_by_net=cell_results.node_names(cell_results.net_names()),
             substrate_net_name=connectivity.substrate_net_name,
             settings=settings,
             exclusions=exclusions,
@@ -3992,6 +3997,8 @@ class KpexCLI:
             connectivity=connectivity,
             tech_info=tech_info,
             result=result,
+            node_names_by_net=node_names_by_network(result.top_cell_extraction_result.r_result.networks,
+                                                    connectivity.net_names, connectivity.port_labels_by_net_name),
             netlist_csv_path=self.kpex_2_5d_output_path(args, 'netlist.csv'),
             expanded_netlist_path=self.kpex_2_5d_output_path(args, 'netlist.spice'),
             device_capacitance_problems=[])
@@ -4069,6 +4076,7 @@ class KpexCLI:
                                  connectivity: ConnectivityNetlist,
                                  tech_info: TechInfo,
                                  result: PEXResult,
+                                 node_names_by_net: Mapping[NetName, NetworkNodeNames],
                                  netlist_csv_path: Optional[str],
                                  expanded_netlist_path: Optional[str],
                                  device_capacitance_problems: List[str]):
@@ -4077,6 +4085,8 @@ class KpexCLI:
 
         :param connectivity: of the snapshot that the result refers to, as saved, with the schematic's
                              device names and port order
+        :param node_names_by_net: node_names_by_network of the resistor networks of the result and of the net names
+                                  and port labels of the connectivity
         :param device_capacitance_problems: of the extraction, which fail the run with those of the netlists
         """
         extraction = result.top_cell_extraction_result.rcx25_extraction
@@ -4085,7 +4095,8 @@ class KpexCLI:
         #       snapshot's
         removed_device_ids = connectivity.netlist_device_ids(outcome.removed_device_ids)
         white_boxed_device_ids = connectivity.netlist_device_ids(extraction.white_boxed_device_ids)
-        summary = rcx25_result_summary(result, connectivity.net_names, connectivity.port_labels_by_net_name) \
+        summary = rcx25_result_summary(result, connectivity.net_names, connectivity.port_labels_by_net_name,
+                                       node_names_by_net) \
             .with_device_ids(connectivity.device_ids)
         capacitance_by_undriven_net = undriven_nets(
             lvs_netlist=connectivity.netlist,
@@ -4111,6 +4122,8 @@ class KpexCLI:
                     'not arbitrary distributed-RC port impedance. Geometry reports and device-capacitance '
                     'checks still describe the coupled extraction')
 
+        elements = ParasiticElements.of_summary(summary)
+
         # Log rotation and newly created input directories can expose links that were absent
         # during argument validation. Check all destinations together before the first netlist.
         self.require_safe_outputs(self.unsafe_2_5d_outputs(args))
@@ -4119,9 +4132,9 @@ class KpexCLI:
 
             with open(netlist_csv_path, 'w', encoding='utf-8') as f:
                 f.write('Device;Net1;Net2;Capacitance [fF];Resistance [Ω]\n')
-                for idx, (key, cap_value) in enumerate(sorted_by_name(summary.capacitances)):
+                for idx, (key, cap_value) in enumerate(elements.capacitances):
                     f.write(f"C{idx + 1};{key.net1};{key.net2};{round(cap_value, 3)};\n")
-                for idx, (key, res_value) in enumerate(sorted_by_name(summary.resistances)):
+                for idx, (key, res_value) in enumerate(elements.resistances):
                     f.write(f"R{idx + 1};{key.net1};{key.net2};;{round(res_value, 3)}\n")
             self.run_result.add_file(FileKind.NETLIST_CSV, netlist_csv_path, engine=ExtractionEngine.K25D)
 
@@ -4143,8 +4156,10 @@ class KpexCLI:
                 removed_device_ids=removed_device_ids,
                 white_boxed_device_ids=white_boxed_device_ids,
                 nets_only_named_by_cut_cells=outcome.nets_only_named_by_cut_cells,
-                schematic_port_names=connectivity.schematic_names.port_names
+                schematic_port_names=connectivity.schematic_names.port_names,
+                elements=elements
             )
+            del elements  # NOTE: 400 MB for a large layout, which the check of the netlist needs for its tables
 
             for message in use_schematic_device_names(lvs_netlist=connectivity.netlist,
                                                       rc_netlist=expanded_netlist,
@@ -4267,8 +4282,7 @@ class KpexCLI:
                         node_locations=NodeLocations.from_networks(
                             result.top_cell_extraction_result.r_result.networks,
                             result.top_cell_extraction_result.rcx25_extraction.database_unit_um,
-                            connectivity.net_names,
-                            connectivity.port_labels_by_net_name,
+                            node_names_by_net,
                         ).with_device_ids(connectivity.device_ids),
                         device_models=tech_info.device_models,
                         ground_net_name=connectivity.substrate_net_name,

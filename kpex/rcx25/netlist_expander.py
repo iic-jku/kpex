@@ -32,7 +32,7 @@ from ..log import (
     info,
     warning,
 )
-from ._summary import sorted_by_name
+from ._summary import ParasiticElements
 from .extraction_results import ExtractionSummary
 from ..types import NetName
 from ..device_models import DeviceModels
@@ -79,7 +79,8 @@ class RCX25NetlistExpander:
                removed_device_ids: Collection[int] = (),
                white_boxed_device_ids: Collection[int] = (),
                nets_only_named_by_cut_cells: Collection[NetName] = (),
-               schematic_port_names: Sequence[str] = ()) -> kdb.Netlist:
+               schematic_port_names: Sequence[str] = (),
+               elements: Optional[ParasiticElements] = None) -> kdb.Netlist:
         """
         :param substrate_net_name: the net the capacitances to the substrate are on
                                    (see KLayoutExtractionContext.substrate_net_name),
@@ -93,6 +94,7 @@ class RCX25NetlistExpander:
                                      with unmatched ports sorted afterward (see SchematicNames.port_names),
                                      without any, sort by name, ignoring case then comparing exact spelling
         :param summary: of the extraction result, shared with other netlist outputs and checks
+        :param elements: of the summary if the caller has them, as sorting them takes seconds for a large layout
         """
         expanded_netlist: kdb.Netlist = extracted_netlist.dup()
         top_circuit: kdb.Circuit = expanded_netlist.circuit_by_name(top_cell_name)
@@ -119,8 +121,7 @@ class RCX25NetlistExpander:
 
         fc_gnd_net = top_circuit.create_net('FC_GND')  # create GROUND net
 
-        cap_items = sorted_by_name(summary.capacitances)
-        res_items = sorted_by_name(summary.resistances)
+        cap_items, res_items = elements if elements is not None else ParasiticElements.of_summary(summary)
 
         # build table: name -> net
         name2net: Dict[str, kdb.Net] = {n.expanded_name(): n for n in top_circuit.each_net()}

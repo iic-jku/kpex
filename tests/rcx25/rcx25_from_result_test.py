@@ -51,6 +51,7 @@ import klayout.db as kdb
 import klayout.pex as klp
 import pytest
 
+from kpex.common import pex_result
 from kpex.common.artifacts import ProtobufEncoding, serialize_message, sha256_file
 from kpex.common.connectivity_snapshot import (
     read_connectivity_snapshot, snapshot_device_name, snapshot_subcircuit_instance_name, snapshot_top_circuit,
@@ -67,6 +68,7 @@ from kpex.klayout.lvsdb_extractor import KLayoutExtractionContext
 from kpex.klayout.rex_core import extract_resistor_network
 from kpex.kpex_cli import KpexCLI
 from kpex.pex25d.diagnostics import ExitCode
+from kpex.rcx25.extraction_results import CellExtractionResults
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.run_result import NETLIST_KINDS, RESULT_FILE_NAME, FileKind
 from kpex.util.disjoint_sets import DisjointSets
@@ -219,6 +221,15 @@ def test_replay_rechecks_the_supplied_database_before_writing_the_netlists(tmp_p
     assert run.code == ExitCode.DIAGNOSTIC_ERRORS, run.output
     assert relocated.name in run.output and 'changed' in run.output, run.output
     assert not run.written()
+
+
+def test_capacitances_of_the_saved_result_are_validated_once(tmp_path: Path, nfet_result: Path):
+    # NOTE: it takes 20 s for the 7 million of a large layout
+    validate = pex_result._validate_analytical_capacitances
+    with mock.patch.object(pex_result, '_validate_analytical_capacitances', side_effect=validate) as validate_mock:
+        run = extract_again(tmp_path / 'again', NFET, nfet_result, '--mode', 'RC')
+    assert run.code == 0, run.output
+    assert validate_mock.call_count == 1
 
 
 def changed_transistor_length(snapshot: ExtractionConnectivity) -> ExtractionConnectivity:
@@ -619,6 +630,22 @@ def test_netlists_written_again_are_those_of_the_extraction(tmp_path: Path, plai
     read_snapshot.assert_called_once()
     # NOTE: the netlist options leave the result unchanged
     assert_same_result(direct.result_path, plain.result_path)
+
+
+def test_names_that_only_the_extraction_avoids_change_neither_the_result_nor_the_netlists(
+        tmp_path: Path, plain_extraction: Callable[..., Run]):
+    # NOTE: e.g. of a piece of a net at an exclusion marker, here also those of all nodes, which so get other ones
+    direct = plain_extraction(NFET, '--mode', 'RC')
+    results, = direct.cli.rcx25_extraction_results.cell_extraction_results.values()
+    names = {name for nodes in results.node_names(results.net_names()).values() for name in nodes.by_node_id.values()}
+    with mock.patch.object(CellExtractionResults, '_piece_names', return_value=frozenset(names)):
+        run = extract(tmp_path, NFET, '--mode', 'RC')
+        avoiding, = run.cli.rcx25_extraction_results.cell_extraction_results.values()
+        others = {name for nodes in avoiding.node_names(avoiding.net_names()).values()
+                  for name in nodes.by_node_id.values()}
+    assert others - names and names - others
+    assert_same_result(run.result_path, direct.result_path)
+    assert_same_netlists(direct, run)
 
 
 def test_netlists_written_again_report_the_part_of_a_network_cut_off_from_its_net(tmp_path: Path):

@@ -157,8 +157,7 @@ def rcx25_pex_result(*,
                      cell_name: str,
                      r_result: RExtractionResult,
                      capacitances: Optional[Dict[NetCoupleKey, float]],
-                     circuit_net_names: Collection[NetName],
-                     port_labels_by_net: Mapping[NetName, Sequence[Label]],
+                     node_names_by_net: Mapping[NetName, NetworkNodeNames],
                      substrate_net_name: Optional[NetName],
                      settings: RCX25ExtractionSettings,
                      exclusions: Optional[Exclusions],
@@ -169,8 +168,8 @@ def rcx25_pex_result(*,
     :param r_result: the resistor networks, empty without resistances (C and CC modes)
     :param capacitances: on the nodes of the netlist (in fF), before small ones are merged
                          (see CellExtractionResults.distributed_capacitances), None without capacitances (R mode)
-    :param circuit_net_names: that the capacitances name their nodes with (see CellExtractionResults.net_names)
-    :param port_labels_by_net: of the connectivity snapshot (see CellExtractionResults.circuit_port_labels)
+    :param node_names_by_net: that the capacitances name the nodes of the resistor networks with
+                              (see CellExtractionResults.node_names)
     :param substrate_net_name: the net of the capacitances to the substrate
     :param white_boxed_device_ids: see RCX25NetlistExpander.white_boxed_device_ids
     :param database_unit_um: of the locations of the nodes of the resistor networks (the DBU)
@@ -185,7 +184,7 @@ def rcx25_pex_result(*,
     extraction.white_boxed_device_ids.extend(white_boxed_device_ids)
     extraction.database_unit_um = database_unit_um
     if capacitances is not None:
-        references = node_references(node_names_by_network(r_result.networks, circuit_net_names, port_labels_by_net))
+        references = node_references(node_names_by_net)
 
         def reference(node_name: NetName) -> NodeReference:
             return references.get(node_name, None) or NodeReference(net_name=node_name)
@@ -198,7 +197,7 @@ def rcx25_pex_result(*,
     return result
 
 
-def node_name_of(reference: NodeReference, names: Dict[NetName, NetworkNodeNames]) -> NetName:
+def node_name_of(reference: NodeReference, names: Mapping[NetName, NetworkNodeNames]) -> NetName:
     """
     :param names: of the nodes of the resistor networks, by net
     """
@@ -209,19 +208,23 @@ def node_name_of(reference: NodeReference, names: Dict[NetName, NetworkNodeNames
 
 def rcx25_result_summary(result: PEXResult,
                          circuit_net_names: Collection[NetName],
-                         port_labels_by_net: Mapping[NetName, Sequence[Label]]) -> ExtractionSummary:
+                         port_labels_by_net: Mapping[NetName, Sequence[Label]],
+                         node_names_by_net: Optional[Mapping[NetName, NetworkNodeNames]] = None) -> ExtractionSummary:
     """
     The summary of a saved result of the 2.5D engine, which its netlists derive from
 
     :param result: as read_pex_result validated it
     :param circuit_net_names: of its connectivity snapshot (see snapshot_net_names)
     :param port_labels_by_net: of its connectivity snapshot (see snapshot_port_labels_by_net_name)
+    :param node_names_by_net: node_names_by_network of its resistor networks and of these arguments
+                              if the caller has it, as it takes seconds for a large layout
     :raise ArtifactError: for a capacitance of a reference other than its netlist node's (see node_references),
                           or too large to be finite in fF
     """
     cell = result.top_cell_extraction_result
     networks = cell.r_result.networks
-    names = node_names_by_network(networks, circuit_net_names, port_labels_by_net)
+    names = node_names_by_net if node_names_by_net is not None else \
+        node_names_by_network(networks, circuit_net_names, port_labels_by_net)
     references = node_references(names)
 
     def netlist_node(reference: NodeReference) -> NetName:

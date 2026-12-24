@@ -33,6 +33,7 @@ NOTE: the defects of #211 gave RC netlists that simulate to plausible, but wrong
 
 from __future__ import annotations
 
+from array import array
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 import math
@@ -52,7 +53,6 @@ from ..types import NetName
 from ..util.disjoint_sets import DisjointSets
 from ..klayout.parasitic_device_classes import (
     PARASITIC_CAPACITOR_CLASS_NAME,
-    PARASITIC_DEVICE_CLASS_NAMES,
     PARASITIC_RESISTOR_CLASS_NAME,
 )
 
@@ -143,11 +143,7 @@ def _rc_netlist_problems(lvs_circuit: kdb.Circuit,
     def id_of(net: kdb.Net) -> int:
         return net.property(NET_ID_PROPERTY)
 
-    # NOTE: without the parasitic devices, of which there are millions, and which can have the ID of a removed one
-    #       (e.g. whiteboxed). The others have their ID of the LVS netlist
-    devices: Dict[int, kdb.Device] = {device.id(): device for device in rc_circuit.each_device()
-                                      if device.device_class().name not in PARASITIC_DEVICE_CLASS_NAMES}
-
+    net_names = [net.expanded_name() for net in nets]
     problems: List[str] = []
 
     # NOTE: a node of a resistor network with neither resistor, capacitance nor device terminal, which the netlist
@@ -160,13 +156,25 @@ def _rc_netlist_problems(lvs_circuit: kdb.Circuit,
     pieces = DisjointSets(range(len(nets) + len(lacking_names)))
     piece_of = pieces.find
 
+    # NOTE: all devices of the netlist in one pass, as a large one has millions of parasitic ones, which can have the ID
+    #       of a removed one (e.g. whiteboxed). The others have their ID of the LVS netlist
+    devices: Dict[int, kdb.Device] = {}
     has_resistor: Set[int] = set()
+    # NOTE: the capacitors in arrays, until the resistors tell the LVS nets of their nodes
+    capacitor_net_ids_a, capacitor_net_ids_b, capacitor_values = array('Q'), array('Q'), array('d')
     for device in rc_circuit.each_device():
-        if device.device_class().name != PARASITIC_RESISTOR_CLASS_NAME:
-            continue
-        net_a, net_b = device.net_for_terminal('A'), device.net_for_terminal('B')
-        has_resistor.update((id_of(net_a), id_of(net_b)))
-        pieces.union(id_of(net_a), id_of(net_b))
+        class_name = device.device_class().name
+        if class_name == PARASITIC_CAPACITOR_CLASS_NAME:
+            capacitor_net_ids_a.append(id_of(device.net_for_terminal(kdb.DeviceClassCapacitor.TERMINAL_A)))
+            capacitor_net_ids_b.append(id_of(device.net_for_terminal(kdb.DeviceClassCapacitor.TERMINAL_B)))
+            capacitor_values.append(device.parameter(kdb.DeviceClassCapacitor.PARAM_C))
+        elif class_name == PARASITIC_RESISTOR_CLASS_NAME:
+            net_ids = (id_of(device.net_for_terminal(kdb.DeviceClassResistor.TERMINAL_A)),
+                       id_of(device.net_for_terminal(kdb.DeviceClassResistor.TERMINAL_B)))
+            has_resistor.update(net_ids)
+            pieces.union(*net_ids)
+        else:
+            devices[device.id()] = device
 
     # NOTE: the model of an exclusion block joins the pieces of a net at the nodes of a model join, and only there:
     #       a port at an exclusion block that no model join has is no path to its net
@@ -192,17 +200,19 @@ def _rc_netlist_problems(lvs_circuit: kdb.Circuit,
         if other != lvs_net.expanded_name():
             problems.append(f"resistors join the nets {other} and {lvs_net.expanded_name()}")
 
+    # NOTE: by net ID. A net of no LVS net has its own name, e.g. the substrate of the capacitances
+    lvs_net_names = [lvs_net_by_piece.get(piece_of(net_id), net_name) for net_id, net_name in enumerate(net_names)]
+
     def lvs_net_name(rc_net: kdb.Net) -> NetName:
-        # NOTE: a net of no LVS net, e.g. the substrate of the capacitances
-        return lvs_net_by_piece.get(piece_of(id_of(rc_net)), rc_net.expanded_name())
+        return lvs_net_names[id_of(rc_net)]
 
     # NOTE: a part of a resistor network that nothing joins to the node of its net is cut off from it,
     #       of several nodes or of one, whose capacitances float, with no resistor to tell it
-    network_node_ids = {net_id for net_id, net in enumerate(nets) if net.expanded_name() in summary.net_by_node}
+    network_node_ids = {net_id for net_id, net_name in enumerate(net_names) if net_name in summary.net_by_node}
     floating_pieces = {piece_of(net_id) for net_id in has_resistor | network_node_ids | {*lacking_ids.values()}} \
         - set(lvs_net_by_piece)
     names_by_floating_piece: Dict[int, List[NetName]] = defaultdict(list)
-    for name, net_id in [*((net.expanded_name(), net_id) for net_id, net in enumerate(nets)), *lacking_ids.items()]:
+    for name, net_id in [*((net_name, net_id) for net_id, net_name in enumerate(net_names)), *lacking_ids.items()]:
         if piece_of(net_id) in floating_pieces:
             names_by_floating_piece[piece_of(net_id)].append(name)
     resistive_pieces = {piece_of(net_id) for net_id in has_resistor}
@@ -291,30 +301,27 @@ def _rc_netlist_problems(lvs_circuit: kdb.Circuit,
     # NOTE: the summary names the nodes, which must be unique for that,
     #       also regardless of case, as SPICE reads names (ngspice joins the nets d and D)
     names_by_key: Dict[str, List[NetName]] = defaultdict(list)
-    for net in nets:
-        names_by_key[net.expanded_name().casefold()].append(net.expanded_name())
+    for net_name in net_names:
+        names_by_key[net_name.casefold()].append(net_name)
     duplicate_names = sorted(name for names in names_by_key.values() if len(names) > 1 for name in set(names))
     if duplicate_names:
         problems.append(f"nets have the same name: {', '.join(duplicate_names)}")
-    rc_net_by_name = {net.expanded_name(): net for net in nets}
+    lvs_net_name_by_name = dict(zip(net_names, lvs_net_names))
 
     def net_pair(net_a: NetName, net_b: NetName) -> Tuple[NetName, NetName]:
         return (net_a, net_b) if net_a <= net_b else (net_b, net_a)
 
     netlist_capacitances: Dict[Tuple[NetName, NetName], float] = defaultdict(float)
-    for device in rc_circuit.each_device():
-        if device.device_class().name != PARASITIC_CAPACITOR_CLASS_NAME:
-            continue
-        pair = net_pair(lvs_net_name(device.net_for_terminal('A')), lvs_net_name(device.net_for_terminal('B')))
-        netlist_capacitances[pair] += device.parameter('C') * 1e15  # fF
+    for net_id_a, net_id_b, value in zip(capacitor_net_ids_a, capacitor_net_ids_b, capacitor_values):
+        netlist_capacitances[net_pair(lvs_net_names[net_id_a], lvs_net_names[net_id_b])] += value * 1e15  # fF
 
     summary_capacitances: Dict[Tuple[NetName, NetName], float] = defaultdict(float)
     for key, capacitance in summary.capacitances.items():
-        net1, net2 = rc_net_by_name.get(key.net1), rc_net_by_name.get(key.net2)
+        net1, net2 = lvs_net_name_by_name.get(key.net1), lvs_net_name_by_name.get(key.net2)
         if net1 is None or net2 is None:
             problems.append(f"the capacitance between {key.net1} and {key.net2} has no nodes")
             continue
-        summary_capacitances[net_pair(lvs_net_name(net1), lvs_net_name(net2))] += capacitance
+        summary_capacitances[net_pair(net1, net2)] += capacitance
 
     for pair in sorted(set(netlist_capacitances) | set(summary_capacitances)):
         expected, obtained = summary_capacitances.get(pair, 0.0), netlist_capacitances.get(pair, 0.0)

@@ -139,27 +139,33 @@ def validate_pex_result(result: PEXResult, directory: Path, *, conductor_ids: Op
     :raise ArtifactError: for a result that violates its contract, or an artifact that is unsafe, missing or changed
     """
     try:
-        artifacts = _validated_artifacts(result, conductor_ids)
+        _validate_result(result, conductor_ids)
     except ValueError as exc:
         raise ArtifactError(str(exc)) from exc
-    verify_artifacts(directory, artifacts)
+    verify_artifacts(directory, result_artifacts(result))
 
 
 def result_artifacts(result: PEXResult) -> List[ArtifactReference]:
     """
-    :param result: as read_pex_result read it
+    :param result: as read_pex_result read it, whose values aren't validated again, which takes long for a large one
     :return: every artifact that the result derives from, relative to its directory
-    :raise ArtifactError: for a result that violates its contract
+    :raise ArtifactError: for invalid inputs of the result
     """
     try:
-        return _validated_artifacts(result, None)
+        artifacts = input_artifacts(result)
     except ValueError as exc:
         raise ArtifactError(str(exc)) from exc
+    cell = result.top_cell_extraction_result
+    if cell.HasField('rcx25_extraction'):
+        return artifacts
+    capacitance = cell.c_result.field_solver_result
+    return [*artifacts, capacitance.scene, *capacitance.inputs, capacitance.log,
+            *(output.artifact for output in capacitance.outputs)]
 
 
-def _validated_artifacts(result: PEXResult, conductor_ids: Optional[Collection[str]]) -> List[ArtifactReference]:
+def _validate_result(result: PEXResult, conductor_ids: Optional[Collection[str]]):
     """
-    :return: those that the result derives from, to verify
+    :raise ValueError: for a result that violates its contract, but for its inputs (see input_artifacts)
     """
     if result.schema_version != PEX_RESULT_SCHEMA_VERSION:
         raise ValueError(f'unsupported schema version {result.schema_version}, '
@@ -170,18 +176,16 @@ def _validated_artifacts(result: PEXResult, conductor_ids: Optional[Collection[s
     if cell.HasField('rcx25_extraction'):
         if conductor_ids is not None:
             raise ValueError('it is a result of the 2.5D engine, without conductors of a solver input')
-        return _validated_rcx25_artifacts(result)
+        _validate_rcx25_result(result)
+        return
     if result.inputs.HasField('pex_input'):
         raise ValueError('a PEX input requires a 2.5D extraction')
     if not cell.c_result.HasField('field_solver_result'):
         raise ValueError('it has neither a field-solver capacitance result nor a 2.5D extraction')
-    capacitance = _validated_field_solver_result(result, conductor_ids)
-    return [*input_artifacts(result), capacitance.scene, *capacitance.inputs, capacitance.log,
-            *(output.artifact for output in capacitance.outputs)]
+    _validate_field_solver_result(result, conductor_ids)
 
 
-def _validated_field_solver_result(result: PEXResult,
-                                   conductor_ids: Optional[Collection[str]]) -> FieldSolverCapacitanceResult:
+def _validate_field_solver_result(result: PEXResult, conductor_ids: Optional[Collection[str]]):
     from .capacitance_evaluation import SUPPORTED_CAPACITANCE_DERIVATIONS, charge_rows, validate_matrix_metadata
     from kpex_protobuf.kpex.result.capacitance_matrix_pb2 import CapacitanceDerivation, MaxwellCapacitanceMatrix
     from kpex_protobuf.kpex.result.solver_execution_pb2 import SolverArtifactRole, SolverExecution
@@ -239,7 +243,6 @@ def _validated_field_solver_result(result: PEXResult,
     if not capacitance.HasField('netlist_matrix'):
         raise ValueError('the netlist matrix is missing')
     _validate_netlist_matrix(capacitance)
-    return capacitance
 
 
 def _validate_solver_conductors(conductors: Sequence[SolverConductor], conductor_ids: Sequence[str]):
@@ -329,7 +332,7 @@ def validate_rcx25_setting_choices(settings: RCX25ExtractionSettings):
                              f'{", ".join(key for key, number in enum.items() if number != 0)}')
 
 
-def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
+def _validate_rcx25_result(result: PEXResult):
     from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as Settings
 
     cell = result.top_cell_extraction_result
@@ -355,7 +358,6 @@ def _validated_rcx25_artifacts(result: PEXResult) -> List[ArtifactReference]:
         raise ValueError(f'a result of mode {mode} needs its capacitances')
     else:
         _validate_analytical_capacitances(cell.c_result.analytical_result, node_ids_by_net)
-    return input_artifacts(result)
 
 
 def _validate_white_boxed_devices(extraction: RCX25Extraction):

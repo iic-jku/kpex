@@ -145,18 +145,6 @@ class SideOverlapCap:
         return f"(Side Overlap): {self.key} = {round(self.cap_value, 6)}fF"
 
 
-def _node_names_by_id(networks: Sequence[r_network_pb2.RNetwork],
-                      net_names: Collection[NetName],
-                      port_labels_by_net: Mapping[NetName, Sequence[Label]]) -> Dict[NetName, Dict[int, NetName]]:
-    """
-    :param net_names: see node_names_by_network
-    :param port_labels_by_net: see label_port_names
-    :return: the names of the nodes of each network in the netlist, by node ID
-    """
-    return {net_name: names.by_node_id
-            for net_name, names in node_names_by_network(networks, net_names, port_labels_by_net).items()}
-
-
 class CapacitanceContributions:
     """
     The contributions to the capacitance between two plates (see OverlapKey, SidewallKey and SideOverlapKey),
@@ -225,6 +213,15 @@ class CapacitanceDistribution:
         return index
 
 
+class NamedNodes(NamedTuple):
+    """
+    The names of the nodes of the resistor networks, and what they depend on (see CellExtractionResults.node_names)
+    """
+    r_extraction_result: pex_result_pb2.RExtractionResult
+    net_names: FrozenSet[NetName]
+    names_by_net: Dict[NetName, NetworkNodeNames]
+
+
 class PartCapacitances(NamedTuple):
     """
     The contributions of a part of the overlaps or of the edges, as another process has them
@@ -270,6 +267,7 @@ class CellExtractionResults:
     r_extraction_result: pex_result_pb2.RExtractionResult = field(default_factory=lambda: pex_result_pb2.RExtractionResult())
 
     _distribution: Optional[CapacitanceDistribution] = field(default=None, init=False, repr=False, compare=False)
+    _named_nodes: Optional[NamedNodes] = field(default=None, init=False, repr=False, compare=False)
 
     @property
     def needs_capacitance_geometry(self) -> bool:
@@ -382,8 +380,7 @@ class CellExtractionResults:
                                net_a, net_b} - {None})
         if distribution is not None:
             net_names |= distribution.net_names
-        networks = self.r_extraction_result.networks
-        node_names_by_id = _node_names_by_id(networks, net_names, self.circuit_port_labels)
+        node_names_by_id = {net_name: names.by_node_id for net_name, names in self.node_names(net_names).items()}
         if distribution is not None and node_names_by_id == distribution.node_names_by_id:
             distribution.net_names = net_names
             return distribution
@@ -393,7 +390,7 @@ class CellExtractionResults:
                                f"the resistor networks that capacitances went onto: name the nets of the circuit "
                                f"before (see circuit_net_names)")
         distributor = CapacitanceDistributor.from_networks(
-            ((network, node_names_by_id[network.net_name]) for network in networks),
+            ((network, node_names_by_id[network.net_name]) for network in self.r_extraction_result.networks),
             substrate_layer_name=self.substrate_layer_name,
             substrate_net_name=self.substrate_net_name,
             substrate_well_layer_names=self.substrate_well_layer_names
@@ -617,14 +614,25 @@ class CellExtractionResults:
         return frozenset({*self.circuit_net_names, *capacitance_nets, *self._piece_names(),
                           self.substrate_net_name} - {None})
 
+    def node_names(self, net_names: FrozenSet[NetName]) -> Dict[NetName, NetworkNodeNames]:
+        """
+        :param net_names: which no other node of the netlist takes, e.g. net_names of these results
+        :return: node_names_by_network of the resistor networks, which are complete. As it takes seconds for
+                 a large layout, the nodes are only named again for other net names or other networks
+        """
+        named = self._named_nodes
+        if named is None or named.r_extraction_result is not self.r_extraction_result or named.net_names != net_names:
+            names_by_net = node_names_by_network(self.r_extraction_result.networks, net_names, self.circuit_port_labels)
+            named = self._named_nodes = NamedNodes(self.r_extraction_result, net_names, names_by_net)
+        return named.names_by_net
+
     def nets_joined_by_substrate(self) -> List[NetName]:
         """
         :return: the nets with pieces of their resistor networks that only the substrate, a well or a tap joins
         """
-        networks = self.r_extraction_result.networks
-        names_by_net = node_names_by_network(networks, self.net_names(), self.circuit_port_labels)
+        names_by_net = self.node_names(self.net_names())
         return sorted(network.net_name
-                      for network in networks
+                      for network in self.r_extraction_result.networks
                       if network.substrate_joined_node_ids and names_by_net[network.net_name].joined_by_substrate)
 
     def add_distributed_capacitance(self,
@@ -649,7 +657,9 @@ class CellExtractionResults:
                  at exclusion markers, at a cut, or from the substrate net to the substrate
                  (see has_capacitances_within_net)
         """
-        node_a, node_b = (self.net_of_capacitance(node) for node in node_pair)
+        node_a, node_b = node_pair
+        if self.exclusions is not None:  # NOTE: once for the pair, of which a large layout has millions
+            node_a, node_b = self.net_of_capacitance(node_a), self.net_of_capacitance(node_b)
         return None if node_a == node_b else NetCoupleKey(node_a, node_b).normed()
 
     def distributed_capacitances(self) -> Dict[NetCoupleKey, float]:
@@ -684,12 +694,12 @@ class CellExtractionResults:
             return capacitances
 
         # NOTE: each kind summed up on its own first, as the sum of floating-point numbers depends on their order
-        return ExtractionSummary.merged([
-            ExtractionSummary(capacitances=table, resistances={})
-            for table in (distributed(self.overlap_table, lambda key: (key.net_bot, key.net_top)),
-                          distributed(self.sidewall_table, lambda key: (key.net1, key.net2)),
-                          distributed(self.sideoverlap_table, lambda key: (key.net_inside, key.net_outside)))
-        ]).capacitances
+        capacitances = distributed(self.overlap_table, lambda key: (key.net_bot, key.net_top))
+        for table, plates in ((self.sidewall_table, lambda key: (key.net1, key.net2)),
+                              (self.sideoverlap_table, lambda key: (key.net_inside, key.net_outside))):
+            for node_key, value in distributed(table, plates).items():
+                capacitances[node_key] += value
+        return capacitances
 
     def summarize(self) -> ExtractionSummary:
         return summarize_networks(self.r_extraction_result.networks, self.distributed_capacitances(),

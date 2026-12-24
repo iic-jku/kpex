@@ -877,7 +877,7 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
 
                 result = rcx25_pex_result(cell_name='Cell', r_result=results.r_extraction_result,
                                           capacitances=results.distributed_capacitances(),
-                                          circuit_net_names=results.net_names(), port_labels_by_net=port_labels,
+                                          node_names_by_net=results.node_names(results.net_names()),
                                           substrate_net_name=None, settings=RCX25ExtractionSettings(),
                                           exclusions=None, white_boxed_device_ids=[], database_unit_um=0.001,
                                           inputs=ExtractionInputProvenance())
@@ -885,8 +885,27 @@ assert unittest.TextTestRunner().run(suite).wasSuccessful()
                 self.assertEqual(summary.resistances, replayed.resistances)
                 self.assertEqual(set(summary.capacitances), set(replayed.capacitances))
                 locations = NodeLocations.from_networks(result.top_cell_extraction_result.r_result.networks, 0.001,
-                                                        results.net_names(), port_labels)
+                                                        results.node_names(results.net_names()))
                 self.assertEqual({'W', 'W.n3$1'}, set(locations.by_node_name))
+
+    def test_nodes_are_named_again_only_for_other_net_names_or_networks(self):
+        K = r_network_pb2.RNode.Kind
+        nodes = [(1, K.KIND_PIN, 'W'), (2, K.KIND_WIRE_JUNCTION, 'n3')]
+        results = CellExtractionResults(cell_name='Cell', circuit_net_names=frozenset({'V', 'W'}))
+        self.add_network(results, 'W', nodes=nodes, elements=[(1, 2, 3.0)])
+
+        names = results.node_names(results.net_names())
+        self.assertEqual({1: 'W', 2: 'W.n3'}, names['W'].by_node_id)
+        self.assertIs(names, results.node_names(frozenset({'W', 'V'})))
+
+        # NOTE: a net of the name of the node, so that the node gets another one
+        avoiding = results.node_names(results.net_names() | {'W.n3'})
+        self.assertEqual({1: 'W', 2: 'W.n3$1'}, avoiding['W'].by_node_id)
+        self.assertEqual({1: 'W', 2: 'W.n3'}, results.node_names(results.net_names())['W'].by_node_id)
+
+        results.r_extraction_result = pex_result_pb2.RExtractionResult()
+        self.add_network(results, 'V', nodes=[(1, K.KIND_PIN, 'V')], elements=[])
+        self.assertEqual(['V'], list(results.node_names(results.net_names())))
 
     def test_summarize_the_port_of_a_label_is_unique_regardless_of_case(self):
         # the label D is the name of the net d too, for SPICE, which reads names case-insensitively
