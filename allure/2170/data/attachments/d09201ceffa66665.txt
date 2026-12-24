@@ -1,0 +1,15 @@
+SUBPROCESS __kpex__:kpex_cli.py:4565 kpex extract --2.5D --pdk gf180mcuD --cell tm11k_lead_over_mim --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/gf180mcuD/test_patterns/tm11k_lead_over_mim.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/gf180mcuD/test_patterns/tm11k_lead_over_mim.gds.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa57 --mode CC
+INFO     __kpex__:kpex_cli.py:1640 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1691 Found cell tm11k_lead_over_mim in layout /home/runner/work/kpex/kpex/testdata/designs/gf180mcuD/test_patterns/tm11k_lead_over_mim.gds.gz (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa57/tm11k_lead_over_mim__tm11k_lead_over_mim/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4857 Peak memory (resident set size) after preparing the LVSDB: 403.6 MiB, largest subprocess 713.5 MiB
+INFO     __kpex__:kpex_cli.py:4876 (81, 0) -> (metal5_con)
+INFO     __kpex__:kpex_cli.py:4876 (41, 144) -> (via4_n_cap)
+INFO     __kpex__:kpex_cli.py:4876 (46, 0) -> (metal4_cap metal4_n_cap)
+INFO     __kpex__:kpex_cli.py:4876 (75, 0) -> (fuse_cap)
+INFO     __kpex__:kpex_cli.py:2989 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa57/tm11k_lead_over_mim__tm11k_lead_over_mim/tm11k_lead_over_mim_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3019 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa57/tm11k_lead_over_mim__tm11k_lead_over_mim/tm11k_lead_over_mim_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2738 Sidewall halo: 8 µm (tech info of gf180mcuD)
+INFO     __kpex__:kpex_cli.py:4682 Peak memory (resident set size) after the run: 403.6 MiB, largest subprocess 713.5 MiB
