@@ -64,11 +64,14 @@ from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import count
-from typing import Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import (
+    Callable, Dict, Final, Iterable, Iterator, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
+)
 
 import klayout.db as kdb
 import klayout.pex as klp
 
+from kpex.common.processes import results_of_processes
 from kpex.rcx25.r.resistance_solver import TerminalContact
 
 
@@ -1300,20 +1303,40 @@ class _LocalNode:
     location: kdb.Box  # in database units
 
 
-def _polygon_network(polygon: kdb.Polygon,
-                     points: Sequence[Tuple[int, kdb.Point]],
-                     terminals: Sequence[Tuple[int, kdb.Polygon]],
-                     contacts: Sequence[Tuple[_Port, kdb.Box]],
-                     areas: Sequence[Tuple[int, kdb.Box]]) -> Tuple[klp.RNetwork, Dict[int, _LocalNode]]:
+class _PolygonPorts(NamedTuple):
     """
-    :param points: point ports, by index, which can lie outside the polygon
-    :param terminals: polygon ports at their center, by index, which can lie outside the polygon
-    :param contacts: the other polygon ports, with their boxes, which contact the polygon where the center line of the
-                     box or its area touches it
-    :param areas: vias, by index, which contact the polygon where their boxes touch it
-    :return: the simplified network of the polygon, in squares, with the ports and locations of its nodes
-             by object ID (as KLayout's SquareCountingRExtractor::extract)
+    A polygon of a conductor, with the ports in its bounding box, which need not contact it
     """
+    polygon: kdb.Polygon
+    points: List[Tuple[int, kdb.Point]]  # point ports, by index
+    terminals: List[Tuple[int, kdb.Polygon]]  # polygon ports at their center, by index
+    # The other polygon ports, with their boxes, which contact the polygon where the center line of the box or its area
+    # touches it
+    contacts: List[Tuple[_Port, kdb.Box]]
+    areas: List[Tuple[int, kdb.Box]]  # vias, by index, which contact the polygon where their boxes touch it
+
+    def size(self) -> int:
+        """
+        :return: what the time for the network of the polygon grows with
+        """
+        return (self.polygon.num_points() + len(self.points) + len(self.terminals) + len(self.contacts)
+                + len(self.areas))
+
+
+class _PolygonNetwork(NamedTuple):
+    """
+    The simplified network of a polygon, in plain types, which another process can send
+    """
+    nodes: List[_LocalNode]
+    elements: List[Tuple[int, int, float]]  # between the nodes, by their indexes, in squares
+
+
+def _polygon_network(ports_of_polygon: _PolygonPorts) -> _PolygonNetwork:
+    """
+    :return: as KLayout's SquareCountingRExtractor::extract, with its nodes and elements in the order of KLayout's
+             simplified network
+    """
+    polygon, points, terminals, contacts, areas = ports_of_polygon
     boxes = rectangles(polygon)
     edges = shared_edges(boxes)
     locations: Dict[_Port, kdb.Box] = {}
@@ -1424,8 +1447,53 @@ def _polygon_network(polygon: kdb.Polygon,
         network.create_element(squares, nodes[a], nodes[b])
     network.simplify()
     by_id = {node.object_id(): port for port, node in nodes.items()}
-    return network, {node.object_id(): _LocalNode(by_id[node.object_id()], locations[by_id[node.object_id()]])
-                     for node in network.each_node()}
+    kept = [node.object_id() for node in network.each_node()]
+    index_by_id = {object_id: index for index, object_id in enumerate(kept)}
+    return _PolygonNetwork([_LocalNode(by_id[object_id], locations[by_id[object_id]]) for object_id in kept],
+                           [(index_by_id[element.a().object_id()], index_by_id[element.b().object_id()],
+                             element.resistance()) for element in network.each_element()])
+
+
+# NOTE: a point or port takes 44 µs on average for gcd of sky130A, so a full part 0.1 s, and a new process some 300 ms
+#       to start
+MAX_SIZE_OF_PART: Final[int] = 2048
+MIN_SIZE_PER_PROCESS: Final[int] = 8192
+
+
+def _parts(polygons: Iterable[_PolygonPorts]) -> Iterator[List[_PolygonPorts]]:
+    """
+    :return: the polygons in their order, each part with as many as it takes to have MAX_SIZE_OF_PART
+    """
+    part: List[_PolygonPorts] = []
+    size = 0
+    for polygon in polygons:
+        part.append(polygon)
+        size += polygon.size()
+        if size >= MAX_SIZE_OF_PART:
+            yield part
+            part, size = [], 0
+    if part:
+        yield part
+
+
+def _networks_of_parts() -> Callable[[List[_PolygonPorts]], List[_PolygonNetwork]]:
+    """
+    What each process calls (see results_of_processes)
+    """
+    return lambda part: list(map(_polygon_network, part))
+
+
+def _polygon_networks(polygons: Sequence[_PolygonPorts], process_count: int) -> Iterator[_PolygonNetwork]:
+    """
+    :param process_count: at most, as few polygons take less time than to start a process
+    :return: the networks in the order of the polygons, the same for any number of processes
+    """
+    process_count = min(process_count, sum(polygon.size() for polygon in polygons) // MIN_SIZE_PER_PROCESS)
+    if process_count < 2:
+        yield from map(_polygon_network, polygons)
+        return
+    for networks in results_of_processes(_networks_of_parts, (), _parts(polygons), process_count):
+        yield from networks
 
 
 def extract_rectilinear_conductor(network: klp.RNetwork,
@@ -1436,7 +1504,8 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
                                   terminals: Sequence[Tuple[kdb.Polygon, Callable[[], klp.RNode]]],
                                   areas: Sequence[Tuple[kdb.Box, Callable[[], klp.RNode]]],
                                   dbu: float,
-                                  contacts: Mapping[int, TerminalContact]) -> Dict[int, kdb.DBox]:
+                                  contacts: Mapping[int, TerminalContact],
+                                  process_count: int = 1) -> Dict[int, kdb.DBox]:
     """
     Add the square counting networks of the polygons of a rectilinear conductor to the network of its net,
     as KLayout's RNetExtractor::extract_conductor does for its own square counting
@@ -1448,6 +1517,8 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
     :param dbu: in µm
     :param contacts: of polygon ports, by index: where each contacts the conductor instead of at the center of its box
                      (see ResistanceProblem.terminal_contacts)
+    :param process_count: that can count the squares of its polygons at the same time, at most. The network is the same
+                          for any number, down to the last bit
     :return: the locations, in µm, of the nodes it creates, by object ID, as KLayout's API cannot set them
     """
     locations: Dict[int, kdb.DBox] = {}
@@ -1470,30 +1541,24 @@ def extract_rectilinear_conductor(network: klp.RNetwork,
                 locations.setdefault(node.object_id(), local.location.to_dtype(dbu))
         return node
 
-    polygons = list(region.each_merged())
-    tree = _indexed(polygon.bbox() for polygon in polygons)
-    points_of: List[List[Tuple[int, kdb.Point]]] = [[] for _ in polygons]
-    terminals_of: List[List[Tuple[int, kdb.Polygon]]] = [[] for _ in polygons]
+    polygons = [_PolygonPorts(polygon, [], [], [], []) for polygon in region.each_merged()]
+    tree = _indexed(ports_of_polygon.polygon.bbox() for ports_of_polygon in polygons)
     for index, (point, _) in enumerate(points):
         for polygon_index in _touching(tree, kdb.Box(point, point)):
-            points_of[polygon_index].append((index, point))
-    contacts_of: List[List[Tuple[_Port, kdb.Box]]] = [[] for _ in polygons]
-    areas_of: List[List[Tuple[int, kdb.Box]]] = [[] for _ in polygons]
+            polygons[polygon_index].points.append((index, point))
     for index, (terminal, _) in enumerate(terminals):
         contact = contacts.get(index)
         for polygon_index in _touching(tree, terminal.bbox()):
             if contact is None:
-                terminals_of[polygon_index].append((index, terminal))
+                polygons[polygon_index].terminals.append((index, terminal))
             else:
-                contacts_of[polygon_index].append(((_TERMINAL_KINDS[contact], index), terminal.bbox()))
+                polygons[polygon_index].contacts.append(((_TERMINAL_KINDS[contact], index), terminal.bbox()))
     for index, (area, _) in enumerate(areas):
         for polygon_index in _touching(tree, area):
-            areas_of[polygon_index].append((index, area))
-    for polygon, local_points, local_terminals, local_contacts, local_areas in zip(polygons, points_of, terminals_of,
-                                                                                    contacts_of, areas_of):
-        local, local_nodes = _polygon_network(polygon, local_points, local_terminals, local_contacts, local_areas)
-        mapped = {object_id: global_node(node) for object_id, node in local_nodes.items()}
-        for element in local.each_element():
-            resistance = element.resistance() * sheet_resistance if sheet_resistance >= 1e-10 else 0.0
-            network.create_element(resistance, mapped[element.a().object_id()], mapped[element.b().object_id()])
+            polygons[polygon_index].areas.append((index, area))
+    for local_nodes, elements in _polygon_networks(polygons, process_count):
+        nodes = [global_node(node) for node in local_nodes]
+        for a, b, squares in elements:
+            resistance = squares * sheet_resistance if sheet_resistance >= 1e-10 else 0.0
+            network.create_element(resistance, nodes[a], nodes[b])
     return locations

@@ -1967,6 +1967,17 @@ One more rule chooses the axis of a rectangle with contacts:
   with a contact beside a narrower wire. They then take the other axis if that misses fewer squares
   between their joins and contacts
 
+The polygons of a conductor don't depend on each other. For a large net, several processes count their
+squares, `--jobs` at most, with at least 8192 points and ports of polygons for each:
+
+- A process gets polygons with 2048 points and ports at a time, or a single larger one, and sends back
+  their networks
+- `kpex` adds the networks to that of the net in the order of the polygons, so the result has the same
+  bits for any number of processes
+- For `gcd` of `sky130A`, 8 processes take 106 s for all resistances, a single one 179 s. The power nets
+  have nearly all polygons that take long. Each process needs 75 MB, as it imports `KLayout`, but no CLI
+- An error in a process names the net and the polygon, as without processes
+
 The grids cost time and resistors. On the `sky130A` `gcd`, square counting of `li1`, `met1` and `met2`
 gives 735,966 nodes and 1,394,566 resistors in 67.9 s, where plain square counting gave 672,001 nodes and
 645,211 resistors in 37.5 s (KLayout 0.30.14). Nearly all of the additional nodes and resistors are in the

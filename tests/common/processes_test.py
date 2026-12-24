@@ -32,7 +32,7 @@ import shutil
 import sys
 import threading
 import time
-from typing import Any, Callable, Dict, Final, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Final, Iterator, List, Optional, Tuple, Type
 from unittest import mock
 
 import allure
@@ -62,18 +62,36 @@ def doubled() -> Callable[[bytes], bytes]:
     return lambda task: task * 2
 
 
-def ending_at(last_index: int, exit_code: Optional[int]) -> Callable[[int], int]:
+def ending_at(last_index: int, exit_code: Optional[int]) -> Callable[[int], Any]:
     """
-    :param exit_code: None for an exception
+    :param exit_code: None for a result that can't be sent
     """
-    def end(index: int) -> int:
+    def end(index: int) -> Any:
         if index < last_index:
             return index
         if exit_code is None:
-            raise ValueError('no such task')
+            return lambda: index
         os._exit(exit_code)
 
     return end
+
+
+class ErrorOfTask(Exception):
+    """
+    An error that can't be pickled, as its class takes other arguments than the message
+    """
+    def __init__(self, index: int, reason: str):
+        super().__init__(f"task {index} fails: {reason}")
+
+
+def failing_from(first_index: int, error_class: Type[Exception]) -> Callable[[int], int]:
+    def fail(index: int) -> int:
+        if index < first_index:
+            time.sleep(0.2)  # NOTE: so that the other process fails before this result
+            return index
+        raise ErrorOfTask(index, 'too large') if error_class is ErrorOfTask else error_class(f"task {index} fails")
+
+    return fail
 
 
 class ResultThatEndsItsProcess:
@@ -149,6 +167,29 @@ def test_process_that_ends_early_is_an_error(exit_code: Optional[int], reported_
     # NOTE: a normal end of the other process, or results so far, must not hide it
     with pytest.raises(ProcessError, match=f"exit code {reported_code}"):
         list(results_of_processes(ending_at, (3, exit_code), range(5), process_count=2))
+    assert not multiprocessing.active_children()
+
+
+# NOTE: the second task fails before the first one is done, and so may the third one
+@pytest.mark.parametrize('error_class,raised_class,message', [
+    (ValueError, ValueError, 'task 1 fails'),
+    (ErrorOfTask, RuntimeError, 'ErrorOfTask: task 1 fails: too large'),
+])
+def test_error_of_a_task_is_raised_in_its_turn(error_class: Type[Exception], raised_class: Type[Exception],
+                                               message: str):
+    results = results_of_processes(failing_from, (1, error_class), range(5), process_count=2)
+    assert next(results) == 0
+    with pytest.raises(raised_class) as raised:
+        next(results)
+    assert str(raised.value) == message
+    note, = raised.value.__notes__
+    assert 'In another process' in note and 'in fail' in note  # NOTE: where it was raised
+    assert not multiprocessing.active_children()
+
+
+def test_process_short_of_memory_is_an_error_that_advises_fewer():
+    with pytest.raises(ProcessError, match='exit code 1. If the memory was short, use fewer'):
+        list(results_of_processes(failing_from, (1, MemoryError), range(3), process_count=2))
     assert not multiprocessing.active_children()
 
 
