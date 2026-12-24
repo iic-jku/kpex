@@ -136,7 +136,7 @@ class LVSDBFixture:
     @property
     def path_stem(self) -> str:
         relative_path = self.relative_gds_path
-        for suffix in ('.gds.gz', '.gds'):
+        for suffix in ('.gds.gz', '.gds', '.oas'):
             relative_path = relative_path.removesuffix(suffix)
         return os.path.join(FIXTURES_DIR, self.pdk, relative_path)
 
