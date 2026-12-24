@@ -1,6 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4552 kpex extract --pdk sky130A --magic --layout 'D:\a\kpex\kpex\testdata\designs\sky130A\test_patterns\nfet_li1.gds.gz' --magicrc 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo1\magicrc' --magic-mode CC --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo1' --out-netlist 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo1\copy.spice'
-INFO     __kpex__:kpex_cli.py:1630 Layout input file passed, running in LVS mode
-INFO     __kpex__:kpex_cli.py:1694 No explicit top cell specified, using top cell 'nfet_li1'
-INFO     __kpex__:run_result.py:247 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo1\nfet_li1__nfet_li1\kpex_result.json
-ERROR    __kpex__:kpex_cli.py:4665 --out-netlist: Unsafe output file C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_magic_rechecks_links_befo1\copy.spice, expected an unlinked regular file
-INFO     __kpex__:kpex_cli.py:4669 Peak memory (resident set size) after the run: 352.5 MiB
