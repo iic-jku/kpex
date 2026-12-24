@@ -47,6 +47,7 @@ from ihp_sg13g2 import (
     TOPMETAL2,
     label_terminals_from_left,
     mom_cap,
+    plates_m1_over_digisub,
     res_lvsres_wires,
     wire_across,
 )
@@ -92,6 +93,8 @@ PATTERNS: Dict[str, Callable[[], Pattern]] = {
     'cap_cmomf_w5u_l5u_m2_m3_m4_wire': cap_cmomf_w5u_l5u_m2_m3_m4_wire,
     'cap_cmomi_w8u9_l3u36_m2_m4_m45': cap_cmomi_w8u9_l3u36_m2_m4_m45,
     'res_lvsres_metal1_to_topmetal1': res_lvsres_metal1_to_topmetal1,
+    # NOTE: without the isolated p-well, as nBuLay is a forbidden layer in this PDK
+    'plates_m1_over_digisub': lambda: plates_m1_over_digisub(isolated_pwell=False),
 }
 
 

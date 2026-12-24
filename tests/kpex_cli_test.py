@@ -1116,6 +1116,29 @@ def test_only_substrate_label_in_top_cell_names_substrate(pdk: PDKName, cell: st
 
 
 @allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "Substrate")
+@pytest.mark.parametrize('mode', ['CC', 'RC'])
+@pytest.mark.parametrize('pdk', [PDKName.IHP_SG13G2, PDKName.IHP_SG13CMOS5L])
+def test_capacitances_above_digisub_go_to_net_of_its_pwell(pdk: PDKName, mode: str, tmp_path):
+    # NOTE: the p-well within digiSub is a net of its own, DS by its p-tap, apart from the substrate outside (VSS),
+    #       so the plate A over it couples to DS, and only its fringe beyond digiSub to VSS, rather than all to VSS,
+    #       as neither the LVS script nor the tech info had a layer of that p-well among the substrate's wells (#1149)
+    gds_path = PDKTestConfig(pdk).gds_path('test_patterns', 'plates_m1_over_digisub.gds.gz')
+    code, output = run_cli(KpexCLI().main, ['kpex', 'extract', '--pdk', pdk, '--2.5D', '--mode', mode,
+                                            '--lvsdb', lvsdb_fixture_path(pdk, gds_path), '--layout', gds_path,
+                                            '--out-dir', str(tmp_path)])
+    assert code == 0, output
+    netlist_path = tmp_path / 'plates_m1_over_digisub__plates_m1_over_digisub' / \
+        'plates_m1_over_digisub_k25d_pex_netlist.spice'
+    capacitance_of_a: Dict[str, float] = {}
+    for element in SpiceReader().read(str(netlist_path)).subcircuits[0].elements:
+        if element.kind == 'C' and 'A' in element.nodes:
+            other, = (node for node in element.nodes if node != 'A')
+            capacitance_of_a[other] = capacitance_of_a.get(other, 0.0) + float(element.value)
+    assert capacitance_of_a['DS'] > 10 * capacitance_of_a['VSS'], capacitance_of_a
+
+
+@allure.parent_suite("Unit Tests")
 @allure.tag("CLI", "Schematic", "Substrate")
 @pytest.mark.parametrize('mode', ['CC', 'R', 'RC'])
 @pytest.mark.parametrize('pdk', [PDKName.IHP_SG13G2, PDKName.IHP_SG13CMOS5L])
