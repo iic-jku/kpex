@@ -1,0 +1,12 @@
+SUBPROCESS __kpex__:kpex_cli.py:4617 kpex extract --pdk sky130A --magic --magic-mode RC --layout /tmp/pytest-of-runner/pytest-0/test_only_equal_labels_that_ar1/chip.gds --cell chip --out-dir /tmp/pytest-of-runner/pytest-0/test_only_equal_labels_that_ar1/out --out-netlist /tmp/pytest-of-runner/pytest-0/test_only_equal_labels_that_ar1/copy.spice --magic-analyze y
+INFO     __kpex__:kpex_cli.py:1647 Layout input file passed, running in LVS mode
+INFO     __kpex__:kpex_cli.py:1706 Found cell chip in layout /tmp/pytest-of-runner/pytest-0/test_only_equal_labels_that_ar1/chip.gds (only top cell)
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_only_equal_labels_that_ar1/out/chip__chip/kpex_result.json
+INFO     __kpex__:kpex_cli.py:2485 Copied expanded SPICE netlist to: /tmp/pytest-of-runner/pytest-0/test_only_equal_labels_that_ar1/copy.spice
+SUBPROCESS __kpex__:kpex_cli.py:2447 Report DB saved at: /tmp/pytest-of-runner/pytest-0/test_only_equal_labels_that_ar1/out/chip__chip/magic_RC/chip_MAGIC_report.rdb.gz
+SUBPROCESS __kpex__:kpex_cli.py:2448 SPICE netlist saved at: /tmp/pytest-of-runner/pytest-0/test_only_equal_labels_that_ar1/out/chip__chip/magic_RC/chip.pex.spice
+SUBPROCESS __kpex__:kpex_cli.py:2453 .subckt chip VSS B�
+.ends
+
+INFO     __kpex__:kpex_cli.py:4880 Peak memory (resident set size) after MAGIC: 519.5 MiB
+INFO     __kpex__:kpex_cli.py:4734 Peak memory (resident set size) after the run: 519.5 MiB
