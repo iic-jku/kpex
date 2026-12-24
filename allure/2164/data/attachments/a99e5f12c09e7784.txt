@@ -1,0 +1,31 @@
+SUBPROCESS __kpex__:kpex_cli.py:4565 kpex extract --pdk sky130A --2.5D --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/sideoverlap_simple_plates_li1_m1.lvsdb.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_report_has_the_markers_it3 --mode RC --report-resistances y --report-caps y
+INFO     __kpex__:kpex_cli.py:1640 LVSDB input file passed, bypassing LVS
+DEBUG    __kpex__:tool_version_constraints.py:361 KLAYOUT_NEIGHBORHOOD_VISITOR: KLayout Python module >= 0.30.1 — the KPEX/2.5D engine needs PolygonNeighborhoodVisitor, EdgeNeighborhoodVisitor and the *WithProperties geometry classes
+DEBUG    __kpex__:tool_version_constraints.py:361 KLAYOUT_PEX_MODULE: KLayout Python module >= 0.30.2 — resistance extraction needs the klayout.pex module
+DEBUG    __kpex__:tool_version_constraints.py:361 KLAYOUT_RESISTANCE_FIXES: KLayout Python module >= 0.30.3 — earlier releases have bugs in resistance extraction
+DEBUG    __kpex__:tool_version_constraints.py:361 KLAYOUT_TESSELLATION_FIXES: KLayout Python module >= 0.30.13 — resistance extraction tessellates conductors with sloping edges by default. Earlier releases stop it with internal triangulation errors
+DEBUG    __kpex__:tool_version_constraints.py:361 KLAYOUT_03013_FIXES: KLayout Python module >= 0.30.13 — 0.30.13 fixes slow terminal lookup, neighborhood-visitor memory leaks and resistance-extraction crashes. Upgrading is recommended
+DEBUG    __kpex__:tool_version_constraints.py:361 KLAYOUT_TERMINAL_POLYGONS: KLayout Python module >= 0.30.14 — 0.30.14 preserves every polygon of a device terminal. Older versions can lose terminal geometry and produce incorrect interconnect resistance. Regenerate existing LVS databases with 0.30.14 or later
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_report_has_the_markers_it3/sideoverlap_simple_plates_li1_m1__sideoverlap_simple_plates_li1_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4857 Peak memory (resident set size) after preparing the LVSDB: 584.7 MiB
+INFO     __kpex__:kpex_cli.py:4876 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4876 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4876 (67, 16) -> (li_pin_con)
+INFO     __kpex__:kpex_cli.py:4876 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:2989 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_report_has_the_markers_it3/sideoverlap_simple_plates_li1_m1__sideoverlap_simple_plates_li1_m1/sideoverlap_simple_plates_li1_m1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3019 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_report_has_the_markers_it3/sideoverlap_simple_plates_li1_m1__sideoverlap_simple_plates_li1_m1/sideoverlap_simple_plates_li1_m1_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 2pins
+INFO     __kpex__:kpex_cli.py:2738 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 584.8 MiB
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 584.8 MiB
+INFO     __kpex__:kpex_cli.py:3944 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_report_has_the_markers_it3/sideoverlap_simple_plates_li1_m1__sideoverlap_simple_plates_li1_m1/sideoverlap_simple_plates_li1_m1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4061 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4061 C1;li1;met1;0.122;
+SUBPROCESS __kpex__:kpex_cli.py:4061 C2;li1;sky130_gnd;7.344;
+SUBPROCESS __kpex__:kpex_cli.py:4061 C3;met1;sky130_gnd;249.142;
+SUBPROCESS __kpex__:kpex_cli.py:4131 /tmp/pytest-of-runner/pytest-0/test_report_has_the_markers_it3/sideoverlap_simple_plates_li1_m1__sideoverlap_simple_plates_li1_m1/sideoverlap_simple_plates_li1_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4157 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_report_has_the_markers_it3/sideoverlap_simple_plates_li1_m1__sideoverlap_simple_plates_li1_m1/sideoverlap_simple_plates_li1_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4195 Peak memory (resident set size) after the netlist: 584.9 MiB
+INFO     __kpex__:kpex_cli.py:4682 Peak memory (resident set size) after the run: 584.9 MiB
