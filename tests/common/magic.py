@@ -73,7 +73,7 @@ def replaced_magic(pdk: PDK, cell: str, ext: str, netlist: str, pdk_root: Path) 
     def write_results(script_path: str, **_: Any):
         directory = Path(script_path).parent
         for name, text in ((f'{cell}.ext', ext), (f'{cell}.pex.spice', netlist)):
-            (directory / name).write_text(text, encoding='utf-8', errors='surrogateescape')
+            (directory / name).write_bytes(text.encode('utf-8', errors='surrogateescape'))
 
     with mock.patch.dict(os.environ, PDK_ROOT=str(pdk_root), KPEX_MAGIC_EXE=sys.executable), \
             mock.patch('kpex.kpex_cli.check_tool_versions', return_value=True), \

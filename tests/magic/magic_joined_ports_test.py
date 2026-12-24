@@ -108,19 +108,20 @@ def test_joined_ports_fail_without_a_netlist(tmp_path: Path):
     assert [f['kind'] for f in run_result(run_dir)['files'] if 'netlist' in f['kind']] == []
 
 
-# In the netlist and the extraction file as MAGIC 8.3.715 writes them: the bytes of the layout, here Latin-1 (\udcb5
-# is the byte B5)
+# MAGIC 8.3.715 writes the bytes of the layout to the netlist and the extraction file, here Latin-1.
+# NOTE: as bytes, since the Allure report of the CI has the parameters and can't write surrogates
 @pytest.mark.parametrize('left_label,right_label,shorted_by', [
-    pytest.param('a\udcb5b', 'a\udcb5b', r"label 'a\xb5b' of cell instance 'conn_0'", id='same byte'),
-    pytest.param('a\udcb5b', 'a\udcb0b', None, id='other byte'),
-    pytest.param('a\udcb5b', r'a\xb5b', None, id='characters of the escape'),
+    pytest.param(b'a\xb5b', b'a\xb5b', r"label 'a\xb5b' of cell instance 'conn_0'", id='same byte'),
+    pytest.param(b'a\xb5b', b'a\xb0b', None, id='other byte'),
+    pytest.param(b'a\xb5b', br'a\xb5b', None, id='characters of the escape'),
 ])
-def test_only_equal_labels_that_are_not_utf_8_join_ports(tmp_path: Path, left_label: str, right_label: str,
+def test_only_equal_labels_that_are_not_utf_8_join_ports(tmp_path: Path, left_label: bytes, right_label: bytes,
                                                          shorted_by: Optional[str]):
+    left, right = (label.decode('utf-8', errors='surrogateescape') for label in (left_label, right_label))
     code, output, run_dir = extract_with(
         'port "B\udcb5" 4 1100 0 1800 200 m1\nport "VSS" 3 -600 0 100 200 m1\n'
-        f'node "B\udcb5" 5 595.85 800 0 m1 0 0\nequiv "B\udcb5" "conn_0.{right_label}"\n'
-        f'substrate "VSS" 5 0 -600 0 m1 0 0\nequiv "VSS" "conn_0.{left_label}"\n',
+        f'node "B\udcb5" 5 595.85 800 0 m1 0 0\nequiv "B\udcb5" "conn_0.{right}"\n'
+        f'substrate "VSS" 5 0 -600 0 m1 0 0\nequiv "VSS" "conn_0.{left}"\n',
         '.subckt chip VSS B\udcb5\n.ends\n', tmp_path, '--magic-analyze', 'y')
     result = run_result(run_dir)
     if shorted_by is None:
