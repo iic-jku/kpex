@@ -38,7 +38,7 @@ import klayout.db as kdb
 
 from .capacitance_distributor import NodeSite
 from .extraction_results import (
-    DeviceTerminalKey, ExtractionSummary, node_names_by_network, renumbered_device_terminals,
+    DeviceTerminalKey, ExtractionSummary, NetworkNodeNames, renumbered_device_terminals,
 )
 from ..device_models import DeviceModels
 from ..klayout.netlist_printer import mapped_device_line
@@ -59,7 +59,7 @@ from ..netlist.rc_network import RCNetwork
 from ..netlist.rc_reduction import GROUND_NODE_NAME, TIE_RESISTANCE, ReductionOptions, reduce_network
 from ..netlist.spice_rc_netlist import REDUCED_CAPACITOR_PREFIX, REDUCED_RESISTOR_PREFIX, TIE_PREFIX, unused_names
 from ..netlist.spice_syntax import GROUND_NODE_NAMES
-from ..types import Label, NetName
+from ..types import NetName
 
 import kpex_protobuf.kpex.r.r_network_pb2 as r_network_pb2
 
@@ -228,12 +228,10 @@ class NodeLocations:
 
     @classmethod
     def from_networks(cls, networks: Sequence[r_network_pb2.RNetwork], database_unit_um: float,
-                      circuit_net_names: Collection[NetName],
-                      port_labels_by_net: Mapping[NetName, Sequence[Label]]) -> NodeLocations:
+                      names_by_net: Mapping[NetName, NetworkNodeNames]) -> NodeLocations:
         """
         :param database_unit_um: of the locations of the nodes (the DBU of the extraction)
-        :param circuit_net_names: see node_names_by_network
-        :param port_labels_by_net: see label_port_names
+        :param names_by_net: of the nodes in the netlist (see node_names_by_network)
 
         NOTE: a node of the netlist that is several nodes of the resistor network (e.g. the ports of a device terminal)
               is at its pin if it has one, otherwise at its first node by name
@@ -246,7 +244,6 @@ class NodeLocations:
 
         by_node_name: Dict[NetName, DSPFLocation] = {}
         by_device_terminal: Dict[DeviceTerminalKey, DSPFLocation] = {}
-        names_by_net = node_names_by_network(networks, circuit_net_names, port_labels_by_net)
         for network in networks:
             names = names_by_net[network.net_name]
             nodes_by_id = {node.node_id: node for node in network.nodes}

@@ -37,7 +37,7 @@ from kpex.common.pex_result import read_pex_result
 from kpex.klayout.connectivity_snapshot import connectivity_netlist
 from kpex.rcx25.dspf_netlist import NodeLocations
 from kpex.rcx25.extraction_result import FEMTOFARADS_PER_FARAD, rcx25_result_summary
-from kpex.rcx25.extraction_results import MIN_NODE_CAPACITANCE, NetCoupleKey
+from kpex.rcx25.extraction_results import MIN_NODE_CAPACITANCE, NetCoupleKey, node_names_by_network
 from kpex.rcx25.netlist_checks import check_rc_netlist
 from kpex.rcx25.netlist_expander import RCX25NetlistExpander
 from kpex_protobuf.kpex.layout.location_pb2 import Location
@@ -212,8 +212,10 @@ def test_node_takes_no_name_of_a_net_without_resistor_network(tmp_path: Path, mo
     result = read_pex_result(saved.path)
     summary = rcx25_result_summary(result, saved.net_names(), saved.port_labels_by_net_name())
     assert summary.resistances == {NetCoupleKey('A', 'A.n2$1'): 1.5, NetCoupleKey('B', 'B.n6'): 1.5}
-    locations = NodeLocations.from_networks(result.top_cell_extraction_result.r_result.networks,
+    networks = result.top_cell_extraction_result.r_result.networks
+    locations = NodeLocations.from_networks(networks,
                                             result.top_cell_extraction_result.rcx25_extraction.database_unit_um,
-                                            saved.net_names(), saved.port_labels_by_net_name())
+                                            node_names_by_network(networks, saved.net_names(),
+                                                                  saved.port_labels_by_net_name()))
     assert set(locations.by_node_name) == {'A', 'A.n2$1'}
     assert _netlist_problems(saved) == []

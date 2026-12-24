@@ -58,7 +58,7 @@ from kpex.pdk_config import PDK
 from kpex.pex25d.diagnostics import ExitCode
 from kpex.pex25d.reader import read_pex25d_text
 from kpex.rcx25.extraction_result import rcx25_result_summary
-from kpex.rcx25.extraction_results import ExtractionSummary
+from kpex.rcx25.extraction_results import ExtractionSummary, NetworkNodeNames
 from kpex.rcx25.extractor import RCX25Extractor
 from kpex.rcx25.r.r_extractor import RExtractionTechError
 from kpex.run_result import RESULT_FILE_NAME
@@ -66,6 +66,7 @@ from kpex.tech_info import TechDefError, TechInfo
 from kpex.util.protobuf_json import parse_protobuf_json
 from kpex.version import __version__
 from tests.common.file_system import file_system_identifies, file_tree
+from kpex_protobuf.kpex.r.r_network_pb2 import RNetwork
 from kpex_protobuf.kpex.result.pex_result_pb2 import PEXResult
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import TechnologyCatalog
 import kpex_protobuf.kpex.tech.tech_pb2 as tech_pb2
@@ -178,8 +179,9 @@ def test_extraction_summary_is_computed_once_for_all_netlist_outputs(mode: str, 
     port_labels: List[Mapping[str, Sequence[str]]] = []
 
     def record_summary(result: PEXResult, circuit_net_names: Collection[str],
-                       port_labels_by_net: Mapping[str, Sequence[str]]) -> ExtractionSummary:
-        summary = rcx25_result_summary(result, circuit_net_names, port_labels_by_net)
+                       port_labels_by_net: Mapping[str, Sequence[str]],
+                       node_names_by_net: Mapping[str, NetworkNodeNames]) -> ExtractionSummary:
+        summary = rcx25_result_summary(result, circuit_net_names, port_labels_by_net, node_names_by_net)
         summaries.append(summary)
         net_names.append(circuit_net_names)
         port_labels.append(port_labels_by_net)
@@ -196,6 +198,34 @@ def test_extraction_summary_is_computed_once_for_all_netlist_outputs(mode: str, 
     #       which is that of the result as saved
     saved = read_pex_result(tmp_path / 'nfet_li1__nfet_li1' / 'nfet_li1_k25d_pex_result.pb')
     assert summaries[0] == rcx25_result_summary(saved, net_names[0], port_labels[0])
+
+
+@allure.parent_suite("Unit Tests")
+@allure.tag("CLI", "PEX", "2.5D")
+@pytest.mark.parametrize('mode', ['R', 'RC'])
+def test_nodes_are_named_once_for_the_extraction_and_all_netlists(mode: str, tmp_path: Path):
+    # NOTE: it takes seconds for a large layout. DSPF needs the names too, for the locations of the nodes
+    name_nodes = NetworkNodeNames.from_network
+    named: Counter[str] = Counter()
+
+    def count_names(network: RNetwork, *args: Any) -> NetworkNodeNames:
+        named[network.net_name] += 1
+        return name_nodes(network, *args)
+
+    lvsdb_options = ['--lvsdb', lvsdb_fixture_path('sky130A', NFET_GDS_PATH)]
+    options = ['kpex', 'extract', '--pdk', 'sky130A', '--2.5D', '--mode', mode, '--netlist-format', 'dspf',
+               *lvsdb_options]
+    with mock.patch.object(NetworkNodeNames, 'from_network', count_names):
+        code, output = run_cli(KpexCLI().main, [*options, '--out-dir', str(tmp_path / 'live')])
+        assert code == 0, output
+        assert named and set(named.values()) == {1}, named
+
+        named.clear()
+        result_path = tmp_path / 'live' / 'nfet_li1__nfet_li1' / 'nfet_li1_k25d_pex_result.pb'
+        code, output = run_cli(KpexCLI().main, [*options, '--from-result', str(result_path),
+                                                '--out-dir', str(tmp_path / 'again')])
+        assert code == 0, output
+        assert named and set(named.values()) == {1}, named
 
 
 @allure.parent_suite("Unit Tests")
