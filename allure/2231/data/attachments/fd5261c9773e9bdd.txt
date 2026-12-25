@@ -1,0 +1,7 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --pdk sky130A --cache-lvs n --out-dir /tmp/pytest-of-runner/pytest-0/test_names_of_the_schematic_ha0/out --2.5D --mode RC --schematic /tmp/pytest-of-runner/pytest-0/test_names_of_the_schematic_ha0/chip.spice --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/cut_nfets_wired_in_top.lvsdb.gz
+WARNING  __kpex__:kpex_cli.py:1627 --schematic supplies matched names of nets without a label, and device names and port order for 2.5D output. --check checks device classes, totals and top pins. Use regular LVS for full verification
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+ERROR    __kpex__:kpex_cli.py:4731 Names in the schematic have to be UTF-8, but these of the subcircuit cut_nfets_wired_in_top aren't:
+  - port '\xb5'
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 537.8 MiB
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_names_of_the_schematic_ha0/out/cut_nfets_wired_in_top__cut_nfets_wired_in_top/kpex_result.json
