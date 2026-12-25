@@ -33,7 +33,7 @@ import klayout.db as kdb
 import pytest
 
 from kpex.gerber import FileMapping, GerberError, read_artwork
-from kpex.gerber.commands import normalized_artwork
+from kpex.gerber.commands import GerberCoordinates, normalized_artwork
 from kpex.gerber.connectivity import reconstruct_nets
 from tests.common.cli_runner import run_python_script
 from tests.gerber.fixtures import board, box, image, rectangle, upstream_fixture, write_job
@@ -243,6 +243,8 @@ def test_mapping_and_unattributed_files(tmp_path: Path):
     ('%IFprivate.gbr*%', r'top.gbr:\d+: unsupported extended command IF'),
     ('G92*', r'top.gbr:\d+: unsupported command G92'),
     ('%AMTEST*99,1,1*%', r'top.gbr:\d+: unsupported macro primitive 99'),
+    (r'%TF.ProjectId,\uD800*%', r'top.gbr:6: invalid Unicode escape in attribute'),
+    ('%TF.FileFunction,Copper,L2,Bot*%', r'top.gbr:6: conflicting TF.FileFunction'),
 ])
 def test_command_diagnostics(tmp_path: Path, change: str, expected: str):
     data = board(image('Copper,L1,Top', change))
@@ -345,6 +347,17 @@ def test_overlapping_repeats_composite_complete_blocks_in_order(tmp_path: Path):
     top = image('Copper,L1,Top', drawing, definitions='%ADD10R,2X2*%\n%ADD11R,1X1*%')
     copper = read_artwork(write_job(tmp_path, board(top))).copper[1]
     assert (copper ^ box(3, 3, 7, 5)).is_empty()
+
+
+def test_repeated_arcs_restore_quadrant_and_interpolation_modes(tmp_path: Path):
+    # Each copy starts with the same quarter circle. The first ends in linear, multi-quadrant mode.
+    drawing = ('D10*\nG74*\nG03*\nX3000000Y2000000D02*\n%SRX2Y1I5J0*%\n%LPD*%\n'
+               'X2000000Y3000000I1000000J0D01*\nG01*\nG75*\n%SR*%')
+    top = image('Copper,L1,Top', drawing, definitions='%ADD10C,0.2*%')
+    copper = read_artwork(write_job(tmp_path, board(top))).copper[1]
+    for offset in (0, 5):
+        assert (box(offset + 2.69, 2.69, offset + 2.72, 2.72) - copper).is_empty()
+        assert (box(offset + 2.49, 2.49, offset + 2.51, 2.51) & copper).is_empty()
 
 
 def test_disjoint_copper_reports_registration_error(tmp_path: Path):
@@ -454,6 +467,60 @@ def test_repeat_limit_includes_successive_blocks(tmp_path: Path, monkeypatch: py
     monkeypatch.setattr('kpex.gerber.commands._MAX_REPEAT_COMMANDS', 5)
     with pytest.raises(GerberError, match=r'top.gbr:\d+: step-and-repeat exceeds 5'):
         read_artwork(path)
+
+
+@pytest.mark.parametrize('drawing, line, message', [
+    ('%LPD*', 6, 'unterminated Gerber command'),
+    ('%LPD%', 6, 'extended command needs a terminating'),
+    ('%LPD*LPC*%', 6, 'multiple extended commands'),
+    ('%FSLAX24Y24*%', 6, 'unsupported coordinate format'),
+    ('%MOIN*%', 6, 'invalid or repeated units'),
+    ('%LPX*%', 6, 'unsupported polarity'),
+    ('%ADD*%', 6, 'invalid aperture definition'),
+    ('D04*', 6, 'unsupported command D04'),
+    ('M01*', 6, 'unsupported Gerber command M01'),
+    ('G36*\nG36*', 7, 'nested region'),
+    ('G36*\nX0Y0D01*', 7, 'expected a move followed by region contour draws'),
+    ('G37*', 6, 'unmatched region end'),
+    ('G36X0Y0D02*', 6, 'combined region delimiters'),
+    ('%SRX10000000Y1I2J0*%', 6, 'excessive step-and-repeat count'),
+    ('%SR*%', 6, 'unsupported or unmatched step-and-repeat'),
+    ('%SRX2Y1I2J0*%\n%ADD11C,0.2*%\n%SR*%', 7, 'AD definition inside step-and-repeat'),
+    ('%SRX2Y1I2J0*%\nD10*\nX2000000Y3000000D03*', 6, 'unclosed SR block'),
+])
+def test_preflight_reports_malformed_commands_at_original_line(drawing: str, line: int, message: str):
+    with pytest.raises(GerberError, match=rf'top\.gbr:{line}: {message}'):
+        normalized_artwork(image('Copper,L1,Top', drawing), 'top.gbr', False)
+
+
+def test_profile_requires_a_circular_aperture():
+    with pytest.raises(GerberError, match=r'edge\.gbr:5: profile requires a circular drawing aperture'):
+        normalized_artwork(image('Profile,NP', definitions='%ADD10R,1X2*%'), 'edge.gbr', True)
+
+
+@pytest.mark.parametrize('missing', ['%FSLAX46Y46*%', '%MOMM*%', 'M02*'])
+def test_empty_copper_image_still_needs_format_units_and_end(missing: str):
+    source = image('Copper,L1,Top').replace(missing, '')
+    with pytest.raises(GerberError, match=r'top\.gbr: expected .*FS.*MO.*M02'):
+        normalized_artwork(source, 'top.gbr', False)
+
+
+@pytest.mark.parametrize('missing', ['%FSLAX46Y46*%', '%MOMM*%'])
+def test_drawing_before_coordinate_declarations_is_rejected(missing: str):
+    source = image('Copper,L1,Top', 'X1Y2D02*').replace(missing, '')
+    with pytest.raises(GerberError, match=r'top\.gbr:6: specify coordinate format .* before drawing'):
+        normalized_artwork(source, 'top.gbr', False)
+
+
+def test_trailing_zero_suppression_respects_signed_coordinate_width():
+    # In 2.4 format both spellings mean -1.25 mm. The sign occupies no digit.
+    coordinates = GerberCoordinates()
+    coordinates.declare('FSTAX24Y24', 'top.gbr:1')
+    coordinates.declare('MOMM', 'top.gbr:2')
+    assert coordinates.decode('X', '-0125', 'top.gbr:3') == -1_250_000
+    assert coordinates.decode('X', '-012500', 'top.gbr:4') == -1_250_000
+    with pytest.raises(GerberError, match=r'top\.gbr:5: X-0012500 exceeds declared coordinate format'):
+        coordinates.decode('X', '-0012500', 'top.gbr:5')
 
 
 @pytest.mark.parametrize('x', [-2147483648, -2147483647, 2147483646, 2147483647])

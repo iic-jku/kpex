@@ -22,6 +22,7 @@
 # --------------------------------------------------------------------------------
 #
 
+from fractions import Fraction
 import hashlib
 import json
 from pathlib import Path
@@ -31,7 +32,7 @@ from typing import Callable, Optional, Tuple, Union
 from google.protobuf.json_format import MessageToJson
 import pytest
 
-from kpex.pcb_stackup import (StackConflictPolicy, available_board_stackups, bare_board_file,
+from kpex.pcb_stackup import (StackConflictPolicy, available_board_stackups, bare_board_file, board_grid_coordinate,
                               load_board_stackup, with_board_job)
 from kpex.pex25d.reader import read_pex25d_text
 from kpex.pex25d.resolver import resolve
@@ -43,6 +44,7 @@ from kpex_protobuf.kpex.pex25d.pex25d_domain_pb2 import DomainBox
 from kpex_protobuf.kpex.pex25d.pex25d_file_pb2 import ShapeRecord
 from kpex_protobuf.kpex.pex25d.pex25d_ground_pb2 import ElectricalReference
 from kpex_protobuf.kpex.pex25d.pex25d_units_pb2 import Units
+from kpex_protobuf.kpex.tech.process_stack_pb2 import BoardStackup
 from kpex_protobuf.kpex.tech.tech_catalog_pb2 import BoardJobStackup
 from kpex_protobuf.kpex.tech.tech_pb2 import Technology
 
@@ -104,10 +106,15 @@ def test_conflicting_job_needs_a_decision_and_moves_layers_above_the_changed_ply
         load_board_stackup(FOUR_LAYER, 'fabrication', job=job, conflicts=StackConflictPolicy.PREFER_PRESET)
 
 
-def conflicting_permittivity(tmp_path: Path) -> Tuple[str, BoardJobStackup]:
+def registered_job() -> BoardJobStackup:
     job = BoardJobStackup()
     job.source.id, job.source.uri = 'order', 'urn:example:order:1'
     job.source.revision, job.source.description = '1', 'Test order'
+    return job
+
+
+def conflicting_permittivity(tmp_path: Path) -> Tuple[str, BoardJobStackup]:
+    job = registered_job()
     job.layers.add(name='TopPrepreg', thickness_um=215.4, relative_permittivity=4.2)
     return FOUR_LAYER, job
 
@@ -166,6 +173,66 @@ def test_external_stack_rejects_anonymous_material_values_bad_elevations_and_ic_
         TechInfo.validate_tech_def(Technology(process_stack=dataset.process_stack), 'board')
 
 
+@pytest.mark.parametrize('missing, message', [
+    ('process_stack', 'standalone board process-stack dataset'),
+    ('description', 'Board stack needs a description'),
+])
+def test_job_reconciliation_revalidates_the_selected_dataset(missing: str, message: str):
+    selection = load_board_stackup(TWO_LAYER, 'd887')
+    selection.ClearField(missing)
+    with pytest.raises(TechDefError, match=message):
+        with_board_job(selection, registered_job())
+
+
+@pytest.mark.parametrize('change, message', [
+    (lambda s: s.ClearField('material_scenarios'), 'physical layers and material scenarios'),
+    (lambda s: setattr(s.layers[-1], 'name', 'B.Cu'), "duplicate layer name 'B.Cu'"),
+    (lambda s: setattr(s.layers[0].z_um, 'value', float('nan')), 'B.Cu z_um needs a finite value'),
+    (lambda s: setattr(s.layers[-1].thickness_um, 'value', 0), 'Invalid F.Cu thickness_um'),
+    (lambda s: s.layers[1].material_source_ids.append('jlc-impedance'), 'BottomPrepreg material needs distinct'),
+    (lambda s: setattr(s.layers[1], 'dielectric_material', ' '), 'BottomPrepreg needs a copper or dielectric'),
+    (lambda s: s.layers.pop(), 'outer copper on both faces'),
+    # Only inner foils get a clearance slab, whose name must stay distinct from physical layers.
+    (lambda s: setattr(s.layers[0].copper, 'clearance_dielectric_layer', 'Core'), 'B.Cu needs air outside'),
+    (lambda s: s.layers[2].copper.ClearField('clearance_dielectric_layer'), 'named inner clearance dielectric'),
+    (lambda s: setattr(s.layers[-1], 'name', 'In2.Cu.clearance'), 'In2.Cu.clearance is already a layer name'),
+    (lambda s: s.material_scenarios[0].relative_permittivity.pop('Core'), 'permittivity for each dielectric'),
+    (lambda s: setattr(s.material_scenarios[0].relative_permittivity['Core'], 'value', 0.999),
+     'Invalid Core relative_permittivity'),
+])
+def test_external_stack_rejects_invalid_plies_and_materials(
+        tmp_path: Path, change: Callable[[BoardStackup], object], message: str):
+    dataset = load_board_stackup(FOUR_LAYER, 'fabrication')
+    change(dataset.process_stack.board_stackup)
+    path = tmp_path / 'stack.pb.json'
+    path.write_text(MessageToJson(dataset), encoding='utf-8')
+    with pytest.raises(TechDefError, match=re.escape(message)):
+        load_board_stackup(path, 'fabrication')
+
+
+def test_job_and_coupon_require_one_selected_material_scenario():
+    dataset = load_board_stackup(FOUR_LAYER, 'fabrication')
+    stack = dataset.process_stack.board_stackup
+    other = load_board_stackup(FOUR_LAYER, 'd887')
+    stack.material_scenarios.add().CopyFrom(other.process_stack.board_stackup.material_scenarios[0])
+    with pytest.raises(TechDefError, match='Choose one material scenario before applying a board job'):
+        with_board_job(dataset, registered_job())
+    with pytest.raises(TechDefError, match='Choose one material scenario before building a coupon'):
+        bare_board_file(dataset, Units(), DomainBox(), ElectricalReference())
+
+
+def test_board_grid_coordinates_fit_signed_64_bits_exactly():
+    grid = Fraction(1, 10)
+    for boundary in (-2**63, 2**63 - 1):
+        assert board_grid_coordinate(boundary * grid, grid) == boundary
+    for outside in (-2**63 - 1, 2**63):
+        with pytest.raises(TechDefError, match='cannot be represented'):
+            board_grid_coordinate(outside * grid, grid)
+    for invalid in (Fraction(0), -grid):
+        with pytest.raises(TechDefError, match='grid must be positive'):
+            board_grid_coordinate(Fraction(1), invalid)
+
+
 def test_four_layer_preset_to_resolved_maskless_coupon():
     dataset = load_board_stackup(FOUR_LAYER, 'fabrication')
     # 100 nm grid keeps the .2/.4 µm faces exact and exercises length conversion.
@@ -205,6 +272,9 @@ def test_four_layer_preset_to_resolved_maskless_coupon():
     units.grid_numerator = 1000
     with pytest.raises(TechDefError, match='cannot be represented'):
         bare_board_file(dataset, units, domain, ref)
+    units.grid_denominator = 0
+    with pytest.raises(TechDefError, match='grid 1000/0 is not positive'):
+        bare_board_file(dataset, units, domain, ref)
 
 
 def test_gerber_job_maps_physical_order_and_retains_source_even_with_missing_dk(tmp_path: Path):
@@ -214,7 +284,7 @@ def test_gerber_job_maps_physical_order_and_retains_source_even_with_missing_dk(
     rows = [
         {'Type': 'SolderMask', 'Thickness': 0.012},
         {'Type': 'Copper', 'Name': 'Composant', 'Thickness': 0.035},
-        {'Type': 'Dielectric', 'Material': 'FR4', 'Thickness': 0.2},
+        {'Type': 'Dielectric', 'Material': 'fr4', 'Thickness': 0.2},
         {'Type': 'Copper', 'Name': 'Inner2', 'Thickness': 0.0152},
         {'Type': 'Dielectric', 'Thickness': 1.065, 'DielectricConstant': 4.6},
         {'Type': 'Copper', 'Name': 'Inner3', 'Thickness': 0.0152},
@@ -231,6 +301,9 @@ def test_gerber_job_maps_physical_order_and_retains_source_even_with_missing_dk(
     assert (source.uri, source.sha256) == (path.as_uri(), hashlib.sha256(path.read_bytes()).hexdigest())
     stack = selected.process_stack.board_stackup
     assert stack.layers[-1].z_um.value == 1540.8
+    # The job confirms the material despite the different capitalization. Its permittivity is still unspecified.
+    assert stack.layers[-2].dielectric_material == 'FR4'
+    assert list(stack.layers[-2].material_source_ids) == ['jlc-impedance', 'gerber-job']
     model = stack.material_scenarios[0]
     assert model.top_mask.base_thickness_um.value == 12
     assert model.top_mask.over_copper_um.value == 15.24
@@ -246,6 +319,70 @@ def test_gerber_job_maps_physical_order_and_retains_source_even_with_missing_dk(
     path.write_text(json.dumps(doc), encoding='utf-8')
     with pytest.raises(TechDefError, match='conflicts with dielectric TopPrepreg'):
         load_board_stackup(FOUR_LAYER, 'fabrication', job=path)
+
+
+def test_gerber_job_material_conflict_keeps_material_and_permittivity_together():
+    selection = load_board_stackup(TWO_LAYER, 'd887')
+    job = (b'{"MaterialStackup":[{"Type":"Copper"},{"Type":"Dielectric","Material":"PTFE",'
+           b'"DielectricConstant":2.1},{"Type":"Copper"}]}')
+    uri = 'urn:test:material'
+    difference = 'Core material: job PTFE, preset FR4'
+    with pytest.raises(TechDefError, match=difference):
+        with_board_job(selection, job, job_uri=uri)
+    for policy, material, value, source in (
+            (StackConflictPolicy.PREFER_PRESET, 'FR4', 4.5, 'd887-design'),
+            (StackConflictPolicy.PREFER_JOB, 'PTFE', 2.1, 'gerber-job')):
+        selected = with_board_job(selection, job, job_uri=uri, conflicts=policy)
+        stack = selected.process_stack.board_stackup
+        core = stack.layers[1]
+        permittivity = stack.material_scenarios[0].relative_permittivity['Core']
+        assert (core.dielectric_material, permittivity.value) == (material, value)
+        assert list(core.material_source_ids) == list(permittivity.source_ids) == [source]
+        decisions = [a for a in selected.provenance.assumptions if 'gerber-job' in a.source_ids]
+        assert {a.description for a in decisions} == {difference, 'Core relative_permittivity: job 2.1, preset 4.5'}
+        assert all(policy.value in a.reason and list(a.source_ids) == ['d887-design', 'gerber-job']
+                   for a in decisions)
+
+
+@pytest.mark.parametrize('change, message', [
+    (lambda j: setattr(j.source, 'id', 'd887-design'), 'collides with preset provenance'),
+    (lambda j: setattr(j, 'finished_thickness_um', 0), 'Invalid job finished board thickness'),
+    (lambda j: j.layers.add(name='In1.Cu', thickness_um=18), "Job layer 'In1.Cu' is absent"),
+    (lambda j: j.layers.add(name='F.Cu', dielectric_material='FR4'), 'Invalid job dielectric material for F.Cu'),
+    (lambda j: j.layers.add(name='F.Cu', relative_permittivity=4), 'dielectric constant for copper F.Cu'),
+    (lambda j: j.layers.add(name='F.Cu', thickness_um=35, base_foil_thickness_um=18),
+     'ambiguous base foil thickness for F.Cu'),
+])
+def test_prefer_preset_still_rejects_invalid_registered_measurements(
+        change: Callable[[BoardJobStackup], object], message: str):
+    # Registered jobs bypass the Gerber Job parser. Conflict preferences apply only to valid measurements.
+    job = registered_job()
+    change(job)
+    with pytest.raises(TechDefError, match=re.escape(message)):
+        load_board_stackup(TWO_LAYER, 'd887', job=job, conflicts=StackConflictPolicy.PREFER_PRESET)
+
+
+def test_base_foil_thickness_requires_a_decision_about_plating():
+    job = registered_job()
+    job.layers.add(name='F.Cu', base_foil_thickness_um=18)
+    with pytest.raises(TechDefError, match='F.Cu thickness_um: job 18, preset 35'):
+        load_board_stackup(TWO_LAYER, 'd887', job=job)
+    chosen = load_board_stackup(TWO_LAYER, 'd887', job=job, conflicts=StackConflictPolicy.PREFER_JOB)
+    foil = chosen.process_stack.board_stackup.layers[-1].thickness_um
+    assert foil.value == 18 and list(foil.source_ids) == ['order']
+    assert any('excluding any added plating' in item.reason for item in chosen.provenance.assumptions)
+
+
+def test_mask_measurement_needs_a_coating_model():
+    selection = load_board_stackup(TWO_LAYER, 'd887')
+    selection.process_stack.board_stackup.material_scenarios[0].ClearField('top_mask')
+    job = registered_job()
+    job.top_mask.SetInParent()
+    bare = with_board_job(selection, job)
+    assert not bare.process_stack.board_stackup.material_scenarios[0].HasField('top_mask')
+    job.top_mask.thickness_um = 12
+    with pytest.raises(TechDefError, match='Supply coating data for top_mask'):
+        with_board_job(selection, job, conflicts=StackConflictPolicy.PREFER_JOB)
 
 
 def test_finished_thickness_alone_cannot_rescale_nominal_plies(tmp_path: Path):
@@ -288,9 +425,7 @@ def test_job_mask_measurement_does_not_override_a_conflicting_base_or_the_profil
     top.base_thickness_um.source_ids.append('jlc-impedance')
     path = tmp_path / 'physical.pb.json'
     path.write_text(MessageToJson(dataset), encoding='utf-8')
-    job = BoardJobStackup()
-    job.source.id, job.source.uri = 'order', 'urn:example:order:1'
-    job.source.revision, job.source.description = '1', 'Test order'
+    job = registered_job()
     job.top_mask.thickness_um = 12
     with pytest.raises(TechDefError, match='top_mask base_thickness_um: job 12, preset 20'):
         load_board_stackup(path, 'fabrication', job=job)
@@ -303,6 +438,20 @@ def test_job_mask_measurement_does_not_override_a_conflicting_base_or_the_profil
         assert (mask.over_copper_um.value, mask.over_laminate_um.value) == (15.24, 30.48)
         assert any(policy.value in a.reason and 'top_mask base_thickness_um' in a.description
                    for a in selection.provenance.assumptions)
+
+
+def test_only_job_bytes_need_a_separate_source_uri(tmp_path: Path):
+    selection = load_board_stackup(TWO_LAYER, 'd887')
+    uri = 'urn:example:order:1'
+    with pytest.raises(TechDefError, match='Gerber job bytes need a source URI'):
+        with_board_job(selection, b'{}')
+    with pytest.raises(TechDefError, match='A separate job URI applies only to Gerber job bytes'):
+        load_board_stackup(TWO_LAYER, 'd887', job_uri=uri)
+    with pytest.raises(TechDefError, match='A separate job URI applies only to Gerber job bytes'):
+        with_board_job(selection, registered_job(), job_uri=uri)
+    with pytest.raises(TechDefError, match='Cannot read Gerber job .*missing.gbrjob') as raised:
+        with_board_job(selection, tmp_path / 'missing.gbrjob')
+    assert isinstance(raised.value.__cause__, FileNotFoundError)
 
 
 def test_reusing_selected_stack_after_failed_and_successful_jobs():
