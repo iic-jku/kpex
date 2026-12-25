@@ -1,0 +1,18 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --2.5D --pdk gf180mcuD --cell plates_m1_over_isolated_pwell_and_dnwell --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/gf180mcuD/test_patterns/plates_m1_over_isolated_pwell_and_dnwell.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/gf180mcuD/test_patterns/plates_m1_over_isolated_pwell_and_dnwell.gds.gz --out-dir /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa30 --mode CC
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1706 Found cell plates_m1_over_isolated_pwell_and_dnwell in layout /home/runner/work/kpex/kpex/testdata/designs/gf180mcuD/test_patterns/plates_m1_over_isolated_pwell_and_dnwell.gds.gz (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa30/plates_m1_over_isolated_pwell_and_dnwell__plates_m1_over_isolated_pwell_and_dnwell/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 405.5 MiB, largest subprocess 713.6 MiB
+INFO     __kpex__:kpex_cli.py:4932 (12, 0) -> (dnwell)
+INFO     __kpex__:kpex_cli.py:4932 (22, 444) -> (ptap_dw)
+INFO     __kpex__:kpex_cli.py:4932 (22, 344) -> (ntap_dw)
+INFO     __kpex__:kpex_cli.py:4932 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:4932 (204, 0) -> (lvpwell_dw_con)
+INFO     __kpex__:kpex_cli.py:4932 (33, 4407) -> (contact_ptap_dw_con)
+INFO     __kpex__:kpex_cli.py:4932 (33, 4406) -> (contact_ntap_dw_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa30/plates_m1_over_isolated_pwell_and_dnwell__plates_m1_over_isolated_pwell_and_dnwell/plates_m1_over_isolated_pwell_and_dnwell_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_all_designs_have_the_capa30/plates_m1_over_isolated_pwell_and_dnwell__plates_m1_over_isolated_pwell_and_dnwell/plates_m1_over_isolated_pwell_and_dnwell_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 8 µm (tech info of gf180mcuD)
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 405.5 MiB, largest subprocess 713.6 MiB
