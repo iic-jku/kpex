@@ -93,6 +93,18 @@ def test_reads_process_controller(proc: Path, version: int, root: str, member: s
     assert memory.oom_kills() == 3
 
 
+@pytest.mark.parametrize('name,record,reason', [
+    ('cgroup', '0:', 'Cannot identify the process cgroup'),
+    ('cgroup', '7:pids:/other', 'Missing memory cgroup membership'),
+    ('mountinfo', '20 1 0:20 / /sys/fs/cgroup ro', 'Invalid cgroup mount information'),
+])
+def test_incomplete_controller_information(proc: Path, name: str, record: str, reason: str):
+    _mount_controller(proc, 2, '/', '/', '')
+    (proc / 'self' / name).write_text(record, encoding='ascii')
+    with pytest.raises(ResourceLimitError, match=reason):
+        check_memory_limit()
+
+
 @pytest.mark.parametrize('membership', ['0::/missing', '0::/../other', '8:memory:/\n0::/', '0::/\n0::/other'])
 def test_does_not_fall_back_to_visible_limits(proc: Path, membership: str):
     mount = proc.parent / 'unified'
@@ -117,6 +129,7 @@ def test_v1_requires_positive_finite_limit_within_budget(proc: Path, limit: int,
     (1, 'memory.stat', 'swap 0'), (1, 'memory.stat', 'total_swap 1\nswap 0'),
     (1, 'memory.stat', 'total_swap 0\nswap 1'), (1, 'memory.stat', 'total_swap 1\ntotal_swap 0'),
     (2, 'memory.max', None), (2, 'memory.swap.max', None), (2, 'memory.swap.max', 'invalid'),
+    (2, 'memory.swap.max', '1'),
 ])
 def test_missing_or_unproven_memory_limits(proc: Path, version: int, name: str, value: Optional[str]):
     _controller(proc, version)

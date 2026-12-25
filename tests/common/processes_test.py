@@ -313,6 +313,27 @@ def test_process_that_ends_while_it_starts_is_an_error():
     assert not multiprocessing.active_children()
 
 
+def test_failure_to_start_second_process_ends_the_first():
+    process_type = multiprocessing.get_context('spawn').Process
+    start = process_type.start
+    started: List[multiprocessing.process.BaseProcess] = []
+    failure = OSError('process limit reached')
+
+    def start_once(process: multiprocessing.process.BaseProcess):
+        if started:
+            raise failure
+        start(process)
+        started.append(process)
+
+    tasks = iter(range(3))
+    with mock.patch.object(process_type, 'start', start_once), \
+         pytest.raises(ProcessError, match='Failed to start one of 2 processes: process limit reached') as raised:
+        list(results_of_processes(squares, (0,), tasks, process_count=2))
+    assert raised.value.__cause__ is failure
+    assert started[0].exitcode is not None
+    assert next(tasks) == 0
+
+
 def test_no_process_outlives_an_error_of_the_caller():
     results = results_of_processes(squares, (0,), range(1000), process_count=2)
     assert next(results) == 0
