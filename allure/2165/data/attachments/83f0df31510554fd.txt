@@ -1,7 +1,0 @@
-SUBPROCESS __kpex__:kpex_cli.py:4554 kpex pex25d --out-dir /tmp/pytest-of-runner/pytest-0/test_board_stack_is_selected_o0/out --layout /tmp/pytest-of-runner/pytest-0/test_board_stack_is_selected_o0/board.zip --out-result /tmp/pytest-of-runner/pytest-0/test_board_stack_is_selected_o0/result.json --gerber-settings /tmp/pytest-of-runner/pytest-0/test_board_stack_is_selected_o0/settings.pb.json --board-stack JLC04161H-7628 --out-file /tmp/pytest-of-runner/pytest-0/test_board_stack_is_selected_o0/board.pex25d
-INFO     __kpex__:kpex_cli.py:1622 Gerber fabrication job passed, importing its artwork with the board stack
-ERROR    __kpex__:kpex_cli.py:1340 --board-stack JLC04161H-7628 and the stack_preset and material_scenario of --gerber-settings /tmp/pytest-of-runner/pytest-0/test_board_stack_is_selected_o0/settings.pb.json both select the board stack, give one of them
-SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
-SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_board_stack_is_selected_o0/out/board/kpex_result.json
-INFO     __kpex__:run_result.py:247 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_board_stack_is_selected_o0/result.json

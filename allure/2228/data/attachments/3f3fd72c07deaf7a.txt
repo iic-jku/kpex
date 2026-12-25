@@ -1,0 +1,18 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --2.5D --pdk ihp-sg13g2 --cell exclusion_wire_end --lvsdb 'D:\a\kpex\kpex\testdata\lvsdb\ihp-sg13g2\test_patterns\exclusion_wire_end.lvsdb.gz' --layout 'D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\exclusion_wire_end.gds.gz' --out-dir 'C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_designs_have_the_capacita0' --mode RC --exclusion-markers tie
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1706 Found cell exclusion_wire_end in layout D:\a\kpex\kpex\testdata\designs\ihp-sg13g2\test_patterns\exclusion_wire_end.gds.gz (only top cell)
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_designs_have_the_capacita0\exclusion_wire_end__exclusion_wire_end\kpex_result.json
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 345.5 MiB
+INFO     __kpex__:kpex_cli.py:4932 (46, 0) -> (pwell pwell_sub)
+INFO     __kpex__:kpex_cli.py:4932 (30, 0) -> (metal3_n_mom)
+INFO     __kpex__:kpex_cli.py:4932 (30, 2) -> (metal3_pin_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_designs_have_the_capacita0\exclusion_wire_end__exclusion_wire_end\exclusion_wire_end_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: C:\Users\runneradmin\AppData\Local\Temp\pytest-of-runneradmin\pytest-0\test_designs_have_the_capacita0\exclusion_wire_end__exclusion_wire_end\exclusion_wire_end_k25d_pex_geometry.pbi
+WARNING  __kpex__:extractor.py:290 These nets are partly within exclusion markers, so the extraction leaves out their parasitics there, for the model of what the markers stand for (a wire across a marker loses them too):
+  - W: Metal3
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 1pins
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 8 µm (tech info of ihp-sg13g2)
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 345.5 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 345.5 MiB
