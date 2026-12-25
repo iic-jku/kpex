@@ -1,0 +1,5 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --pdk sky130A --cache-lvs n --out-dir /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_5/out --2.5D --mode RC --layout /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_5/chip.gds --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/cut_nfets_wired_in_top.lvsdb.gz --cell cut_nfets_wired_in_top --cut other
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1706 Found cell cut_nfets_wired_in_top in layout /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_5/chip.gds (only top cell)
+ERROR    __kpex__:kpex_cli.py:1756 --cut other: no such cell below cut_nfets_wired_in_top, which has: bl\xf6k
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_names_of_subcells_do_not_5/out/cut_nfets_wired_in_top__cut_nfets_wired_in_top/kpex_result.json

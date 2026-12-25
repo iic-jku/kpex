@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/rcx25/c/edge_strip_model.py: 93%</title>
+    <title>Coverage for kpex/rcx25/c/edge_strip_model.py: 100%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>rcx25<span class="sep">/</span>c<span class="sep">/</span>edge_strip_model.py</b>:
-            <span class="pc_cov">93%</span>
+            <span class="pc_cov">100%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">90 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">84<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">6<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">90<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_bb6af165f63cc0ba_edge_sweep_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-25 01:47 +0000
+            created at 2026-12-25 02:02 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -171,7 +171,7 @@
     <p class="run"><span class="n"><a id="t89" href="#t89">89</a></span><span class="t">        <span class="nam">others</span><span class="op">,</span> <span class="nam">own</span> <span class="op">=</span> <span class="op">(</span><span class="nam">min</span><span class="op">(</span><span class="nam">strips_by_child</span><span class="op">[</span><span class="nam">child_index</span><span class="op">]</span><span class="op">,</span> <span class="nam">key</span><span class="op">=</span><span class="nam">attrgetter</span><span class="op">(</span><span class="str">&#x27;near&#x27;</span><span class="op">)</span><span class="op">)</span> <span class="key">if</span> <span class="nam">child_index</span> <span class="key">in</span> <span class="nam">strips_by_child</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t90" href="#t90">90</a></span><span class="t">                       <span class="key">else</span> <span class="key">None</span> <span class="key">for</span> <span class="nam">child_index</span> <span class="key">in</span> <span class="op">(</span><span class="nam">layer_index</span><span class="op">,</span> <span class="nam">self</span><span class="op">.</span><span class="nam">layer_count</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t91" href="#t91">91</a></span><span class="t">        <span class="key">if</span> <span class="nam">own</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">and</span> <span class="nam">others</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">and</span> <span class="nam">own</span><span class="op">.</span><span class="nam">near</span> <span class="op">&gt;=</span> <span class="nam">others</span><span class="op">.</span><span class="nam">near</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t">            <span class="nam">own</span> <span class="op">=</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t">            <span class="nam">own</span> <span class="op">=</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t93" href="#t93">93</a></span><span class="t">        <span class="nam">parts</span><span class="op">:</span> <span class="nam">List</span><span class="op">[</span><span class="nam">SidewallPart</span><span class="op">]</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t">        <span class="key">for</span> <span class="nam">strip</span> <span class="key">in</span> <span class="op">(</span><span class="nam">others</span><span class="op">,</span> <span class="nam">own</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t95" href="#t95">95</a></span><span class="t">            <span class="key">if</span> <span class="nam">strip</span> <span class="key">is</span> <span class="key">None</span> <span class="key">or</span> <span class="nam">strip</span><span class="op">.</span><span class="nam">near</span> <span class="op">&gt;</span> <span class="nam">self</span><span class="op">.</span><span class="nam">halo_dbu</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -206,13 +206,13 @@
     <p class="run"><span class="n"><a id="t124" href="#t124">124</a></span><span class="t">                <span class="key">for</span> <span class="nam">strip</span> <span class="key">in</span> <span class="nam">strips</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t125" href="#t125">125</a></span><span class="t">                    <span class="nam">coupling</span> <span class="op">=</span> <span class="nam">fringe_coupling</span><span class="op">(</span><span class="nam">layer_index</span><span class="op">,</span> <span class="nam">kind</span><span class="op">,</span> <span class="nam">outside_layer_index</span><span class="op">,</span> <span class="nam">strip</span><span class="op">.</span><span class="nam">kind</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t126" href="#t126">126</a></span><span class="t">                    <span class="key">if</span> <span class="nam">coupling</span> <span class="key">is</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t127" href="#t127">127</a></span><span class="t">                        <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t127" href="#t127">127</a></span><span class="t">                        <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t128" href="#t128">128</a></span><span class="t">                    <span class="nam">_</span><span class="op">,</span> <span class="nam">strip_near</span><span class="op">,</span> <span class="nam">strip_far</span> <span class="op">=</span> <span class="nam">strip</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t129" href="#t129">129</a></span><span class="t">                    <span class="key">for</span> <span class="nam">near</span><span class="op">,</span> <span class="nam">far</span> <span class="key">in</span> <span class="nam">gaps</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t130" href="#t130">130</a></span><span class="t">                        <span class="key">if</span> <span class="nam">far</span> <span class="op">&lt;=</span> <span class="nam">strip_near</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t131" href="#t131">131</a></span><span class="t">                            <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t131" href="#t131">131</a></span><span class="t">                            <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t132" href="#t132">132</a></span><span class="t">                        <span class="key">if</span> <span class="nam">near</span> <span class="op">&gt;=</span> <span class="nam">strip_far</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t133" href="#t133">133</a></span><span class="t">                            <span class="key">break</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t133" href="#t133">133</a></span><span class="t">                            <span class="key">break</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t134" href="#t134">134</a></span><span class="t">                        <span class="nam">near</span><span class="op">,</span> <span class="nam">far</span> <span class="op">=</span> <span class="nam">max</span><span class="op">(</span><span class="nam">near</span><span class="op">,</span> <span class="nam">strip_near</span><span class="op">)</span><span class="op">,</span> <span class="nam">min</span><span class="op">(</span><span class="nam">far</span><span class="op">,</span> <span class="nam">strip_far</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t135" href="#t135">135</a></span><span class="t">                        <span class="nam">near_um</span><span class="op">,</span> <span class="nam">far_um</span> <span class="op">=</span> <span class="nam">near</span> <span class="op">*</span> <span class="nam">dbu</span><span class="op">,</span> <span class="nam">far</span> <span class="op">*</span> <span class="nam">dbu</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t136" href="#t136">136</a></span><span class="t">                        <span class="nam">cap_value</span> <span class="op">=</span> <span class="nam">fringe_capacitance</span><span class="op">(</span><span class="nam">length_um</span><span class="op">,</span> <span class="nam">near_um</span><span class="op">,</span> <span class="nam">near_um</span><span class="op">,</span> <span class="nam">far_um</span><span class="op">,</span> <span class="nam">far_um</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -234,8 +234,8 @@
     <p class="run"><span class="n"><a id="t152" href="#t152">152</a></span><span class="t">        <span class="nam">remaining</span><span class="op">:</span> <span class="nam">List</span><span class="op">[</span><span class="nam">Gap</span><span class="op">]</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t153" href="#t153">153</a></span><span class="t">        <span class="key">for</span> <span class="nam">near</span><span class="op">,</span> <span class="nam">far</span> <span class="key">in</span> <span class="nam">gaps</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t154" href="#t154">154</a></span><span class="t">            <span class="key">if</span> <span class="nam">far</span> <span class="op">&lt;=</span> <span class="nam">strip_near</span> <span class="key">or</span> <span class="nam">near</span> <span class="op">&gt;=</span> <span class="nam">strip_far</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t155" href="#t155">155</a></span><span class="t">                <span class="nam">remaining</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="op">(</span><span class="nam">near</span><span class="op">,</span> <span class="nam">far</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t156" href="#t156">156</a></span><span class="t">                <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t155" href="#t155">155</a></span><span class="t">                <span class="nam">remaining</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="op">(</span><span class="nam">near</span><span class="op">,</span> <span class="nam">far</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t156" href="#t156">156</a></span><span class="t">                <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t157" href="#t157">157</a></span><span class="t">            <span class="key">if</span> <span class="nam">near</span> <span class="op">&lt;</span> <span class="nam">strip_near</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t158" href="#t158">158</a></span><span class="t">                <span class="nam">remaining</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="op">(</span><span class="nam">near</span><span class="op">,</span> <span class="nam">strip_near</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t159" href="#t159">159</a></span><span class="t">            <span class="key">if</span> <span class="nam">strip_far</span> <span class="op">&lt;</span> <span class="nam">far</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -251,7 +251,7 @@
             <a class="nav" href="z_bb6af165f63cc0ba_edge_sweep_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-25 01:47 +0000
+            created at 2026-12-25 02:02 +0000
         </p>
     </div>
 </footer>

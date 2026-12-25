@@ -1,0 +1,28 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 main extract --pdk gf180mcuD --mode R --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/gf180mcuD/test_patterns/r_nwell_pfet_ntap_m1.lvsdb.gz --out-dir /tmp/tmpv09ctd8b --2.5D --check n
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/tmpv09ctd8b/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:4932 (22, 144) -> (ntap)
+INFO     __kpex__:kpex_cli.py:4932 (31, 0) -> (psd)
+INFO     __kpex__:kpex_cli.py:4932 (21, 0) -> (nwell_con)
+INFO     __kpex__:kpex_cli.py:4932 (30, 0) -> (poly2_con)
+INFO     __kpex__:kpex_cli.py:4932 (34, 0) -> (metal1_con)
+INFO     __kpex__:kpex_cli.py:4932 (33, 4402) -> (contact_psd_con)
+INFO     __kpex__:kpex_cli.py:4932 (33, 4404) -> (contact_ntap_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /tmp/tmpv09ctd8b/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/r_nwell_pfet_ntap_m1_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /tmp/tmpv09ctd8b/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/r_nwell_pfet_ntap_m1_k25d_pex_geometry.pbi
+INFO     __kpex__:r_extraction_request.py:99 LVSDB: found 4pins
+INFO     __kpex__:extractor.py:618 Peak memory (resident set size) after the resistance extraction: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /tmp/tmpv09ctd8b/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/r_nwell_pfet_ntap_m1_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 R1;D;D.P0.Pplus;;5.2
+SUBPROCESS __kpex__:kpex_cli.py:4106 R2;G;G.P0.Poly2;;34.067
+SUBPROCESS __kpex__:kpex_cli.py:4106 R3;S;S.P0.Pplus;;5.2
+SUBPROCESS __kpex__:kpex_cli.py:4106 R4;VDD;VDD.$1.Nwell;;6.3
+SUBPROCESS __kpex__:kpex_cli.py:4106 R5;VDD.$1.Nwell;VDD.P0.Nwell;;3046.667
+SUBPROCESS __kpex__:kpex_cli.py:4182 /tmp/tmpv09ctd8b/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/r_nwell_pfet_ntap_m1_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /tmp/tmpv09ctd8b/r_nwell_pfet_ntap_m1__r_nwell_pfet_ntap_m1/r_nwell_pfet_ntap_m1_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 1.1 GiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 1.1 GiB
