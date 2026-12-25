@@ -1,0 +1,30 @@
+SUBPROCESS __kpex__:kpex_cli.py:4618 kpex extract --pdk sky130A --2.5D --mode CC --lvsdb /home/runner/work/kpex/kpex/testdata/lvsdb/sky130A/test_patterns/fill_1_substrate_label_sky130_gnd.lvsdb.gz --layout /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/fill_1_substrate_label_sky130_gnd.gds.gz --schematic /home/runner/work/kpex/kpex/testdata/designs/sky130A/test_patterns/fill_1_substrate_label_sky130_gnd.spice --check y --out-dir /tmp/pytest-of-runner/pytest-0/test_well_labels_are_ports_sky3
+WARNING  __kpex__:kpex_cli.py:1627 --schematic supplies matched names of nets without a label, and device names and port order for 2.5D output. --check checks device classes, totals and top pins. Use regular LVS for full verification
+INFO     __kpex__:kpex_cli.py:1655 LVSDB input file passed, bypassing LVS
+INFO     __kpex__:kpex_cli.py:1712 No explicit top cell specified, using top cell 'fill_1_substrate_label_sky130_gnd'
+SUBPROCESS __kpex__:tool_version_constraints.py:384 Tool                   Found    Required                                        Recommended
+SUBPROCESS __kpex__:tool_version_constraints.py:384 KLayout Python module  0.30.14  >=0.30.1,>=0.30.13,>=0.30.14,>=0.30.2,>=0.30.3  >=0.30.13
+INFO     __kpex__:run_result.py:249 Wrote result file to: /tmp/pytest-of-runner/pytest-0/test_well_labels_are_ports_sky3/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/kpex_result.json
+INFO     __kpex__:kpex_cli.py:4913 Peak memory (resident set size) after preparing the LVSDB: 479.4 MiB
+INFO     __kpex__:kpex_cli.py:4932 (64, 20) -> (nwell)
+INFO     __kpex__:kpex_cli.py:4932 (67, 44) -> (mcon_con)
+INFO     __kpex__:kpex_cli.py:4932 (67, 20) -> (li_con)
+INFO     __kpex__:kpex_cli.py:4932 (68, 20) -> (met1_con)
+INFO     __kpex__:kpex_cli.py:4932 (68, 16) -> (met1_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (64, 16) -> (nwell_pin_con)
+INFO     __kpex__:kpex_cli.py:4932 (122, 16) -> (pwell_pin_con)
+INFO     __kpex__:kpex_cli.py:3033 Wrote connectivity snapshot to: /tmp/pytest-of-runner/pytest-0/test_well_labels_are_ports_sky3/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/fill_1_substrate_label_sky130_gnd_k25d_pex_connectivity.pb
+INFO     __kpex__:kpex_cli.py:3063 Wrote extraction geometry to: /tmp/pytest-of-runner/pytest-0/test_well_labels_are_ports_sky3/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/fill_1_substrate_label_sky130_gnd_k25d_pex_geometry.pbi
+INFO     __kpex__:kpex_cli.py:2778 Sidewall halo: 8 µm (tech info of sky130A)
+INFO     __kpex__:extractor.py:690 Peak memory (resident set size) after the capacitance extraction: 479.4 MiB
+INFO     __kpex__:kpex_cli.py:3987 Wrote 2.5D extraction result to: /tmp/pytest-of-runner/pytest-0/test_well_labels_are_ports_sky3/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/fill_1_substrate_label_sky130_gnd_k25d_pex_result.pb
+SUBPROCESS __kpex__:kpex_cli.py:4106 Device;Net1;Net2;Capacitance [fF];Resistance [Ω]
+SUBPROCESS __kpex__:kpex_cli.py:4106 C1;VGND;sky130_gnd;0.101;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C2;VGND;VPB;0.008;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C3;VGND;VPWR;0.012;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C4;VPB;VPWR;0.026;
+SUBPROCESS __kpex__:kpex_cli.py:4106 C5;VPWR;sky130_gnd;0.083;
+SUBPROCESS __kpex__:kpex_cli.py:4182 /tmp/pytest-of-runner/pytest-0/test_well_labels_are_ports_sky3/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/fill_1_substrate_label_sky130_gnd_k25d_pex_netlist.csv
+SUBPROCESS __kpex__:kpex_cli.py:4211 Wrote expanded netlist to: /tmp/pytest-of-runner/pytest-0/test_well_labels_are_ports_sky3/fill_1_substrate_label_sky130_gnd__fill_1_substrate_label_sky130_gnd/fill_1_substrate_label_sky130_gnd_k25d_pex_netlist.spice
+INFO     __kpex__:kpex_cli.py:4249 Peak memory (resident set size) after the netlist: 479.4 MiB
+INFO     __kpex__:kpex_cli.py:4735 Peak memory (resident set size) after the run: 479.4 MiB
