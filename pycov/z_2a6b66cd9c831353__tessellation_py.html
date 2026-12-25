@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for kpex/klayout/_tessellation.py: 100%</title>
+    <title>Coverage for kpex/klayout/_tessellation.py: 98%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>kpex<span class="sep">/</span>klayout<span class="sep">/</span>_tessellation.py</b>:
-            <span class="pc_cov">100%</span>
+            <span class="pc_cov">98%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">186 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">186<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">183<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">3<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_2a6b66cd9c831353_capacitance_matrix_interpreter_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-25 02:02 +0000
+            created at 2026-12-25 02:20 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -189,7 +189,7 @@
     <p class="run"><span class="n"><a id="t107" href="#t107">107</a></span><span class="t">        <span class="key">if</span> <span class="nam">plate</span> <span class="key">is</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t108" href="#t108">108</a></span><span class="t">            <span class="nam">beside</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">index</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">        <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">            <span class="nam">contacts</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="op">(</span><span class="nam">index</span><span class="op">,</span> <span class="nam">len</span><span class="op">(</span><span class="nam">points</span><span class="op">)</span> <span class="op">+</span> <span class="nam">plate</span><span class="op">,</span> <span class="num">0.0</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">            <span class="nam">contacts</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="op">(</span><span class="nam">index</span><span class="op">,</span> <span class="nam">len</span><span class="op">(</span><span class="nam">points</span><span class="op">)</span> <span class="op">+</span> <span class="nam">plate</span><span class="op">,</span> <span class="num">0.0</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t">    <span class="nam">outlines</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">    <span class="key">for</span> <span class="nam">piece</span> <span class="key">in</span> <span class="nam">pieces</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t">        <span class="nam">contours</span> <span class="op">=</span> <span class="nam">_contours</span><span class="op">(</span><span class="nam">piece</span><span class="op">,</span> <span class="nam">micrometers</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -211,7 +211,7 @@
     <p class="run"><span class="n"><a id="t129" href="#t129">129</a></span><span class="t">        <span class="key">if</span> <span class="nam">on_piece</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t130" href="#t130">130</a></span><span class="t">            <span class="nam">distances</span><span class="op">,</span> <span class="nam">nearest</span> <span class="op">=</span> <span class="nam">cKDTree</span><span class="op">(</span><span class="nam">piece_vertices</span><span class="op">)</span><span class="op">.</span><span class="nam">query</span><span class="op">(</span><span class="nam">located</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t131" href="#t131">131</a></span><span class="t">            <span class="key">if</span> <span class="nam">distances</span><span class="op">.</span><span class="nam">max</span><span class="op">(</span><span class="op">)</span> <span class="op">&gt;</span> <span class="nam">dbu</span> <span class="op">/</span> <span class="num">4</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t132" href="#t132">132</a></span><span class="t">                <span class="key">raise</span> <span class="nam">RuntimeError</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">No vertex at a contact of the sheet at </span><span class="op">{</span><span class="nam">sheet</span><span class="op">.</span><span class="nam">bbox</span><span class="op">(</span><span class="op">)</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t132" href="#t132">132</a></span><span class="t">                <span class="key">raise</span> <span class="nam">RuntimeError</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">No vertex at a contact of the sheet at </span><span class="op">{</span><span class="nam">sheet</span><span class="op">.</span><span class="nam">bbox</span><span class="op">(</span><span class="op">)</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t133" href="#t133">133</a></span><span class="t">            <span class="nam">beside_plates</span><span class="op">.</span><span class="nam">update</span><span class="op">(</span><span class="op">(</span><span class="nam">int</span><span class="op">(</span><span class="nam">vertex</span><span class="op">)</span> <span class="op">+</span> <span class="nam">offset</span><span class="op">,</span> <span class="nam">index</span><span class="op">)</span> <span class="key">for</span> <span class="nam">vertex</span><span class="op">,</span> <span class="nam">index</span> <span class="key">in</span> <span class="nam">zip</span><span class="op">(</span><span class="nam">nearest</span><span class="op">,</span> <span class="nam">on_piece</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t134" href="#t134">134</a></span><span class="t">    <span class="nam">contact_of</span><span class="op">:</span> <span class="nam">Dict</span><span class="op">[</span><span class="nam">int</span><span class="op">,</span> <span class="nam">int</span><span class="op">]</span> <span class="op">=</span> <span class="op">{</span><span class="op">}</span>  <span class="com"># by vertex</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t135" href="#t135">135</a></span><span class="t">    <span class="key">for</span> <span class="nam">number</span><span class="op">,</span> <span class="nam">plate</span> <span class="key">in</span> <span class="nam">enumerate</span><span class="op">(</span><span class="nam">plates</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -371,7 +371,7 @@
     <p class="pln"><span class="n"><a id="t289" href="#t289">289</a></span><span class="t">    <span class="com"># A raw polygon keeps the points on straight edges</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t290" href="#t290">290</a></span><span class="t">    <span class="nam">outline</span> <span class="op">=</span> <span class="nam">kdb</span><span class="op">.</span><span class="nam">DPolygon</span><span class="op">(</span><span class="nam">rings</span><span class="op">[</span><span class="num">0</span><span class="op">]</span><span class="op">,</span> <span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t291" href="#t291">291</a></span><span class="t">    <span class="key">for</span> <span class="nam">ring</span> <span class="key">in</span> <span class="nam">rings</span><span class="op">[</span><span class="num">1</span><span class="op">:</span><span class="op">]</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t292" href="#t292">292</a></span><span class="t">        <span class="nam">outline</span><span class="op">.</span><span class="nam">insert_hole</span><span class="op">(</span><span class="nam">ring</span><span class="op">,</span> <span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t292" href="#t292">292</a></span><span class="t">        <span class="nam">outline</span><span class="op">.</span><span class="nam">insert_hole</span><span class="op">(</span><span class="nam">ring</span><span class="op">,</span> <span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t293" href="#t293">293</a></span><span class="t">    <span class="nam">corners</span> <span class="op">=</span> <span class="op">[</span><span class="op">[</span><span class="op">(</span><span class="nam">p</span><span class="op">.</span><span class="nam">x</span><span class="op">,</span> <span class="nam">p</span><span class="op">.</span><span class="nam">y</span><span class="op">)</span> <span class="key">for</span> <span class="nam">p</span> <span class="key">in</span> <span class="nam">triangle</span><span class="op">.</span><span class="nam">each_point_hull</span><span class="op">(</span><span class="op">)</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t294" href="#t294">294</a></span><span class="t">               <span class="key">for</span> <span class="nam">triangle</span> <span class="key">in</span> <span class="nam">outline</span><span class="op">.</span><span class="nam">delaunay</span><span class="op">(</span><span class="op">[</span><span class="nam">kdb</span><span class="op">.</span><span class="nam">DPoint</span><span class="op">(</span><span class="op">*</span><span class="nam">contact</span><span class="op">)</span> <span class="key">for</span> <span class="nam">contact</span> <span class="key">in</span> <span class="nam">contacts</span><span class="op">]</span><span class="op">,</span> <span class="nam">area_limit</span><span class="op">,</span> <span class="nam">min_b</span><span class="op">)</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t295" href="#t295">295</a></span><span class="t">    <span class="nam">vertices</span><span class="op">,</span> <span class="nam">triangles</span> <span class="op">=</span> <span class="nam">np</span><span class="op">.</span><span class="nam">unique</span><span class="op">(</span><span class="nam">np</span><span class="op">.</span><span class="nam">array</span><span class="op">(</span><span class="op">[</span><span class="nam">c</span> <span class="key">for</span> <span class="nam">c</span> <span class="key">in</span> <span class="nam">corners</span> <span class="key">if</span> <span class="nam">len</span><span class="op">(</span><span class="nam">c</span><span class="op">)</span> <span class="op">==</span> <span class="num">3</span><span class="op">]</span><span class="op">)</span><span class="op">.</span><span class="nam">reshape</span><span class="op">(</span><span class="op">-</span><span class="num">1</span><span class="op">,</span> <span class="num">2</span><span class="op">)</span><span class="op">,</span> <span class="nam">axis</span><span class="op">=</span><span class="num">0</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -420,7 +420,7 @@
             <a class="nav" href="z_2a6b66cd9c831353_capacitance_matrix_interpreter_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-25 02:02 +0000
+            created at 2026-12-25 02:20 +0000
         </p>
     </div>
 </footer>
