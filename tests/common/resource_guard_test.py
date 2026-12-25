@@ -24,6 +24,8 @@
 
 """The limits of the resource guard, with real process trees on Linux and macOS."""
 
+import ctypes
+import errno
 import os
 from pathlib import Path
 import re
@@ -33,7 +35,7 @@ import subprocess
 import sys
 import time
 from types import SimpleNamespace
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 from unittest.mock import Mock
 
 import pytest
@@ -162,6 +164,94 @@ def test_memory_of_exited_process_is_left_out():
     assert resource_guard._tree_memory([ProcessSample(process.pid, os.getpid(), os.getpgrp(), GIB)]) == 0
 
 
+def test_linux_adds_swap_to_rss_of_live_processes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(resource_guard, 'sys', SimpleNamespace(platform='linux'))
+    monkeypatch.setattr(resource_guard, '_PROC', tmp_path)
+    tree = [ProcessSample(10, 1, 10, MIB), ProcessSample(11, 10, 10, 0), ProcessSample(12, 10, 10, GIB)]
+    # PID 11 has released its memory and lost all Vm fields. PID 12 has disappeared since the RSS sample.
+    for pid, status in [(10, 'VmRSS:\t1024 kB\nVmSwap:\t  8 kB\n'), (11, 'State:\tZ (zombie)\n')]:
+        directory = tmp_path / str(pid)
+        directory.mkdir()
+        (directory / 'status').write_text(status, encoding='ascii')
+    assert resource_guard._tree_memory(tree) == MIB + 8 * 1024
+
+
+@pytest.mark.parametrize('swap', ['', 'VmSwap:\t-1 kB', 'VmSwap:\t8 MB'])
+def test_linux_requires_swap_accounting_while_memory_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                 swap: str):
+    monkeypatch.setattr(resource_guard, '_PROC', tmp_path)
+    (tmp_path / '10').mkdir()
+    (tmp_path / '10/status').write_text(f'VmRSS:\t1024 kB\n{swap}\n', encoding='ascii')
+    with pytest.raises(ResourceLimitError, match='Cannot verify swap for PID 10'):
+        resource_guard._linux_swap(10)
+
+
+@pytest.fixture
+def darwin_query(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    monkeypatch.setattr(resource_guard, 'sys', SimpleNamespace(platform='darwin'))
+    run = Mock()
+    monkeypatch.setattr(resource_guard.subprocess, 'run', run)
+    return run
+
+
+def test_macos_process_table_omits_zombies_and_converts_rss_to_bytes(darwin_query: Mock):
+    darwin_query.return_value.stdout = '  10   1  10  256 S+\n 11 10 11 0 Z+\n 12 10 11 512 R\n'
+    assert resource_guard._processes() == [ProcessSample(10, 1, 10, 256 * 1024),
+                                           ProcessSample(12, 10, 11, 512 * 1024)]
+
+
+@pytest.mark.parametrize('row', ['11 10 11 256', '11 10 11 ? R'])
+def test_macos_rejects_incomplete_process_table(darwin_query: Mock, row: str):
+    darwin_query.return_value.stdout = f'10 1 10 256 S\n{row}\n'
+    with pytest.raises(ResourceLimitError, match='Cannot read process sample'):
+        resource_guard._processes()
+
+
+@pytest.mark.parametrize('failure', [OSError('unavailable'), subprocess.TimeoutExpired('/bin/ps', 5)])
+def test_macos_reports_failed_sampling_command(darwin_query: Mock, failure: Exception):
+    darwin_query.side_effect = failure
+    with pytest.raises(ResourceLimitError, match='Cannot sample resources with /bin/ps') as raised:
+        resource_guard._processes()
+    assert raised.value.__cause__ is failure
+
+
+def test_macos_available_memory_uses_reported_percentage(darwin_query: Mock, monkeypatch: pytest.MonkeyPatch):
+    configuration = {'SC_PHYS_PAGES': 100 * GIB // 16384, 'SC_PAGE_SIZE': 16384}
+    monkeypatch.setattr(resource_guard.os, 'sysconf', configuration.__getitem__, raising=False)
+    darwin_query.return_value.stdout = 'Pages free: 123\nSystem-wide memory free percentage: 7%\n'
+    assert resource_guard._available_memory() == 7 * GIB
+    darwin_query.return_value.stdout = 'Pages free: 123\n'
+    with pytest.raises(ResourceLimitError, match='Cannot determine the available memory'):
+        resource_guard._available_memory()
+
+
+def test_macos_counts_footprints_and_only_skips_vanished_processes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                   darwin_query: Mock):
+    darwin_query.return_value.stdout = '10 1 10 256 S\n11 10 11 512 R\n12 10 12 256 R\n'
+    monkeypatch.setattr(resource_guard.os, 'getpgrp', lambda: 99, raising=False)
+
+    def rusage(pid: int, flavor: int, pointer: ctypes.c_void_p) -> int:
+        assert flavor == 0  # RUSAGE_INFO_V0
+        if pid == 11:
+            return -1
+        info = ctypes.cast(pointer, ctypes.POINTER(resource_guard._RusageInfoV0)).contents
+        info.ri_phys_footprint = {10: 4 * GIB, 12: 1}[pid]
+        return 0
+
+    monkeypatch.setattr(ctypes, 'CDLL', Mock(return_value=SimpleNamespace(proc_pid_rusage=rusage)))
+    monkeypatch.setattr(ctypes, 'get_errno', lambda: errno.ESRCH)
+    monitor = ProcessTreeMonitor(tmp_path, 4 * GIB, 0, None)
+    worker = Mock(pid=10, poll=Mock(return_value=None))
+    with pytest.raises(ResourceLimitError, match='physical footprint limit exceeded'):
+        monitor.sample(worker)
+    assert monitor.peak_memory == 4 * GIB + 1
+    assert monitor.grace_seconds == 0
+
+    monkeypatch.setattr(ctypes, 'get_errno', lambda: errno.EPERM)
+    with pytest.raises(ResourceLimitError, match='Cannot verify the physical footprint of PID 11'):
+        monitor.sample(worker)
+
+
 @pytest.mark.skipif(sys.platform != 'darwin' or os.geteuid() == 0, reason='macOS hides the footprint of PID 1')
 def test_physical_footprint_of_another_user_cannot_be_verified():
     # A process of another user in the tree, of which the guard cannot verify the memory
@@ -209,6 +299,23 @@ def test_does_not_start_without_resources(tmp_path: Path, options: Dict[str, obj
     assert reason in _receipt(tmp_path / 'run')
     assert 'Worker exit not launched' in _receipt(tmp_path / 'run')
     assert not marker.exists()
+
+
+@pytest.mark.parametrize('command', [[], 'worker --option'])
+def test_invalid_worker_arguments_do_not_start_monitor(tmp_path: Path, command: Sequence[str]):
+    create_monitor = Mock()
+    assert resource_guard.supervise(command, tmp_path, create_monitor, 30) == GUARD_FAILURE_STATUS
+    create_monitor.assert_not_called()
+    assert 'Expected nonempty worker argument sequence' in _receipt(tmp_path)
+    assert 'Worker exit not launched' in _receipt(tmp_path)
+
+
+def test_linux_cannot_monitor_a_tree_without_adopting_orphans(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(resource_guard, 'sys', SimpleNamespace(platform='linux'))
+    monkeypatch.setattr(ctypes, 'CDLL', Mock(return_value=Mock(prctl=Mock(return_value=-1))))
+    monkeypatch.setattr(ctypes, 'get_errno', lambda: errno.EPERM)
+    with pytest.raises(ResourceLimitError, match='Cannot adopt orphaned processes'):
+        ProcessTreeMonitor(tmp_path, GIB, 0, None)
 
 
 @supported_platform
@@ -261,6 +368,32 @@ def test_memory_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, simula
     assert monitor.peak_processes == 2
 
 
+def test_cgroup_working_set_limit_uses_actual_cap(tmp_path: Path, simulated_processes: List[ProcessSample]):
+    # The cgroup can be smaller than requested. Its working set excludes inactive file pages.
+    simulated_processes.append(ProcessSample(10, 1, 10, MIB))
+    (tmp_path / 'memory.events').write_text('oom_kill 0\n', encoding='ascii')
+    (tmp_path / 'memory.stat').write_text(f'inactive_file {MIB}\n', encoding='ascii')
+    monitor = ProcessTreeMonitor(tmp_path, 10 * GIB, 0, MemoryLimit(tmp_path, 2, 5 * GIB))
+    assert f'cgroup v2 hard limit {5 * GIB} bytes' in monitor.describe()
+    worker = Mock(pid=10, poll=Mock(return_value=None))
+    limit = 9 * GIB // 2
+    for excess in (-1, 0, 1):
+        (tmp_path / 'memory.current').write_text(str(limit + MIB + excess), encoding='ascii')
+        if excess > 0:
+            with pytest.raises(ResourceLimitError, match='Cgroup working set limit exceeded'):
+                monitor.sample(worker)
+        else:
+            monitor.sample(worker)
+        assert monitor.peak_working == limit + excess
+    # The kernel can still kill the worker between the last sample and shutdown.
+    simulated_processes.clear()
+    worker.poll.return_value = -9
+    (tmp_path / 'memory.events').write_text('oom_kill 1\n', encoding='ascii')
+    monitor.stop(worker)
+    assert f'Peak sampled cgroup working set {limit + 1} bytes' in monitor.summary()
+    assert 'OOM kills before 0, last 1' in monitor.summary()
+
+
 @supported_platform
 def test_receipt_of_command_that_ends_before_first_sample(tmp_path: Path, simulated_processes: List[ProcessSample]):
     # A short command can end before the guard sees it in the process table. Its peak is then zero.
@@ -296,6 +429,17 @@ def test_checks_limits_until_last_helper_is_gone(tmp_path: Path, monkeypatch: py
     else:
         monitor.sample(worker)
     assert not simulated_processes
+
+
+def test_cleanup_reports_surviving_helpers_after_the_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                              simulated_processes: List[ProcessSample]):
+    # The worker is gone, but a helper remains in its process group after the cleanup deadline.
+    simulated_processes.append(ProcessSample(11, 10, 10, MIB))
+    monkeypatch.setattr(resource_guard.os, 'kill', Mock())
+    monkeypatch.setattr(resource_guard, '_GRACE_SECONDS', 0)
+    monitor = ProcessTreeMonitor(tmp_path, GIB, 0, None)
+    with pytest.raises(ResourceLimitError, match=r'Cannot stop PIDs \[11\]'):
+        monitor.stop(Mock(pid=10, poll=Mock(return_value=0)))
 
 
 @pytest.mark.parametrize('platform', ['linux', 'darwin'])
@@ -340,6 +484,7 @@ def test_stops_command_without_process_samples(tmp_path: Path, monkeypatch: pyte
     ('linux', False, False, 'auto', None),
     ('linux', False, True, 'cgroup', None),
     ('linux', True, False, 'systemd', None),
+    ('linux', True, True, 'systemd', 'systemd'),
     ('linux', True, True, 'sampled', 'sampled'),
     ('darwin', False, False, 'auto', None),
     ('darwin', False, False, 'cgroup', None),
