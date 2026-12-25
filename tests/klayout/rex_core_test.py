@@ -820,10 +820,13 @@ def test_failure_of_the_finer_mesh_alone_keeps_the_coarse_one(caplog: pytest.Log
     pins = [kdb.Point(20000, 500), kdb.Point(21000, 500)]
     fine = pin_resistance({0: metal}, pins)
     assert fallback_warnings(caplog) == []
-    with mock.patch.object(_tessellation, 'finer_sheet', side_effect=RuntimeError('false was not true')), \
+    # A triangulation that omits the pins must never silently connect them to the nearest vertices.
+    missing_pins = np.array([[0., 0.], [1., 0.], [0., 1.]]), np.array([[0, 1, 2]])
+    with mock.patch.object(_tessellation, '_triangulated', return_value=missing_pins), \
             caplog.at_level(logging.WARNING):
         coarse = pin_resistance({0: metal}, pins)
     message, = fallback_warnings(caplog)
+    assert 'No vertex at a contact' in message
     assert 'uses a coarser mesh' in message
     assert 0 < coarse < 1 <= fine
 

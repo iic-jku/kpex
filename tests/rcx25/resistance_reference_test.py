@@ -156,6 +156,25 @@ def test_cuts_in_series_between_ideal_sheets(algorithm: RExtractorTech.Algorithm
     assert resistance(request, 'A', 'B', algorithm) == pytest.approx(1.0 / 2 + 3.0 / 4, rel=1e-9)
 
 
+def test_wide_rail_between_offset_contact_and_via_arrays():
+    # Two ideal sheets feed a 1 Ω/square rail through 10 × 4 cuts of 0.1 Ω on either side of a 1 µm gap.
+    # The rows facing each other are offset by 50 nm along the rail (#1170).
+    rail = strip(4 * UM, 4100)
+
+    def array(x: int, y: int) -> kdb.Region:
+        return kdb.Region([kdb.Box(x + i, y + j, x + i + 300, y + j + 300)
+                           for i in range(0, 4000, 400) for j in range(0, 1600, 400)])
+
+    request = request_of({0: rail.dup(), 1: rail, 2: rail.dup(), 3: array(25, 50), 4: array(75, 2550)},
+                         pins=[(0, 2 * UM, 2 * UM, 'A'), (2, 2 * UM, 2 * UM, 'B')],
+                         layers=resistance_layers([0.0, 1.0, 0.0], [(0, 1, 0.009), (1, 2, 0.009)]))
+    # Shorting the metal outside the gap leaves 40 cuts in parallel at each end and the full 4 µm width.
+    # Keeping only ten straight paths through the 250 nm overlap of facing cuts gives the upper bound.
+    lower = 2 * 0.1 / 40 + 1 / 4
+    upper = (2 * 0.1 + 1 / 0.25) / 10
+    assert lower < resistance(request, 'A', 'B', SQUARE_COUNTING) < upper
+
+
 def test_strips_and_cut_in_series():
     # NOTE: 8 squares to the cut of 1 Ω·µm² over 1 µm², and 8 squares from it, between the edges of the terminals and
     #       the cut. Tessellation contacts a cut at a point, the center of its box. A smaller contact can only increase
@@ -533,6 +552,30 @@ def test_gate_in_a_zone_grid(offset: Optional[int]):
     assert resistance(request, 'A', 'G', SQUARE_COUNTING) == pytest.approx(14.0, rel=1e-9)
 
 
+@pytest.mark.parametrize('overlap', [-1, 0, 1], ids=['gap', 'touch', 'overlap'])
+def test_side_join_extends_and_merges_two_contact_zones(overlap: int):
+    # Each pin A and B forms a zone with the branch above it. L and R keep those branches in the network.
+    # The lower branch reaches into both zones only when its projection overlaps theirs by at least one DBU.
+    width = 4000 + 2 * overlap
+    metal = kdb.Region([kdb.Box(0, 0, 10000, 1000), kdb.Box(1000, 1000, 3000, 5000),
+                        kdb.Box(7000, 1000, 9000, 5000), kdb.Box(3000 - overlap, -9000, 7000 + overlap, 0)]).merged()
+    request = request_of({0: metal}, pins=[(0, 1000, 500, 'A'), (0, 9000, 500, 'B'), (0, 2000, 4000, 'L'),
+                                           (0, 8000, 4000, 'R'), (0, 5000, -width, 'C')])
+    network = network_of(request, SQUARE_COUNTING)
+    # Subtract the one square from C up to the join, regardless of the branch width.
+    left = network_resistance(network, 'A', 'C') - 1
+    right = network_resistance(network, 'B', 'C') - 1
+    across = network_resistance(network, 'A', 'B')
+    assert 0 < left < across < math.inf
+    assert left == pytest.approx(right, rel=1e-9)
+    if overlap > 0:
+        # A single grid offers a path between the pins that bypasses the lower join.
+        assert left + right > across * (1 + 1e-9)
+    else:
+        # Between separate zones the join represents an entire cross-section in series.
+        assert left + right == pytest.approx(across, rel=1e-9)
+
+
 # A plate of a MIM capacitor contacts its conductor across its area, as one node with the pins and vias on it (see
 # RExtractor.terminal_contacts). Here mostly on 1 µm wide strips, across their whole width
 
@@ -554,6 +597,19 @@ def test_plates_along_a_strip(metal: kdb.Region):
     network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
     expected = {('P', 'Q'): 6.0, ('Q', 'R'): 10.0, ('P', 'R'): 16.0}
     assert {pair: network_resistance(network, *pair) for pair in expected} == pytest.approx(expected, rel=1e-6)
+
+
+def test_pin_inside_a_plate_on_tessellated_metal_with_a_slot():
+    metal = with_pad(20 * UM) - kdb.Region(kdb.Box(12 * UM, UM // 4, 18 * UM, 3 * UM // 4))
+    plates = [(0, kdb.Box(9 * UM, 0, 10 * UM, UM), 'P'), (0, kdb.Box(20 * UM, 0, 21 * UM, UM), 'Q')]
+    request = request_of({0: metal}, pins=[(0, 9500, 500, 'A')], terminals=plates, mim_capacitor_plates=['P', 'Q'])
+    network, = RExtractor(KLayoutResistanceSolver()).extract(request).networks
+    assert network_resistance(network, 'A', 'P') == 0
+    # Equipotential cross-sections at both ends of the slot would give 4 full-width and 6 half-width µm.
+    # Extending the slot all the way between the plates would leave half the width for all 10 µm.
+    between = network_resistance(network, 'P', 'Q')
+    assert 4 + 6 / 0.5 < between < 10 / 0.5
+    assert network_resistance(network, 'A', 'Q') == pytest.approx(between, rel=1e-9)
 
 
 # NOTE: as between two pins (see test_pins_close_to_each_other_on_convex_metal), the squares of the gap are a lower
