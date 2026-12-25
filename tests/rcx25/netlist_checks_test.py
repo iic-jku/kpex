@@ -219,6 +219,30 @@ class Test(unittest.TestCase):
         self.assertEqual(['the RC netlist lacks 1 of the 1 devices of class mim: C1'],
                          self.check(rc, {}, blackbox_devices=True))
 
+    def test_ambiguous_lvs_clusters(self):
+        # A missing or duplicate ID prevents the check from mapping the LVS nets to RC networks.
+        for cluster_id in (0, 2):
+            with self.subTest(cluster_id=cluster_id):
+                rc = self.rc_netlist()
+                rc.lvs.circuit_by_name('chip').net_by_name('D').cluster_id = cluster_id
+                self.assertEqual(['the nets of the LVS netlist have no unique cluster IDs, '
+                                  'to find them in the RC netlist'], self.check(rc, {}))
+
+    def test_missing_wire_net(self):
+        rc = self.rc_netlist(wire=True)
+        rc.net('W').cluster_id = 0
+        self.assertIn('net W is missing', self.check(rc, {}))
+
+    def test_extra_device(self):
+        # Only the parasitic capacitor may be added across the same nets as the MIM capacitor.
+        rc = self.rc_netlist(mim_cap=True)
+        rc.add_capacitor('G', 'S', 1.0)
+        rc.circuit.create_device(rc.netlist.device_class_by_name('mim'), 'C2')
+        rc.connect('C2', 'A', 'G')
+        rc.connect('C2', 'B', 'S')
+        self.assertEqual(['device C2 is not in the LVS netlist'],
+                         self.check(rc, {('G', 'S'): 1.0}, blackbox_devices=True))
+
     def test_whiteboxed_device_is_counted_twice(self):
         # like the whiteboxed devices after the first one, which the netlist expansion didn't remove,
         # but whose capacitances it extracted from their plates and fingers
@@ -281,6 +305,10 @@ class Test(unittest.TestCase):
         # e.g. a wire of one pin in R mode, which has neither resistors nor capacitances
         # (the port of a net with a device must, see test_port_touching_nothing)
         self.assertEqual([], self.check(self.rc_netlist(wire=True), {}))
+
+    def test_capacitance_of_a_missing_node(self):
+        self.assertEqual(['the capacitance between D and G.missing has no nodes'],
+                         self.check(self.rc_netlist(), {('D', 'G.missing'): 1.0}))
 
     def test_lost_capacitance(self):
         rc = self.rc_netlist()
@@ -491,9 +519,9 @@ class SchematicPinsTest(unittest.TestCase):
         varactor.clear_terminals()
         for name in ('G1', 'W', 'G2', 'SUB'):
             varactor.add_terminal(kdb.DeviceTerminalDefinition(name))
-        self.assertEqual(['B', 'W', None], [bulk_terminal_name(device_class)
-                                            for device_class in (kdb.DeviceClassMOS4Transistor(),
-                                                                 kdb.DeviceClassCapacitorWithBulk(), varactor)])
+        classes = (kdb.DeviceClassMOS4Transistor(), kdb.DeviceClassCapacitorWithBulk(),
+                   kdb.DeviceClassCapacitor(), varactor)
+        self.assertEqual(['B', 'W', None, None], [bulk_terminal_name(device_class) for device_class in classes])
 
 
 def mos_netlist(*widths: float, finger_calls: int = 0) -> kdb.Netlist:
