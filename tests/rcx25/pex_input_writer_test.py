@@ -38,7 +38,7 @@ import klayout.db as kdb
 import pytest
 
 from kpex.common import pex_input
-from kpex.common.artifacts import ProtobufEncoding, sha256_file
+from kpex.common.artifacts import ArtifactError, ProtobufEncoding, sha256_file
 from kpex.common.extraction_geometry import InMemoryExtractionGeometry
 from kpex.common.pex_input import connectivity_sha256, pex_input_technology, read_pex_input
 from kpex.common.pex_result import read_pex_result
@@ -56,6 +56,7 @@ from kpex_protobuf.kpex.result.pex_result_pb2 import RCX25ExtractionSettings as 
 from tests.common.cli_runner import run_cli
 from tests.common.numeric_assertions import approx
 from tests.common.pdk_test_config import PDKName
+from tests.common.pex_input_test import prepared
 from tests.rcx25.rcx25_from_result_test import (Design, NFET, extract, extract_again_with_its_lvs,
                                                extract_with_its_lvs)
 
@@ -64,6 +65,49 @@ pytestmark = [allure.parent_suite('Integration Tests'), allure.tag('CLI', 'PEX',
 
 
 PLATES = Design(PDKName.SKY130A, ('test_patterns', 'overlap_plates_100um_x_100um_li1_m1.gds.gz'))
+
+
+def extractor_from_input(message: PEXInput) -> RCX25Extractor:
+    return prepare_extraction(
+        message.connectivity, InMemoryExtractionGeometry(message.extraction_geometry), pex_input_technology(message),
+        message.technology_selection, message.settings, snapshot_sha256=connectivity_sha256(message.connectivity))
+
+
+def test_extractor_rejects_geometry_of_another_snapshot(prepared: PEXInput):
+    # The same net IDs can refer to a different circuit after the components have been validated separately.
+    prepared.connectivity.circuits[0].name = 'OTHER'
+    with pytest.raises(ArtifactError, match='another connectivity snapshot'):
+        extractor_from_input(prepared)
+
+
+@pytest.mark.parametrize('snapshot_version,geometry_version', [('0.0.1', '0.0.2'), ('', '')])
+def test_extractor_requires_matching_nonempty_producer_versions(
+        prepared: PEXInput, snapshot_version: str, geometry_version: str):
+    prepared.connectivity.kpex_version = snapshot_version
+    prepared.extraction_geometry.kpex_version = geometry_version
+    prepared.extraction_geometry.connectivity_snapshot_sha256 = connectivity_sha256(prepared.connectivity)
+    with pytest.raises(ArtifactError, match='producer versions'):
+        extractor_from_input(prepared)
+
+
+def test_extractor_rejects_black_box_settings_for_white_box_geometry(prepared: PEXInput):
+    prepared.settings.blackbox_devices = True
+    with pytest.raises(ArtifactError, match='disagree on device modeling'):
+        extractor_from_input(prepared)
+
+
+def test_extractor_reports_invalid_side_halo_as_input_error(prepared: PEXInput):
+    prepared.settings.side_halo_um = 0
+    with pytest.raises(ArtifactError, match='Side halo must be finite and > 0') as raised:
+        extractor_from_input(prepared)
+    assert isinstance(raised.value.__cause__, ValueError)
+
+
+@pytest.mark.parametrize('mode', [Settings.MODE_UNSPECIFIED, 99])
+def test_extractor_rejects_unsupported_mode(prepared: PEXInput, mode: int):
+    prepared.settings.mode = mode
+    with pytest.raises(ArtifactError, match=f'Unsupported extraction mode {mode}'):
+        extractor_from_input(prepared)
 
 
 def test_restored_coefficients_give_same_live_and_saved_capacitances(tmp_path: Path):
@@ -88,10 +132,7 @@ def test_restored_coefficients_give_same_live_and_saved_capacitances(tmp_path: P
     message = read_pex_input(saved)
     assert read_pex_result(live.result_path).inputs.technology == message.technology_selection
     assert message.settings.side_halo_um == message.technology.process_parasitics.side_halo
-    replay = prepare_extraction(
-        message.connectivity, InMemoryExtractionGeometry(message.extraction_geometry), pex_input_technology(message),
-        message.technology_selection, message.settings, snapshot_sha256=connectivity_sha256(message.connectivity))
-    pairs = replay.extract().summarize().capacitances
+    pairs = extractor_from_input(message).extract().summarize().capacitances
     assert len(pairs) == 3
     assert live.cli.rcx25_extraction_results.summarize().capacitances == approx(pairs)
 
